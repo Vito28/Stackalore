@@ -187,6 +187,10 @@ Saat `lo == hi`, masih ada **satu** kandidat yang belum diperiksa. Dengan `lo < 
 
 Dengan `hi = n`, janji "jawaban ada di indeks `lo` sampai `hi`" sudah dilanggar sejak awal, karena indeks `n` tidak ada. Saat mencari nilai yang lebih besar daripada semua elemen, `mid` akhirnya bernilai `n` dan program membaca `data[n]`. Di C++ ini _undefined behavior_, di Python `IndexError`.
 
+<Callout type="info" title="Gaya rentang setengah terbuka">
+  Dua "kesalahan" di atas hanya salah jika janjinya "jawaban ada di indeks `lo` sampai `hi`". Banyak kode, termasuk `lower_bound` dan `bisect`, memakai janji lain: jawaban ada di `lo` sampai **sebelum** `hi`. Dengan janji itu, `hi = n`, `while (lo < hi)`, dan `hi = mid` justru benar. Yang salah adalah mencampur dua gaya, jadi saat memeriksa kode, cari dulu janji mana yang dipakai.
+</Callout>
+
 ### Menghitung `mid` dengan aman
 
 Rumus `(lo + hi) / 2` terlihat wajar, tetapi `lo + hi` bisa melewati batas `int` (sekitar 2,1 miliar) sebelum dibagi dua:

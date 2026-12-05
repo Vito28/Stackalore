@@ -734,7 +734,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Setiap pertukaran bubble sort membetulkan tepat satu pasangan yang terbalik, yaitu pasangan `i < j` dengan `data[i] > data[j]`. Karena itu banyak pertukarannya sama dengan banyak pasangan terbalik di data awal. Pada contoh 1, pasangan terbaliknya adalah (5, 1), (5, 3), (9, 1), (9, 6), (9, 3), dan (6, 3), tepat 6 pasangan. Jika syaratnya `>=`, contoh 2 akan menukar kedua angka 2 tanpa guna dan hasilnya menjadi 1.
+    Setiap pertukaran bubble sort membetulkan tepat satu pasangan yang terbalik, yaitu pasangan `i < j` dengan `data[i] > data[j]`. Karena itu banyak pertukarannya sama dengan banyak pasangan terbalik di data awal. Pada contoh 1, pasangan terbaliknya adalah (5, 1), (5, 3), (9, 1), (9, 6), (9, 3), dan (6, 3), tepat 6 pasangan. Jika syaratnya `>=`, contoh 2 menghasilkan 3, bukan 0: setiap putaran menukar kedua angka 2 tanpa guna, sehingga `adaTukar` selalu `true` dan perulangan tidak pernah berhenti lebih awal.
 
     ```cpp tab="C++" input="5\n5 9 1 6 3"
     #include <iostream>
