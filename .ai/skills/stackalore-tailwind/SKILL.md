@@ -1,3 +1,10 @@
+---
+name: stackalore-tailwind
+description: Konvensi kelas Tailwind CSS v4 untuk Stacklore — spasi, tipografi, border, hover, focus, motion, dark mode. Pakai bersama stackalore-components saat menulis atau merapikan kelas Tailwind.
+---
+
+> **Catatan Stacklore.** Skill ini menyebut proyeknya "FumaDocs"; maksudnya Stacklore. Token warna dan peran warna yang **benar-benar ada** didokumentasikan di `references/design-tokens.md` skill `stackalore-components`, dengan `src/app/global.css` sebagai sumber kebenaran. Palet visualisasi, kelas `viz-*` Tailwind, dan efek glow di bawah yang tidak ada di `global.css` adalah usulan, belum dipakai: ikuti `global.css`.
+
 # FumaDocs Tailwind CSS Skill
 
 ## Purpose

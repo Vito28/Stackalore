@@ -11,6 +11,7 @@
     "postinstall": "fumadocs-mdx",
     "lint": "eslint",
     "check:contoh": "node scripts/check-examples.mjs",
+    "ai:link": "node scripts/ai-link.mjs",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\""
   },
   "dependencies": {

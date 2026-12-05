@@ -1,0 +1,84 @@
+---
+paths:
+  - "content/**"
+  - "src/lib/references.ts"
+---
+
+# Sumber
+
+Satu-satunya daftar sumber Stacklore: situs, dokumentasi, buku, standar, dan modul kuliah. Aturan memakainya ada di [`rules/sumber.md`](sumber.md).
+
+## Status
+
+| Status | Artinya |
+| --- | --- |
+| `terdaftar` | Sudah ada di `src/lib/references.ts` dengan kunci yang sama. Boleh dipakai di frontmatter `sumber` |
+| `kandidat` | Sumber yang layak dipakai, tetapi **lisensinya belum dicek dari halaman resminya**. Cek, lalu daftarkan sebelum dikutip |
+| `internal` | Bahan kuliah tanpa lisensi terbuka. Hanya acuan silabus, tidak dikutip |
+
+Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh diadaptasi; `tidak` = hanya rujukan.
+
+## Umum dan C++
+
+| Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `cppreference` | cppreference.com | Kontributor cppreference.com | https://en.cppreference.com/ | CC BY-SA 3.0 (juga GFDL) | ya | terdaftar | Fakta bahasa dan pustaka standar C++ |
+| `python-docs` | Dokumentasi Python 3 | Python Software Foundation | https://docs.python.org/3/ | PSF License 2.0 (kode contoh 0BSD) | ya | terdaftar | Fakta bahasa dan pustaka standar Python |
+| `busbee` | Programming Fundamentals, 2nd Edition | Kenneth Leroy Busbee & Dave Braunschweig | https://eng.libretexts.org/Bookshelves/Computer_Science/Programming_and_Computation_Fundamentals/Programming_Fundamentals_(Busbee_and_Braunschweig) | CC BY-SA 4.0 | ya | terdaftar | Konsep dasar pemrograman |
+| `py4e` | Python for Everybody | Charles R. Severance | https://www.py4e.com/book | CC BY 4.0 | ya | terdaftar | Pengantar Python |
+| `think-python` | Think Python, 3rd Edition | Allen B. Downey | https://greenteapress.com/wp/think-python-3rd-edition/ | CC BY-NC-SA 4.0 (kode MIT) | tidak | terdaftar | Cara menjelaskan konsep dasar |
+| `mit-ocw-6096` | MIT OpenCourseWare 6.096: Introduction to C++ | Massachusetts Institute of Technology | https://ocw.mit.edu/courses/6-096-introduction-to-c-january-iap-2011/ | CC BY-NC-SA 4.0 | tidak | terdaftar | Cakupan dan urutan topik C++ |
+| `gcc-docs` | Using the GNU Compiler Collection (GCC) | Free Software Foundation | https://gcc.gnu.org/onlinedocs/gcc/ | GFDL 1.3 | tidak | terdaftar | Opsi compiler, pesan error |
+
+## Struktur data dan algoritma
+
+| Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `clrs` | Introduction to Algorithms, 4th Edition | Cormen, Leiserson, Rivest, Stein / MIT Press, 2022 | https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/ | Hak cipta penerbit | tidak | kandidat | Definisi formal, analisis kompleksitas, bukti |
+| `ods` | Open Data Structures | Pat Morin | https://opendatastructures.org/ | Cek di situs (CC BY) | cek | kandidat | Implementasi struktur data |
+| `wikipedia` | Wikipedia | Kontributor Wikipedia | https://en.wikipedia.org/ | CC BY-SA 4.0 | ya | kandidat | Hanya titik awal; fakta dicek ulang ke sumber primer |
+
+## Machine Learning
+
+| Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sklearn-docs` | scikit-learn User Guide | Pengembang scikit-learn | https://scikit-learn.org/stable/user_guide.html | Cek (BSD-3-Clause) | cek | kandidat | API dan perilaku algoritma ML klasik |
+| `numpy-docs` | NumPy Documentation | Pengembang NumPy | https://numpy.org/doc/stable/ | Cek (BSD-3-Clause) | cek | kandidat | Operasi array |
+| `pandas-docs` | pandas Documentation | Pengembang pandas | https://pandas.pydata.org/docs/ | Cek (BSD-3-Clause) | cek | kandidat | Pengolahan data tabel |
+| `islp` | An Introduction to Statistical Learning with Applications in Python | James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023 | https://www.statlearning.com/ | Hak cipta penerbit (PDF gratis) | tidak | kandidat | Regresi, klasifikasi, validasi, dasar statistik |
+| `mml` | Mathematics for Machine Learning | Deisenroth, Faisal, Ong / Cambridge University Press, 2020 | https://mml-book.github.io/ | Hak cipta penerbit (PDF gratis) | tidak | kandidat | Aljabar linear, kalkulus, probabilitas untuk ML |
+| `molnar-iml` | Interpretable Machine Learning | Christoph Molnar | https://christophm.github.io/interpretable-ml-book/ | Cek (CC BY-NC-SA) | tidak | kandidat | Interpretasi model klasifikasi |
+| `jurafsky-slp` | Speech and Language Processing, 3rd Edition (draft) | Dan Jurafsky & James H. Martin | https://web.stanford.edu/~jurafsky/slp3/ | Hak cipta penulis | tidak | kandidat | Text mining dan NLP konvensional |
+
+## Deep Learning
+
+| Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `d2l` | Dive into Deep Learning | Zhang, Lipton, Li, Smola | https://d2l.ai/ | Cek (teks CC BY-SA 4.0, kode MIT) | cek | kandidat | Penjelasan dan kode DNN, CNN, RNN, Transformer |
+| `pytorch-docs` | PyTorch Documentation | PyTorch Foundation | https://pytorch.org/docs/stable/ | Cek (BSD-3-Clause) | cek | kandidat | API PyTorch |
+| `goodfellow-dl` | Deep Learning | Goodfellow, Bengio, Courville / MIT Press, 2016 | https://www.deeplearningbook.org/ | Hak cipta penerbit | tidak | kandidat | Dasar teori, optimasi, regularisasi |
+| `prince-udl` | Understanding Deep Learning | Simon J. D. Prince / MIT Press, 2023 | https://udlbook.github.io/udlbook/ | Cek (CC BY-NC-ND) | tidak | kandidat | Intuisi visual dan matematika DL |
+| `vaswani-2017` | Attention Is All You Need | Vaswani et al., NeurIPS 2017 | https://arxiv.org/abs/1706.03762 | Cek lisensi arXiv | tidak | kandidat | Arsitektur Transformer |
+
+## Kriptografi
+
+| Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `boneh-shoup` | A Graduate Course in Applied Cryptography | Dan Boneh & Victor Shoup | https://toc.cryptobook.us/ | Hak cipta penulis | tidak | kandidat | Definisi keamanan, konstruksi kriptografi |
+| `hac` | Handbook of Applied Cryptography | Menezes, van Oorschot, Vanstone / CRC Press, 1996 | https://cacr.uwaterloo.ca/hac/ | Hak cipta penerbit | tidak | kandidat | Algoritma klasik dan dasar matematika |
+| `nist-fips-197` | FIPS 197: Advanced Encryption Standard (AES) | NIST | https://csrc.nist.gov/pubs/fips/197/final | Karya pemerintah AS (cek) | cek | kandidat | Spesifikasi AES |
+| `nist-fips-180-4` | FIPS 180-4: Secure Hash Standard | NIST | https://csrc.nist.gov/pubs/fips/180-4/upd1/final | Karya pemerintah AS (cek) | cek | kandidat | Spesifikasi SHA-2 |
+| `python-cryptography` | cryptography (pustaka Python) | Python Cryptographic Authority | https://cryptography.io/ | Cek (Apache 2.0 / BSD) | cek | kandidat | Contoh kode kriptografi yang aman |
+
+## Modul kuliah internal
+
+Acuan silabus saja. Lihat [`rules/sumber.md`](sumber.md#modul-kuliah-internal).
+
+| Folder | Pertemuan | Status |
+| --- | --- | --- |
+| `Modul Machine Learning/` | W01 Dasar ML & data science pipeline · W02 Business understanding · W03 Regresi · W04 Klasifikasi · W05 Ensemble, validasi, data tidak seimbang · W06 Reduksi dimensi · W07 Seleksi fitur, diagnosis model, analisis error · W09 ML probabilistik & berbasis margin · W11 Text mining & NLP konvensional · Panduan interpretasi model klasifikasi | internal |
+| `Modul Deep Learning/` | W01–W02 Pengenalan DL · W03–W05 DNN & optimasi · W06, W07, W09 CNN · W10 RNN · W11 Transformer & NLP | internal |
+
+## Cara menambah baris
+
+Isi semua kolom. Untuk buku cetak, tulis edisi, penerbit, dan tahun, dan pakai URL halaman penerbit atau situs buku. Kolom **Lisensi** diisi dari halaman lisensi resmi; selama belum dicek, tulis `Cek (<dugaan>)` dan status `kandidat`.

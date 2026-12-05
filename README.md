@@ -23,6 +23,7 @@ Lalu buka http://localhost:3000.
 | `npm run types:check` | Pemeriksaan tipe TypeScript dan frontmatter MDX |
 | `npm test` | Uji logika visualisasi (test runner bawaan Node, tanpa dependency tambahan) |
 | `npm run check:contoh` | Mengompilasi dan menjalankan semua contoh kode yang bisa dijalankan (butuh `g++` dan `python3`). Tambahkan nama berkas untuk memeriksa sebagian, misalnya `npm run check:contoh -- perulangan` |
+| `npm run ai:link` | Membuat ulang symlink pedoman agen AI dari `.ai/` (tambahkan `-- --check` untuk memeriksa saja) |
 
 Fitur **Tanya AI** membutuhkan `OPENROUTER_API_KEY` di berkas `.env.local`. Model bisa diganti lewat `OPENROUTER_MODEL`.
 
@@ -84,6 +85,27 @@ Aturan yang dipakai `src/lib/docs-tree.ts`: halaman di `/docs/<subjek>/<slug>` d
 5. Komponen interaktif khusus subjek (misalnya plot atau visualisasi jaringan saraf) ditaruh di `src/components/mdx/machine-learning/` atau `src/components/mdx/deep-learning/`, lalu didaftarkan di `src/components/mdx.tsx`.
 6. Tambahkan sumber baru (buku, kursus, dokumentasi pustaka) ke `src/lib/references.ts` sebelum dipakai di frontmatter `sumber`.
 7. Gambar diletakkan di samping berkas MDX yang memakainya, lalu dipanggil dengan path relatif (`![Grafik loss](./loss.png)`).
+
+## Pedoman untuk agen AI
+
+Pedoman untuk agen AI (Claude Code, Codex, dan lainnya) ditulis sekali di folder `.ai/`. Folder alat lain hanya berisi symlink ke sana:
+
+| Di `.ai/` | Dibaca lewat |
+| --- | --- |
+| `guidelines/AGENTS.md`: pedoman utama dan indeks | `AGENTS.md` (Codex), `CLAUDE.md` (Claude Code) |
+| `rules/`: aturan materi, sumber, glossary, daftar sumber | `.claude/rules/` |
+| `skills/`: `stackalore-components`, `stackalore-informasi`, `stackalore-source-code`, `stackalore-tailwind` | `.claude/skills/`, `.agents/skills/` (Codex) |
+
+`.codex/rules/stackalore.rules` bukan pedoman, melainkan daftar perintah pemeriksaan yang boleh dijalankan Codex tanpa meminta izin.
+
+Selalu ubah berkas di `.ai/`. Setelah menambah, mengganti nama, atau menghapus skill atau rule, jalankan `npm run ai:link`.
+
+**Windows.** Git di Windows menyimpan symlink sebagai berkas teks biasa, sehingga agen tidak menemukan pedomannya. Aktifkan Developer Mode (Settings → System → For developers), lalu jalankan:
+
+```bash
+git config core.symlinks true
+npm run ai:link
+```
 
 ## Playground
 

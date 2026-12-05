@@ -1,0 +1,29 @@
+# Codex command policy for Stacklore (Starlark).
+# This is NOT agent instructions: those live in .ai/ and reach Codex through
+# AGENTS.md and .agents/skills/. These rules only let the project's own check
+# commands run without an approval prompt. Rules load only when the project's
+# .codex/ layer is trusted.
+# Docs: https://learn.chatgpt.com/docs/agent-configuration/rules
+
+prefix_rule(
+    pattern = ["npm", "run", ["lint", "types:check", "check:contoh", "ai:link"]],
+    decision = "allow",
+    justification = "Project checks listed in .ai/guidelines/AGENTS.md",
+    match = [
+        "npm run lint",
+        "npm run types:check",
+        "npm run check:contoh -- percabangan",
+        "npm run ai:link -- --check",
+    ],
+    not_match = [
+        "npm run build",
+        "npm run dev",
+    ],
+)
+
+prefix_rule(
+    pattern = ["npm", "test"],
+    decision = "allow",
+    justification = "Unit tests for the visualization logic (node --test)",
+    match = ["npm test"],
+)

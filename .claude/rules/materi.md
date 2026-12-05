@@ -1,0 +1,1 @@
+../../.ai/rules/materi.md

@@ -1,0 +1,152 @@
+---
+paths:
+  - "content/**"
+---
+
+# Glossary
+
+Dua bagian: **istilah proyek** (kata yang dipakai tim dan kode Stacklore) dan **istilah teknis** (padanan Indonesia–Inggris yang dipakai di materi).
+
+## Istilah proyek
+
+| Istilah | Arti | Di kode |
+| --- | --- | --- |
+| **Subjek** | Satu seri belajar: C++, Machine Learning, Deep Learning, Kriptografi | Folder `content/docs/<subjek>/`, `src/lib/subjects.ts` |
+| **Modul** | Kelompok materi dalam satu subjek, misalnya Dasar, Struktur Data | Folder berkurung `(dasar)/` + `meta.json` |
+| **Materi** | Satu halaman pelajaran bernomor dalam alur belajar | `.mdx` di folder modul |
+| **Pendalaman** | Halaman penjelasan lanjutan, di luar alur bernomor | `content/docs/<subjek>/pendalaman/`, `<DeepDive kind="konsep">` |
+| **Pustaka** | Halaman referensi pustaka atau fungsi | `content/docs/<subjek>/pustaka/`, `<DeepDive kind="pustaka">` |
+| **Soal** | Satu latihan di bagian Latihan | `<Soal>` |
+| **Petunjuk** | Bantuan bertahap yang tersembunyi sampai dibuka | `<Petunjuk>` |
+| **Pembahasan** | Penjelasan dan kode jawaban soal | `<Pembahasan>` |
+| **Sumber** | Rujukan yang dipakai halaman | Frontmatter `sumber`, `src/lib/references.ts`, [`sources.md`](sources.md) |
+| **Rujukan** / **Diadaptasi** | Jenis pemakaian sumber: dibaca saja / sebagian isinya diambil lalu diubah | `jenis: rujukan` / `jenis: diadaptasi` |
+| **Visualisasi** | Animasi langkah demi langkah sebuah proses | `src/components/visualisasi/`, `<Visualisasi…>` |
+| **Langkah** | Satu keadaan dalam visualisasi: data, sorotan, kalimat penjelasan, baris pseudocode | Tipe `Step` di `src/lib/visualisasi/types.ts` |
+| **Kasus** | Data awal bawaan sebuah visualisasi (misalnya data acak, urut, terbalik) | Prop `kasus` |
+| **Peran warna** | Arti tetap setiap warna di visualisasi: `aktif`, `khusus`, `selesai`, `dibuang`, `error` | `data-role`, `--viz-*`; lihat [`design-tokens.md`](/.ai/skills/stackalore-components/references/design-tokens.md) |
+| **Playground** | Tempat menjalankan kode C++/Python di browser | `/playground`, `src/components/playground/` |
+| **Jalankan** | Tombol untuk menjalankan contoh kode di Playground | `run="cpp"`, `RunnableCodeBlock` |
+| **Tanya AI** | Fitur tanya-jawab tentang materi | `src/components/ai/`, `/api/chat` |
+| **Contoh** | Blok kode di materi; diperiksa `npm run check:contoh` | `scripts/check-examples.mjs` |
+
+## Aturan istilah teknis
+
+1. Saat **pertama kali** muncul di halaman: istilah Indonesia ditebalkan, istilah Inggris miring dalam kurung. Contoh: `**simpul** (_vertex_)`.
+2. Setelah itu, pakai istilah Indonesianya saja.
+3. Istilah di kolom **Tetap Inggris** tidak diterjemahkan, karena sudah lazim dan sama dengan nama di kode. Tulis biasa, tanpa huruf miring.
+4. Istilah baru: cek tabel di bawah dulu. Jika belum ada, pilih padanan yang dipakai KBBI atau buku teks Indonesia, lalu tambahkan barisnya di sini **pada commit yang sama**.
+
+## Tetap Inggris
+
+array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output
+
+## Dasar pemrograman
+
+| Indonesia | Inggris |
+| --- | --- |
+| kode sumber | source code |
+| pernyataan | statement |
+| kata kunci | keyword |
+| percabangan | branching / conditional |
+| perulangan | loop |
+| perulangan bersarang | nested loop |
+| perulangan tanpa akhir | infinite loop |
+| fungsi | function |
+| deklarasi (fungsi) | prototype |
+| anggota (struct) | member |
+| nilai bawaan | default |
+| tidak bisa diubah / bisa diubah | immutable / mutable |
+| bilangan tak bertanda | unsigned |
+| komplemen dua | two's complement |
+| meluap | overflow |
+| evaluasi malas | short-circuit |
+| operator penyisipan / ekstraksi | insertion / extraction operator |
+| alamat | address |
+| memori bocor | memory leak |
+| _undefined behavior_ (tetap Inggris, ditulis miring) | undefined behavior |
+
+## Struktur data dan algoritma
+
+| Indonesia | Inggris |
+| --- | --- |
+| atas (stack) | top |
+| antrean prioritas | priority queue |
+| tabrakan (hash) | collision |
+| kunci → nilai | key → value |
+| simpul (graph) | vertex |
+| sisi | edge |
+| bertetangga | adjacent |
+| berarah / tak berarah | directed / undirected |
+| berbobot | weighted |
+| derajat (masuk / keluar) | degree (in- / out-) |
+| jalur | path |
+| siklus | cycle |
+| terhubung / komponen | connected / component |
+| induk / anak | parent / child |
+| leluhur / keturunan | ancestor / descendant |
+| awalan | prefix |
+| mengurutkan / urutan naik / urutan turun | sorting / ascending / descending |
+| stabil (pengurutan) | stable |
+| pencarian linear / biner | linear / binary search |
+| batas bawah / batas atas | lower bound / upper bound |
+| tanda berhenti | sentinel |
+| kasus dasar | base case |
+| bagi, selesaikan, gabungkan | divide, conquer, combine |
+| dari atas ke bawah / dari bawah ke atas | top-down / bottom-up |
+| pemrograman dinamis | dynamic programming |
+| memoisasi | memoization |
+| pemangkasan | pruning |
+| kompleksitas waktu | time complexity |
+
+## Machine Learning (usulan, belum dipakai di materi)
+
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-validation, ensemble, pipeline, embedding, token
+
+| Indonesia | Inggris |
+| --- | --- |
+| fitur | feature |
+| label / target | label / target |
+| data latih / data uji / data validasi | training / test / validation set |
+| pembelajaran terawasi / tak terawasi | supervised / unsupervised learning |
+| regresi / klasifikasi / klasterisasi | regression / classification / clustering |
+| fungsi kerugian (pertama kali), lalu "loss" | loss function |
+| laju belajar | learning rate |
+| penurunan gradien | gradient descent |
+| hiperparameter | hyperparameter |
+| regularisasi | regularization |
+| reduksi dimensi | dimensionality reduction |
+| seleksi fitur | feature selection |
+| data tidak seimbang | imbalanced data |
+| matriks kebingungan | confusion matrix |
+| presisi / recall / akurasi | precision / recall / accuracy |
+
+## Deep Learning (usulan, belum dipakai di materi)
+
+| Indonesia | Inggris |
+| --- | --- |
+| jaringan saraf | neural network |
+| neuron | neuron |
+| lapisan (masukan, tersembunyi, keluaran) | layer (input, hidden, output) |
+| bobot / bias | weight / bias |
+| fungsi aktivasi | activation function |
+| propagasi maju / balik | forward / backpropagation |
+| epoch / batch | epoch / batch (tetap Inggris) |
+| konvolusi / filter / kernel | convolution / filter / kernel |
+| pooling | pooling (tetap Inggris) |
+| jaringan saraf berulang | recurrent neural network (RNN) |
+| mekanisme perhatian | attention mechanism |
+| penyetelan ulang | fine-tuning |
+
+## Kriptografi (usulan, belum dipakai di materi)
+
+| Indonesia | Inggris |
+| --- | --- |
+| enkripsi / dekripsi | encryption / decryption |
+| teks asli / teks sandi | plaintext / ciphertext |
+| kunci (simetris / asimetris) | key (symmetric / asymmetric) |
+| kunci publik / kunci privat | public key / private key |
+| fungsi hash | hash function |
+| tanda tangan digital | digital signature |
+| sandi geser | shift cipher / Caesar cipher |
+| serangan brute force | brute-force attack |
