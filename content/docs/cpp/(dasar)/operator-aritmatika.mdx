@@ -105,6 +105,21 @@ Untuk bilangan negatif, C++ dan Python bahkan memberi hasil berbeda:
 
 Kamu tidak perlu menghafal tabel ini. Cukup ingat bahwa **hasilnya bisa berbeda**, jadi berhati-hatilah saat memindahkan rumus yang melibatkan bilangan negatif dari satu bahasa ke bahasa lain.
 
+### Pembagian dengan nol
+
+Di matematika, 7 dibagi 0 tidak punya jawaban. Di program, pembagi nol biasanya datang dari input atau hasil hitungan, misalnya rata-rata dari 0 data. C++ dan Python menanganinya dengan cara berbeda:
+
+| Ekspresi | C++ | Python |
+| --- | --- | --- |
+| `7 / 0`, `7 % 0` (bilangan bulat) | _Undefined behavior_. Biasanya program langsung berhenti dengan pesan `Floating point exception` | Berhenti dengan `ZeroDivisionError` |
+| `7.0 / 0` (pecahan) | Tidak error: hasilnya <Term href="/docs/cpp/pendalaman/bilangan-pecahan#inf-dan-nan">`inf`</Term> (tak hingga), dan program berjalan terus | Berhenti dengan `ZeroDivisionError` |
+
+Pesan `Floating point exception` di C++ menyesatkan: penyebabnya justru pembagian **bilangan bulat**, dan pesan itu tidak menyebut baris mana yang salah. Kesalahan yang baru muncul saat program berjalan seperti ini disebut [runtime error](/docs/cpp/bahasa-pemrograman#sintaks-dan-semantik).
+
+<Callout type="error" title="Pastikan pembagi bukan nol sebelum membagi">
+  Jika pembagi berasal dari input atau hasil hitungan, periksa dulu bahwa nilainya bukan nol. Caranya dengan `if (jumlahSiswa != 0)` yang dipelajari di materi [Percabangan](/docs/cpp/percabangan), atau dengan [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit) di materi berikutnya.
+</Callout>
+
 ## Modulus (sisa bagi)
 
 Operator `%` menghasilkan **sisa** dari pembagian. Contohnya `17 % 5 = 2`, karena 17 = 5 × 3 + **2**.
@@ -257,6 +272,7 @@ Agar tidak bingung, biasakan menulis `x++` di barisnya sendiri. Dengan begitu pr
 
 - Operator aritmatika: `+`, `-`, `*`, `/`, `%`. Python menambah `//` dan `**`.
 - **C++: `int / int` menghasilkan `int`** (pecahan dibuang). Python: `/` selalu pecahan, `//` pembagian bulat.
+- **Pembagian dengan nol**: di C++ pembagian bilangan bulat biasanya membuat program berhenti, sedangkan `double` menghasilkan `inf`. Python selalu berhenti dengan `ZeroDivisionError`. Periksa pembagi sebelum membagi.
 - `%` menghasilkan sisa bagi. Berguna untuk cek genap/ganjil, kelipatan, dan memecah digit.
 - C++ tidak punya operator pangkat. Gunakan `pow()` dari `<cmath>`, dan ingat bahwa `^` adalah XOR.
 - Urutan operasi: kurung → (pangkat) → `*` `/` `%` → `+` `-`, dari kiri ke kanan. Pangkat `**` di Python dikerjakan dari kanan ke kiri.
