@@ -72,12 +72,13 @@ Perhatikan bahwa angkanya **dibulatkan**, bukan dipotong: `3.14159` menjadi `3.1
 
 ### Pengaturan ini menempel
 
-`fixed` dan `setprecision` berlaku untuk **semua** output berikutnya, sampai diubah lagi. Cukup tulis sekali di awal program. Untuk kembali ke format bawaan, gunakan `defaultfloat`:
+`fixed` dan `setprecision` berlaku untuk **semua** output berikutnya, sampai diubah lagi. Cukup tulis sekali di awal program. Untuk kembali ke format bawaan, gunakan `defaultfloat` **dan** kembalikan presisinya ke nilai bawaan, `setprecision(6)`. Tanpa `setprecision(6)`, presisi 2 tetap menempel:
 
 ```cpp
 cout << fixed << setprecision(2) << 1.5 << endl;   // 1.50
 cout << 2.0 << endl;                               // 2.00, masih menempel
-cout << defaultfloat << 2.0 << endl;               // 2
+cout << defaultfloat << 3.14159 << endl;           // 3.1, presisi 2 masih menempel
+cout << setprecision(6) << 3.14159 << endl;        // 3.14159, format bawaan
 ```
 
 ## Lebar kolom: `setw`

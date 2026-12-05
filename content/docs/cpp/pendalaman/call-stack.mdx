@@ -168,14 +168,20 @@ Call stack disebut "stack" karena memang bekerja dengan aturan LIFO: fungsi yang
 
 Struktur data `stack<int>` atau `vector<int>` justru menyimpan elemen-elemennya di **heap**. Yang berada di frame hanya "pegangan" kecilnya. Perbedaan ini terasa saat datanya besar:
 
-```cpp title="Array lokal: crash"
+```cpp title="Array lokal: crash" check="skip"
 #include <iostream>
 using namespace std;
 
 int main() {
     int data[10000000];             // ✗ 40 MB di call stack
-    data[0] = 1;
-    cout << data[0] << endl;        // tidak sempat tercetak
+    for (int i = 0; i < 10000000; i++) {
+        data[i] = 1;
+    }
+    long long jumlah = 0;
+    for (int i = 0; i < 10000000; i++) {
+        jumlah += data[i];
+    }
+    cout << jumlah << endl;         // tidak sempat tercetak
     return 0;
 }
 ```
@@ -187,8 +193,14 @@ using namespace std;
 
 int main() {
     vector<int> data(10000000);     // 40 MB di heap
-    data[0] = 1;
-    cout << data[0] << endl;        // 1
+    for (int i = 0; i < 10000000; i++) {
+        data[i] = 1;
+    }
+    long long jumlah = 0;
+    for (int i = 0; i < 10000000; i++) {
+        jumlah += data[i];
+    }
+    cout << jumlah << endl;         // 10000000
     return 0;
 }
 ```
