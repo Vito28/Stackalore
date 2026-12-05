@@ -145,3 +145,10 @@ Sengaja tidak perlu: automata/teori komputasi, rotasi AVL/red-black, OOP C++ lan
 3. ✅ **Diputuskan: diperbaiki sekarang** untuk temuan di rencana `design/plans/2026-12-05-perbaikan-review-cpp.md`; sisanya bersama materi baru. **Konsep sebelum diajarkan dan istilah glossary**: perbaiki sekarang, atau bersamaan dengan penulisan materi baru?
 4. ⏳ **Belum diputuskan.** **Materi baru prioritas tinggi** (berkas, exception, class, modul, pengujian): ditulis di seri C++ sebelum seri ML, atau sebagian dipindah ke awal seri ML sebagai "Python untuk ML"?
 5. ⏳ **Belum diputuskan.** **Exception di C++**: hanya Python yang bisa dijalankan, atau aktifkan exception di compiler Playground (perlu cek dukungan YoWASP Clang)?
+
+## 6. Status perbaikan lanjutan (2026-12-05)
+
+- **Semua temuan [kebenaran], [keterbacaan], [istilah], dan [aturan] di laporan g1–g8** sudah ditangani (commit `d012474`–`6c42968`), lalu diperiksa dua reviewer baru dan temuannya diperbaiki (`53e6ab3`, commit sesudahnya). Temuan "tidak ada `## Kesalahan yang sering terjadi`" diselesaikan menurut aturan baru di `.ai/rules/materi.md` langkah 4.
+- **Pola 2b–2d** selesai, kecuali `class` dan `import` di versi Python, yang menunggu materi baru (bagian 4).
+- **Belum dikerjakan:** usulan pendalaman (bagian 3) dan celah topik (bagian 4), serta keputusan 4 dan 5 di bagian 5.
+- **Sumber:** Knuth (TAOCP) dicatat sebagai `kandidat` di `.ai/rules/sources.md`. Belum bisa dipakai di frontmatter karena `src/lib/references.ts` hanya menerima lisensi terbuka.
