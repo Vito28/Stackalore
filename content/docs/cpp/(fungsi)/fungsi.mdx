@@ -244,7 +244,35 @@ tambah_satu(a)
 print(a)                         # tetap 5
 ```
 
-Cara yang dianjurkan: **kembalikan hasilnya dengan `return`**, lalu simpan di pemanggil (`a = tambahSatu(a);`). C++ juga punya cara agar fungsi bisa mengubah variabel asli, yaitu _pass by reference_.
+Cara yang dianjurkan: **kembalikan hasilnya dengan `return`**, lalu simpan di pemanggil. Fungsinya kini bertipe `int`, bukan `void`:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int tambahSatu(int x) {
+    return x + 1;                // kembalikan hasilnya
+}
+
+int main() {
+    int a = 5;
+    a = tambahSatu(a);           // simpan hasilnya kembali ke a
+    cout << a << endl;           // 6
+    return 0;
+}
+```
+
+```python tab="Python"
+def tambah_satu(x):
+    return x + 1                 # kembalikan hasilnya
+
+
+a = 5
+a = tambah_satu(a)               # simpan hasilnya kembali ke a
+print(a)                         # 6
+```
+
+C++ juga punya cara agar fungsi bisa mengubah variabel asli, yaitu _pass by reference_.
 
 <DeepDive href="/docs/cpp/pendalaman/pass-by-value-dan-reference" kind="konsep" title="Pass by value vs pass by reference">
   Kapan perlu tanda `&` agar fungsi bisa mengubah variabel pemanggil, misalnya untuk menukar dua nilai. Bagian tentang `vector` dan list Python di halaman itu akan lebih mudah dipahami setelah materi Array & Vector.

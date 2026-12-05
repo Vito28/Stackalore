@@ -26,11 +26,13 @@ Di [materi pertama](/docs/cpp/bahasa-pemrograman#sintaks-dan-semantik) kamu suda
 
 | Jenis | Kapan ketahuan | Contoh | Petunjuk yang didapat |
 | --- | --- | --- | --- |
-| **Compile error** / syntax error | Saat dikompilasi (C++) atau sebelum dijalankan (Python) | Lupa `;`, salah ketik nama variabel | Pesan error lengkap dengan nomor baris |
+| **Compile error** / syntax error | Saat dikompilasi (C++) atau sebelum dijalankan (Python) | Lupa `;` (C++), lupa `:` setelah `if` (Python) | Pesan error lengkap dengan nomor baris |
 | **Runtime error** | Saat program berjalan | Pembagian dengan nol, indeks di luar batas | Program berhenti mendadak, kadang tanpa keterangan |
 | **Logic error** | Tidak pernah ketahuan sendiri | Rumus salah, `<` seharusnya `<=` | **Tidak ada**, hasilnya hanya salah |
 
 Semakin ke bawah, semakin sulit ditemukan. Compile error justru yang paling "ramah", karena compiler memberi tahu letaknya.
+
+Satu kesalahan bisa jatuh ke jenis berbeda di tiap bahasa. Salah ketik nama variabel adalah compile error di C++, karena compiler memeriksa semua nama sebelum program dibuat. Python baru memeriksanya saat baris itu dijalankan, jadi kesalahan yang sama muncul sebagai runtime error `NameError`, dan baris yang tidak pernah dijalankan tidak akan ketahuan.
 
 ## Membaca pesan error C++
 
