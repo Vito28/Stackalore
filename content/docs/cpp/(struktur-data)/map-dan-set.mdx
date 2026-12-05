@@ -119,7 +119,12 @@ print(telepon.get("zaki"))              # None, tanpa error
 print(telepon.get("zaki", "-"))         # -, nilai cadangan jika kunci tidak ada
 ```
 
-`find` mengembalikan **posisi** pasangan yang ditemukan. Posisi ini bekerja mirip pointer di [Linked List](/docs/cpp/linked-list): isinya dibaca dengan `->`. Setiap isi map adalah pasangan, dengan `first` sebagai kunci dan `second` sebagai nilai. Jika kunci tidak ditemukan, `find` mengembalikan posisi khusus `telepon.end()`, yaitu "sesudah elemen terakhir". Kata `auto` meminta compiler menentukan tipe variabel `it` sendiri, karena nama tipe aslinya panjang sekali.
+Ada beberapa hal baru di versi C++. Baca satu per satu:
+
+1. `find` mengembalikan **posisi** pasangan yang ditemukan, bukan nilainya. Posisi seperti ini disebut **iterator**.
+2. Jika kunci tidak ditemukan, `find` mengembalikan posisi khusus `telepon.end()`, yaitu "sesudah elemen terakhir". Karena itu hasilnya selalu dibandingkan dengan `end()` dulu.
+3. Setiap isi map adalah **pasangan**: `first` adalah kuncinya dan `second` nilainya. Isi pasangan dibaca lewat posisi dengan `->`, seperti pointer di [Linked List](/docs/cpp/linked-list): `it->second`.
+4. `auto` meminta compiler menentukan tipe variabel `it` sendiri, karena nama tipe aslinya panjang sekali.
 
 | Tujuan | C++ | Python |
 | --- | --- | --- |

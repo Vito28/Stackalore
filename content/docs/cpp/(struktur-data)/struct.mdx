@@ -239,8 +239,8 @@ Cara membaca `kelas[i].nilai`: ambil elemen ke-`i` dari `kelas`, lalu ambil angg
 
 Menambah data ke vector berisi struct bisa langsung dengan kurung kurawal: `kelas.push_back({"Eka", 2305, 70});`. Padanannya di Python: `kelas.append(Mahasiswa("Eka", 2305, 70))`.
 
-<Callout type="info" title="Perulangan for-each menghasilkan salinan">
-  Di C++, `for (Mahasiswa m : kelas)` memberi `m` berupa **salinan** setiap elemen. Mengubah `m.nilai` di dalamnya tidak mengubah isi `kelas`. Di Python, `for m in kelas:` memberi nama untuk objek aslinya, jadi `m.nilai += 5` benar-benar mengubah data di dalam list.
+<Callout type="warning" title="Perulangan for-each menghasilkan salinan">
+  Di C++, `for (Mahasiswa m : kelas)` memberi `m` berupa **salinan** setiap elemen, jadi mengubah `m.nilai` tidak mengubah isi `kelas`. Untuk mengubah data aslinya, tambahkan `&`: `for (Mahasiswa& m : kelas)`. Di Python, `for m in kelas:` sudah memberi nama untuk objek aslinya, jadi `m.nilai += 5` langsung mengubah data di dalam list.
 </Callout>
 
 ## Struct sebagai parameter fungsi
