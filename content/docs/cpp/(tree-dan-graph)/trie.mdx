@@ -856,7 +856,7 @@ if (node.anak.count(c) == 0) {
 }
 ```
 
-Jika vector sudah penuh, `push_back` memindahkan semua elemennya ke tempat baru yang lebih besar, seperti dijelaskan di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>. Reference `node` masih menunjuk ke tempat lama yang sudah dibebaskan, jadi menulis lewat `node` adalah _undefined behavior_. Program bisa terlihat benar saat dicoba dengan sedikit kata, lalu rusak saat kata bertambah. Selalu tulis ulang `trie[p]` setelah `push_back`, seperti di `sisipkan`. Indeks tidak bermasalah, karena indeks 3 tetap berarti elemen ketiga di mana pun vector itu berada. Python juga tidak punya masalah ini, karena list hanya menyimpan rujukan ke objek `Node`, dan objeknya sendiri tidak ikut berpindah.
+Jika vector sudah penuh, `push_back` memindahkan semua elemennya ke tempat baru yang lebih besar, seperti dijelaskan di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>. Reference `node` masih menunjuk ke tempat lama yang sudah dibebaskan, jadi menulis lewat `node` adalah _undefined behavior_. Program bisa terlihat benar saat dicoba dengan sedikit kata, lalu rusak saat kata bertambah. Selalu tulis ulang `trie[p]` setelah `push_back`, seperti di `sisipkan`. Indeks tidak bermasalah, karena indeks 3 tetap berarti elemen keempat di mana pun vector itu berada. Python juga tidak punya masalah ini, karena list hanya menyimpan rujukan ke objek `Node`, dan objeknya sendiri tidak ikut berpindah.
 
 ## Rangkuman
 

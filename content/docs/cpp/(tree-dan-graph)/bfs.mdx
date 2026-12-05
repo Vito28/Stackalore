@@ -651,7 +651,7 @@ while len(q) > 0:
 
 Sekilas kode ini tampak wajar, tetapi sebuah simpul bisa masuk queue berkali-kali sebelum ia sempat keluar dan ditandai. Pada graph stasiun, simpul 6 bertetangga dengan 3 dan 5. Keduanya diproses sebelum 6 keluar, jadi 6 masuk queue dua kali. Simpul 8 bahkan masuk tiga kali. Urutan keluarnya menjadi `1 2 4 3 5 7 6 6 8 8 8`, sebelas kali untuk delapan simpul. Lebih buruk lagi, saat salinan simpul 6 diproses, simpul 8 belum ditandai, sehingga `dist[8]` ditimpa menjadi 4. Padahal jarak sebenarnya 3.
 
-Pada graph yang lebih padat, salinan ini berlipat ganda. Pada grid kosong 10 × 10 (100 sel), versi ini mengeluarkan 184.755 sel dari queue. Pada grid 15 × 15, lebih dari lima juta.
+Pada graph yang lebih padat, salinan ini berlipat ganda. Pada grid kosong 10 × 10 (100 sel), versi ini mengeluarkan 184.755 sel dari queue. Pada grid 15 × 15, lebih dari 155 juta.
 
 Perbaikannya: tandai simpul **tepat saat dimasukkan** ke queue, seperti pada algoritma di atas. Simpul awal juga ditandai sebelum masuk.
 

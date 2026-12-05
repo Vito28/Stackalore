@@ -764,6 +764,10 @@ Tidak ada siklus
 
 Pada graph contoh, DFS berjalan 1 → 2 → 4 → 3. Di simpul 2, tetangga 1 dilewati karena 1 adalah induknya. Di simpul 3, tetangga pertamanya adalah 1, yang sudah dikunjungi padahal induk 3 adalah 4. Berarti ada siklus 1 → 2 → 4 → 3 → 1. Simpul awal setiap komponen diberi induk 0, karena tidak ada simpul bernomor 0. Pemeriksaan induk ini mengandalkan asumsi tidak ada sisi kembar. Jika 1–2 muncul dua kali, kedua sisi itu sebenarnya membentuk siklus, tetapi akan dilewati.
 
+<Callout type="warning" title="Hanya untuk graph tak berarah">
+  Di graph berarah, menemukan simpul yang sudah dikunjungi belum tentu berarti ada siklus. Simpul itu bisa saja dikunjungi lewat cabang lain yang sudah selesai. Graph berarah butuh tiga status: belum dikunjungi, sedang di call stack, dan selesai. Siklus ada hanya jika DFS menemukan simpul yang **masih di call stack**. Cara ini dikerjakan di [Soal 9](#soal-9).
+</Callout>
+
 ## Kompleksitas DFS
 
 Setiap simpul ditandai dan diproses paling banyak sekali, dan setiap isi adjacency list diperiksa paling banyak sekali (setiap sisi tak berarah tercatat dua kali). Jadi total kerja DFS dengan adjacency list adalah **O(n + m)**: sebanding dengan banyak simpul ditambah banyak sisi. Untuk grid berukuran `r × c`, kerjanya O(r × c).
@@ -827,7 +831,7 @@ Di versi stack, simpul memang baru ditandai saat di-pop, sehingga simpul yang sa
 Setiap pemanggilan rekursif memakai sedikit ruang di call stack. Pada graph berbentuk rantai panjang (1–2, 2–3, 3–4, dan seterusnya), DFS dari simpul 1 menumpuk satu pemanggilan untuk setiap simpul sebelum ada yang selesai.
 
 - **Python** membatasi kedalaman rekursi sekitar 1000 pemanggilan. DFS rekursif pada rantai berisi 1000 simpul sudah berhenti dengan `RecursionError`.
-- **C++** tidak punya batas jumlah pemanggilan, tetapi ukuran call stack terbatas, biasanya 1 sampai 8 MB. Pada satu percobaan di Linux dengan stack 8 MB, DFS rekursif pada rantai 100.000 simpul sudah crash dengan `Segmentation fault`.
+- **C++** tidak punya batas jumlah pemanggilan, tetapi ukuran call stack terbatas, biasanya 1 sampai 8 MB. Pada satu percobaan di Linux dengan stack 8 MB, DFS rekursif pada rantai 1.000.000 simpul crash dengan `Segmentation fault`. Batas pastinya bergantung pada pengaturan compiler: tanpa optimasi, rantai 100.000 simpul pun sudah cukup untuk membuatnya crash.
 
 Untuk graph yang bisa sangat besar, pakai DFS dengan stack sendiri, atau BFS yang juga memakai perulangan. Latihan di bawah sengaja memakai graph kecil sehingga versi rekursif aman di kedua bahasa.
 

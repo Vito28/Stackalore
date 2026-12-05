@@ -993,7 +993,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Fungsi `hitungRentang` mengikuti pola "selesaikan kiri, selesaikan kanan, gabungkan", tetapi melewati subtree yang pasti berada di luar rentang. Pada contoh, di node 11 fungsi tidak turun ke kiri (karena `11 < 25`), dan di node 71 fungsi tidak turun ke kanan (karena `71 > 60`). Untuk tree besar, penghematan ini membuat banyak node tidak perlu dikunjungi sama sekali.
+    Fungsi `hitungRentang` mengikuti pola "selesaikan kiri, selesaikan kanan, gabungkan", tetapi melewati subtree yang pasti berada di luar rentang. Pada contoh, di node 23 fungsi tidak turun ke kiri (karena `23 < 25`), dan di node 71 fungsi tidak turun ke kanan (karena `71 > 60`). Untuk tree besar, penghematan ini membuat banyak node tidak perlu dikunjungi sama sekali.
 
     ```cpp tab="C++" input="8\n45 23 71 11 30 58 36 64\n25 60"
     #include <iostream>
