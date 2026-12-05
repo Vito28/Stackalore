@@ -577,7 +577,7 @@ Dengan `hi = n`, janji "jawaban ada di indeks `lo` sampai `hi`" sudah dilanggar 
   Dua kesalahan terakhir hanya salah untuk janji "jawaban ada di indeks `lo` sampai `hi`". Banyak kode, termasuk [`lower_bound` dan `bisect`](#versi-pustaka-lower_bound-upper_bound-dan-bisect), memakai janji "jawaban ada di `lo` sampai **sebelum** `hi`", sehingga `hi = n`, `while (lo < hi)`, dan `hi = mid` justru benar, sedangkan `lo = mid + 1` tetap wajib. Yang salah adalah mencampur dua gaya, jadi cari dulu janji mana yang dipakai kode itu.
 </Callout>
 
-### Menghitung `mid` dengan aman
+### `(lo + hi) / 2` yang bisa meluap
 
 Rumus `(lo + hi) / 2` terlihat wajar, tetapi `lo + hi` bisa melewati batas `int` (sekitar 2,1 miliar) sebelum dibagi dua:
 

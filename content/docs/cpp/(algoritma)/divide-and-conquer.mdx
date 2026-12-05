@@ -596,7 +596,7 @@ Jejak `pangkat(3, 13)`, dibaca dari bawah ke atas karena hasilnya naik dari kasu
 Hanya 5 panggilan, bukan 13 perkalian satu per satu. Karena `b` dibagi dua di setiap panggilan, banyak panggilannya sekitar log₂ b. Untuk b = 10¹⁸ cukup 61 panggilan.
 
 <Callout type="warning" title="Hasilnya cepat meluap">
-  `long long` hanya muat sampai sekitar 9,2 × 10¹⁸, jadi `pangkat(2, 63)` di C++ sudah meluap (_overflow_). Python tidak punya batas ini karena bilangan bulatnya bisa sebesar apa pun. Jika hasilnya bisa sebesar itu, ambil sisa baginya setelah setiap perkalian.
+  `long long` hanya muat sampai sekitar 9,2 × 10¹⁸, jadi `pangkat(2, 63)` di C++ sudah meluap (_overflow_). Python tidak punya batas ini karena bilangan bulatnya bisa sebesar apa pun. Karena itu soal pangkat biasanya hanya meminta sisa bagi hasilnya, seperti di bawah ini.
 </Callout>
 
 Karena hasilnya sangat besar, soal-soal pangkat biasanya meminta **sisa bagi** hasilnya dengan suatu `m`. Kuncinya adalah sifat (x × y) mod m = ((x mod m) × (y mod m)) mod m: ambil sisa bagi setelah **setiap** perkalian, sehingga angkanya tidak pernah lebih besar dari m². Kamu akan menulisnya di Soal 5. Python bahkan sudah menyediakannya: `pow(a, b, m)`.

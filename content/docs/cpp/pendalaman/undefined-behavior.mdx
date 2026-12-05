@@ -26,7 +26,7 @@ Mengapa C++ membiarkan hal ini? Demi kecepatan. Memeriksa setiap akses array ata
 
 ## Undefined behavior yang sudah kamu temui
 
-Banyak materi dan halaman pendalaman sudah menyinggung UB. Di bawah ini semuanya dikumpulkan dan dikelompokkan per jenis.
+Banyak materi dan halaman pendalaman sudah menyinggung UB. Di bawah ini yang paling sering ditemui dikumpulkan dan dikelompokkan per jenis.
 
 ### Bilangan
 
@@ -102,8 +102,10 @@ Sanitizer menambahkan pemeriksaan ke dalam program sehingga UB dilaporkan saat t
 g++ -g -fsanitize=address,undefined program.cpp -o program
 ```
 
-- `address` menangkap akses memori yang tidak sah, seperti indeks di luar batas, dereference `nullptr`, memakai memori yang sudah di-`delete`, mengambil dari wadah kosong, dan fungsi tanpa `return`.
-- `undefined` menangkap UB lain, seperti overflow `int` dan pembagian dengan nol.
+- `address` menangkap akses memori yang tidak sah, seperti indeks di luar batas, dereference `nullptr`, dan memakai memori yang sudah di-`delete`.
+- `undefined` menangkap UB lain, seperti overflow `int`, pembagian dengan nol, dan fungsi tanpa `return`.
+
+Mengambil dari wadah kosong sering tertangkap salah satunya, tetapi tidak selalu: `q.front()` pada queue kosong bisa lolos dari keduanya, jadi tetap periksa `empty()`.
 
 ### 3. Akses yang diperiksa: `.at()`
 

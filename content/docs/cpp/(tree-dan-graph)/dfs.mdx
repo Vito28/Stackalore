@@ -765,7 +765,7 @@ Tidak ada siklus
 Pada graph contoh, DFS berjalan 1 → 2 → 4 → 3. Di simpul 2, tetangga 1 dilewati karena 1 adalah induknya. Di simpul 3, tetangga pertamanya adalah 1, yang sudah dikunjungi padahal induk 3 adalah 4. Berarti ada siklus 1 → 2 → 4 → 3 → 1. Simpul awal setiap komponen diberi induk 0, karena tidak ada simpul bernomor 0. Pemeriksaan induk ini mengandalkan asumsi tidak ada sisi kembar. Jika 1–2 muncul dua kali, kedua sisi itu sebenarnya membentuk siklus, tetapi akan dilewati.
 
 <Callout type="warning" title="Hanya untuk graph tak berarah">
-  Cara ini hanya benar untuk graph tak berarah. Pada graph berarah, ia bisa menjawab "Ada siklus" padahal tidak ada. Graph berarah butuh cara lain, yang dikerjakan di [Soal 9](#soal-9).
+  Pada graph berarah, cara ini bisa salah ke dua arah: menjawab "Ada siklus" padahal tidak ada, atau melewatkan siklus 1 → 2 → 1 karena 1 dianggap induk. Graph berarah butuh cara lain, yang dikerjakan di [Soal 9](#soal-9).
 </Callout>
 
 ## Kompleksitas DFS
