@@ -62,7 +62,7 @@ Keputusan per subjek:
 
 | Subjek | Bahasa contoh |
 | --- | --- |
-| C++ | C++ dan Python berpasangan. Contoh `try`/`catch` C++ diberi `run="none"` karena Playground mengompilasi dengan `-fno-exceptions`; versi Python-nya tetap bisa dijalankan |
+| C++ | C++ dan Python berpasangan. Contoh `try`/`catch` C++ diberi `run="none"` karena Playground dan `check:contoh` mengompilasi dengan `-fno-exceptions`; itu mematikan tombol Jalankan untuk seluruh pasangan tab, jadi versi Python yang perlu dijalankan ditulis lagi sebagai blok `python run="python"` tersendiri |
 | Machine Learning, NLP | Python saja (NumPy, pandas, scikit-learn). Lihat bagian "Contoh Python saja" di skill `stackalore-source-code` |
 | Deep Learning | Belum diputuskan |
 
