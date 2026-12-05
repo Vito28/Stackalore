@@ -8,6 +8,7 @@
  * Policy (see /lisensi): text may only be ADAPTED from sources whose license is
  * compatible with CC BY-SA 4.0 (CC BY, CC BY-SA, PSF/0BSD, MIT). Sources with a
  * NonCommercial clause or without an open license are used as references only.
+ * Copyrighted books use 'Hak cipta': no license page to link, never adaptable.
  */
 
 export const licenses = {
@@ -19,6 +20,7 @@ export const licenses = {
   'GFDL 1.3': { url: 'https://www.gnu.org/licenses/fdl-1.3.html', adaptable: false },
   MIT: { url: 'https://opensource.org/license/mit', adaptable: true },
   'MIT-0': { url: 'https://opensource.org/license/mit-0', adaptable: true },
+  'Hak cipta': { url: undefined, adaptable: false },
 } as const;
 
 export type LicenseName = keyof typeof licenses;
@@ -46,6 +48,12 @@ export const references = {
     url: 'https://docs.python.org/3/',
     license: 'PSF License 2.0',
     licenseNote: 'kode contoh juga berlisensi Zero-Clause BSD',
+  },
+  'knuth-taocp': {
+    title: 'The Art of Computer Programming, Vol. 1: Fundamental Algorithms, 3rd Edition',
+    author: 'Donald E. Knuth / Addison-Wesley, 1997',
+    url: 'https://www-cs-faculty.stanford.edu/~knuth/taocp.html',
+    license: 'Hak cipta',
   },
   busbee: {
     title: 'Programming Fundamentals, 2nd Edition',

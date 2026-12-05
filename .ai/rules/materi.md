@@ -58,7 +58,15 @@ sumber:                                  # wajib jika ada sumber yang dirujuk; a
 
 Setiap contoh kode ditulis berpasangan **C++ dan Python**. Aturan lengkapnya (tab, tombol Jalankan, `input`, `check`, `run`) ada di skill `stackalore-source-code`.
 
-Subjek Machine Learning dan Deep Learning boleh hanya memakai Python jika C++ tidak masuk akal untuk topiknya (misalnya NumPy, scikit-learn, PyTorch). Putuskan per subjek, lalu catat keputusannya di `index.mdx` subjek dan di berkas ini.
+Keputusan per subjek:
+
+| Subjek | Bahasa contoh |
+| --- | --- |
+| C++ | C++ dan Python berpasangan. Contoh `try`/`catch` C++ diberi `run="none"` karena Playground mengompilasi dengan `-fno-exceptions`; versi Python-nya tetap bisa dijalankan |
+| Machine Learning, NLP | Python saja (NumPy, pandas, scikit-learn). Lihat bagian "Contoh Python saja" di skill `stackalore-source-code` |
+| Deep Learning | Belum diputuskan |
+
+Seri Machine Learning dibuka dengan materi "Python untuk ML" (comprehension, `enumerate`, `zip`, `lambda`, NumPy, pandas). Seri C++ tetap memuat berkas, exception, class, modul, dan pengujian dalam kedua bahasa.
 
 ## Catatan, peringatan, dan bacaan lanjutan
 

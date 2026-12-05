@@ -67,7 +67,28 @@ n = int(input())
 | Potongan tanpa `int main` | (tidak perlu apa-apa; tidak bisa dijalankan) |
 | Kode di `<Pembahasan>` | Program utuh dengan `input` dari contoh input soal. `npm run check:contoh -- --fill-soal` bisa mengisinya |
 
-**Selesai jika:** `npm run check:contoh -- <nama-berkas>` lolos untuk setiap berkas yang diubah: semua contoh terkompilasi, berjalan tanpa error, output C++ = Python, dan output soal sesuai `Contoh output`.
+### Contoh Python saja (Machine Learning, NLP)
+
+Subjek yang hanya memakai Python menulis satu blok tanpa `tab`, dengan `run="python"`. Blok itu mendapat tombol Jalankan, dan `check:contoh` menjalankannya (batas 30 detik). Tulis output-nya tepat sesudahnya sebagai blok `txt` berjudul `Output`; `check:contoh` membandingkannya.
+
+````mdx
+```python run="python"
+import numpy as np
+nilai = np.array([70, 85, 90])
+print(nilai.mean())
+```
+
+```txt title="Output"
+81.66666666666667
+```
+````
+
+- Pustaka yang boleh dipakai: yang tersedia di Pyodide (Playground memuatnya otomatis dari `import`) **dan** terpasang di `python3` lokal: NumPy, pandas, scikit-learn, SciPy. Hindari matplotlib di blok yang dijalankan; grafik dibuat dengan komponen visualisasi atau tabel.
+- Data dibuat di dalam kode atau dimuat dari dataset bawaan scikit-learn (`load_iris`, dan sejenisnya). Tidak ada unduhan berkas atau korpus dari internet, karena Playground dan `check:contoh` tidak bisa mengaksesnya.
+- Hasil acak harus tetap: beri `random_state` / `np.random.default_rng(42)`.
+- Output yang memang bisa berbeda antarversi pustaka: `check="no-compare"`, dan jangan tulis blok `Output`.
+
+**Selesai jika:** `npm run check:contoh -- <nama-berkas>` lolos untuk setiap berkas yang diubah: semua contoh terkompilasi, berjalan tanpa error, output C++ = Python, output soal sesuai `Contoh output`, dan output contoh Python saja sesuai blok `Output`.
 
 ## B. Kode situs
 

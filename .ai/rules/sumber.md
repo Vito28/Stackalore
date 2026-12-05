@@ -59,7 +59,7 @@ Folder `Modul Machine Learning/` dan `Modul Deep Learning/` berisi bahan kuliah 
 
 1. Cari halaman lisensi sumbernya sendiri (bukan dari ingatan atau blog lain). Catat URL halaman lisensi itu.
 2. Tambahkan baris di [`sources.md`](sources.md) pada tabel subjeknya: kunci, judul, penulis, edisi/tahun, URL, lisensi, status, dan kegunaan.
-3. Jika akan dikutip di halaman, tambahkan entri ke `references` di `src/lib/references.ts` dengan kunci yang sama. Jika lisensinya belum ada di `licenses`, tambahkan dulu dan tentukan `adaptable` (hanya `true` jika kompatibel dengan CC BY-SA 4.0).
+3. Jika akan dikutip di halaman, tambahkan entri ke `references` di `src/lib/references.ts` dengan kunci yang sama. Buku dan makalah tanpa lisensi terbuka memakai lisensi `'Hak cipta'` (hanya bisa `rujukan`). Jika lisensinya belum ada di `licenses`, tambahkan dulu dan tentukan `adaptable` (hanya `true` jika kompatibel dengan CC BY-SA 4.0).
 4. Ubah status di `sources.md` menjadi `terdaftar`.
 5. Jalankan `npm run types:check`.
 

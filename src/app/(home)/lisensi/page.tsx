@@ -265,14 +265,18 @@ export default function LicensePage() {
                       <span className="rounded-full border px-2 py-px text-fd-muted-foreground">
                         {info.adapted ? 'Diadaptasi' : 'Rujukan'}
                       </span>
-                      <a
-                        href={licenses[reference.license].url}
-                        target="_blank"
-                        rel="noopener noreferrer license"
-                        className="rounded-full border px-2 py-px text-fd-muted-foreground hover:text-fd-foreground"
-                      >
-                        {reference.license}
-                      </a>
+                      {licenses[reference.license].url ? (
+                        <a
+                          href={licenses[reference.license].url}
+                          target="_blank"
+                          rel="noopener noreferrer license"
+                          className="rounded-full border px-2 py-px text-fd-muted-foreground hover:text-fd-foreground"
+                        >
+                          {reference.license}
+                        </a>
+                      ) : (
+                        <span className="rounded-full border px-2 py-px text-fd-muted-foreground">{reference.license}</span>
+                      )}
                     </div>
                   </div>
                   <p className="mt-3 text-xs leading-6 text-fd-muted-foreground">

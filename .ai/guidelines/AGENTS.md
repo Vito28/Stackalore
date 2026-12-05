@@ -9,8 +9,9 @@ Situs belajar pemrograman dan computer science **berbahasa Indonesia** untuk pem
 | Subjek | Folder | Status |
 | --- | --- | --- |
 | C++ (dasar pemrograman, struktur data, algoritma) | `content/docs/cpp/` | Tersedia |
-| Machine Learning | `content/docs/machine-learning/` | Segera hadir |
+| Machine Learning | `content/docs/machine-learning/` | Sedang ditulis |
 | Deep Learning | `content/docs/deep-learning/` | Segera hadir |
+| Natural Language Processing | `content/docs/nlp/` | Sedang ditulis |
 | Kriptografi | `content/docs/kriptografi/` | Segera hadir |
 
 Folder `Modul Machine Learning/` dan `Modul Deep Learning/` berisi bahan kuliah: acuan urutan topik, **bukan untuk disalin** (lihat `.ai/rules/sumber.md`).
