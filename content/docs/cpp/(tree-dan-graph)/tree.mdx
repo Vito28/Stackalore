@@ -64,12 +64,12 @@ Setiap elemen tree disebut **node**, sama seperti di linked list. Bedanya, sebua
 | **Sisi** (_edge_) | Garis yang menghubungkan dua node | `A-B`, `D-G`, dan seterusnya |
 | **Induk** (_parent_) | Node yang tepat berada di atas sebuah node | `D` adalah induk dari `G` |
 | **Anak** (_child_) | Node yang tepat berada di bawah sebuah node | `E` dan `F` adalah anak dari `B` |
-| **Sibling** (saudara) | Node-node yang induknya sama | `B`, `C`, `D` bersaudara, begitu juga `H` dan `I` |
-| **Leaf** (daun) | Node yang tidak punya anak | `E`, `F`, `C`, `H`, `I` |
+| **Saudara** (_sibling_) | Node-node yang induknya sama | `B`, `C`, `D` bersaudara, begitu juga `H` dan `I` |
+| **Daun** (_leaf_) | Node yang tidak punya anak | `E`, `F`, `C`, `H`, `I` |
 | **Subtree** | Sebuah node beserta semua node di bawahnya | Subtree dengan root `D` berisi `D`, `G`, `H`, `I` |
-| **Depth** (kedalaman) | Banyak sisi dari root ke node itu | Kedalaman `A` = 0, `G` = 2, `H` = 3 |
+| **Kedalaman** (_depth_) | Banyak sisi dari root ke node itu | Kedalaman `A` = 0, `G` = 2, `H` = 3 |
 | **Level** | Kumpulan node yang kedalamannya sama, dihitung mulai 0 | Level 2 berisi `E`, `F`, `G` |
-| **Height** (tinggi) | Banyak sisi pada jalur terpanjang dari node itu **turun** ke sebuah daun | Tinggi `D` = 2, `B` = 1, setiap daun = 0 |
+| **Tinggi** (_height_) | Banyak sisi pada jalur terpanjang dari node itu **turun** ke sebuah daun | Tinggi `D` = 2, `B` = 1, setiap daun = 0 |
 
 Node-node di jalur dari root sampai induk sebuah node disebut **leluhur** (_ancestor_) node itu. Leluhur `H` adalah `G`, `D`, dan `A`. Sebaliknya, semua node di bawah sebuah node adalah **keturunannya** (_descendant_).
 
@@ -540,6 +540,14 @@ Kasus dasarnya tersembunyi. Pada daun, kedua `if` bernilai salah, sehingga fungs
 
 Setiap fungsi di bagian ini mengunjungi setiap node tepat satu kali, jadi waktunya sebanding dengan banyak node, yaitu O(n). Notasi ini dibahas di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>.
 
+<Callout type="warning" title="Tree miring membuat rekursi sangat dalam">
+  Tree miring, misalnya 100.000 node yang masing-masing hanya punya anak kanan, membuat rekursi sedalam 100.000 panggilan. C++ bisa crash karena _stack overflow_, sedangkan Python berhenti dengan `RecursionError` karena batas bawaannya sekitar 1000 panggilan. Batasan `n` di soal Latihan dibuat cukup kecil agar aman, tetapi untuk tree yang sangat dalam, ganti rekursi dengan perulangan dan stack.
+</Callout>
+
+<DeepDive href="/docs/cpp/pendalaman/call-stack" kind="konsep" title="Call stack">
+  Apa yang terjadi di memori setiap kali fungsi dipanggil, kenapa rekursi yang terlalu dalam membuat program crash, dan cara mengganti rekursi dengan perulangan dan stack.
+</DeepDive>
+
 ## Membebaskan memori tree
 
 Setiap node dibuat dengan `new`, jadi di C++ setiap node harus di-`delete`. Seperti pada contoh tiga node tadi, urutannya penting: kedua subtree dihapus lebih dulu, baru node itu sendiri. Itu tepat urutan postorder.
@@ -803,7 +811,7 @@ if (root->left->data > root->data) {
     // ...
 }
 
-// ✓ periksa dulu, short-circuit mencegah bagian kanan dijalankan
+// ✓ periksa dulu; evaluasi malas (short-circuit) membuat bagian kanan tidak dijalankan
 if (root->left != nullptr && root->left->data > root->data) {
     // ...
 }
@@ -821,21 +829,25 @@ int banyakNode(Node* root) {
 
 Rekursi ini terus turun sampai bertemu anak `nullptr` di bawah sebuah daun, lalu panggilan berikutnya membaca `nullptr->left`. Untungnya, `g++ -Wall` biasanya sudah curiga dan memberi peringatan `infinite recursion detected`. Jadikan tree kosong sebagai kasus dasar dan tulis paling awal. Dengan begitu, node yang hanya punya satu anak, daun, maupun tree yang benar-benar kosong semuanya tertangani.
 
-### Memory leak dan urutan `delete` yang salah
+### Memori bocor dan urutan `delete` yang salah
 
-Lupa memanggil `hapusTree` membuat semua node bocor (_memory leak_). Menghapus induk sebelum anak-anaknya membuat program membaca memori yang sudah dibebaskan. Keduanya tidak selalu terlihat saat program dicoba.
+```cpp
+// ✗ node dihapus sebelum anak-anaknya
+void hapusTree(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    delete root;
+    hapusTree(root->left);       // ✗ membaca node yang sudah di-delete
+    hapusTree(root->right);
+}
+```
+
+Setelah `delete root`, isi node itu sudah tidak sah, tetapi baris berikutnya masih membaca `root->left` dan `root->right`. Kesalahan lainnya, yaitu lupa memanggil `hapusTree` sama sekali, membuat semua node bocor (_memory leak_). Keduanya tidak selalu terlihat saat program dicoba. Hapus kedua subtree lebih dulu, baru node itu sendiri, seperti `hapusTree` di bagian [Membebaskan memori tree](#membebaskan-memori-tree).
 
 <Callout title="Minta compiler membantu">
   Kompilasi dengan `g++ -std=c++17 -fsanitize=address,undefined -g program.cpp`. Program akan berhenti dengan laporan yang jelas jika mengakses `nullptr`, memakai node yang sudah di-`delete`, atau lupa membebaskan node (dicek saat program selesai).
 </Callout>
-
-### Tree yang terlalu dalam
-
-Setiap panggilan rekursif memakai sedikit tempat di _call stack_. Tree yang miring, misalnya 100.000 node yang masing-masing hanya punya anak kanan, membuat rekursi sedalam 100.000 panggilan. Di C++ ini bisa menyebabkan _stack overflow_, dan Python menolak dengan `RecursionError` karena batas bawaannya sekitar 1000 panggilan. Untuk tree yang seimbang, kedalamannya jauh lebih kecil, sehingga masalah ini jarang muncul. Batasan `n` di soal Latihan dibuat cukup kecil agar aman.
-
-<DeepDive href="/docs/cpp/pendalaman/call-stack" kind="konsep" title="Call stack">
-  Apa yang terjadi di memori setiap kali fungsi dipanggil, kenapa rekursi yang terlalu dalam membuat program crash, dan cara mengganti rekursi dengan perulangan dan stack.
-</DeepDive>
 
 ## Rangkuman
 
@@ -2020,7 +2032,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Fungsi `bangun` menerima posisi awal di kedua urutan dan banyak elemen bagian tree yang sedang dibangun. Kasus dasarnya bagian kosong (0 elemen), yang menghasilkan `nullptr`. Pada contoh pertama, root-nya 12. Di inorder, 12 berada di posisi 4, jadi subtree kiri berisi 4 elemen (`3 7 40 25`) dan subtree kanan berisi 2 elemen (`30 18`). Preorder subtree kiri adalah 4 elemen sesudah 12, yaitu `7 3 25 40`, dan sisanya `30 18` milik subtree kanan.
+    Fungsi `bangun` menerima posisi awal di kedua urutan dan banyak elemen bagian tree yang sedang dibangun. Kasus dasarnya bagian kosong (0 elemen), yang menghasilkan `nullptr`. Pada contoh pertama, root-nya 12. Di inorder, 12 berada di indeks 4 (dihitung dari 0), jadi subtree kiri berisi 4 elemen (`3 7 40 25`) dan subtree kanan berisi 2 elemen (`30 18`). Preorder subtree kiri adalah 4 elemen sesudah 12, yaitu `7 3 25 40`, dan sisanya `30 18` milik subtree kanan.
 
     Syarat "semua data berbeda" penting. Jika ada data kembar, posisi root di inorder bisa ambigu, dan tree-nya tidak selalu bisa ditentukan secara pasti.
 
