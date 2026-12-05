@@ -38,7 +38,7 @@ sumber:                                  # wajib jika ada sumber yang dirujuk; a
 1. **Pembuka tanpa judul** atau `## <masalah yang ingin dipecahkan>`: hubungkan dengan materi sebelumnya (beri tautan), lalu tunjukkan masalah yang membuat konsep ini dibutuhkan.
 2. **Konsep satu per satu**, masing-masing di bawah `##`. Urutan di tiap bagian: contoh konkret → kode → penjelasan apa yang terjadi → tabel perbandingan C++/Python jika berbeda.
 3. **Visualisasi** (jika konsepnya berupa proses): tepat setelah penjelasan atau tabel trace-nya. Lihat [`../components/visualisasi.md`](/.ai/skills/stackalore-components/references/visualisasi.md).
-4. **`## Kesalahan yang sering terjadi`**: setiap kesalahan di bawah `###`, berisi kode yang salah (ditandai `// ✗`), akibatnya, dan perbaikannya.
+4. **Jebakan dan kesalahan umum.** Setiap jebakan, di mana pun letaknya, wajib punya kode yang salah (ditandai `// ✗` / `# ✗`), akibatnya, dan perbaikannya. Jebakan yang terkait satu konsep boleh berada di bagian konsep itu. Jika halaman punya **3 jebakan atau lebih**, kumpulkan di `## Kesalahan yang sering terjadi` (satu `###` per kesalahan) tepat sebelum Rangkuman.
 5. **`## Rangkuman`**: daftar poin. Satu poin = satu hal yang harus diingat pembaca. Istilah kunci ditebalkan.
 6. **`## Latihan`**: lihat bagian [Latihan](#latihan).
 

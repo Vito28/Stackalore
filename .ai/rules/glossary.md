@@ -39,7 +39,7 @@ Dua bagian: **istilah proyek** (kata yang dipakai tim dan kode Stacklore) dan **
 
 ## Tetap Inggris
 
-array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output
+array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output, iterator, bucket, rehash, load factor, separate chaining, open addressing, successor, complete binary tree, sift up, sift down, adjacency list, adjacency matrix, flood fill, _dangling pointer_ (ditulis miring)
 
 ## Dasar pemrograman
 
@@ -85,6 +85,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | terhubung / komponen | connected / component |
 | induk / anak | parent / child |
 | leluhur / keturunan | ancestor / descendant |
+| urutan topologis | topological order |
 | awalan | prefix |
 | mengurutkan / urutan naik / urutan turun | sorting / ascending / descending |
 | stabil (pengurutan) | stable |

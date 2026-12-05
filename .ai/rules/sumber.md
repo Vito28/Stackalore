@@ -14,7 +14,7 @@ Materi Stacklore boleh bersumber dari situs, dokumentasi resmi, buku, makalah, d
 | --- | --- | --- |
 | [`sources.md`](sources.md) | Daftar lengkap semua sumber: terdaftar, kandidat, dan modul internal, beserta lisensi dan kegunaannya | **Setiap kali** sebuah sumber dipakai atau dipertimbangkan |
 | `src/lib/references.ts` | Data sumber yang dikutip di halaman (judul, penulis, URL, lisensi). Dipakai build dan halaman `/lisensi` | Sebelum sumber dicantumkan di frontmatter halaman |
-| Frontmatter `sumber` di halaman MDX | Sumber yang dirujuk halaman itu, sampai ke bab atau halaman spesifik | Di setiap halaman yang merujuk sumber |
+| Frontmatter `sumber` di halaman MDX | Sumber yang dirujuk halaman itu, sampai ke bab atau halaman spesifik. Ditampilkan di halaman `/lisensi`; kotak "Atribusi" di bawah halaman hanya muncul untuk sumber `diadaptasi` | Di setiap halaman yang merujuk sumber |
 
 Ketiganya harus selaras: kunci `ref` di frontmatter ada di `references.ts`, dan setiap entri `references.ts` ada di `sources.md` dengan kunci yang sama.
 

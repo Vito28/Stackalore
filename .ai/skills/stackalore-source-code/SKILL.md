@@ -49,6 +49,7 @@ n = int(input())
 | Header | `#include` satu per satu sesuai kebutuhan + `using namespace std;` | – |
 | Output | `cout << ... << endl;` | `print(...)` |
 | Fitur bahasa | Hanya yang sudah diajarkan di materi itu atau sebelumnya | Sama |
+| Exception | C++ dikompilasi dengan `-fno-exceptions` (Playground dan `check:contoh`), jadi blok berisi `try`/`catch`/`throw` diberi `run="none"` | Boleh dan bisa dijalankan |
 
 - Tanda `// ✗` / `# ✗` menandai baris yang salah dalam contoh kesalahan; `// ✓` / `# ✓` untuk versi benarnya.
 - Data contoh kecil dan bermakna (nilai ujian, nama, harga), cukup untuk ditelusuri dengan tangan.

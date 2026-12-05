@@ -9,3 +9,4 @@ Spesifikasi UI/UX awal yang dipakai saat merancang tampilan Stacklore. Berkas di
 | `cpp/welcome.md` | Rancangan halaman sambutan seri C++ |
 | `cpp/learning-path.md` | Rancangan halaman alur belajar seri C++ |
 | `visualisasi.md` | Spesifikasi visualisasi interaktif algoritma & struktur data (prototipe Stack lebih dulu) |
+| `review/cpp-kualitas.md` | Review kualitas seri C++ (Desember 2026): kesalahan isi, kedalaman, kelengkapan. Rincian per kelompok di `review/cpp/` |

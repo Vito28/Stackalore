@@ -44,7 +44,7 @@ Halaman `/docs` memakai tata letak Fumadocs (`src/app/docs/layout.tsx`), bukan `
 | --- | --- |
 | `LessonList` | Daftar materi bernomor per subjek (juga dipakai di MDX) |
 | `SubjectGrid` | Kartu pilihan subjek, dibaca dari `src/lib/subjects.ts` |
-| `PageSources` | Daftar sumber di bawah halaman, dibaca dari frontmatter `sumber`. Otomatis; jangan ditulis manual |
+| `PageSources` | Kotak "Atribusi" di bawah halaman, **hanya** jika frontmatter `sumber` punya entri `jenis: diadaptasi`. Sumber rujukan tidak tampil di halaman; semuanya dikumpulkan di `/lisensi`. Otomatis; jangan ditulis manual |
 | `ReadingHistoryTracker`, `useReadingHistory` | Riwayat halaman yang dibaca (dipakai `BackToLesson`) |
 
 ## Playground (`src/components/playground/`)
