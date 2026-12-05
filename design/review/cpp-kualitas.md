@@ -35,25 +35,25 @@ Tidak ada temuan **kritis**.
 
 ## 1. Kesalahan isi yang terverifikasi (perbaiki semua)
 
-| # | Lokasi | Masalah | Perbaikan |
-| --- | --- | --- | --- |
-| 1 | `(fungsi)/fungsi.mdx:247` | Menganjurkan `a = tambahSatu(a);`, padahal `tambahSatu` di atasnya `void`; baris itu tidak terkompilasi | Tunjukkan versi `int tambahSatu(int x) { return x + 1; }` |
-| 2 | `(debugging)/membaca-error-dan-debugging.mdx:29` | Salah ketik nama variabel disebut ketahuan "sebelum dijalankan" di Python | Di Python itu `NameError` saat baris dijalankan (runtime). Pisahkan contoh per bahasa |
-| 3 | `(dasar)/operator-aritmatika.mdx:199`, `:259` | "Prioritas sama → kiri ke kanan" tidak berlaku untuk `**`: `2 ** 3 ** 2` = 512, `-2 ** 2` = -4 | Tambahkan pengecualian `**` (dari kanan, lebih kuat dari minus di depan) |
-| 4 | `(dasar)/operator-aritmatika.mdx:116` | "`1` berarti ganjil": di C++ `-3 % 2` = `-1` | Ajarkan `n % 2 != 0` untuk ganjil, beri catatan bilangan negatif |
-| 5 | `(dasar)/variabel-dan-tipe-data.mdx:40` | "Pengisian nilai pertama kali disebut inisialisasi", tetapi `umur = 19;` di bawahnya disebut penugasan | Inisialisasi = memberi nilai **saat dideklarasikan** |
-| 6 | `(pengenalan)/algoritma-dan-flowchart.mdx:36` | Contoh "effective" ("tuliskan semua bilangan prima") sebenarnya melanggar "finite" | Ganti, misalnya "bagi dengan bilangan yang paling mendekati nol" atau "tebak angka yang dipikirkan teman" |
-| 7 | `(algoritma)/algoritma-pengurutan.mdx:737` | Bubble sort dengan `>=` pada `2 2 3 8` disebut menghasilkan 1 pertukaran; sebenarnya 3 (setiap putaran menukar kedua angka 2, berhenti lebih awal tidak pernah terjadi) | Ganti jadi 3 dan jelaskan kenapa |
-| 8 | `(algoritma)/divide-and-conquer.mdx:1483` | `5 -3 4` (indeks 1–3) disebut melintasi titik tengah; rentang itu sepenuhnya di bagian kiri | Rentang terbaik ditemukan oleh rekursi kiri; rentang melintas terbaik di tingkat teratas bernilai 3 |
-| 9 | `(tree-dan-graph)/binary-search-tree.mdx:996` | "Di node 11 fungsi tidak turun ke kiri": node 11 tidak pernah dikunjungi | Pemangkasan terjadi di node 23 (`23 < 25`, subtree kiri dilewati) |
-| 10 | `(tree-dan-graph)/trie.mdx:859` | "indeks 3 tetap berarti elemen ketiga" | Elemen **keempat** |
-| 11 | `(tree-dan-graph)/dfs.mdx:830` | Rantai 100.000 simpul disebut crash; terbukti hanya crash dengan `-O0`. Dengan `-O1` (dipakai Playground dan `check:contoh`) dan `-O2` berjalan normal. 1.000.000 simpul crash di semua level | Pakai 1.000.000, atau sebut bahwa batasnya bergantung pada optimasi compiler |
-| 12 | `pendalaman/call-stack.mdx:171-196` | Array lokal 40 MB disebut crash; terbukti hanya di `-O0`, di `-O1` mencetak `1` (compiler membuang array yang tidak terpakai) | Isi seluruh array dari input agar tidak bisa dibuang, atau jelaskan perilakunya |
-| 13 | `(tree-dan-graph)/bfs.mdx:654` | Grid 15 × 15 disebut "lebih dari lima juta"; jumlah sebenarnya C(30,15) − 1 = **155.117.519** (rumus yang sama dengan 184.755 untuk 10 × 10) | "lebih dari 155 juta" |
-| 14 | `pustaka/cmath.mdx:33` | Padanan `fmod` ditulis `%` Python; untuk negatif berbeda: `fmod(-7.5, 2)` = -1.5, `-7.5 % 2` = 0.5 | Padanannya `math.fmod` |
-| 15 | `pustaka/iomanip.mdx:193-198` | `defaultfloat` disebut mengembalikan tampilan semula; presisi tetap 2, `3.14159` tercetak `3.1` | Tambahkan `setprecision(6)` untuk benar-benar kembali ke bawaan |
-| 16 | `(tree-dan-graph)/heap-dan-priority-queue.mdx:489` | Priority queue "bisa diwujudkan dengan … `set`": `set` membuang nilai kembar | `multiset` |
-| 17 | `pustaka/cmath.mdx:96` | `abs` untuk `int` disebut "resmi di `<cstdlib>`" | Sejak C++17 `<cmath>` juga mendeklarasikannya; cukup `<cmath>` |
+| # | Lokasi | Masalah | Perbaikan | Status |
+| --- | --- | --- | --- | --- |
+| 1 | `(fungsi)/fungsi.mdx:247` | Menganjurkan `a = tambahSatu(a);`, padahal `tambahSatu` di atasnya `void`; baris itu tidak terkompilasi | Tunjukkan versi `int tambahSatu(int x) { return x + 1; }` | Diperbaiki (`1e255fd`) |
+| 2 | `(debugging)/membaca-error-dan-debugging.mdx:29` | Salah ketik nama variabel disebut ketahuan "sebelum dijalankan" di Python | Di Python itu `NameError` saat baris dijalankan (runtime). Pisahkan contoh per bahasa | Diperbaiki (`1e255fd`) |
+| 3 | `(dasar)/operator-aritmatika.mdx:199`, `:259` | "Prioritas sama → kiri ke kanan" tidak berlaku untuk `**`: `2 ** 3 ** 2` = 512, `-2 ** 2` = -4 | Tambahkan pengecualian `**` (dari kanan, lebih kuat dari minus di depan) | Diperbaiki (`724c94f`) |
+| 4 | `(dasar)/operator-aritmatika.mdx:116` | "`1` berarti ganjil": di C++ `-3 % 2` = `-1` | Ajarkan `n % 2 != 0` untuk ganjil, beri catatan bilangan negatif | Diperbaiki (`724c94f`) |
+| 5 | `(dasar)/variabel-dan-tipe-data.mdx:40` | "Pengisian nilai pertama kali disebut inisialisasi", tetapi `umur = 19;` di bawahnya disebut penugasan | Inisialisasi = memberi nilai **saat dideklarasikan** | Diperbaiki (`724c94f`) |
+| 6 | `(pengenalan)/algoritma-dan-flowchart.mdx:36` | Contoh "effective" ("tuliskan semua bilangan prima") sebenarnya melanggar "finite" | Ganti, misalnya "bagi dengan bilangan yang paling mendekati nol" atau "tebak angka yang dipikirkan teman" | Diperbaiki (`724c94f`) |
+| 7 | `(algoritma)/algoritma-pengurutan.mdx:737` | Bubble sort dengan `>=` pada `2 2 3 8` disebut menghasilkan 1 pertukaran; sebenarnya 3 (setiap putaran menukar kedua angka 2, berhenti lebih awal tidak pernah terjadi) | Ganti jadi 3 dan jelaskan kenapa | Diperbaiki (`dccb964`) |
+| 8 | `(algoritma)/divide-and-conquer.mdx:1483` | `5 -3 4` (indeks 1–3) disebut melintasi titik tengah; rentang itu sepenuhnya di bagian kiri | Rentang terbaik ditemukan oleh rekursi kiri; rentang melintas terbaik di tingkat teratas bernilai 3 | Diperbaiki (`dccb964`) |
+| 9 | `(tree-dan-graph)/binary-search-tree.mdx:996` | "Di node 11 fungsi tidak turun ke kiri": node 11 tidak pernah dikunjungi | Pemangkasan terjadi di node 23 (`23 < 25`, subtree kiri dilewati) | Diperbaiki (`493071d`) |
+| 10 | `(tree-dan-graph)/trie.mdx:859` | "indeks 3 tetap berarti elemen ketiga" | Elemen **keempat** | Diperbaiki (`493071d`) |
+| 11 | `(tree-dan-graph)/dfs.mdx:830` | Rantai 100.000 simpul disebut crash; terbukti hanya crash dengan `-O0`. Dengan `-O1` (dipakai Playground dan `check:contoh`) dan `-O2` berjalan normal. 1.000.000 simpul crash di semua level | Pakai 1.000.000, atau sebut bahwa batasnya bergantung pada optimasi compiler | Diperbaiki (`493071d`) |
+| 12 | `pendalaman/call-stack.mdx:171-196` | Array lokal 40 MB disebut crash; terbukti hanya di `-O0`, di `-O1` mencetak `1` (compiler membuang array yang tidak terpakai) | Isi seluruh array dari input agar tidak bisa dibuang, atau jelaskan perilakunya | Diperbaiki (`2fd8cd2`) |
+| 13 | `(tree-dan-graph)/bfs.mdx:654` | Grid 15 × 15 disebut "lebih dari lima juta"; jumlah sebenarnya C(30,15) − 1 = **155.117.519** (rumus yang sama dengan 184.755 untuk 10 × 10) | "lebih dari 155 juta" | Diperbaiki (`493071d`) |
+| 14 | `pustaka/cmath.mdx:33` | Padanan `fmod` ditulis `%` Python; untuk negatif berbeda: `fmod(-7.5, 2)` = -1.5, `-7.5 % 2` = 0.5 | Padanannya `math.fmod` | Diperbaiki (`2fd8cd2`) |
+| 15 | `pustaka/iomanip.mdx:193-198` | `defaultfloat` disebut mengembalikan tampilan semula; presisi tetap 2, `3.14159` tercetak `3.1` | Tambahkan `setprecision(6)` untuk benar-benar kembali ke bawaan | Diperbaiki (`2fd8cd2`) |
+| 16 | `(tree-dan-graph)/heap-dan-priority-queue.mdx:489` | Priority queue "bisa diwujudkan dengan … `set`": `set` membuang nilai kembar | `multiset` | Diperbaiki (`493071d`) |
+| 17 | `pustaka/cmath.mdx:96` | `abs` untuk `int` disebut "resmi di `<cstdlib>`" | Sejak C++17 `<cmath>` juga mendeklarasikannya; cukup `<cmath>` | Diperbaiki (`2fd8cd2`) |
 
 ## 2. Pola masalah lintas halaman
 
@@ -140,8 +140,8 @@ Sengaja tidak perlu: automata/teori komputasi, rotasi AVL/red-black, OOP C++ lan
 
 ## 5. Keputusan yang dibutuhkan
 
-1. **Aturan `## Kesalahan yang sering terjadi`**: wajibkan dan tambahkan ke 18 halaman, atau ubah aturan menjadi "jebakan boleh tersebar di bagian konsep, asal tiap jebakan punya ✗ dan perbaikan"?
-2. **17 kesalahan isi**: perbaiki semuanya sekarang (sekitar satu commit kecil)?
-3. **Konsep sebelum diajarkan dan istilah glossary**: perbaiki sekarang, atau bersamaan dengan penulisan materi baru?
-4. **Materi baru prioritas tinggi** (berkas, exception, class, modul, pengujian): ditulis di seri C++ sebelum seri ML, atau sebagian dipindah ke awal seri ML sebagai "Python untuk ML"?
-5. **Exception di C++**: hanya Python yang bisa dijalankan, atau aktifkan exception di compiler Playground (perlu cek dukungan YoWASP Clang)?
+1. ✅ **Diputuskan: aturan dilonggarkan** (`648b355`; wajib jika ada 3 jebakan atau lebih). **Aturan `## Kesalahan yang sering terjadi`**: wajibkan dan tambahkan ke 18 halaman, atau ubah aturan menjadi "jebakan boleh tersebar di bagian konsep, asal tiap jebakan punya ✗ dan perbaikan"?
+2. ✅ **Diputuskan: semua diperbaiki** (lihat kolom Status di bagian 1). **17 kesalahan isi**: perbaiki semuanya sekarang (sekitar satu commit kecil)?
+3. ✅ **Diputuskan: diperbaiki sekarang** untuk temuan di rencana `design/plans/2026-12-05-perbaikan-review-cpp.md`; sisanya bersama materi baru. **Konsep sebelum diajarkan dan istilah glossary**: perbaiki sekarang, atau bersamaan dengan penulisan materi baru?
+4. ⏳ **Belum diputuskan.** **Materi baru prioritas tinggi** (berkas, exception, class, modul, pengujian): ditulis di seri C++ sebelum seri ML, atau sebagian dipindah ke awal seri ML sebagai "Python untuk ML"?
+5. ⏳ **Belum diputuskan.** **Exception di C++**: hanya Python yang bisa dijalankan, atau aktifkan exception di compiler Playground (perlu cek dukungan YoWASP Clang)?
