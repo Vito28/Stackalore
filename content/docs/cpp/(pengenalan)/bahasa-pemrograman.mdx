@@ -117,6 +117,8 @@ luas = panjang + lebar   # ✗ seharusnya dikali, bukan ditambah
 print(luas)              # mencetak 8, bukan 15
 ```
 
+Ada juga kesalahan yang baru muncul **saat program berjalan**, biasanya karena data tertentu. Contohnya, program pembagi berjalan normal untuk angka 4, tetapi berhenti mendadak dengan pesan error saat pengguna memasukkan 0. Kesalahan ini disebut **runtime error** dan dibahas lengkap di [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging).
+
 ## Program pertamamu
 
 Tradisi belajar pemrograman dimulai dengan program yang menampilkan tulisan **Halo, dunia!**. Perhatikan perbedaan panjang kodenya:
@@ -163,7 +165,7 @@ Belajar C++ lebih dulu membuat kamu memahami apa yang terjadi "di balik layar". 
 - Komputer hanya menjalankan **bahasa mesin** (bit `0` dan `1`).
 - **Bahasa pemrograman** adalah jembatan antara manusia dan komputer, dengan aturan **sintaks** dan **semantik**.
 - C++ diterjemahkan oleh **compiler** menjadi program. Python dijalankan oleh **interpreter** baris demi baris.
-- **Syntax error** membuat program gagal dijalankan. **Logic error** membuat program berjalan tetapi hasilnya salah.
+- **Syntax error** membuat program gagal dijalankan. **Runtime error** membuat program berhenti mendadak saat berjalan. **Logic error** membuat program berjalan tetapi hasilnya salah.
 
 ## Latihan
 

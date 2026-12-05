@@ -37,7 +37,7 @@ Bayangkan variabel seperti **kotak berlabel**. Labelnya adalah nama variabel, is
 
 ## Membuat variabel
 
-Di C++, variabel harus **dideklarasikan** dulu: sebutkan tipe datanya, lalu namanya. Setelah itu baru variabel bisa diisi nilai. Pengisian nilai pertama kali disebut **inisialisasi**.
+Di C++, variabel harus **dideklarasikan** dulu: sebutkan tipe datanya, lalu namanya. Setelah itu baru variabel bisa diisi nilai dengan tanda `=`, yang disebut **penugasan**. Memberi nilai **sekaligus saat variabel dibuat** disebut **inisialisasi**.
 
 ```cpp tab="C++"
 int umur;          // deklarasi: buat kotak bernama umur bertipe int
@@ -196,7 +196,7 @@ besar = besar + 1
 print(besar)              # 2147483648, int Python tidak punya batas
 ```
 
-Secara resmi, overflow pada `int` adalah _undefined behavior_: standar C++ tidak menjamin hasilnya. Di kebanyakan komputer nilainya "berputar" menjadi negatif. Jika angka bisa sangat besar, misalnya hasil perkalian dua angka jutaan, gunakan `long long`.
+Secara resmi, overflow pada `int` adalah _undefined behavior_: standar C++ tidak menjamin hasilnya. Di kebanyakan komputer nilainya "berputar" menjadi negatif. Jika angka bisa sangat besar, misalnya hasil perkalian dua angka jutaan, gunakan `long long`. Hati-hati: `long long hasil = a * b;` dengan `a` dan `b` bertipe `int` tetap meluap, karena perkaliannya dikerjakan sebagai `int` **sebelum** hasilnya disimpan. Jadikan salah satunya `long long` lebih dulu, misalnya `(long long)a * b`, seperti di [Soal 8](#soal-8).
 
 ## Konversi tipe (casting)
 
