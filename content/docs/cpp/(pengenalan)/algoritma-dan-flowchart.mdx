@@ -23,9 +23,9 @@ Tanpa sadar, kamu memakai algoritma setiap hari. Contohnya saat memasak mie inst
 
 Urutannya penting. Jika langkah 4 dikerjakan sebelum langkah 1, hasilnya tidak masuk akal. Komputer bahkan lebih "kaku" daripada manusia: ia hanya mengerjakan **persis** apa yang diperintahkan, sesuai urutan.
 
-## Ciri algoritma yang baik
+## Ciri algoritma
 
-Menurut Donald E. Knuth, algoritma yang baik memiliki lima ciri:
+Menurut Donald E. Knuth, sebuah prosedur baru bisa disebut algoritma jika memiliki lima ciri berikut:
 
 | Ciri | Artinya | Contoh pelanggaran |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ Setiap bentuk punya arti yang sudah disepakati. Gunakan simbol yang tepat agar f
 
 <FlowchartSymbols />
 
-<Callout type="warning" title="Kesalahan yang sering terjadi">
+<Callout type="warning" title="Input dan output memakai jajar genjang">
   Membaca input dan menampilkan output sama-sama memakai **jajar genjang**, bukan persegi panjang. Persegi panjang khusus untuk proses seperti perhitungan atau pengisian nilai.
 </Callout>
 
@@ -115,6 +115,42 @@ Idenya: bilangan genap habis dibagi 2, artinya sisa baginya 0. Di pemrograman, s
 
 Simbol **keputusan** (belah ketupat) selalu berisi pertanyaan yang jawabannya hanya **Ya** atau **Tidak**. Dari simbol ini keluar dua jalur, dan keduanya bertemu lagi sebelum algoritma selesai.
 
+## Contoh: perulangan
+
+Kadang algoritma harus mengerjakan langkah yang sama berkali-kali. Misalnya, menampilkan bilangan 1 sampai `n`. Untuk `n = 3`, yang ditampilkan adalah `1`, `2`, lalu `3`.
+
+```txt title="Bahasa alami"
+1. Mulai.
+2. Baca n.
+3. Isi i dengan 1.
+4. Jika i lebih dari n, lompat ke langkah 7.
+5. Tampilkan i, lalu tambah i dengan 1.
+6. Kembali ke langkah 4.
+7. Selesai.
+```
+
+Langkah 6 membuat langkah 4 sampai 6 dikerjakan lagi dan lagi. Langkah yang diulang seperti ini disebut **perulangan** (_loop_). Dalam flowchart, perulangan memakai belah ketupat yang sama dengan percabangan, tetapi satu jalurnya berupa panah yang **naik kembali** ke belah ketupat itu. Pertanyaannya ditulis `i <= n ?` supaya jalur Ya berarti "ulangi lagi".
+
+<Flowchart
+  caption="Flowchart menampilkan 1 sampai n"
+  nodes={[
+    { type: 'terminal', label: 'Mulai' },
+    { type: 'io', label: 'Input n' },
+    { type: 'process', label: 'i = 1' },
+    {
+      type: 'loop',
+      label: 'i <= n ?',
+      body: [
+        { type: 'io', label: 'Output i' },
+        { type: 'process', label: 'i = i + 1' },
+      ],
+    },
+    { type: 'terminal', label: 'Selesai' },
+  ]}
+/>
+
+Selama jawabannya Ya, isi perulangan dikerjakan, lalu panah membawa kita kembali ke pertanyaan. Begitu jawabannya Tidak, algoritma keluar dari perulangan. Kodenya baru dibahas di materi [Perulangan](/docs/cpp/perulangan).
+
 ## Dari flowchart ke kode
 
 Setiap simbol flowchart punya padanan langsung di kode. Tabel ini akan sering kamu pakai di materi-materi berikutnya.
@@ -127,7 +163,7 @@ Setiap simbol flowchart punya padanan langsung di kode. Tabel ini akan sering ka
 | Output | Menampilkan data | `cout << luas;` | `print(luas)` |
 | Keputusan | Memilih jalur | `if (...) { } else { }` | `if ...: else:` |
 
-Berikut kode dari dua flowchart di atas. Kamu belum perlu paham setiap baris. Coba cocokkan setiap baris dengan simbolnya.
+Berikut kode dari flowchart luas persegi panjang di atas. Kamu belum perlu paham setiap baris. Coba cocokkan setiap baris dengan simbolnya.
 
 ```cpp tab="C++" input="8\n5"
 #include <iostream>
@@ -196,9 +232,9 @@ else:
 
 ## Rangkuman
 
-- **Algoritma** adalah urutan langkah logis untuk menyelesaikan masalah. Algoritma yang baik bersifat _finite_, _definite_, punya _input_ dan _output_, serta _effective_.
+- **Algoritma** adalah urutan langkah logis untuk menyelesaikan masalah. Sebuah algoritma harus bersifat _finite_, _definite_, punya _input_ dan _output_, serta _effective_.
 - Algoritma bisa ditulis dengan **bahasa alami**, **pseudocode**, atau **flowchart**.
-- Flowchart memakai simbol baku: terminal (oval), input/output (jajar genjang), proses (persegi panjang), dan keputusan (belah ketupat).
+- Flowchart memakai simbol baku: terminal (oval), input/output (jajar genjang), proses (persegi panjang), dan keputusan (belah ketupat). Perulangan digambar sebagai panah yang kembali ke belah ketupat.
 - Setiap simbol punya padanan langsung di kode C++ maupun Python.
 
 ## Latihan
@@ -208,7 +244,7 @@ Kerjakan setiap soal sendiri dulu, cukup dengan kertas dan pensil. Buka **Petunj
 ### Mudah
 
 <Soal no={1} level="mudah" judul="Ciri yang dilanggar">
-  Setiap potongan algoritma berikut melanggar satu ciri algoritma yang baik. Tentukan ciri yang dilanggar: _finite_, _definite_, _input_, _output_, atau _effective_.
+  Setiap potongan algoritma berikut melanggar satu ciri algoritma. Tentukan ciri yang dilanggar: _finite_, _definite_, _input_, _output_, atau _effective_.
 
   1. Langkah di resep kue: "Aduk adonan sampai rata."
   2. "1. Tulis angka 1 di papan. 2. Kembali ke langkah 1."

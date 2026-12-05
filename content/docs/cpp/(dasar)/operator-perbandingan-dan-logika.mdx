@@ -57,16 +57,13 @@ print(nilai == 100)   # False
 ```cpp
 int x = 3;
 
-if (x = 5) {        // ✗ x DIISI 5, lalu 5 dianggap true. Blok ini selalu dijalankan!
-    cout << "x adalah 5";
-}
+bool cek = (x = 5);     // ✗ x DIISI 5, lalu 5 dianggap true
+cout << cek << " " << x << endl;   // 1 5
 
-if (x == 5) {       // ✓ membandingkan x dengan 5
-    cout << "x adalah 5";
-}
+bool sama = (x == 5);   // ✓ membandingkan x dengan 5
 ```
 
-C++ menerima `if (x = 5)` tanpa error, jadi program tetap berjalan tetapi logikanya salah. Python lebih aman karena `if x = 5:` langsung ditolak sebagai `SyntaxError`.
+C++ menerima `bool cek = (x = 5);` tanpa error, jadi program tetap berjalan tetapi logikanya salah: hasilnya selalu `true`, dan isi `x` ikut berubah. Jebakan ini paling sering muncul nanti di dalam `if` pada materi [Percabangan](/docs/cpp/percabangan), yaitu `if (x = 5)`. Python lebih aman karena `cek = (x = 5)` maupun `if x = 5:` langsung ditolak sebagai `SyntaxError`.
 
 ## Operator logika
 
@@ -136,9 +133,9 @@ valid = 0 <= nilai <= 100             # ✓ False, Python mengizinkan bentuk ini
   C++ mengerjakannya dari kiri: `(0 <= nilai)` menghasilkan `true` (`1`) atau `false` (`0`), lalu `1 <= 100` atau `0 <= 100` **selalu** benar. Di C++, rentang harus ditulis dengan `&&`. Python adalah pengecualian karena memang mendukung perbandingan berantai.
 </Callout>
 
-## Evaluasi short-circuit
+## Evaluasi malas [#evaluasi-short-circuit]
 
-`&&` dan `||` bersifat **malas** (_short-circuit_). Mereka berhenti mengecek segera setelah hasil akhirnya pasti.
+`&&` dan `||` memakai **evaluasi malas** (_short-circuit_). Mereka berhenti mengecek segera setelah hasil akhirnya pasti.
 
 - Pada `A && B`, jika `A` sudah `false`, hasilnya pasti `false`, jadi `B` **tidak dicek sama sekali**.
 - Pada `A || B`, jika `A` sudah `true`, hasilnya pasti `true`, jadi `B` **tidak dicek**.
@@ -148,16 +145,15 @@ Sifat ini bisa dimanfaatkan untuk mencegah error, misalnya pembagian dengan nol:
 ```cpp tab="C++"
 int a = 10, b = 0;
 
-if (b != 0 && a / b > 2) {   // aman: karena b != 0 false, a / b tidak pernah dihitung
-    cout << "Lebih dari 2";
-}
+bool aman = (b != 0 && a / b > 2);   // b != 0 false, jadi a / b tidak pernah dihitung
+cout << aman << endl;                // 0
 ```
 
 ```python tab="Python"
 a, b = 10, 0
 
-if b != 0 and a / b > 2:      # aman: a / b tidak pernah dihitung
-    print("Lebih dari 2")
+aman = b != 0 and a / b > 2   # a / b tidak pernah dihitung
+print(aman)                   # False
 ```
 
 Jika urutannya dibalik menjadi `a / b > 2 && b != 0`, pembagian dengan nol dikerjakan lebih dulu. Program C++ biasanya langsung **crash**. Python akan berhenti dengan `ZeroDivisionError`.
@@ -228,7 +224,7 @@ Nilai `kabisat` ini nantinya dipakai untuk **memilih** apa yang dilakukan progra
 - **`=` mengisi nilai, `==` membandingkan.** Jangan tertukar.
 - Operator logika: `&&`/`and`, `||`/`or`, `!`/`not`.
 - Di C++, rentang ditulis `x >= a && x <= b`, bukan `a <= x <= b`.
-- `&&` dan `||` bersifat _short-circuit_ sehingga bisa dipakai untuk mencegah error.
+- `&&` dan `||` memakai **evaluasi malas** sehingga bisa dipakai untuk mencegah error.
 
 ## Latihan
 
@@ -500,7 +496,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Di C++, `!` dikerjakan **sebelum** `==`, sehingga `!x == 5` dibaca `(!x) == 5`. Nilai `!x` hanya bisa `false` (0) atau `true` (1), dan keduanya tidak pernah sama dengan 5, jadi hasilnya selalu `false`. Di Python, `not` dikerjakan **setelah** perbandingan, sehingga `not x == 5` dibaca `not (x == 5)`. Perbaiki versi C++ dengan `x != 5` atau `!(x == 5)`, dan biasakan membaca peringatan compiler, karena `g++` sebenarnya memberi peringatan (_warning_) untuk baris yang salah tadi.
+    Di C++, `!` dikerjakan **sebelum** `==`, sehingga `!x == 5` dibaca `(!x) == 5`. Nilai `!x` hanya bisa `false` (0) atau `true` (1), dan keduanya tidak pernah sama dengan 5, jadi hasilnya selalu `false`. Di Python, `not` dikerjakan **setelah** perbandingan, sehingga `not x == 5` dibaca `not (x == 5)`. Perbaiki versi C++ dengan `x != 5` atau `!(x == 5)`, dan biasakan membaca peringatan compiler, karena `g++` sebenarnya memberi peringatan (_warning_) untuk baris yang salah tadi jika dikompilasi dengan opsi `-Wall`.
 
     ```cpp tab="C++" input="5" check="no-compare"
     #include <iostream>
@@ -669,7 +665,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Pembahasan>
 </Soal>
 
-<Soal no={10} level="sulit" judul="Lacak short-circuit">
+<Soal no={10} level="sulit" judul="Lacak evaluasi malas">
   Soal ini khusus C++ karena memakai `++`, yang tidak ada di Python. Tanpa menjalankan program, tentukan outputnya.
 
   ```cpp
@@ -711,6 +707,6 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     3 1 0
     ```
 
-    Baris `s` adalah contoh short-circuit sebagai pengaman. Jika urutannya dibalik menjadi `a / c > 1 && c != 0`, pembagian dengan nol dikerjakan dan program biasanya langsung crash. Di Python, `and` dan `or` juga short-circuit dengan cara yang sama, jadi `c != 0 and a / c > 1` aman.
+    Baris `s` adalah contoh evaluasi malas sebagai pengaman. Jika urutannya dibalik menjadi `a / c > 1 && c != 0`, pembagian dengan nol dikerjakan dan program biasanya langsung crash. Di Python, `and` dan `or` juga memakai evaluasi malas dengan cara yang sama, jadi `c != 0 and a / c > 1` aman.
   </Pembahasan>
 </Soal>

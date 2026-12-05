@@ -466,7 +466,7 @@ Karena itu, setiap operasi bitwise di dalam `cout` harus dibungkus kurung: `cout
 
 ### `&` bukan `&&` [#and-bukan-andand]
 
-`&&` bekerja pada nilai benar/salah dan bersifat _short-circuit_. `&` bekerja pada bit dan selalu menghitung kedua sisinya. Untuk angka selain 0 dan 1, hasilnya bisa sangat berbeda:
+`&&` bekerja pada nilai benar/salah dan memakai **evaluasi malas** (_short-circuit_). `&` bekerja pada bit dan selalu menghitung kedua sisinya. Untuk angka selain 0 dan 1, hasilnya bisa sangat berbeda:
 
 ```cpp
 int a = 2, b = 1;
@@ -754,7 +754,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    `n & (n - 1)` bernilai 0 jika `n` hanya punya satu bit 1. Masalahnya, `0 & -1` juga 0, padahal 0 bukan pangkat dua. Bilangan negatif juga bukan pangkat dua. Karena itu, tambahkan syarat `n > 0` di depan. Berkat _short-circuit_, `n - 1` tidak pernah dihitung untuk `n` yang tidak positif.
+    `n & (n - 1)` bernilai 0 jika `n` hanya punya satu bit 1. Masalahnya, `0 & -1` juga 0, padahal 0 bukan pangkat dua. Bilangan negatif juga bukan pangkat dua. Karena itu, tambahkan syarat `n > 0` di depan. Berkat evaluasi malas, `n - 1` tidak pernah dihitung untuk `n` yang tidak positif.
 
     ```cpp tab="C++" input="8" check="no-compare"
     #include <iostream>

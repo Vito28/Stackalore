@@ -60,7 +60,7 @@ umur = 20      # nilai lama (19) ditimpa nilai baru
 Tanda `=` di pemrograman **bukan** berarti "sama dengan" seperti di matematika. Artinya adalah **"isi dengan"**: nilai di kanan disimpan ke variabel di kiri. Karena itu `x = x + 1` sah. Artinya ambil nilai `x`, tambah 1, lalu simpan kembali ke `x`.
 
 <Callout type="warning" title="Variabel belum diisi">
-  Di C++, variabel lokal yang hanya dideklarasikan (`int x;`) berisi **nilai sampah**, yaitu sisa data acak di memori. Biasakan selalu memberi nilai awal: `int x = 0;`.
+  Di C++, variabel lokal yang hanya dideklarasikan (`int x;`) berisi **nilai sampah**, yaitu sisa data acak di memori. Membacanya sebelum diisi adalah <Term href="/docs/cpp/pendalaman/undefined-behavior">_undefined behavior_</Term>, artinya hasilnya sama sekali tidak dijamin. Biasakan selalu memberi nilai awal: `int x = 0;`.
 </Callout>
 
 ### Statically typed vs dynamically typed
@@ -182,11 +182,11 @@ cout << "Kurang " << NILAI_LULUS - nilai << " poin lagi untuk lulus" << endl;
 
 ## Batas tipe data: overflow
 
-Setiap tipe di C++ punya batas. Jika nilainya melewati batas, terjadi **overflow** dan hasilnya tidak bisa diandalkan.
+Setiap tipe di C++ punya batas. Jika nilainya melewati batas, nilai itu **meluap** (_overflow_) dan hasilnya tidak bisa diandalkan.
 
 ```cpp tab="C++"
 int besar = 2147483647;   // nilai maksimum int
-besar = besar + 1;        // ✗ overflow
+besar = besar + 1;        // ✗ meluap
 cout << besar;            // biasanya mencetak -2147483648
 ```
 
@@ -196,7 +196,7 @@ besar = besar + 1
 print(besar)              # 2147483648, int Python tidak punya batas
 ```
 
-Secara resmi, overflow pada `int` adalah _undefined behavior_: standar C++ tidak menjamin hasilnya. Di kebanyakan komputer nilainya "berputar" menjadi negatif. Jika angka bisa sangat besar, misalnya hasil perkalian dua angka jutaan, gunakan `long long`. Hati-hati: `long long hasil = a * b;` dengan `a` dan `b` bertipe `int` tetap meluap, karena perkaliannya dikerjakan sebagai `int` **sebelum** hasilnya disimpan. Ubah salah satunya menjadi `long long` **sebelum** dikalikan, misalnya `static_cast<long long>(a) * b`. Cara mengubah tipe ini dibahas di bagian berikutnya.
+Secara resmi, `int` yang meluap adalah _undefined behavior_: standar C++ tidak menjamin hasilnya. Di kebanyakan komputer nilainya "berputar" menjadi negatif. Jika angka bisa sangat besar, misalnya hasil perkalian dua angka jutaan, gunakan `long long`. Hati-hati: `long long hasil = a * b;` dengan `a` dan `b` bertipe `int` tetap meluap, karena perkaliannya dikerjakan sebagai `int` **sebelum** hasilnya disimpan. Ubah salah satunya menjadi `long long` **sebelum** dikalikan, misalnya `static_cast<long long>(a) * b`. Cara mengubah tipe ini dibahas di bagian berikutnya.
 
 ## Konversi tipe (casting)
 
@@ -258,7 +258,7 @@ Untuk mengatur jumlah angka di belakang koma, misalnya menampilkan `Rp 2500.00` 
 - C++ **statically typed**: tipe ditulis saat deklarasi dan tidak berubah. Python **dynamically typed**.
 - Tipe dasar C++: `int`, `long long`, `float`, `double`, `char`, `bool`, ditambah `string` dari pustaka standar.
 - Gunakan **konstanta** (`const`) untuk nilai tetap, dan hindari _magic number_.
-- Tipe di C++ punya batas. Melewatinya menyebabkan **overflow**.
+- Tipe di C++ punya batas. Melewatinya membuat nilai **meluap**.
 - `int / int` menghasilkan `int`. Gunakan `static_cast<double>` agar hasilnya pecahan.
 
 ## Latihan
@@ -521,7 +521,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 ### Sulit
 
-<Soal no={8} level="sulit" judul="Overflow yang tersembunyi">
+<Soal no={8} level="sulit" judul="Meluap diam-diam">
   Soal ini khusus C++. Tebak output program berikut, lalu jelaskan mengapa `a` berbeda dari `b` dan `c`, padahal ketiganya sama-sama `long long`.
 
   ```cpp
@@ -552,7 +552,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     2147483648
     ```
 
-    Pada `a`, ekspresi `maks + 1` dihitung sebagai `int + int`, sehingga hasilnya `int` dan sudah overflow **sebelum** disimpan ke `long long`. Ini sama persis dengan jebakan `int / int` yang disimpan ke `double`. Pada `b`, `maks` diubah ke `long long` lebih dulu, jadi penjumlahannya dilakukan di tipe yang muat. Pada `c`, nilai `maks` disalin ke `c` yang bertipe `long long`, lalu `c + 1` dihitung sebagai `long long`. Ingat, overflow `int` adalah _undefined behavior_, jadi `-2147483648` hanya hasil yang **biasa** muncul, bukan jaminan.
+    Pada `a`, ekspresi `maks + 1` dihitung sebagai `int + int`, sehingga hasilnya `int` dan sudah meluap **sebelum** disimpan ke `long long`. Ini sama persis dengan jebakan `int / int` yang disimpan ke `double`. Pada `b`, `maks` diubah ke `long long` lebih dulu, jadi penjumlahannya dilakukan di tipe yang muat. Pada `c`, nilai `maks` disalin ke `c` yang bertipe `long long`, lalu `c + 1` dihitung sebagai `long long`. Ingat, `int` yang meluap adalah _undefined behavior_, jadi `-2147483648` hanya hasil yang **biasa** muncul, bukan jaminan.
   </Pembahasan>
 </Soal>
 

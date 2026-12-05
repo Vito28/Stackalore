@@ -118,7 +118,7 @@ Operator yang sering diremehkan ini ternyata sangat berguna:
 | Mengambil digit terakhir | `n % 10` | `1234 % 10` → `4` |
 | Membuang digit terakhir | `n / 10` (C++) · `n // 10` (Python) | `1234 / 10` → `123` |
 
-Untuk mengecek ganjil, tulis `n % 2 != 0`, bukan `n % 2 == 1`. Di C++, bilangan ganjil negatif menghasilkan `-1` (lihat [pembagian dengan bilangan negatif](#pembagian-dengan-bilangan-negatif)), sehingga `-3 % 2 == 1` bernilai `false`.
+Untuk mengecek ganjil, tulis `n % 2 != 0`, bukan `n % 2 == 1`. Tanda `!=` berarti "tidak sama dengan" dan dibahas di [Operator Perbandingan & Logika](/docs/cpp/operator-perbandingan-dan-logika#operator-perbandingan). Di C++, `n % 2` untuk bilangan ganjil negatif menghasilkan `-1` (lihat [pembagian dengan bilangan negatif](#pembagian-dengan-bilangan-negatif)), sehingga `-3 % 2 == 1` bernilai `false`.
 
 Contoh penerapannya: mengubah total detik menjadi jam, menit, dan detik.
 
@@ -240,6 +240,7 @@ x = 5
 x += 1      # x menjadi 6
 x -= 1      # x kembali 5
 # x++ tidak ada di Python (SyntaxError)
+# ++x tidak error, tetapi juga tidak menambah apa pun
 ```
 
 Posisi `++` (di depan atau di belakang variabel) berpengaruh jika dipakai **di dalam ekspresi lain**:
