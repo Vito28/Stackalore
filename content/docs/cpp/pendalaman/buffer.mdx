@@ -40,8 +40,8 @@ Saat pengguna mengetik, karakter-karakternya **tidak langsung** dibaca program. 
 
 Aturan kerja `cin >>` sangat sederhana:
 
-1. Jika buffer **kosong**, program **berhenti dan menunggu** pengguna mengetik lalu menekan Enter.
-2. **Lewati** semua whitespace (spasi, tab, `\n`) di depan.
+1. **Lewati** semua whitespace (spasi, tab, `\n`) di depan.
+2. Jika buffer **habis** sebelum ada karakter lain, program **berhenti dan menunggu** pengguna mengetik lalu menekan Enter. Ini juga terjadi jika buffer hanya berisi sisa `\n`: `\n` itu dilewati, lalu program menunggu.
 3. **Ambil** karakter selama masih cocok dengan tipe variabel.
 4. **Berhenti** di karakter pertama yang tidak cocok, misalnya spasi atau `\n`. Karakter itu **tidak diambil**, jadi tetap tertinggal di buffer.
 
@@ -88,7 +88,7 @@ cin >> b;`}
       consumed: 2,
       vars: { a: '10', b: '?' },
       terminal: 'Masukkan a: 10 20\nMasukkan b: ',
-      note: 'Pertanyaan kedua tampil, lalu `cin >> b` memeriksa buffer. Ternyata buffer belum kosong, jadi program **tidak menunggu** ketikan baru.',
+      note: 'Pertanyaan kedua tampil, lalu `cin >> b` memeriksa buffer. Ternyata buffer masih berisi angka `20`, jadi program **tidak menunggu** ketikan baru.',
     },
     {
       line: 4,
@@ -116,7 +116,7 @@ cin >> b;`}
 
 Langkah terakhir di atas menunjukkan hal penting: **setelah `cin >>` membaca, karakter `\n` dari tombol Enter selalu tertinggal di buffer.**
 
-Bagi `cin >>`, sisa `\n` ini tidak masalah karena whitespace di depan selalu dilewati (aturan nomor 2). Masalah baru muncul jika setelah `cin >>` kita memakai fungsi yang **tidak** melewati whitespace, terutama `getline`. Fungsi itu membaca sampai bertemu `\n`. Karena `\n` sudah menunggu di depan, `getline` langsung berhenti dan menghasilkan teks kosong.
+Bagi `cin >>`, sisa `\n` ini tidak masalah karena whitespace di depan selalu dilewati (aturan nomor 1). Masalah baru muncul jika setelah `cin >>` kita memakai fungsi yang **tidak** melewati whitespace, terutama `getline`. Fungsi itu membaca sampai bertemu `\n`. Karena `\n` sudah menunggu di depan, `getline` langsung berhenti dan menghasilkan teks kosong.
 
 <DeepDive href="/docs/cpp/pustaka/getline#jebakan-cin-dan-getline" kind="pustaka" title="Jebakan cin >> lalu getline">
   Simulasi langkah demi langkah saat `getline` "terlewati", beserta dua cara mengatasinya: `cin.ignore()` dan `cin >> ws`.

@@ -134,11 +134,12 @@ Pustaka `<algorithm>` menyediakan fungsi-fungsi umum untuk vector:
 
 ```cpp tab="C++"
 #include <algorithm>
+#include <functional>
 
 vector<int> nilai = {70, 90, 60, 85};
 
-sort(nilai.begin(), nilai.end());     // naik:  60 70 85 90
-sort(nilai.rbegin(), nilai.rend());   // turun: 90 85 70 60
+sort(nilai.begin(), nilai.end());                   // naik:  60 70 85 90
+sort(nilai.begin(), nilai.end(), greater<int>());   // turun: 90 85 70 60
 
 int terbesar = *max_element(nilai.begin(), nilai.end());   // 90
 int terkecil = *min_element(nilai.begin(), nilai.end());   // 60
@@ -154,7 +155,7 @@ terbesar = max(nilai)         # 90
 terkecil = min(nilai)         # 60
 ```
 
-`max_element` mengembalikan **posisi** (iterator) elemen terbesar, sehingga perlu tanda `*` di depannya untuk mengambil nilainya.
+`greater<int>()` dari `<functional>` adalah pembanding siap pakai yang membuat `sort` mengurutkan turun. `max_element` mengembalikan **posisi** (iterator) elemen terbesar, sehingga perlu tanda `*` di depannya untuk mengambil nilainya.
 
 Fungsi lain dari pustaka ini, misalnya `reverse`, `count`, `binary_search`, dan `lower_bound`, dirangkum di [`<algorithm>`](/docs/cpp/pustaka/algorithm). Cara kerja algoritma pengurutan itu sendiri dibahas di materi [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan).
 

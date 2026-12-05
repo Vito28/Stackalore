@@ -72,7 +72,7 @@ Sebuah frame berisi tiga hal utama:
 | **Variabel lokal**: variabel yang dibuat di dalam fungsi | `hasil = 9` |
 | **Alamat kembali**: tempat eksekusi dilanjutkan setelah fungsi selesai | di tengah ekspresi `kuadrat(a) + kuadrat(b)`, milik `jumlahKuadrat` |
 
-Compiler juga bisa menyimpan catatan lain di frame, misalnya nilai sementara saat menghitung ekspresi. Detailnya bergantung pada compiler dan prosesor, tetapi tiga hal di atas selalu ada dalam bentuk tertentu.
+Compiler juga bisa menyimpan catatan lain di frame, misalnya nilai sementara saat menghitung ekspresi. Detailnya bergantung pada compiler dan prosesor. Secara konsep, tiga hal di atas selalu ada. Namun saat mengoptimasi, compiler boleh menyimpan sebagian isinya di dalam prosesor, bukan di memori, atau menyalin isi fungsi kecil seperti `kuadrat` langsung ke pemanggilnya sehingga frame-nya tidak dibuat sama sekali. Penjelasan di halaman ini memakai model konsepnya.
 
 Alamat kembali adalah bagian yang paling mudah terlupakan, padahal sangat penting. `kuadrat` dipanggil dua kali dari baris yang sama. Setelah `kuadrat(3)` selesai, eksekusi harus lanjut ke `kuadrat(b)`. Setelah `kuadrat(4)` selesai, eksekusi harus lanjut ke penjumlahan dan pengisian `total`. Fungsi `kuadrat` sendiri tidak tahu siapa yang memanggilnya. Yang tahu hanya alamat kembali di frame-nya.
 

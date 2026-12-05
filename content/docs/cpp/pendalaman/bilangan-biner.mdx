@@ -143,7 +143,7 @@ Itulah sebabnya komponen warna, nilai piksel gambar, dan banyak data lain berkis
 
 ## `int` punya jumlah bit tetap [#jumlah-bit-tetap]
 
-Di C++, setiap tipe bilangan bulat punya ukuran tetap. `int` di g++ berukuran 4 byte, yaitu 32 bit. Angka kecil seperti 13 tetap memakai seluruh 32 bit, dengan nol di depannya:
+Di C++, setiap tipe bilangan bulat punya ukuran tetap. `int` di g++ berukuran 4 byte, yaitu 32 bit. Angka kecil seperti 13 tetap memakai seluruh 32 bit, dengan nol di depannya. Untuk melihatnya, kita memakai `bitset<32>(x)` dari header `<bitset>`, yang menampilkan 32 bit milik `x`:
 
 ```cpp
 cout << sizeof(int) * 8 << endl;   // 32
@@ -312,7 +312,7 @@ Pilihan ini ada harganya. `int` Python lebih aman karena tidak bisa overflow, te
 - Literal biner ditulis dengan awalan `0b`, heksadesimal dengan `0x`, di kedua bahasa. Di C++, angka berawalan `0` dibaca sebagai oktal.
 - Desimal ke biner: bagi 2 berulang kali, lalu baca sisanya dari bawah ke atas. Biner ke desimal: jumlahkan nilai posisi yang bit-nya 1.
 - n bit menampung 2ⁿ nilai, jadi satu byte menampung 0 sampai 255.
-- `int` C++ berukuran tetap 32 bit. Bilangan negatif disimpan dengan komplemen dua: bit paling kiri bernilai negatif, dan −1 adalah semua bit 1.
+- `int` C++ berukuran tetap, umumnya 32 bit. Bilangan negatif disimpan dengan komplemen dua: bit paling kiri bernilai negatif, dan −1 adalah semua bit 1.
 - `-x` sama dengan `~x + 1`, sehingga `~x` sama dengan `-x - 1`.
 - Overflow terjadi karena jumlah bit terbatas. `int` Python tidak punya batas, tetapi operator bitwise-nya bekerja seolah-olah memakai komplemen dua.
 

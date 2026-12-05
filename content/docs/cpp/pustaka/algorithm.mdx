@@ -226,7 +226,7 @@ v[0], v[2] = v[2], v[0]    # [30, 20, 10]
 #include <numeric>
 
 vector<int> v = {2000000000, 2000000000};
-cout << accumulate(v.begin(), v.end(), 0) << endl;     // ✗ -294967296
+cout << accumulate(v.begin(), v.end(), 0) << endl;     // ✗ overflow (UB), biasanya tampil -294967296
 cout << accumulate(v.begin(), v.end(), 0LL) << endl;   // ✓ 4000000000
 ```
 
