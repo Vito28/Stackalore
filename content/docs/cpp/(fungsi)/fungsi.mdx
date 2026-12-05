@@ -212,7 +212,7 @@ sapa()
 print(nama)                      # ✗ NameError: name 'nama' is not defined
 ```
 
-Dua fungsi boleh memakai nama variabel yang sama, karena keduanya tetap variabel yang berbeda. Variabel **global** (dibuat di luar semua fungsi) memang bisa diakses dari mana saja, tetapi sebaiknya dihindari: sulit melacak fungsi mana yang mengubahnya. Pengecualiannya adalah [konstanta](/docs/cpp/variabel-dan-tipe-data#konstanta) global seperti `const int BIAYA_ADMIN = 2500;`, yang wajar dipakai karena nilainya tidak bisa diubah. Di Python, konstanta seperti ini ditandai dengan nama `HURUF_KAPITAL`.
+Dua fungsi boleh memakai nama variabel yang sama, karena keduanya tetap variabel yang berbeda. Variabel **global** (dibuat di luar semua fungsi) memang bisa diakses dari mana saja, tetapi sebaiknya dihindari: sulit melacak fungsi mana yang mengubahnya. Pengecualiannya adalah [konstanta](/docs/cpp/variabel-dan-tipe-data#konstanta) global seperti `const int BIAYA_ADMIN = 2500;`, yang wajar dipakai karena nilainya tidak bisa diubah. Di Python, yang ada hanya kesepakatan nama `HURUF_KAPITAL`. Nilainya tetap bisa diubah, jadi jangan mengubahnya.
 
 ## Parameter menerima salinan
 

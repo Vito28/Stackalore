@@ -204,8 +204,8 @@ match pilihan:          # match tersedia sejak Python 3.10
 - `switch` di C++ hanya bisa memeriksa tipe bilangan bulat seperti `int`, `long long`, dan `char`. Untuk `string`, `double`, atau rentang seperti `nilai >= 85`, gunakan `if`.
 - Nilai setiap `case` harus **konstanta** yang sudah pasti saat kompilasi, misalnya `1` atau `'a'`. Jika `batas` adalah variabel `int` biasa, `case batas:` ditolak compiler.
 
-<Callout type="warning" title="case dengan nama variabel di match selalu cocok">
-  Di Python, `case batas:` tidak membandingkan `pilihan` dengan `batas`. Nama biasa setelah `case` justru menangkap nilai apa pun dan menyimpannya ke `batas`, jadi cabang itu selalu dijalankan. Untuk membandingkan dengan isi variabel, pakai `if pilihan == batas:`.
+<Callout type="warning" title="Nama variabel setelah case di match tidak membandingkan">
+  Di Python, `case batas:` tidak membandingkan `pilihan` dengan isi variabel `batas`. Nama biasa setelah `case` menangkap nilai apa pun dan menyimpannya ke `batas`, jadi Python menolaknya dengan `SyntaxError` jika masih ada `case` lain di bawahnya. Untuk membandingkan dengan isi variabel, pakai `if pilihan == batas:`.
 </Callout>
 
 ### Jangan lupa `break`

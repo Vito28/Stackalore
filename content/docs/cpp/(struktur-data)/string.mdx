@@ -192,12 +192,12 @@ if email.find("#") == -1:
     print("Tidak ada karakter #")
 ```
 
-Perhatikan perbedaannya: `substr(posisi, panjang)` di C++ menerima **panjang** potongan, sedangkan cara memotong Python, `s[awal:akhir]` yang disebut _slicing_, menerima **indeks akhir** (yang tidak ikut terambil).
+Perhatikan perbedaannya: `substr(posisi, panjang)` di C++ menerima **panjang** potongan, sedangkan cara memotong Python, `s[awal:akhir]` yang disebut slicing, menerima **indeks akhir** (yang tidak ikut terambil).
 
-Hasil `find` di C++ bertipe `size_t`, yaitu **bilangan bulat tak bertanda** (_unsigned_) yang dipakai untuk ukuran dan posisi. Karena tidak punya nilai negatif, "tidak ditemukan" ditandai dengan `string::npos`, nilai `size_t` yang paling besar. Simpan hasil `find` di `size_t` dan bandingkan dengan `string::npos`. Python cukup memakai `-1`. Jebakan lain dari tipe tak bertanda ada di [Pustaka vector](/docs/cpp/pustaka/vector#jebakan-size-unsigned).
+Hasil `find` di C++ bertipe `size_t`, yaitu **bilangan bulat tak bertanda** (_unsigned_) yang dipakai untuk ukuran dan posisi. Karena tidak punya nilai negatif, "tidak ditemukan" ditandai dengan `string::npos`, nilai `size_t` yang paling besar. Simpan hasil `find` di `size_t` dan bandingkan dengan `string::npos`. Python cukup memakai `-1`.
 
 <Callout type="warning" title="Hasil find bukan true atau false">
-  `if (s.find("x"))` salah dua kali: bernilai salah saat `"x"` ditemukan di indeks 0, dan bernilai benar saat tidak ditemukan sama sekali. Python punya jebakan yang sama dengan `-1`. Selalu bandingkan dengan `string::npos` (Python: `-1`), atau di Python pakai `"x" in s`.
+  `if (s.find("x"))` salah dua kali: bernilai salah saat `"x"` ditemukan di indeks 0, dan bernilai benar saat tidak ditemukan sama sekali. Python punya jebakan yang sama dengan `-1`, jadi selalu bandingkan dengan `string::npos` (Python: `-1`), atau di Python pakai `"x" in s`. Jebakan lain dari tipe tak bertanda ada di [Pustaka vector](/docs/cpp/pustaka/vector#jebakan-size-unsigned).
 </Callout>
 
 ## Mengubah isi string
@@ -246,7 +246,7 @@ Sifat ini menjadi dasar banyak teknik, termasuk sandi sederhana di dunia kriptog
 - String adalah deretan karakter. Setiap karakter diakses lewat indeks mulai 0. Panjangnya `s.length()` (Python: `len(s)`).
 - `+` menyambung string. Di C++, ubah angka dengan `to_string()` dulu, karena `"teks" + angka` tidak menghasilkan teks gabungan.
 - Perbandingan string bersifat case-sensitive dan mengikuti urutan kode karakter.
-- `substr`/`find` di C++ setara dengan _slicing_/`find` di Python. `find` mengembalikan `string::npos` (Python: `-1`) jika tidak ditemukan.
+- `substr`/`find` di C++ setara dengan slicing/`find` di Python. `find` mengembalikan `string::npos` (Python: `-1`) jika tidak ditemukan.
 - String C++ bisa diubah per karakter. String Python _immutable_.
 - Karakter adalah angka (ASCII), sehingga bisa dihitung dan dibandingkan.
 

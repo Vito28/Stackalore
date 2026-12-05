@@ -103,7 +103,7 @@ Setiap materi utama diakhiri `## Latihan` berisi **10 soal**:
   ```
 
 - `no` berurutan 1–10 di seluruh halaman. `<Petunjuk>` opsional, `<Pembahasan>` wajib.
-- Kode di `<Pembahasan>` adalah program utuh yang lolos `npm run check:contoh`, dengan `input` dari contoh input soal (`npm run check:contoh -- --fill-soal` bisa mengisinya).
+- Kode di `<Pembahasan>` adalah program utuh yang lolos `npm run check:contoh`, dengan `input` dari contoh input soal (`npm run check:contoh -- --fill-soal` bisa mengisinya). Pengecualian: soal tebak output, trace, atau konsep boleh dibahas dengan jejak langkah atau tabel tanpa program.
 
 ## Selesai jika
 

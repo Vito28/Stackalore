@@ -82,7 +82,9 @@ m = Mahasiswa("Ani", 2302, 92)
 print(f"{m.nama} ({m.nim}): {m.nilai}")   # Ani (2302): 92
 ```
 
-Definisi `struct Mahasiswa { ... };` hanyalah **cetakan**. Ia belum menyimpan data apa pun, sama seperti kata `int` belum berisi angka. Data baru ada saat kita membuat variabel dari cetakan itu, misalnya `Mahasiswa m;`. Satu cetakan bisa dipakai untuk membuat variabel sebanyak apa pun. Karena itu anggota diakses lewat variabelnya (`m.nilai`), bukan lewat cetakannya: `Mahasiswa.nilai` ditolak compiler.
+Definisi `struct Mahasiswa { ... };` hanyalah **cetakan**. Ia belum menyimpan data apa pun, sama seperti kata `int` belum berisi angka. Data baru ada saat kita membuat variabel dari cetakan itu, misalnya `Mahasiswa m;`. Satu cetakan bisa dipakai untuk membuat variabel sebanyak apa pun.
+
+Karena itu anggota diakses lewat variabelnya (`m.nilai`), bukan lewat cetakannya: `Mahasiswa.nilai` ditolak compiler.
 
 <MemoryBoxes
   caption="Satu variabel m berisi tiga anggota. Ketiganya selalu bepergian bersama."

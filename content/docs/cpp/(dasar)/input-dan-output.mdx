@@ -164,7 +164,7 @@ Budi	90
 Ia berkata, "Halo!"
 ```
 
-Karena `\` selalu dianggap awal escape sequence, satu garis miring terbalik di output harus ditulis **dua kali** di kode. Contohnya path Windows: `"C:\data\new"` tidak menampilkan path itu, karena `\n` dibaca sebagai baris baru. `\d` bukan escape sequence yang dikenal, sehingga C++ dan Python sama-sama memberi peringatan, tetapi hasilnya berbeda: C++ membuang `\`, sedangkan Python tetap menampilkannya. Tulis `"C:\\data\\new"` agar tampil `C:\data\new`, atau di Python cukup `r"C:\data\new"`: huruf `r` di depan tanda kutip membuat `\` dibaca apa adanya.
+Karena `\` selalu dianggap awal escape sequence, satu garis miring terbalik di output harus ditulis **dua kali** di kode. Contohnya path Windows: `"C:\data\new"` tidak menampilkan path itu, karena `\n` dibaca sebagai baris baru. `\d` bukan escape sequence yang dikenal. C++ memberi peringatan lalu membuang `\`, sedangkan Python tetap menampilkan `\` (Python 3.12 ke atas juga memberi peringatan). Tulis `"C:\\data\\new"` agar tampil `C:\data\new`, atau di Python cukup `r"C:\data\new"`: huruf `r` di depan tanda kutip membuat `\` dibaca apa adanya.
 
 ## Komentar
 

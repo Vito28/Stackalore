@@ -1000,7 +1000,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Array `p` disebut **prefix sum**. Array ini dihitung sekali dengan satu perulangan, lalu setiap pertanyaan dijawab dengan satu pengurangan, berapa pun panjang rentangnya. Cara menjumlah ulang butuh sampai 100.000 × 100.000 = 10 miliar langkah, sedangkan cara ini hanya sekitar 200.000 langkah.
+    Array `p` disebut **jumlah awalan** (_prefix sum_). Array ini dihitung sekali dengan satu perulangan, lalu setiap pertanyaan dijawab dengan satu pengurangan, berapa pun panjang rentangnya. Cara menjumlah ulang butuh sampai 100.000 × 100.000 = 10 miliar langkah, sedangkan cara ini hanya sekitar 200.000 langkah.
 
     `p[0] = 0` membuat rumus `p[r] - p[l - 1]` tetap benar saat `l = 1`. Jumlahnya bisa mencapai 100.000 × 10⁹ = 10¹⁴, jadi `p` harus bertipe `long long`. Versi C++ memakai `"\n"` alih-alih `endl` karena jawabannya bisa sampai 100.000 baris, dan `endl` memaksa setiap baris langsung dikirim ke layar (lihat [`endl` vs `"\n"`](/docs/cpp/pendalaman/buffer#endl-vs-n)).
 

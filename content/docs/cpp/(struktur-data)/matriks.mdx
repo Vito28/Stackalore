@@ -502,7 +502,7 @@ def putar_kanan(a):
 
 Cara lain melihatnya: memutar searah jarum jam sama dengan mentranspos, lalu membalik urutan setiap baris. Coba periksa dengan contoh di atas. Memutar **berlawanan** arah jarum jam sama dengan memutar searah jarum jam tiga kali.
 
-Hasil putaran ditulis ke matriks **baru**. Untuk matriks yang tidak persegi, ukurannya memang berubah sehingga tidak mungkin ditulis di tempat yang sama. Untuk matriks persegi pun, jika rumus `hasil[j][r - 1 - i]` dipakai langsung pada matriks yang sama, nilai yang belum sempat dipindahkan akan tertimpa. Matriks persegi tetap bisa diputar tanpa matriks baru dengan cara kedua tadi: transpos di tempat (lihat [Soal 7](#soal-7)), lalu balik setiap baris.
+Hasil putaran ditulis ke matriks **baru**. Untuk matriks yang tidak persegi, ukurannya memang berubah sehingga tidak mungkin ditulis di tempat yang sama. Untuk matriks persegi pun, jika rumus `hasil[j][r - 1 - i]` dipakai langsung pada matriks yang sama, nilai yang belum sempat dipindahkan akan tertimpa. Matriks persegi tetap bisa diputar tanpa matriks baru dengan cara kedua tadi: transpos di tempat dengan menukar hanya elemen di atas diagonal (lihat Pembahasan [Soal 7](#soal-7)), lalu balik setiap baris.
 
 ## Grid karakter
 
