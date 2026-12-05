@@ -619,7 +619,7 @@ for i in range(r):
 #2322
 ```
 
-Pemeriksaan batas ditaruh **sebelum** `grid[nr][nc]`. Berkat [_short-circuit_](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit), begitu salah satu syarat batas bernilai salah, `grid[nr][nc]` tidak pernah dibaca. Sel kiri atas `(0, 0)`, misalnya, hanya punya dua tetangga di dalam grid: bawah dan kanan.
+Pemeriksaan batas ditaruh **sebelum** `grid[nr][nc]`. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit) (_short-circuit_), begitu salah satu syarat batas bernilai salah, `grid[nr][nc]` tidak pernah dibaca. Sel kiri atas `(0, 0)`, misalnya, hanya punya dua tetangga di dalam grid: bawah dan kanan.
 
 String Python tidak bisa diubah per karakter. Jika programmu perlu mengubah isi grid (misalnya menandai sel yang sudah dikunjungi), simpan setiap baris sebagai list karakter dengan `grid.append(list(input()))`, lalu tampilkan lagi dengan `print("".join(grid[i]))`. `"".join(...)` menyambung semua karakter di dalam list menjadi satu string.
 

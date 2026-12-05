@@ -277,7 +277,7 @@ Dari dua fungsi ini, pertanyaan-pertanyaan tadi terjawab:
 | Banyak elemen `<= x` | `batasAtas(x)` |
 | Banyak elemen di rentang `a` sampai `b` | `batasAtas(b) - batasBawah(a)` |
 
-Urutan `i < n && data[i] == x` penting. Jika `x` lebih besar daripada semua elemen, `i` bernilai `n`, dan berkat _short-circuit_ `data[n]` tidak pernah dibaca.
+Urutan `i < n && data[i] == x` penting. Jika `x` lebih besar daripada semua elemen, `i` bernilai `n`, dan berkat evaluasi malas (_short-circuit_) `data[n]` tidak pernah dibaca.
 
 Kenapa "banyak elemen `< x`" sama dengan `batasBawah(x)`? Semua elemen sebelum indeks pertama yang `≥ x` pasti `< x`. Jika indeks itu 4, berarti ada tepat 4 elemen di depannya, yaitu indeks 0 sampai 3.
 

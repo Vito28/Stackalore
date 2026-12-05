@@ -39,7 +39,7 @@ Dua bagian: **istilah proyek** (kata yang dipakai tim dan kode Stacklore) dan **
 
 ## Tetap Inggris
 
-array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output, iterator, rehash, load factor, separate chaining, open addressing, successor, complete binary tree, sift up, sift down, adjacency list, adjacency matrix, flood fill, dangling pointer
+array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output, iterator, rehash, load factor, separate chaining, open addressing, successor, complete binary tree, sift up, sift down, adjacency list, adjacency matrix, edge list, flood fill, grid, dangling pointer, root, subtree, level, predecessor, min-heap, max-heap, linear probing, divide & conquer, identifier, statically typed, dynamically typed, magic number, casting, for-each, slicing, exception, garbage collection
 
 ## Dasar pemrograman
 
@@ -86,6 +86,9 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | terhubung / komponen | connected / component |
 | induk / anak | parent / child |
 | leluhur / keturunan | ancestor / descendant |
+| saudara | sibling |
+| daun | leaf |
+| kedalaman / tinggi | depth / height |
 | bipartit | bipartite |
 | urutan topologis | topological order |
 | awalan | prefix |
@@ -100,6 +103,8 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | pemrograman dinamis | dynamic programming |
 | memoisasi | memoization |
 | pemangkasan | pruning |
+| runut-balik | backtracking |
+| jumlah awalan | prefix sum |
 | kompleksitas waktu | time complexity |
 
 ## Machine Learning (usulan, belum dipakai di materi)

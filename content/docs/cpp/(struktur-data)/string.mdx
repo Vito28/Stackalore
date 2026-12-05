@@ -509,7 +509,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Urutan kondisi `i == 0 || s[i - 1] == ' '` penting. Berkat [_short-circuit_](/docs/cpp/operator-perbandingan-dan-logika), `s[i - 1]` tidak pernah diperiksa saat `i` bernilai 0, sehingga tidak ada akses ke indeks -1. Di Python, `s[-1]` tidak error tetapi mengambil karakter **terakhir**, jadi tanpa `i == 0` hasilnya bisa diam-diam salah.
+    Urutan kondisi `i == 0 || s[i - 1] == ' '` penting. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika) (_short-circuit_), `s[i - 1]` tidak pernah diperiksa saat `i` bernilai 0, sehingga tidak ada akses ke indeks -1. Di Python, `s[-1]` tidak error tetapi mengambil karakter **terakhir**, jadi tanpa `i == 0` hasilnya bisa diam-diam salah.
 
     ```cpp tab="C++" input="belajar PEMROGRAMAN itu seru"
     #include <iostream>

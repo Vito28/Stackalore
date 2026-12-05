@@ -324,7 +324,7 @@ Seimbang
 Tidak seimbang
 ```
 
-Perhatikan urutan pada `s.empty() || !pasangan(s.top(), c)`. Berkat [_short-circuit_](/docs/cpp/operator-perbandingan-dan-logika), `s.top()` hanya dipanggil jika stack tidak kosong. Jika urutannya dibalik, program akan memanggil `top()` pada stack kosong.
+Perhatikan urutan pada `s.empty() || !pasangan(s.top(), c)`. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika) (_short-circuit_), `s.top()` hanya dipanggil jika stack tidak kosong. Jika urutannya dibalik, program akan memanggil `top()` pada stack kosong.
 
 Ada tiga cara sebuah ekspresi gagal, dan kode di atas menangani ketiganya:
 
@@ -771,7 +771,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
         print(hasil)
     ```
 
-    Urutan `!s.empty() && s.back() == c` penting: berkat _short-circuit_, `back()` tidak pernah dipanggil pada stack kosong.
+    Urutan `!s.empty() && s.back() == c` penting: berkat evaluasi malas, `back()` tidak pernah dipanggil pada stack kosong.
   </Pembahasan>
 </Soal>
 

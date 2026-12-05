@@ -523,7 +523,7 @@ Mencari `cba` berarti membandingkan keenam kunci satu per satu, sama saja dengan
 
 ## Alternatif: open addressing
 
-Separate chaining bukan satu-satunya cara menangani tabrakan. Pada **open addressing**, setiap loker hanya boleh berisi **satu** entri. Jika loker tujuan sudah terisi, kunci mencari loker lain di dalam tabel yang sama. Cara paling sederhana adalah **_linear probing_**: coba loker sebelahnya (`i + 1`, `i + 2`, dan seterusnya), lalu kembali ke loker 0 setelah melewati loker terakhir.
+Separate chaining bukan satu-satunya cara menangani tabrakan. Pada **open addressing**, setiap loker hanya boleh berisi **satu** entri. Jika loker tujuan sudah terisi, kunci mencari loker lain di dalam tabel yang sama. Cara paling sederhana adalah **linear probing**: coba loker sebelahnya (`i + 1`, `i + 2`, dan seterusnya), lalu kembali ke loker 0 setelah melewati loker terakhir.
 
 Misalkan kelima nama tadi dimasukkan ke tabel 10 loker dengan linear probing, lalu disusul `ani` (jumlah ASCII 312, loker 2):
 

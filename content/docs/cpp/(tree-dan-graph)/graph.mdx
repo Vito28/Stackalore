@@ -533,7 +533,7 @@ for i in range(r):
 2232
 ```
 
-Pemeriksaan batas `nr >= 0 && nr < r && nc >= 0 && nc < c` harus ditulis **sebelum** `grid[nr][nc]`. Berkat _short-circuit_, sel di luar grid tidak pernah diakses. Di C++, mengakses di luar batas adalah _undefined behavior_. Di Python lebih licik: `grid[-1]` tidak error, tetapi diam-diam mengambil baris **terakhir**, sehingga sel di tepi atas seolah-olah bertetangga dengan sel di tepi bawah.
+Pemeriksaan batas `nr >= 0 && nr < r && nc >= 0 && nc < c` harus ditulis **sebelum** `grid[nr][nc]`. Berkat evaluasi malas (_short-circuit_), sel di luar grid tidak pernah diakses. Di C++, mengakses di luar batas adalah _undefined behavior_. Di Python lebih licik: `grid[-1]` tidak error, tetapi diam-diam mengambil baris **terakhir**, sehingga sel di tepi atas seolah-olah bertetangga dengan sel di tepi bawah.
 
 ## Kesalahan yang sering terjadi
 

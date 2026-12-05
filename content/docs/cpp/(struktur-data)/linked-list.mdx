@@ -141,7 +141,7 @@ Baca `head->next->data` dari kiri ke kanan: mulai dari node yang ditunjuk `head`
 
 Di Python, setiap variabel sebenarnya sudah mirip pointer. Variabel adalah **label** yang menunjuk ke sebuah objek, bukan kotak yang berisi objek itu. Baris `b = Node(7, c)` tidak menyalin node `c` ke dalam `b`. Anggota `next` milik `b` hanya ikut menunjuk ke objek yang sama dengan `c`. Karena itu Python tidak butuh tanda `*` atau `->`, cukup titik.
 
-Python juga tidak punya `delete` untuk node. Begitu sebuah objek tidak lagi ditunjuk oleh apa pun, baik variabel maupun anggota objek lain, Python membebaskan memorinya secara otomatis (_garbage collection_).
+Python juga tidak punya `delete` untuk node. Begitu sebuah objek tidak lagi ditunjuk oleh apa pun, baik variabel maupun anggota objek lain, Python membebaskan memorinya secara otomatis (garbage collection).
 
 <DeepDive href="/docs/cpp/pendalaman/pointer" kind="konsep" title="Pointer">
   Mengambil alamat variabel dengan `&x`, membaca isi alamat dengan `*p`, hubungan `p->data` dengan `(*p).data`, dan beda pointer dengan reference.

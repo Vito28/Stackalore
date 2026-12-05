@@ -274,7 +274,7 @@ def insertion_sort(data):
         data[j + 1] = kunci                   # isi celah yang terbuka
 ```
 
-Urutan syarat `j >= 0 && data[j] > kunci` penting. Berkat [_short-circuit_](/docs/cpp/operator-perbandingan-dan-logika), `data[j]` hanya dibaca jika `j` masih indeks yang sah. Jika dibalik, C++ akan membaca `data[-1]` saat kunci adalah yang terkecil sejauh ini.
+Urutan syarat `j >= 0 && data[j] > kunci` penting. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika) (_short-circuit_), `data[j]` hanya dibaca jika `j` masih indeks yang sah. Jika dibalik, C++ akan membaca `data[-1]` saat kunci adalah yang terkecil sejauh ini.
 
 **Kenapa insertion sort cocok untuk data yang hampir urut?** Perulangan `while` berhenti begitu bertemu elemen yang tidak lebih besar daripada kunci. Jika data hampir urut, setiap kunci hanya bergeser sedikit, bahkan sering tidak bergeser sama sekali. Untuk data yang sudah urut, setiap kunci cukup dibandingkan sekali, jadi total kerjanya hanya sekitar `n` langkah. Contohnya daftar nilai yang sudah urut, lalu ada satu nilai baru ditambahkan di belakang.
 

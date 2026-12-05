@@ -340,7 +340,7 @@ print(jalur(grid, 0, 0, memo))
 4
 ```
 
-Perhatikan urutan pemeriksaan `i >= r || j >= c || grid[i][j] == '#'`. Berkat _short-circuit_, `grid[i][j]` hanya dibaca jika `(i, j)` memang berada di dalam grid.
+Perhatikan urutan pemeriksaan `i >= r || j >= c || grid[i][j] == '#'`. Berkat evaluasi malas (_short-circuit_), `grid[i][j]` hanya dibaca jika `(i, j)` memang berada di dalam grid.
 
 Versi bottom-up-nya mengisi tabel `dp` dengan arti yang sama, `dp[i][j]` = banyak jalur dari `(i, j)` ke tujuan. Karena setiap sel butuh sel bawah dan sel kanannya, tabel diisi mulai dari pojok kanan bawah, baris demi baris ke atas, dan setiap baris dari kanan ke kiri:
 
