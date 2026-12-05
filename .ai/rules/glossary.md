@@ -65,6 +65,9 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | alamat | address |
 | memori bocor | memory leak |
 | _undefined behavior_ (tetap Inggris, ditulis miring) | undefined behavior |
+| bilangan pecahan | floating-point number |
+| galat pembulatan | rounding error |
+| toleransi | tolerance |
 
 ## Struktur data dan algoritma
 

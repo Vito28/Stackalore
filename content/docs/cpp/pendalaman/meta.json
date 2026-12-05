@@ -13,6 +13,7 @@
     "undefined-behavior",
     "kompleksitas-waktu",
     "call-stack",
-    "memoisasi"
+    "memoisasi",
+    "bilangan-pecahan"
   ]
 }
