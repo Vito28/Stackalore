@@ -42,7 +42,7 @@ print(kota[0])      # M
 print(len(kota))    # 5
 ```
 
-Di C++, satu karakter bertipe `char` (kutip tunggal `'M'`), sedangkan teks bertipe `string` (kutip ganda `"Medan"`). Python tidak membedakan keduanya: `kota[0]` pun bertipe `str`.
+Di C++, satu karakter bertipe `char` (kutip tunggal `'M'`), sedangkan teks bertipe `string` (kutip ganda `"Medan"`). Python tidak membedakan keduanya: `kota[0]` pun bertipe `str`. Karena itu, di C++ `kota[0] == "M"` ditolak compiler, sedangkan `kota[0] == 'M'` benar.
 
 ## Menggabungkan string
 
@@ -80,7 +80,7 @@ a = "Umur: " + str(umur)   # ✓ "Umur: 19"
 b = "Umur: " + umur        # ✗ TypeError: can only concatenate str (not "int") to str
 ```
 
-Python langsung menolak dengan `TypeError`. C++ justru **menerima** `"Umur: " + umur` tanpa error, tetapi hasilnya bukan teks yang diharapkan. Teks literal `"Umur: "` diperlakukan sebagai alamat memori, sehingga `+ 19` menggeser alamat itu sejauh 19 karakter, melewati ujung teks. Ini termasuk [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior). Selalu ubah angka menjadi string dengan `to_string()`.
+Python langsung menolak dengan `TypeError`. C++ justru **menerima** `"Umur: " + umur` tanpa error, tetapi hasilnya bukan teks yang diharapkan. Teks literal `"Umur: "` diperlakukan sebagai <Term href="/docs/cpp/pendalaman/pointer-dan-array">alamat memori</Term>, sehingga `+ 19` menggeser alamat itu sejauh 19 karakter, melewati ujung teks. Ini termasuk [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior). Selalu ubah angka menjadi string dengan `to_string()`.
 
 ## Membandingkan string
 
@@ -192,9 +192,13 @@ if email.find("#") == -1:
     print("Tidak ada karakter #")
 ```
 
-Perhatikan perbedaannya: `substr(posisi, panjang)` di C++ menerima **panjang** potongan, sedangkan `s[awal:akhir]` di Python menerima **indeks akhir** (yang tidak ikut terambil).
+Perhatikan perbedaannya: `substr(posisi, panjang)` di C++ menerima **panjang** potongan, sedangkan cara memotong Python, `s[awal:akhir]` yang disebut _slicing_, menerima **indeks akhir** (yang tidak ikut terambil).
 
-Hasil `find` di C++ bertipe `size_t`, yaitu bilangan bulat tak bertanda yang dipakai untuk ukuran dan posisi. Karena tidak punya nilai negatif, "tidak ditemukan" ditandai dengan `string::npos`, nilai `size_t` yang paling besar. Simpan hasil `find` di `size_t` dan bandingkan dengan `string::npos`. Python cukup memakai `-1`.
+Hasil `find` di C++ bertipe `size_t`, yaitu **bilangan bulat tak bertanda** (_unsigned_) yang dipakai untuk ukuran dan posisi. Karena tidak punya nilai negatif, "tidak ditemukan" ditandai dengan `string::npos`, nilai `size_t` yang paling besar. Simpan hasil `find` di `size_t` dan bandingkan dengan `string::npos`. Python cukup memakai `-1`. Jebakan lain dari tipe tak bertanda ada di [Pustaka vector](/docs/cpp/pustaka/vector#jebakan-size-unsigned).
+
+<Callout type="warning" title="Hasil find bukan true atau false">
+  `if (s.find("x"))` salah dua kali: bernilai salah saat `"x"` ditemukan di indeks 0, dan bernilai benar saat tidak ditemukan sama sekali. Python punya jebakan yang sama dengan `-1`. Selalu bandingkan dengan `string::npos` (Python: `-1`), atau di Python pakai `"x" in s`.
+</Callout>
 
 ## Mengubah isi string
 
@@ -233,6 +237,8 @@ digit = "7"
 angka = int(digit)        # 7
 ```
 
+Python tidak bisa menulis `c + 2` pada karakter. Fungsi `ord` mengubah karakter menjadi angkanya, dan `chr` melakukan kebalikannya.
+
 Sifat ini menjadi dasar banyak teknik, termasuk sandi sederhana di dunia kriptografi (lihat [Soal 4](#soal-4) di Latihan).
 
 ## Rangkuman
@@ -246,7 +252,7 @@ Sifat ini menjadi dasar banyak teknik, termasuk sandi sederhana di dunia kriptog
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Jika input berupa satu baris yang bisa berisi spasi, bacalah dengan `getline` (Python: `input()`).
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal hanya memakai string, array/vector, perulangan, dan fungsi. Jika input berupa satu baris yang bisa berisi spasi, bacalah dengan `getline` (Python: `input()`).
 
 ### Mudah
 
