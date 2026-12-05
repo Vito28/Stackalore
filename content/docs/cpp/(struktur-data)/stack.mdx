@@ -90,7 +90,9 @@ print(len(s))           # 2
 print(s[-1])            # 7
 ```
 
-Kenapa ujung belakang, bukan depan? Menambah atau membuang elemen di **belakang** vector tidak menggeser elemen lain. Sebaliknya, menyisipkan atau menghapus di **depan** memaksa semua elemen lain bergeser satu posisi. Karena itu push dan pop di ujung belakang tetap cepat berapa pun banyaknya elemen: stack berisi sejuta elemen sama cepatnya dengan stack berisi sepuluh elemen. Cara mengukur "cepat" seperti ini dibahas di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>.
+Kenapa ujung belakang, bukan depan? Menambah atau membuang elemen di **belakang** vector tidak menggeser elemen lain. Sebaliknya, menyisipkan atau menghapus di **depan** memaksa semua elemen lain bergeser satu posisi.
+
+Karena itu push dan pop di ujung belakang tetap cepat berapa pun banyaknya elemen. Memang, sesekali `push_back` harus memindahkan seluruh isi vector ke tempat yang lebih besar karena tempat lamanya sudah penuh. Pemindahan itu jarang terjadi, sehingga **rata-rata** biaya setiap push tetap sama, baik untuk stack berisi sepuluh maupun sejuta elemen. Cara mengukur "cepat" seperti ini, termasuk biaya rata-rata tadi, dibahas di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>.
 
 <Callout type="warning" title="pop di C++ tidak mengembalikan nilai">
   `pop_back()` di C++ hanya membuang elemen. Untuk memakai nilainya, ambil dulu dengan `back()`, baru buang. Di Python, `s.pop()` membuang **sekaligus** mengembalikan elemen tersebut.
@@ -223,7 +225,7 @@ Pola yang sama muncul di banyak tempat lain:
 
 ## Penerapan: memeriksa tanda kurung
 
-Ekspresi seperti `{[(a + b) * c] - d}` harus memiliki kurung yang **seimbang**: setiap kurung buka punya kurung tutup dengan jenis yang sama, dan pasangan-pasangannya tidak saling bersilangan. Compiler C++ dan interpreter Python melakukan pemeriksaan seperti ini setiap kali membaca kodemu.
+Ekspresi seperti `{[(a + b) * c] - d}` harus memiliki kurung yang **seimbang**: setiap kurung buka punya kurung tutup dengan jenis yang sama, dan pasangan-pasangannya tidak saling bersilangan. Compiler C++ dan interpreter Python melakukan pemeriksaan **serupa** setiap kali membaca kodemu.
 
 Menghitung jumlah kurung buka dan tutup saja tidak cukup. `([)]` punya dua kurung buka dan dua kurung tutup, tetapi jelas salah, karena `)` datang saat kurung yang terakhir dibuka adalah `[`.
 

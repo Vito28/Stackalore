@@ -34,7 +34,7 @@ Cara terbaik untuk menjawabnya adalah membuat **hash table** sendiri. Bahannya s
 
 Array punya kemampuan istimewa: `data[7]` langsung menuju elemen ke-7 tanpa menyentuh elemen lain. Seandainya kunci kita selalu bilangan kecil, misalnya nomor kursi 0 sampai 99, kita cukup memakai array berukuran 100 dan menyimpan data kursi `k` di `data[k]`.
 
-Sayangnya kunci biasanya berupa nama, kata, atau bilangan yang sangat besar. **Fungsi hash** menjembatani keduanya: ia mengubah kunci apa pun menjadi nomor indeks di dalam array. Array yang dipakai dengan cara ini disebut **hash table**. Setiap elemennya adalah satu loker, yang dalam istilah teknis disebut **bucket**.
+Sayangnya kunci biasanya berupa nama, kata, atau bilangan yang sangat besar. **Fungsi hash** menjembatani keduanya: ia mengubah kunci apa pun menjadi nomor indeks di dalam array. Array yang dipakai dengan cara ini disebut **hash table**. Setiap elemennya disebut **loker** (_bucket_).
 
 Kita memakai lagi fungsi hash mainan dari materi Map & Set: jumlahkan kode ASCII setiap huruf, lalu ambil sisa baginya dengan 10.
 
@@ -76,12 +76,12 @@ Fungsi ini bekerja dalam dua tahap. Penjumlahan mengubah teks menjadi sebuah bil
 Hash mainan kita lolos ciri pertama dan ketiga, tetapi lemah di ciri kedua. Perhatikan `"andi"` dan `"dina"`: hurufnya persis sama, hanya urutannya berbeda. Penjumlahan tidak peduli urutan, jadi setiap pasangan kata yang tersusun dari huruf yang sama (anagram) **pasti** masuk ke loker yang sama. Fungsi hash sungguhan juga memperhitungkan posisi setiap huruf. Kamu akan mencobanya di latihan.
 
 <Callout type="info" title="Hash sama belum tentu kunci sama">
-  Banyaknya kunci yang mungkin tidak terbatas, sedangkan banyaknya loker terbatas. Jadi dua kunci berbeda yang mendapat nomor loker sama tidak mungkin dihindari sepenuhnya. Kejadian ini disebut **tabrakan** (_collision_). Akibatnya, hash table **selalu** membandingkan kuncinya sendiri sebelum menyatakan "ketemu".
+  Banyaknya kunci yang mungkin tidak terbatas, sedangkan banyaknya loker terbatas, jadi dua kunci berbeda yang mendapat nomor loker sama tidak mungkin dihindari sepenuhnya. Kejadian ini disebut **tabrakan** (_collision_). Akibatnya, hash table **selalu** membandingkan kuncinya sendiri sebelum menyatakan "ketemu".
 </Callout>
 
-## Tabrakan dan _separate chaining_
+## Tabrakan dan separate chaining
 
-Cara paling sederhana menangani tabrakan: biarkan setiap loker menampung **beberapa** entri. Setiap loker berisi deretan pendek pasangan kunci dan nilai, dan kunci-kunci yang bertabrakan cukup berbaris di loker yang sama. Cara ini disebut **_separate chaining_**, karena setiap loker punya rantainya sendiri.
+Cara paling sederhana menangani tabrakan: biarkan setiap loker menampung **beberapa** entri. Setiap loker berisi deretan pendek pasangan kunci dan nilai, dan kunci-kunci yang bertabrakan cukup berbaris di loker yang sama. Cara ini disebut **separate chaining**, karena setiap loker punya rantainya sendiri.
 
 Berikut isi tabel 10 loker setelah lima nama dari tabel di atas dimasukkan, masing-masing bersama umurnya:
 
@@ -518,12 +518,12 @@ loker 4 | abc → acb → bac → bca → cab → cba
 Mencari `cba` berarti membandingkan keenam kunci satu per satu, sama saja dengan pencarian linear. Memperbesar tabel juga tidak menolong, karena jumlah ASCII mereka tetap sama. Jika `n` kunci berkumpul di satu loker, setiap operasi butuh sekitar `n` langkah. Itulah **kasus terburuk O(n)**. Dengan fungsi hash yang baik, kejadian ini sangat jarang terjadi secara kebetulan.
 
 <Callout type="warning" title="Tabrakan yang disengaja">
-  Orang yang tahu fungsi hash sebuah program bisa sengaja mengirim ribuan kunci yang bertabrakan agar program itu melambat. Karena itu Python mengacak hash string setiap kali program dijalankan, sehingga `hash("budi")` berbeda dari satu run ke run berikutnya. Di lomba pemrograman pun ada soal yang datanya sengaja disusun untuk memperlambat `unordered_map`. Jika kamu butuh jaminan, `map` yang selalu O(log n) adalah pilihan yang aman.
+  Orang yang tahu fungsi hash sebuah program bisa sengaja mengirim ribuan kunci yang bertabrakan agar program itu melambat. Karena itu Python mengacak hash string setiap kali program dijalankan, sehingga `hash("budi")` berbeda dari satu run ke run berikutnya. Jika kamu butuh jaminan, `map` yang selalu O(log n) adalah pilihan yang aman.
 </Callout>
 
-## Alternatif: _open addressing_
+## Alternatif: open addressing
 
-_Separate chaining_ bukan satu-satunya cara menangani tabrakan. Pada **_open addressing_**, setiap loker hanya boleh berisi **satu** entri. Jika loker tujuan sudah terisi, kunci mencari loker lain di dalam tabel yang sama. Cara paling sederhana adalah **_linear probing_**: coba loker sebelahnya (`i + 1`, `i + 2`, dan seterusnya), lalu kembali ke loker 0 setelah melewati loker terakhir.
+Separate chaining bukan satu-satunya cara menangani tabrakan. Pada **open addressing**, setiap loker hanya boleh berisi **satu** entri. Jika loker tujuan sudah terisi, kunci mencari loker lain di dalam tabel yang sama. Cara paling sederhana adalah **_linear probing_**: coba loker sebelahnya (`i + 1`, `i + 2`, dan seterusnya), lalu kembali ke loker 0 setelah melewati loker terakhir.
 
 Misalkan kelima nama tadi dimasukkan ke tabel 10 loker dengan linear probing, lalu disusul `ani` (jumlah ASCII 312, loker 2):
 
@@ -735,11 +735,11 @@ Inilah alasan sebenarnya kenapa Python menolak list sebagai kunci `dict`: isi li
 
 ### Mengandalkan urutan penelusuran
 
-Urutan `unordered_map`, `unordered_set`, dan `set` Python mengikuti loker. Urutan itu bisa berbeda di compiler lain, dan bisa berubah setelah rehash. Jika output harus terurut, pakai `map` atau `set` C++, atau di Python telusuri `sorted(...)`.
+Urutan `unordered_map`, `unordered_set`, dan `set` Python mengikuti loker. Urutan itu bisa berbeda di compiler lain, dan bisa berubah setelah rehash. Untuk `set` Python berisi string, urutannya bahkan bisa berubah **setiap kali program dijalankan**, karena hash string diacak di setiap run. Jika output harus terurut, pakai `map` atau `set` C++, atau di Python telusuri `sorted(...)`.
 
 ## Rangkuman
 
-- **Hash table** menyimpan data di deretan loker (bucket). **Fungsi hash** mengubah kunci menjadi nomor loker, sehingga operasi langsung menuju loker yang tepat.
+- **Hash table** menyimpan data di deretan **loker** (_bucket_). **Fungsi hash** mengubah kunci menjadi nomor loker, sehingga operasi langsung menuju loker yang tepat.
 - Fungsi hash yang baik bersifat deterministik, menyebar kunci secara rata, dan cepat dihitung.
 - Dua kunci berbeda bisa mendapat loker yang sama (**tabrakan**). Karena itu kunci selalu dibandingkan sebelum dinyatakan ketemu.
 - Pada **separate chaining**, setiap loker menampung deretan entri. Tambah, cari, dan hapus sama-sama menghitung loker lalu bekerja di loker itu saja. Menambah kunci yang sudah ada berarti mengganti nilainya.
@@ -1898,13 +1898,13 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   Keempat potongan itu adalah `1 2`, `3`, `2 3 -2`, dan `3 -2 2`.
 
   <Petunjuk>
-    Misalkan `p` adalah jumlah semua elemen dari awal sampai posisi sekarang (jumlah prefiks). Sebuah potongan yang **berakhir** di posisi sekarang berjumlah `k` jika ada jumlah prefiks sebelumnya yang bernilai `p - k`. Simpan berapa kali setiap jumlah prefiks pernah muncul di sebuah `unordered_map`. Jangan lupa jumlah prefiks kosong, yaitu 0, yang sudah "muncul" sekali sebelum elemen pertama.
+    Misalkan `p` adalah jumlah semua elemen dari awal sampai posisi sekarang (**jumlah awalan**, _prefix sum_). Sebuah potongan yang **berakhir** di posisi sekarang berjumlah `k` jika ada jumlah awalan sebelumnya yang bernilai `p - k`. Simpan berapa kali setiap jumlah awalan pernah muncul di sebuah `unordered_map`. Jangan lupa jumlah awalan kosong, yaitu 0, yang sudah "muncul" sekali sebelum elemen pertama.
   </Petunjuk>
 
   <Pembahasan>
-    Jumlah potongan dari posisi `i + 1` sampai `j` sama dengan prefiks ke-`j` dikurangi prefiks ke-`i`. Jadi untuk setiap posisi akhir, kita cukup bertanya "berapa prefiks sebelumnya yang bernilai `p - k`?" Hash map menjawabnya dalam rata-rata O(1), sehingga seluruh program hanya menelusuri bilangan sekali.
+    Jumlah potongan dari posisi `i + 1` sampai `j` sama dengan jumlah awalan ke-`j` dikurangi jumlah awalan ke-`i`. Jadi untuk setiap posisi akhir, kita cukup bertanya "berapa jumlah awalan sebelumnya yang bernilai `p - k`?" Hash map menjawabnya dalam rata-rata O(1), sehingga seluruh program hanya menelusuri bilangan sekali.
 
-    | Elemen | Prefiks `p` | Dicari `p - 3` | Muncul sebelumnya | Jawaban |
+    | Elemen | Jumlah awalan `p` | Dicari `p - 3` | Muncul sebelumnya | Jawaban |
     | --- | --- | --- | --- | --- |
     | (awal) | 0 | | | 0 |
     | 1 | 1 | -2 | 0 kali | 0 |
@@ -1913,7 +1913,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     | -2 | 4 | 1 | 1 kali (`2 3 -2`) | 3 |
     | 2 | 6 | 3 | 1 kali (`3 -2 2`) | 4 |
 
-    Jumlah prefiks bisa mencapai 200.000 × 10⁹ jika bilangannya besar, dan banyak potongan bisa mencapai sekitar 2 × 10¹⁰. Keduanya melebihi `int`, jadi solusi C++ memakai `long long`. Periksa `hitung` **sebelum** mencatat prefiks yang sekarang, agar potongan kosong tidak ikut terhitung saat `k = 0`.
+    Jumlah awalan bisa mencapai 200.000 × 10⁹ jika bilangannya besar, dan banyak potongan bisa mencapai sekitar 2 × 10¹⁰. Keduanya melebihi `int`, jadi solusi C++ memakai `long long`. Periksa `hitung` **sebelum** mencatat jumlah awalan yang sekarang, agar potongan kosong tidak ikut terhitung saat `k = 0`.
 
     ```cpp tab="C++" input="5\n1 2 3 -2 2\n3"
     #include <iostream>
@@ -1931,8 +1931,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
         long long k;
         cin >> k;
 
-        unordered_map<long long, long long> hitung;   // prefiks -> berapa kali muncul
-        hitung[0] = 1;                                // prefiks kosong
+        unordered_map<long long, long long> hitung;   // jumlah awalan -> berapa kali muncul
+        hitung[0] = 1;                                // jumlah awalan kosong
         long long p = 0;
         long long jawaban = 0;
         for (int i = 0; i < n; i++) {
@@ -1953,7 +1953,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     a = list(map(int, input().split()))
     k = int(input())
 
-    hitung = {0: 1}                                   # prefiks -> berapa kali muncul
+    hitung = {0: 1}                                   # jumlah awalan -> berapa kali muncul
     p = 0
     jawaban = 0
     for x in a:

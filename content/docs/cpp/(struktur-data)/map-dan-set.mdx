@@ -77,14 +77,14 @@ Bagaimana jika kita **membaca** kunci yang tidak ada?
 ```cpp tab="C++"
 map<string, string> telepon = {{"andi", "0812-1111"}};
 
-cout << telepon["zaki"] << endl;      // mencetak baris kosong, tanpa error
+cout << telepon["zaki"] << endl;      // ✗ mencetak baris kosong, tanpa error
 cout << telepon.size() << endl;       // 2, "zaki" ikut tersimpan!
 ```
 
 ```python tab="Python"
 telepon = {"andi": "0812-1111"}
 
-print(telepon["zaki"])                # KeyError: 'zaki'
+print(telepon["zaki"])                # ✗ KeyError: 'zaki'
 ```
 
 Di C++, `telepon["zaki"]` untuk kunci yang belum ada **menambahkan** kunci itu dengan nilai bawaan (`""` untuk `string`, `0` untuk `int`), lalu mengembalikan nilai bawaan tersebut. Akibatnya map diam-diam membesar, dan kita tidak bisa membedakan "kunci tidak ada" dengan "nilainya memang kosong atau 0". Python memilih berhenti dengan `KeyError`.
@@ -231,13 +231,13 @@ Di sini sifat `[]` yang tadi disebut jebakan justru berguna: kata yang belum per
 
 Mencari di `vector` berarti memeriksa elemen satu per satu. Map memakai cara yang lebih cerdas, dan C++ menyediakan dua jenis.
 
-**`std::map`** menyimpan kunci dalam struktur pohon yang selalu terurut, yang nanti dibahas di materi [Binary Search Tree](/docs/cpp/binary-search-tree). Mencarinya mirip mencari kata di kamus cetak: buka bagian tengah, lalu putuskan apakah kata yang dicari ada di separuh kiri atau kanan. Setiap langkah membuang separuh kandidat, sehingga sejuta kunci hanya butuh sekitar 20 langkah.
+**`std::map`** menyimpan kunci dalam struktur pohon yang selalu terurut dan dijaga tetap seimbang, yang nanti dibahas di materi [Binary Search Tree](/docs/cpp/binary-search-tree). Mencarinya mirip mencari kata di kamus cetak: buka bagian tengah, lalu putuskan apakah kata yang dicari ada di separuh kiri atau kanan. Karena pohonnya seimbang, setiap langkah membuang separuh kandidat, sehingga sejuta kunci hanya butuh sekitar 20 langkah.
 
 **`std::unordered_map`** dan `dict` Python memakai **hash table**, yang biasanya lebih cepat lagi.
 
 ### Hashing: langsung menuju loker yang tepat
 
-Bayangkan deretan loker bernomor 0 sampai 9. Setiap kunci dimasukkan ke loker yang nomornya **dihitung dari kunci itu sendiri** oleh sebuah **fungsi hash**. Contoh fungsi hash sederhana: jumlahkan kode ASCII setiap huruf, lalu ambil sisa baginya dengan 10.
+Bayangkan deretan **loker** (_bucket_) bernomor 0 sampai 9. Setiap kunci dimasukkan ke loker yang nomornya **dihitung dari kunci itu sendiri** oleh sebuah **fungsi hash**. Contoh fungsi hash sederhana: jumlahkan kode ASCII setiap huruf, lalu ambil sisa baginya dengan 10.
 
 ```cpp tab="C++"
 int hashMainan(string kunci) {
@@ -269,9 +269,7 @@ Untuk mencari `"dodi"`, hitung lagi hash-nya, yaitu 6, lalu buka loker 6. Loker 
 
 Kadang dua kunci jatuh ke loker yang sama, seperti `"andi"` dan `"dina"`. Kejadian ini disebut **tabrakan** (_collision_). Loker itu cukup menyimpan keduanya, dan saat mencari kita hanya membandingkan beberapa kunci di loker tersebut. Fungsi hash sungguhan jauh lebih pandai menyebar kunci daripada contoh mainan ini, dan tabelnya otomatis diperbesar ketika mulai penuh. Hasilnya, setiap loker rata-rata hanya berisi sangat sedikit kunci.
 
-Jalankan prosesnya langkah demi langkah di bawah ini. Kelima nama dari tabel dimasukkan bersama umurnya, lalu `dina` dicari (tabrakan di loker 2), `eko` dicari (loker 9 kosong), dan `andi` dihapus.
-
-<VisualisasiHashTable />
+Isi setiap loker, cara menangani tabrakan, dan cara tabel diperbesar dibahas lengkap di materi [Hash Table](/docs/cpp/hash-table), termasuk visualisasi langkah demi langkahnya.
 
 ```cpp
 #include <unordered_map>
