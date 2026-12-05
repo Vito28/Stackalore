@@ -11,6 +11,9 @@
 //   check="no-compare" compile and run, but the outputs differ on purpose (true vs True, buggy soal code)
 //   check="skip"       do not check at all (examples that must fail: compile errors, crashes, UB)
 //   run="none"         not a runnable program (a fragment with int main); no Jalankan button either
+//   run="python"       on a lone ```python block: a Python-only example (Machine Learning, NLP).
+//                      It must run without error; if a ```txt title="Output" block follows it,
+//                      the output must match that block.
 //
 // Needs g++ (C++20) and python3 on PATH. Groups follow the same rule as
 // src/lib/mdx/remark-runnable.ts: code blocks with `tab="..."` next to each
@@ -27,6 +30,8 @@ const fillSoal = args.includes('--fill-soal');
 const filters = args.filter((arg) => !arg.startsWith('--'));
 const work = mkdtempSync(join(tmpdir(), 'stacklore-examples-'));
 const TIME_LIMIT_S = 5;
+// Python-only examples import NumPy, pandas, or scikit-learn, which takes a few seconds.
+const PYTHON_ONLY_LIMIT_S = 30;
 
 function listMdx(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -112,8 +117,30 @@ function run(command, commandArgs, input, cwd, limitSeconds = TIME_LIMIT_S) {
 
 const normalize = (text) => text.replace(/[ \t]+$/gm, '').replace(/\s+$/, '');
 
+/** Checks a lone `python run="python"` block, against the Output block after it if there is one. */
+async function checkPythonOnly({ rel, source, group, lineOf }, dir) {
+  const problems = [];
+  const block = group[0];
+  const where = `${rel}:${lineOf(block.start)}`;
+  const rawInput = attribute(block.meta, 'input');
+  if (/\binput\s*\(/.test(block.body) && rawInput === undefined) problems.push(`✗ ${where}: membaca input tetapi belum punya atribut input`);
+  writeFileSync(join(dir, 'main.py'), block.body);
+  const py = await run('python3', ['main.py'], rawInput === undefined ? '' : unescapeInput(rawInput), dir, PYTHON_ONLY_LIMIT_S);
+  if (py.timedOut) problems.push(`✗ ${where}: Python tidak selesai dalam ${PYTHON_ONLY_LIMIT_S} detik`);
+  else if (py.status !== 0) problems.push(`✗ ${where}: Python error\n  ${py.stderr.trim().split('\n').slice(-1)[0]}`);
+  else if (attribute(block.meta, 'check') !== 'no-compare') {
+    const after = /^\s*```(?:txt|text)[^\n]*title="Output"[^\n]*\n([\s\S]*?)^[ \t]*```/m.exec(source.slice(block.end));
+    const expected = after && /^\s*$/.test(source.slice(block.end, block.end + after.index)) ? after[1] : undefined;
+    if (expected !== undefined && normalize(py.stdout) !== normalize(expected)) {
+      problems.push(`✗ ${where}: output Python berbeda dari blok Output\n  dapat: ${JSON.stringify(normalize(py.stdout).slice(0, 200))}\n  harap: ${JSON.stringify(normalize(expected).slice(0, 200))}`);
+    }
+  }
+  return problems;
+}
+
 /** Checks one example and returns its problems. */
 async function checkGroup({ rel, source, group, cppBlock, lineOf }, dir) {
+  if (!cppBlock) return checkPythonOnly({ rel, source, group, lineOf }, dir);
   const problems = [];
   const report = (where, message) => problems.push(`✗ ${where}: ${message}`);
   const where = `${rel}:${lineOf(cppBlock.start)}`;
@@ -188,7 +215,9 @@ for (const file of listMdx(join(root, 'content')).sort()) {
   const lineOf = (offset) => finalSource.slice(0, offset).split('\n').length;
   for (const group of findGroups(finalSource)) {
     const cppBlock = group.find((block) => runLanguage(block.lang) === 'cpp' && /\bint\s+main\s*\(/.test(block.body));
-    if (!cppBlock || group.some((block) => attribute(block.meta, 'check') === 'skip' || attribute(block.meta, 'run') === 'none')) continue;
+    const skip = group.some((block) => attribute(block.meta, 'check') === 'skip' || attribute(block.meta, 'run') === 'none');
+    const pythonOnly = !cppBlock && group.length === 1 && runLanguage(group[0].lang) === 'python' && attribute(group[0].meta, 'run') === 'python';
+    if (skip || (!cppBlock && !pythonOnly)) continue;
     tasks.push({ rel, source: finalSource, group, cppBlock, lineOf });
   }
 }

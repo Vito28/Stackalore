@@ -38,7 +38,9 @@ sumber:                                  # wajib jika ada sumber yang dirujuk; a
 1. **Pembuka tanpa judul** atau `## <masalah yang ingin dipecahkan>`: hubungkan dengan materi sebelumnya (beri tautan), lalu tunjukkan masalah yang membuat konsep ini dibutuhkan.
 2. **Konsep satu per satu**, masing-masing di bawah `##`. Urutan di tiap bagian: contoh konkret → kode → penjelasan apa yang terjadi → tabel perbandingan C++/Python jika berbeda.
 3. **Visualisasi** (jika konsepnya berupa proses): tepat setelah penjelasan atau tabel trace-nya. Lihat [`../components/visualisasi.md`](/.ai/skills/stackalore-components/references/visualisasi.md).
-4. **`## Kesalahan yang sering terjadi`**: setiap kesalahan di bawah `###`, berisi kode yang salah (ditandai `// ✗`), akibatnya, dan perbaikannya.
+4. **Jebakan dan kesalahan umum.** Ada dua bentuk:
+   - **Jebakan kecil** (cukup satu kalimat dan kode sebaris): `<Callout type="warning">` di bagian konsepnya, berisi akibat dan perbaikannya.
+   - **Kesalahan besar** (butuh blok kode): satu `###` berisi kode yang salah (ditandai `// ✗` / `# ✗`), akibatnya, dan perbaikannya. Jika halaman punya **3 atau lebih**, kumpulkan `###` itu di `## Kesalahan yang sering terjadi` tepat sebelum Rangkuman. Jebakan kecil tetap di bagian konsepnya dan tidak ikut dihitung.
 5. **`## Rangkuman`**: daftar poin. Satu poin = satu hal yang harus diingat pembaca. Istilah kunci ditebalkan.
 6. **`## Latihan`**: lihat bagian [Latihan](#latihan).
 
@@ -56,7 +58,15 @@ sumber:                                  # wajib jika ada sumber yang dirujuk; a
 
 Setiap contoh kode ditulis berpasangan **C++ dan Python**. Aturan lengkapnya (tab, tombol Jalankan, `input`, `check`, `run`) ada di skill `stackalore-source-code`.
 
-Subjek Machine Learning dan Deep Learning boleh hanya memakai Python jika C++ tidak masuk akal untuk topiknya (misalnya NumPy, scikit-learn, PyTorch). Putuskan per subjek, lalu catat keputusannya di `index.mdx` subjek dan di berkas ini.
+Keputusan per subjek:
+
+| Subjek | Bahasa contoh |
+| --- | --- |
+| C++ | C++ dan Python berpasangan. Contoh `try`/`catch` C++ diberi `run="none"` karena Playground dan `check:contoh` mengompilasi dengan `-fno-exceptions`; itu mematikan tombol Jalankan untuk seluruh pasangan tab, jadi versi Python yang perlu dijalankan ditulis lagi sebagai blok `python run="python"` tersendiri |
+| Machine Learning, NLP | Python saja (NumPy, pandas, scikit-learn). Lihat bagian "Contoh Python saja" di skill `stackalore-source-code` |
+| Deep Learning | Belum diputuskan |
+
+Seri Machine Learning dibuka dengan materi "Python untuk ML" (comprehension, `enumerate`, `zip`, `lambda`, NumPy, pandas). Seri C++ tetap memuat berkas, exception, class, modul, dan pengujian dalam kedua bahasa.
 
 ## Catatan, peringatan, dan bacaan lanjutan
 
@@ -101,7 +111,7 @@ Setiap materi utama diakhiri `## Latihan` berisi **10 soal**:
   ```
 
 - `no` berurutan 1–10 di seluruh halaman. `<Petunjuk>` opsional, `<Pembahasan>` wajib.
-- Kode di `<Pembahasan>` adalah program utuh yang lolos `npm run check:contoh`, dengan `input` dari contoh input soal (`npm run check:contoh -- --fill-soal` bisa mengisinya).
+- Kode di `<Pembahasan>` adalah program utuh yang lolos `npm run check:contoh`, dengan `input` dari contoh input soal (`npm run check:contoh -- --fill-soal` bisa mengisinya). Pengecualian: soal tebak output, trace, atau konsep boleh dibahas dengan jejak langkah atau tabel tanpa program.
 
 ## Selesai jika
 

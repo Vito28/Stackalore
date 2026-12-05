@@ -97,6 +97,15 @@ self.onmessage = async ({ data }) => {
     }
   };
 
+  // NumPy, pandas, scikit-learn, and other Pyodide packages load on first import. This happens
+  // before 'started', so download time does not count toward the run's time limit.
+  try {
+    await pyodide.loadPackagesFromImports(data.code);
+  } catch (error) {
+    self.postMessage({ type: 'crash', message: `Gagal memuat pustaka Python: ${error?.message ?? error}` });
+    return;
+  }
+
   const globals = pyodide.globals.get('dict')();
   self.postMessage({ type: 'started' });
   try {
