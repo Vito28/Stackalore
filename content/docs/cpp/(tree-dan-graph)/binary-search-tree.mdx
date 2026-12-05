@@ -187,7 +187,7 @@ def sisipkan(root, x):
 - Untuk tree kosong, fungsi mengembalikan node baru, dan node itu menjadi root.
 - Untuk tree yang tidak kosong, fungsi mengembalikan root yang sama.
 
-Karena itu, pemanggil selalu menulis `root = sisipkan(root, x);`. Di dalam fungsi, baris `root->left = sisipkan(root->left, x);` bekerja dengan cara yang sama. Di level paling bawah, panggilan itu mengembalikan node baru, dan node baru tersambung ke parent-nya. Di level-level atasnya, panggilan itu mengembalikan anak yang sama, sehingga pointer-nya tidak berubah.
+Karena itu, pemanggil selalu menulis `root = sisipkan(root, x);`. Di dalam fungsi, baris `root->left = sisipkan(root->left, x);` bekerja dengan cara yang sama. Di level paling bawah, panggilan itu mengembalikan node baru, dan node baru tersambung ke induknya. Di level-level atasnya, panggilan itu mengembalikan anak yang sama, sehingga pointer-nya tidak berubah.
 
 Tree contoh terbentuk jika `45 23 71 11 30 58 36 64` disisipkan satu per satu ke tree kosong:
 
@@ -364,7 +364,7 @@ Pada tree contoh, `nilaiMin` berjalan `45 → 23 → 11` dan menghasilkan 11, se
 
 Menghapus lebih rumit daripada menyisipkan, karena node yang dihapus bisa saja punya anak. Ada tiga kasus.
 
-**Kasus 1: node adalah daun.** Hapus saja. Pointer di parent-nya menjadi `nullptr`. Contohnya menghapus 11:
+**Kasus 1: node adalah daun.** Hapus saja. Pointer di induknya menjadi `nullptr`. Contohnya menghapus 11:
 
 ```txt
        23                     23
@@ -386,7 +386,7 @@ Menghapus lebih rumit daripada menyisipkan, karena node yang dihapus bisa saja p
 
 Aturan BST tetap terjaga. Semua isi subtree milik 30 memang berada di sisi kanan 23, jadi tetap sah setelah naik satu tingkat.
 
-**Kasus 3: node punya dua anak.** Node tidak bisa langsung dibuang, karena ada dua subtree yang membutuhkan parent. Caranya, ganti **nilai** node itu dengan nilai pengganti yang aman, lalu hapus nilai pengganti itu dari tempat asalnya. Pengganti yang aman adalah **successor**: nilai terkecil di subtree kanan, yaitu nilai yang muncul tepat sesudahnya dalam urutan inorder.
+**Kasus 3: node punya dua anak.** Node tidak bisa langsung dibuang, karena ada dua subtree yang membutuhkan induk. Caranya, ganti **nilai** node itu dengan nilai pengganti yang aman, lalu hapus nilai pengganti itu dari tempat asalnya. Pengganti yang aman adalah **successor**: nilai terkecil di subtree kanan, yaitu nilai yang muncul tepat sesudahnya dalam urutan inorder.
 
 Contohnya menghapus 45 (root). Nilai terkecil di subtree kanan adalah 58 (dari 71 turun ke kiri, lalu berhenti). Nilai 58 disalin ke root, lalu 58 dihapus dari subtree kanan. Node 58 punya satu anak (64), jadi penghapusannya adalah kasus 2:
 
@@ -594,7 +594,7 @@ for (int i = 0; i < n; i++) {
 }
 ```
 
-Setiap panggilan menerima tree kosong, membuat node baru, lalu mengembalikannya. Karena hasilnya tidak disimpan, node itu langsung hilang. Tree tetap kosong, dan di C++ semua node itu bocor. Tulis `root = sisipkan(root, x);`. Hal yang sama berlaku di dalam fungsi: `sisipkan(root->left, x);` tanpa `root->left =` membuat node baru tidak pernah tersambung ke parent-nya.
+Setiap panggilan menerima tree kosong, membuat node baru, lalu mengembalikannya. Karena hasilnya tidak disimpan, node itu langsung hilang. Tree tetap kosong, dan di C++ semua node itu bocor. Tulis `root = sisipkan(root, x);`. Hal yang sama berlaku di dalam fungsi: `sisipkan(root->left, x);` tanpa `root->left =` membuat node baru tidak pernah tersambung ke induknya.
 
 Untuk `hapusNilai` akibatnya lebih parah. Jika node yang dihapus adalah root, `root` di `main` masih menyimpan alamat node yang sudah di-`delete`. Penelusuran berikutnya membaca memori yang sudah dibebaskan.
 
@@ -840,7 +840,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={3} level="mudah" judul="Tinggi dan nilai ekstrem">
-  Bangun BST dari input, lalu cetak tiga bilangan dalam satu baris: tinggi tree (dalam banyak edge, seperti di materi [Tree](/docs/cpp/tree)), nilai terkecil, dan nilai terbesar.
+  Bangun BST dari input, lalu cetak tiga bilangan dalam satu baris: tinggi tree (dalam banyak sisi, seperti di materi [Tree](/docs/cpp/tree)), nilai terkecil, dan nilai terbesar.
 
   | Input | Output |
   | --- | --- |
@@ -1902,7 +1902,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    **Kesalahan 1 (C++ dan Python):** hasil panggilan rekursif di cabang kiri dan kanan dibuang. Saat node yang dihapus berada di bawah root, fungsi mengembalikan pengganti node itu, tetapi parent-nya tidak pernah diperbarui. Di Python, node itu tetap tergantung di tree, jadi nilainya tidak pernah hilang. Dengan input contoh, versi Python mencetak `20 30 40 60 60 80`. Nilai 20 tidak terhapus, dan successor 60 yang disalin ke root juga tidak terhapus dari tempat asalnya. Di C++ akibatnya lebih buruk, karena node itu sudah di-`delete` sementara parent-nya masih menunjuk ke sana (_dangling pointer_). Perbaikannya: `root->left = hapusNilai(root->left, x);` dan `root->right = hapusNilai(root->right, x);`.
+    **Kesalahan 1 (C++ dan Python):** hasil panggilan rekursif di cabang kiri dan kanan dibuang. Saat node yang dihapus berada di bawah root, fungsi mengembalikan pengganti node itu, tetapi induknya tidak pernah diperbarui. Di Python, node itu tetap tergantung di tree, jadi nilainya tidak pernah hilang. Dengan input contoh, versi Python mencetak `20 30 40 60 60 80`. Nilai 20 tidak terhapus, dan successor 60 yang disalin ke root juga tidak terhapus dari tempat asalnya. Di C++ akibatnya lebih buruk, karena node itu sudah di-`delete` sementara induknya masih menunjuk ke sana (_dangling pointer_). Perbaikannya: `root->left = hapusNilai(root->left, x);` dan `root->right = hapusNilai(root->right, x);`.
 
     **Kesalahan 2 (hanya C++):** `delete root; return root->right;` membaca `root->right` dari node yang sudah dibebaskan. Simpan dulu alamat anaknya, baru `delete`. Python tidak punya kesalahan ini karena tidak ada `delete`.
 

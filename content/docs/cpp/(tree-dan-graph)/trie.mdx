@@ -56,7 +56,7 @@ Untuk kamus berisi sejuta kata, setiap huruf yang diketik pengguna memicu sejuta
 Nama _trie_ diambil dari kata re**trie**val (pengambilan kembali). Banyak orang mengucapkannya seperti "trai" agar tidak tertukar dengan _tree_. Nama lainnya adalah **prefix tree** (pohon awalan). Aturannya:
 
 - **Root** mewakili string kosong.
-- Setiap edge diberi **satu huruf**. Anak-anak dari satu node selalu punya huruf yang berbeda.
+- Setiap sisi diberi **satu huruf**. Anak-anak dari satu node selalu punya huruf yang berbeda.
 - Jalur dari root ke sebuah node mengeja sebuah awalan. Setiap node mewakili tepat satu awalan.
 - Node yang jalurnya mengeja kata yang disimpan diberi tanda **akhir kata**.
 
@@ -76,7 +76,7 @@ Contoh yang dipakai sepanjang materi ini adalah lima kata yang disisipkan beruru
               k*
 ```
 
-Huruf di setiap node adalah huruf pada edge yang masuk ke node itu, dan tanda `*` berarti akhir kata. Baca dari root ke bawah: `k`, `a`, `t`, `a` mengeja `kata`, dan node terakhirnya bertanda, jadi `kata` tersimpan. Jalur `k`, `a`, `t` juga ada, tetapi node `t` tidak bertanda. Artinya `kat` hanya **awalan** dari kata lain, bukan kata yang disimpan.
+Huruf di setiap node adalah huruf pada sisi yang masuk ke node itu, dan tanda `*` berarti akhir kata. Baca dari root ke bawah: `k`, `a`, `t`, `a` mengeja `kata`, dan node terakhirnya bertanda, jadi `kata` tersimpan. Jalur `k`, `a`, `t` juga ada, tetapi node `t` tidak bertanda. Artinya `kat` hanya **awalan** dari kata lain, bukan kata yang disimpan.
 
 Beberapa hal yang perlu diperhatikan:
 
@@ -860,7 +860,7 @@ Jika vector sudah penuh, `push_back` memindahkan semua elemennya ke tempat baru 
 
 ## Rangkuman
 
-- **Trie** menyimpan kumpulan kata sebagai tree huruf. Root mewakili string kosong, setiap edge berisi satu huruf, dan jalur dari root ke sebuah node mengeja satu awalan. Awalan yang sama hanya disimpan sekali.
+- **Trie** menyimpan kumpulan kata sebagai tree huruf. Root mewakili string kosong, setiap sisi berisi satu huruf, dan jalur dari root ke sebuah node mengeja satu awalan. Awalan yang sama hanya disimpan sekali.
 - Node yang jalurnya mengeja kata yang disimpan diberi tanda **akhir kata**. Tanda ini wajib, karena akhir kata belum tentu daun (`kata` punya anak menuju `katak`).
 - Trie bisa disimpan di `vector<Node>` dengan root di indeks 0. Setiap node berisi `map<char, int> anak` yang memetakan huruf ke indeks anaknya (Python: `dict`). Map C++ terurut, sedangkan di Python pakai `sorted()` saat butuh urutan abjad.
 - **Menyisipkan** menelusuri huruf demi huruf dan membuat node baru jika jalannya belum ada, lalu menandai akhir kata. **Mencari** kata butuh jalurnya ada **dan** bertanda akhir kata. **Mengecek awalan** cukup jalurnya ada. Ketiganya O(L), tidak bergantung pada banyak kata.

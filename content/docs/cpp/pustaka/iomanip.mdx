@@ -129,7 +129,7 @@ print(f"{jam:02d}:{menit:02d}")   # 07:05
 | `setw(n)` | Lebar minimal output berikutnya | **Tidak** | `f"{x:10}"` |
 | `left` / `right` | Rata kiri / kanan dalam lebar `setw` | Ya | `f"{x:<10}"` / `f"{x:>10}"` |
 | `setfill(c)` | Karakter pengisi untuk `setw` | Ya | `f"{x:0>2}"` |
-| `defaultfloat` | Kembali ke format pecahan bawaan | Ya | — |
+| `defaultfloat` | Membatalkan `fixed`; presisi tidak ikut kembali, jadi tambahkan `setprecision(6)` | Ya | — |
 
 Sebagai catatan, `fixed`, `left`, `right`, dan `defaultfloat` sebenarnya sudah tersedia lewat `<iostream>`. Manipulator yang menerima angka, seperti `setprecision`, `setw`, dan `setfill`, baru tersedia setelah `#include <iomanip>`. Agar aman, tulis keduanya.
 

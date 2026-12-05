@@ -63,7 +63,7 @@ Setiap elemen tree disebut **node**, sama seperti di linked list. Bedanya, sebua
 | **Root** (akar) | Node paling atas, satu-satunya node yang tidak punya induk | `A` |
 | **Sisi** (_edge_) | Garis yang menghubungkan dua node | `A-B`, `D-G`, dan seterusnya |
 | **Induk** (_parent_) | Node yang tepat berada di atas sebuah node | `D` adalah induk dari `G` |
-| **Child** (anak) | Node yang tepat berada di bawah sebuah node | `E` dan `F` adalah anak dari `B` |
+| **Anak** (_child_) | Node yang tepat berada di bawah sebuah node | `E` dan `F` adalah anak dari `B` |
 | **Sibling** (saudara) | Node-node yang induknya sama | `B`, `C`, `D` bersaudara, begitu juga `H` dan `I` |
 | **Leaf** (daun) | Node yang tidak punya anak | `E`, `F`, `C`, `H`, `I` |
 | **Subtree** | Sebuah node beserta semua node di bawahnya | Subtree dengan root `D` berisi `D`, `G`, `H`, `I` |
@@ -1554,7 +1554,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
     `f(node)` adalah jumlah terbesar dari data di sepanjang jalur yang dimulai dari node itu lalu turun sampai ke sebuah daun. Untuk root, jalur terbaiknya `5 → 3 → 9`. Jebakannya: anak kanan root (8) lebih besar daripada anak kiri (3), tetapi `f` membandingkan **jumlah jalur terbaik** kedua subtree (12 dan 10), bukan nilai anaknya saja. Memilih anak yang lebih besar di setiap langkah akan menghasilkan `5 → 8 → 2` = 15, yang salah.
 
-    Catatan: jika data boleh negatif, `f` bisa memilih sisi kosong (bernilai 0) sehingga jalurnya berhenti sebelum daun. Untuk data positif seperti di sini, hal itu tidak terjadi.
+    Catatan: jika data boleh negatif, `f` bisa memilih cabang kosong (bernilai 0) sehingga jalurnya berhenti sebelum daun. Untuk data positif seperti di sini, hal itu tidak terjadi.
   </Pembahasan>
 </Soal>
 
@@ -1732,7 +1732,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Jalur terpanjang yang berpuncak di `p` turun sejauh `tinggi(kiri) + 1` sisi ke kiri dan `tinggi(kanan) + 1` sisi ke kanan, jadi panjangnya `tinggi(kiri) + tinggi(kanan) + 2`. Rumus ini juga benar jika salah satu atau kedua sisinya kosong, berkat kesepakatan tinggi -1. Untuk daun hasilnya `-1 + -1 + 2 = 0`. Diameter tree adalah yang terbesar di antara jalur berpuncak di root, diameter subtree kiri, dan diameter subtree kanan. Kesalahan yang sering terjadi adalah hanya menghitung jalur yang melewati root, yang gagal pada contoh kedua (hasilnya 4).
+    Jalur terpanjang yang berpuncak di `p` turun sejauh `tinggi(kiri) + 1` sisi ke kiri dan `tinggi(kanan) + 1` sisi ke kanan, jadi panjangnya `tinggi(kiri) + tinggi(kanan) + 2`. Rumus ini juga benar jika salah satu atau kedua cabangnya kosong, berkat kesepakatan tinggi -1. Untuk daun hasilnya `-1 + -1 + 2 = 0`. Diameter tree adalah yang terbesar di antara jalur berpuncak di root, diameter subtree kiri, dan diameter subtree kanan. Kesalahan yang sering terjadi adalah hanya menghitung jalur yang melewati root, yang gagal pada contoh kedua (hasilnya 4).
 
     Solusi ini menghitung ulang tinggi di setiap node, sehingga waktunya O(n²). Untuk `n ≤ 100` itu sangat cepat. Versi O(n) menghitung tinggi dan diameter sekaligus dalam satu penelusuran.
 

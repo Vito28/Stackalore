@@ -105,7 +105,7 @@ if jawaban == "ya":
 print("apel" < "jeruk")    # True, urut abjad
 ```
 
-Perbandingan bersifat **case-sensitive**: `"Ya"` tidak sama dengan `"ya"`. Urutannya mengikuti kode karakter, dan semua huruf kapital berada **sebelum** huruf kecil, sehingga `"Zebra" < "apel"` bernilai `true`.
+Perbandingan bersifat **case-sensitive**: `"Ya"` tidak sama dengan `"ya"`. Urutannya mengikuti kode karakter, dan semua huruf kapital berada **sebelum** huruf kecil, sehingga `string("Zebra") < "apel"` bernilai `true`.
 
 <Callout type="warning" title="Dua teks dalam tanda kutip tidak dibandingkan per abjad">
   Di C++, teks dalam tanda kutip seperti `"apel"` belum bertipe `string`, melainkan deretan karakter warisan bahasa C. `"apel" < "jeruk"` membandingkan **letak keduanya di memori**, bukan urutan abjad, jadi hasilnya tidak bisa diandalkan. Pastikan salah satu sisi bertipe `string`, misalnya variabel `string` atau `string("apel")` seperti contoh di atas.
