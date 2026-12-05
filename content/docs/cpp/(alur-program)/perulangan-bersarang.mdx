@@ -13,7 +13,7 @@ sumber:
 
 ## Perulangan di dalam perulangan
 
-Bayangkan jam digital. Setiap kali jarum jam bergerak satu langkah, jarum menit harus berputar penuh dari 0 sampai 59 terlebih dahulu. Jam adalah **perulangan luar**, menit adalah **perulangan dalam**.
+Bayangkan jam digital. Sebelum angka jam bertambah satu, angka menit harus berjalan dari 00 sampai 59 terlebih dahulu. Jam adalah **perulangan luar**, menit adalah **perulangan dalam**.
 
 Di program, perulangan bersarang (_nested loop_) paling sering dipakai untuk data berbentuk **baris dan kolom**: tabel, matriks, atau pola gambar di layar.
 
@@ -144,7 +144,7 @@ for baris in range(1, n + 1):
 ```
 
 <Callout title="Jalan pintas di Python">
-  Python bisa mengalikan teks dengan angka: `"*" * 3` menghasilkan `"***"`. Piramida di atas bisa ditulis `print(" " * (n - baris) + "*" * (2 * baris - 1))`. Pahami dulu versi perulangannya, karena C++ dan kebanyakan bahasa lain tidak punya jalan pintas ini.
+  Python bisa mengalikan teks dengan angka: `"*" * 3` menghasilkan `"***"`. Piramida di atas bisa ditulis `print(" " * (n - baris) + "*" * (2 * baris - 1))`. Pahami dulu versi perulangannya, karena C++ tidak bisa mengalikan teks dengan `*`.
 </Callout>
 
 ## Tabel perkalian
@@ -207,7 +207,7 @@ for i in range(1, 4):
 # Output: 1,1  2,1  3,1
 ```
 
-Jika perlu menghentikan **semua** perulangan sekaligus, cara paling rapi adalah memindahkan perulangan itu ke dalam sebuah [fungsi](/docs/cpp/fungsi) lalu memakai `return`.
+Jika perlu menghentikan **semua** perulangan sekaligus, siapkan variabel penanda bertipe `bool`, misalnya `ketemu = false`, sebelum perulangan luar. Ubah menjadi `true` tepat sebelum `break` di perulangan dalam, lalu periksa penanda itu setelah perulangan dalam selesai dan `break` sekali lagi dari perulangan luar. Setelah mempelajari [fungsi](/docs/cpp/fungsi), ada cara yang lebih rapi: pindahkan perulangannya ke dalam fungsi, lalu keluar dengan `return`.
 
 ## Rangkuman
 

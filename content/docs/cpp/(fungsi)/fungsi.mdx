@@ -212,7 +212,7 @@ sapa()
 print(nama)                      # ✗ NameError: name 'nama' is not defined
 ```
 
-Dua fungsi boleh memakai nama variabel yang sama, karena keduanya tetap variabel yang berbeda. Variabel **global** (dibuat di luar semua fungsi) memang bisa diakses dari mana saja, tetapi sebaiknya dihindari: sulit melacak fungsi mana yang mengubahnya.
+Dua fungsi boleh memakai nama variabel yang sama, karena keduanya tetap variabel yang berbeda. Variabel **global** (dibuat di luar semua fungsi) memang bisa diakses dari mana saja, tetapi sebaiknya dihindari: sulit melacak fungsi mana yang mengubahnya. Pengecualiannya adalah [konstanta](/docs/cpp/variabel-dan-tipe-data#konstanta) global seperti `const int BIAYA_ADMIN = 2500;`, yang wajar dipakai karena nilainya tidak bisa diubah. Di Python, konstanta seperti ini ditandai dengan nama `HURUF_KAPITAL`.
 
 ## Parameter menerima salinan
 
@@ -244,7 +244,7 @@ tambah_satu(a)
 print(a)                         # tetap 5
 ```
 
-Cara yang dianjurkan: **kembalikan hasilnya dengan `return`**, lalu simpan di pemanggil. Fungsinya kini bertipe `int`, bukan `void`:
+Cara yang dianjurkan: **kembalikan hasilnya dengan `return`**, lalu simpan di pemanggil. Tipe kembaliannya kini `int`, bukan `void`:
 
 ```cpp tab="C++"
 #include <iostream>
@@ -283,6 +283,9 @@ C++ juga punya cara agar fungsi bisa mengubah variabel asli, yaitu _pass by refe
 Parameter bisa diberi nilai bawaan (_default_), yang dipakai jika argumen tidak diberikan:
 
 ```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
 void garis(int panjang = 20, char simbol = '-') {
     for (int i = 0; i < panjang; i++) {
         cout << simbol;
@@ -290,9 +293,12 @@ void garis(int panjang = 20, char simbol = '-') {
     cout << endl;
 }
 
-garis();          // 20 tanda -
-garis(5);         // -----
-garis(5, '=');    // =====
+int main() {
+    garis();          // 20 tanda -
+    garis(5);         // -----
+    garis(5, '=');    // =====
+    return 0;
+}
 ```
 
 ```python tab="Python"

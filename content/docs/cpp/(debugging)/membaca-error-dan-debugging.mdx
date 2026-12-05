@@ -14,9 +14,11 @@ sumber:
   - ref: py4e
 ---
 
-## Kenapa materi ini penting sebelum vibe coding
+## Kenapa materi ini penting sebelum _vibe coding_
 
-Alat AI bisa menulis program dalam hitungan detik. Masalahnya, kode yang **berjalan** belum tentu **benar**. Kode dari AI bisa lolos kompilasi tetapi salah menghitung rata-rata, membaca indeks di luar batas array, atau gagal saat input kosong. Siapa pun yang menulis kodenya, **kamu** yang bertanggung jawab atas hasilnya.
+Alat AI bisa menulis program dalam hitungan detik. Cara membuat program dengan menyuruh AI menulis kodenya, lalu langsung memakainya selama tampak berjalan, sering disebut _vibe coding_. Masalahnya, kode yang **berjalan** belum tentu **benar**.
+
+Kode dari AI bisa lolos kompilasi tetapi salah menghitung rata-rata, membaca indeks di luar batas array, atau gagal saat input kosong. Siapa pun yang menulis kodenya, **kamu** yang bertanggung jawab atas hasilnya.
 
 Materi-materi sebelumnya memberimu "kosakata" untuk membaca kode. Materi ini melatih keterampilan yang membedakan programmer dari penyalin kode: **membaca pesan error, menemukan penyebab kesalahan, dan memastikan program benar**.
 
@@ -270,6 +272,8 @@ for i in range(1, n):
 
 `cerr` adalah aliran output khusus untuk pesan error dan debug. Berbeda dengan `cout`, `cerr` tidak memakai [buffer](/docs/cpp/pendalaman/buffer#buffer-output), jadi pesannya langsung muncul walaupun program crash sesaat kemudian. **Hapus baris debug** setelah masalahnya ditemukan.
 
+`print` di versi Python menulis ke output biasa, bukan ke aliran error seperti `cerr`. Akibatnya baris debug bercampur dengan output program, dan penguji otomatis akan menganggap jawabanmu salah jika baris itu lupa dihapus. Agar terpisah seperti `cerr`, tulis `print(..., file=sys.stderr)` setelah `import sys`.
+
 ### 3. Uji dengan kasus batas
 
 Kebanyakan bug bersembunyi di nilai-nilai ekstrem. Setiap kali program selesai ditulis, coba input berikut:
@@ -301,7 +305,7 @@ Gunakan daftar periksa berikut setiap kali menerima kode dari AI, forum, atau in
 5. **Cocokkan format input dan output** dengan permintaan soal: spasi, baris baru, dan jumlah angka di belakang koma.
 6. **Minta penjelasan, bukan hanya kode.** Minta AI menjelaskan alasannya, atau minta versi yang lebih sederhana memakai materi yang sudah kamu pelajari.
 
-<Callout type="warning" title="Etika dan keamanan">
+<Callout title="Patuhi aturan kampus dan jaga data rahasia">
   Ikuti aturan dosen dan kampus tentang penggunaan AI untuk tugas yang dinilai. Jangan menempelkan data pribadi, kata sandi, atau kunci API ke layanan AI.
 </Callout>
 

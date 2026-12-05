@@ -201,7 +201,12 @@ match pilihan:          # match tersedia sejak Python 3.10
 ```
 
 - `case` menandai setiap nilai yang mungkin. `default` (Python: `case _`) menangani nilai lainnya.
-- `switch` di C++ hanya bisa memeriksa **bilangan bulat** dan **`char`**. Untuk `string`, `double`, atau rentang seperti `nilai >= 85`, gunakan `if`.
+- `switch` di C++ hanya bisa memeriksa tipe bilangan bulat seperti `int`, `long long`, dan `char`. Untuk `string`, `double`, atau rentang seperti `nilai >= 85`, gunakan `if`.
+- Nilai setiap `case` harus **konstanta** yang sudah pasti saat kompilasi, misalnya `1` atau `'a'`. Jika `batas` adalah variabel `int` biasa, `case batas:` ditolak compiler.
+
+<Callout type="warning" title="case dengan nama variabel di match selalu cocok">
+  Di Python, `case batas:` tidak membandingkan `pilihan` dengan `batas`. Nama biasa setelah `case` justru menangkap nilai apa pun dan menyimpannya ke `batas`, jadi cabang itu selalu dijalankan. Untuk membandingkan dengan isi variabel, pakai `if pilihan == batas:`.
+</Callout>
 
 ### Jangan lupa `break`
 
@@ -225,43 +230,6 @@ Selasa
 ```
 
 Python tidak memiliki _fall-through_: setiap `case` berhenti dengan sendirinya.
-
-## Jebakan yang sering terjadi
-
-### Lupa kurung kurawal
-
-Tanpa `{ }`, `if` di C++ hanya menguasai **satu** pernyataan tepat di bawahnya. Indentasi tidak berpengaruh apa pun bagi compiler:
-
-```cpp
-int nilai = 40;
-
-if (nilai >= 60)
-    cout << "Lulus" << endl;
-    cout << "Selamat!" << endl;    // ✗ di luar if, SELALU dijalankan
-```
-
-```txt title="Output"
-Selamat!
-```
-
-Biasakan **selalu** memakai kurung kurawal, bahkan untuk satu baris. Di Python masalah ini tidak terjadi karena indentasi memang menentukan blok.
-
-### Titik koma setelah kondisi
-
-```cpp
-if (nilai >= 60);           // ✗ titik koma mengakhiri if di sini
-{
-    cout << "Lulus" << endl;  // blok ini berdiri sendiri, selalu dijalankan
-}
-```
-
-### `=` bukan `==`
-
-`if (x = 5)` mengisi `x` dengan 5 lalu selalu dianggap benar. Jebakan ini sudah dibahas di [Operator Perbandingan](/docs/cpp/operator-perbandingan-dan-logika#jebakan-sama-dengan).
-
-<Callout title="Biarkan compiler membantu">
-  Ketiga jebakan di atas bisa dideteksi otomatis jika program dikompilasi dengan opsi peringatan `-Wall -Wextra`. Caranya dibahas di materi [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#peringatan-compiler).
-</Callout>
 
 ## Operator ternary
 
@@ -342,6 +310,65 @@ Ekspresi (contoh 8 / 2): 7 * 6
 ```
 
 `cin >> a >> op >> b` bekerja karena `op` bertipe `char`, sehingga `cin` mengambil tepat satu karakter, yaitu operatornya. Versi Python memakai `split()`, jadi pengguna harus memisahkan angka dan operator dengan spasi.
+
+## Kesalahan yang sering terjadi
+
+### Lupa kurung kurawal
+
+Tanpa `{ }`, `if` di C++ hanya menguasai **satu** pernyataan tepat di bawahnya. Indentasi tidak berpengaruh apa pun bagi compiler:
+
+```cpp
+int nilai = 40;
+
+if (nilai >= 60)
+    cout << "Lulus" << endl;
+    cout << "Selamat!" << endl;    // ✗ di luar if, SELALU dijalankan
+```
+
+```txt title="Output"
+Selamat!
+```
+
+Biasakan **selalu** memakai kurung kurawal, bahkan untuk satu baris. Di Python masalah ini tidak terjadi karena indentasi memang menentukan blok.
+
+### Titik koma setelah kondisi
+
+```cpp
+int nilai = 40;
+
+if (nilai >= 60);           // ✗ titik koma mengakhiri if di sini
+{
+    cout << "Lulus" << endl;  // blok ini berdiri sendiri, selalu dijalankan
+}
+```
+
+```txt title="Output"
+Lulus
+```
+
+Titik koma itu dianggap sebagai pernyataan kosong milik `if`, sehingga blok di bawahnya selalu dijalankan. Perbaikannya, hapus titik koma setelah kondisi: `if (nilai >= 60) {`.
+
+### `=` bukan `==`
+
+```cpp
+int x = 3;
+
+if (x = 5) {                // ✗ mengisi x dengan 5, bukan membandingkan
+    cout << "x sama dengan 5" << endl;
+}
+```
+
+```txt title="Output"
+x sama dengan 5
+```
+
+`x = 5` mengisi `x` dengan 5, dan nilai selain 0 dianggap benar. Akibatnya cabang ini selalu dijalankan dan nilai `x` ikut berubah.
+
+Perbaikannya, pakai `==` untuk membandingkan: `if (x == 5)`. Di Python, `if x = 5:` langsung ditolak sebagai syntax error. Pembahasan lengkapnya ada di [Operator Perbandingan](/docs/cpp/operator-perbandingan-dan-logika#jebakan-sama-dengan).
+
+<Callout title="Biarkan compiler membantu">
+  Ketiga kesalahan di atas bisa dideteksi otomatis jika program dikompilasi dengan opsi peringatan `-Wall -Wextra`. Caranya dibahas di materi [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#peringatan-compiler).
+</Callout>
 
 ## Rangkuman
 
