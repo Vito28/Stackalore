@@ -750,6 +750,12 @@ Dalam program sungguhan, kamu hampir tidak pernah perlu menulis BST sendiri. Pah
 
 Jika kamu butuh isi yang terurut, nilai terkecil, atau nilai di dalam suatu rentang, pakai `set`/`map` di C++. Di Python, urutkan dengan `sorted()` saat dibutuhkan, atau simpan list terurut dengan bantuan modul `bisect` (lihat <Term href="/docs/cpp/pustaka/algorithm">pustaka algorithm</Term>). Pencarian dengan `bisect` memang O(log n), tetapi menyisipkan ke list tetap O(n) karena elemen sesudahnya harus digeser, jadi cara ini cocok jika datanya jarang berubah.
 
+`map` sendiri tidak jauh dari BST buatan kita. Cukup tambahkan satu anggota nilai di setiap node, dan BST berubah menjadi penyimpan pasangan kunci dan nilai.
+
+<DeepDive href="/docs/cpp/pendalaman/bst-sebagai-map" title="BST sebagai map">
+  Node berisi kunci dan nilai, menghitung kata dengan BST, dan cara mencatat nilai kembar dengan penghitung.
+</DeepDive>
+
 ## Kesalahan yang sering terjadi
 
 ### Tidak menentukan aturan untuk nilai kembar

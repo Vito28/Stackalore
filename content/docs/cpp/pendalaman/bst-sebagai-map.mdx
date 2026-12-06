@@ -1,0 +1,230 @@
+---
+title: BST sebagai Map
+description: Menyimpan pasangan kunci dan nilai di BST, misalnya kata dan banyak kemunculannya, sehingga nilai kembar tercatat sebagai penghitung dan hasilnya keluar urut abjad seperti map di C++.
+sumber:
+  - ref: cppreference
+    judul: "std::map"
+    url: https://en.cppreference.com/w/cpp/container/map
+  - ref: cppreference
+    judul: "std::multiset"
+    url: https://en.cppreference.com/w/cpp/container/multiset
+---
+
+<BackToLesson href="/docs/cpp/binary-search-tree" label="Binary Search Tree" />
+
+Di materi [Binary Search Tree](/docs/cpp/binary-search-tree), setiap node hanya menyimpan satu bilangan, dan nilai kembar diabaikan. `set` di C++ bekerja dengan cara yang sama. Lalu bagaimana dengan `map`, yang menyimpan **pasangan** kunci dan nilai? Ternyata cukup dengan satu perubahan kecil pada node. Perubahan yang sama juga menjawab pertanyaan yang tertunda di materi BST: bagaimana mencatat nilai kembar tanpa membuangnya.
+
+## Node berisi kunci dan nilai
+
+Tambahkan satu anggota lagi di node. Aturan BST tetap hanya melihat **kunci**. Nilainya ikut tersimpan, tetapi tidak pernah dipakai untuk menentukan arah kiri atau kanan.
+
+| Anggota | Isi | Dipakai untuk |
+| --- | --- | --- |
+| `kunci` | kata, misalnya `"kopi"` | menentukan posisi di tree, seperti `data` di materi BST |
+| `nilai` | banyak kemunculan kata itu | data yang dicari |
+| `left`, `right` | anak kiri dan kanan | sama seperti BST biasa |
+
+Contohnya menghitung kata di daftar pesanan sebuah kafe. Saat sebuah kata disisipkan:
+
+- Jika kuncinya belum ada, buat node baru dengan nilai 1, persis seperti `sisipkan` di materi BST.
+- Jika kuncinya **sudah ada**, jangan buat node baru. Tambahkan nilainya.
+
+Kasus kedua inilah yang dulu diabaikan. Sekarang nilai kembar tidak hilang, tetapi tercatat sebagai penghitung. Cara ini adalah pilihan "anggota `banyak`" yang disebut di bagian [nilai kembar](/docs/cpp/binary-search-tree#tidak-menentukan-aturan-untuk-nilai-kembar).
+
+## Program lengkap
+
+Program membaca `n` kata, lalu mencetak setiap kata berbeda dengan banyak kemunculannya, urut abjad. Setelah itu program mengambil nilai untuk dua kunci, satu yang ada dan satu yang tidak.
+
+```cpp tab="C++" input="9\nteh kopi roti kopi teh kopi air roti kopi"
+#include <iostream>
+#include <string>
+using namespace std;
+
+struct Node {
+    string kunci;        // kata
+    int nilai;           // berapa kali kata itu muncul
+    Node* left;
+    Node* right;
+};
+
+Node* tambahSatu(Node* root, const string& kata) {
+    if (root == nullptr) {
+        return new Node{kata, 1, nullptr, nullptr};   // kemunculan pertama
+    }
+    if (kata < root->kunci) {
+        root->left = tambahSatu(root->left, kata);
+    } else if (kata > root->kunci) {
+        root->right = tambahSatu(root->right, kata);
+    } else {
+        root->nilai++;                         // kunci sudah ada: ubah nilainya saja
+    }
+    return root;
+}
+
+int ambil(Node* root, const string& kata) {
+    Node* p = root;
+    while (p != nullptr) {
+        if (kata == p->kunci) {
+            return p->nilai;
+        }
+        p = (kata < p->kunci) ? p->left : p->right;
+    }
+    return 0;                                  // tidak ada: anggap muncul 0 kali
+}
+
+void cetakInorder(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    cetakInorder(root->left);
+    cout << root->kunci << " " << root->nilai << endl;
+    cetakInorder(root->right);
+}
+
+void hapusTree(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    hapusTree(root->left);
+    hapusTree(root->right);
+    delete root;
+}
+
+int main() {
+    int n;
+    cin >> n;
+    Node* root = nullptr;
+    for (int i = 0; i < n; i++) {
+        string kata;
+        cin >> kata;
+        root = tambahSatu(root, kata);
+    }
+    cetakInorder(root);                        // urut abjad, berkat inorder
+    cout << "kopi: " << ambil(root, "kopi") << endl;
+    cout << "susu: " << ambil(root, "susu") << endl;
+    hapusTree(root);
+    return 0;
+}
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self, kunci):
+        self.kunci = kunci         # kata
+        self.nilai = 1             # berapa kali kata itu muncul
+        self.left = None
+        self.right = None
+
+
+def tambah_satu(root, kata):
+    if root is None:
+        return Node(kata)                      # kemunculan pertama
+    if kata < root.kunci:
+        root.left = tambah_satu(root.left, kata)
+    elif kata > root.kunci:
+        root.right = tambah_satu(root.right, kata)
+    else:
+        root.nilai += 1                        # kunci sudah ada: ubah nilainya saja
+    return root
+
+
+def ambil(root, kata):
+    p = root
+    while p is not None:
+        if kata == p.kunci:
+            return p.nilai
+        p = p.left if kata < p.kunci else p.right
+    return 0                                   # tidak ada: anggap muncul 0 kali
+
+
+def cetak_inorder(root):
+    if root is None:
+        return
+    cetak_inorder(root.left)
+    print(root.kunci, root.nilai)
+    cetak_inorder(root.right)
+
+
+n = int(input())
+root = None
+for kata in input().split():
+    root = tambah_satu(root, kata)
+cetak_inorder(root)                            # urut abjad, berkat inorder
+print("kopi:", ambil(root, "kopi"))
+print("susu:", ambil(root, "susu"))
+```
+
+```txt title="Output"
+air 1
+kopi 4
+roti 2
+teh 2
+kopi: 4
+susu: 0
+```
+
+Tree yang terbentuk hanya berisi empat node, satu untuk setiap kata berbeda:
+
+```txt
+             (teh, 2)
+             /
+       (kopi, 4)
+       /       \
+ (air, 1)    (roti, 2)
+```
+
+String dibandingkan secara leksikografis, seperti di materi [String](/docs/cpp/string#membandingkan-string), jadi `"air" < "kopi" < "roti" < "teh"`. Karena itu inorder mencetak kata dalam urutan abjad, tanpa perlu diurutkan lagi.
+
+## Inilah `map`
+
+Bandingkan dengan program yang sama memakai `map`:
+
+```cpp tab="C++"
+map<string, int> banyak;
+for (int i = 0; i < n; i++) {
+    string kata;
+    cin >> kata;
+    banyak[kata]++;                            // kunci baru otomatis bernilai 0 dulu
+}
+for (auto& pasangan : banyak) {                // selalu urut kunci
+    cout << pasangan.first << " " << pasangan.second << endl;
+}
+```
+
+```python tab="Python"
+banyak = {}
+for kata in input().split():
+    banyak[kata] = banyak.get(kata, 0) + 1
+for kata in sorted(banyak):                    # dict tidak terurut kunci
+    print(kata, banyak[kata])
+```
+
+Hasilnya sama. `banyak[kata]++` melakukan pekerjaan `tambahSatu`: mencari kunci, membuat elemen bernilai 0 jika belum ada, lalu menambah nilainya. Menelusuri `map` dengan for-each menghasilkan urutan kunci, persis seperti inorder. Bedanya, `map` memakai BST yang menyeimbangkan diri, sehingga setiap operasi dijamin O(log n) walaupun kata-katanya datang urut abjad.
+
+| BST buatan sendiri | `map<string, int>` |
+| --- | --- |
+| `tambahSatu(root, kata)` | `banyak[kata]++` |
+| `ambil(root, kata)` | `banyak.count(kata) ? banyak.at(kata) : 0` |
+| `cetakInorder(root)` | `for (auto& pasangan : banyak)` |
+| node `{kunci, nilai, left, right}` | elemen `pair<const string, int>` |
+
+Python `dict` memakai hash table, jadi kuncinya tidak tersimpan terurut. Urutan abjad didapat dengan `sorted()` saat dibutuhkan.
+
+## Nilai kembar: penghitung atau `multiset`
+
+Untuk data bilangan seperti nilai ujian, ada dua cara menyimpan nilai kembar:
+
+- **BST dengan penghitung**, seperti program di atas tetapi dengan kunci bilangan. Nilai 80 yang muncul tiga kali tetap satu node dengan penghitung 3. Menghapus satu kemunculan cukup mengurangi penghitung, dan node baru benar-benar dihapus saat penghitungnya menjadi 0.
+- **`multiset`** di C++, yang menyimpan setiap kemunculan sebagai elemen terpisah, tetap terurut. Cara memakainya ada di materi [Map & Set](/docs/cpp/map-dan-set#multiset-boleh-kembar).
+
+Penghitung lebih hemat jika nilai kembarnya banyak, karena 1.000 nilai 80 tetap satu node.
+
+## Rangkuman
+
+- BST bisa menyimpan pasangan **kunci dan nilai**. Posisi node hanya ditentukan oleh kunci; nilai ikut tersimpan.
+- Saat kunci yang sama disisipkan lagi, ubah nilai di node yang sudah ada alih-alih membuat node baru. Dengan nilai berupa penghitung, nilai kembar tercatat tanpa hilang.
+- Inorder pada BST berkunci string mencetak kunci urut abjad.
+- `map` di C++ adalah BST kunci–nilai yang menyeimbangkan diri. `banyak[kata]++` setara dengan mencari atau membuat node, lalu menambah nilainya.
+- Untuk nilai kembar, pakai penghitung di node, atau `multiset` jika setiap kemunculan perlu disimpan terpisah.
+
+<BackToLesson href="/docs/cpp/binary-search-tree" label="Binary Search Tree" />

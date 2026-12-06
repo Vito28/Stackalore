@@ -24,6 +24,7 @@
     "node-bayangan",
     "pohon-ekspresi",
     "trie-array-dan-pointer",
+    "bst-sebagai-map",
     "union-find",
     "mst",
     "p-dan-np"
