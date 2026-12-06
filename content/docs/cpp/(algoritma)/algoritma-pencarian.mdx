@@ -281,6 +281,77 @@ Urutan `i < n && data[i] == x` penting. Jika `x` lebih besar daripada semua elem
 
 Kenapa "banyak elemen `< x`" sama dengan `batasBawah(x)`? Semua elemen sebelum indeks pertama yang `≥ x` pasti `< x`. Jika indeks itu 4, berarti ada tepat 4 elemen di depannya, yaitu indeks 0 sampai 3.
 
+### Invarian: cara memeriksa pencarian biner
+
+Pencarian biner terkenal mudah salah satu: `hi = mid` atau `hi = mid - 1`? `lo <= hi` atau `lo < hi`? Daripada menghafal, tulis dulu **invarian perulangan** (_loop invariant_), yaitu janji yang selalu benar di awal setiap putaran. Untuk `batasBawah` di atas, janjinya:
+
+- semua indeks **sebelum** `lo` berisi nilai `< x`;
+- semua indeks **sesudah** `hi` berisi nilai `≥ x`, dan `jawaban` adalah yang paling kiri di antaranya yang sudah diperiksa (atau `n`).
+
+Janji ini benar di awal, karena belum ada indeks sebelum `lo = 0` atau sesudah `hi = n − 1`. Setiap cabang menjaganya: jika `data[mid] >= x`, maka `mid` dan semua sesudahnya `≥ x` (data urut), jadi aman menulis `hi = mid - 1`. Jika `data[mid] < x`, maka `mid` dan semua sebelumnya `< x`, jadi aman menulis `lo = mid + 1`. Perulangan berhenti saat `lo = hi + 1`. Pada saat itu setiap indeks sudah tergolong, dan indeks pertama yang `≥ x` adalah `lo`, yang sama dengan `jawaban`.
+
+Dengan invarian, kita bahkan bisa menulis versi tanpa variabel `jawaban`. Janjinya sedikit diubah: indeks sebelum `lo` berisi `< x`, dan indeks **mulai dari** `hi` berisi `≥ x`. Ini gaya rentang setengah terbuka `[lo, hi)` yang dipakai `lower_bound` dan `bisect`:
+
+```cpp tab="C++"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+// invarian: data[0..lo-1] < x dan data[hi..n-1] >= x
+int batasBawah(const vector<int>& data, int x) {
+    int lo = 0;
+    int hi = (int)data.size();          // belum ada yang diketahui >= x
+    while (lo < hi) {                   // masih ada indeks yang belum tergolong
+        int mid = lo + (hi - lo) / 2;
+        if (data[mid] >= x) {
+            hi = mid;                   // mid ikut golongan >= x
+        } else {
+            lo = mid + 1;               // mid ikut golongan < x
+        }
+    }
+    return lo;                          // lo == hi: indeks pertama yang >= x
+}
+
+int main() {
+    vector<int> data = {2, 4, 4, 4, 7, 9};
+    int uji[4] = {4, 5, 1, 10};
+    for (int x : uji) {
+        cout << x << " -> " << batasBawah(data, x) << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+# invarian: data[0..lo-1] < x dan data[hi..n-1] >= x
+def batas_bawah(data, x):
+    lo = 0
+    hi = len(data)                      # belum ada yang diketahui >= x
+    while lo < hi:                      # masih ada indeks yang belum tergolong
+        mid = lo + (hi - lo) // 2
+        if data[mid] >= x:
+            hi = mid                    # mid ikut golongan >= x
+        else:
+            lo = mid + 1                # mid ikut golongan < x
+    return lo                           # lo == hi: indeks pertama yang >= x
+
+
+data = [2, 4, 4, 4, 7, 9]
+for x in [4, 5, 1, 10]:
+    print(x, "->", batas_bawah(data, x))
+```
+
+```txt title="Output"
+4 -> 1
+5 -> 4
+1 -> 0
+10 -> 6
+```
+
+Hasilnya sama dengan tabel di atas. Setiap baris kode kini bisa diperiksa terhadap invariannya: `hi = n` karena belum ada indeks yang diketahui `≥ x`; `while (lo < hi)` karena saat `lo == hi` semua indeks sudah tergolong; `hi = mid` (bukan `mid - 1`) karena `mid` sendiri termasuk golongan `≥ x`. Perulangan pasti berhenti, karena `mid` selalu lebih kecil dari `hi`, sehingga kedua cabang mempersempit rentang.
+
+Saat membaca kode pencarian biner orang lain atau buatan AI, cari dulu janjinya, lalu periksa apakah setiap baris menjaganya. Cara ini lebih andal daripada mencoba beberapa input.
+
 ## Pencarian biner pada jawaban
 
 Pencarian biner tidak hanya untuk mencari di dalam array. Ia bisa mencari **jawaban** dari sebuah soal, selama ada syarat yang bersifat **monoton**: jika sebuah nilai memenuhi syarat, semua nilai yang lebih besar juga memenuhi (atau sebaliknya). Jika semua kemungkinan jawaban dijejerkan, hasil pemeriksaannya berbentuk seperti ini:
@@ -607,6 +678,7 @@ Cara cepat menguji pencarian biner buatan sendiri: coba data berisi **1** dan **
 - **Pencarian biner pada jawaban** bisa dipakai jika syarat "apakah nilai ini cukup?" bersifat monoton. Simpan kandidat di variabel `jawaban`, lalu terus persempit rentangnya.
 - Versi pustaka: `binary_search`, `lower_bound`, dan `upper_bound` dari `<algorithm>`, serta `bisect_left` dan `bisect_right` dari `bisect`.
 - Pilih pencarian linear untuk data kecil, hashing untuk pengecekan "ada atau tidak", dan pencarian biner untuk banyak pertanyaan yang berhubungan dengan urutan.
+- Tulis **invarian perulangan** sebelum menulis pencarian biner, lalu periksa apakah setiap cabang menjaganya. Invarian menentukan `hi = mid` atau `mid - 1`, dan `lo <= hi` atau `lo < hi`.
 
 ## Latihan
 
