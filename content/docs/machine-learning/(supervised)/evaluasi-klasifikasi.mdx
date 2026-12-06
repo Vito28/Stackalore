@@ -1,6 +1,6 @@
 ---
 title: Evaluasi Klasifikasi
-description: Menilai model klasifikasi lebih dari sekadar akurasi, yaitu matriks kebingungan, presisi, recall, F1, trade-off ambang, kurva ROC dan AUC, serta metrik untuk banyak kelas.
+description: Menilai model klasifikasi lebih dari sekadar akurasi, yaitu matriks kebingungan, presisi, recall, F1, tarik-ulur presisi–recall, kurva ROC dan AUC, serta metrik untuk banyak kelas.
 sumber:
   - ref: sklearn-docs
     judul: "3.4.4 Classification metrics"
@@ -383,12 +383,14 @@ Karena di sini `labels=[1, 0]`, `.ravel()` menghasilkan urutan `tp, fn, fp, tn` 
 | 0,7 | 3 | 0 | 1,000 | 0,943 |
 | 0,9 | 7 | 0 | 1,000 | 0,868 |
 
-Polanya selalu sama:
+Polanya:
 
-- **Ambang turun** → model lebih mudah berkata "ganas" → lebih sedikit yang terlewat (recall naik), tetapi lebih banyak alarm palsu (presisi turun).
-- **Ambang naik** → model hanya berkata "ganas" jika sangat yakin → alarm palsu hilang (presisi naik), tetapi lebih banyak yang terlewat (recall turun).
+- **Ambang turun** → model lebih mudah berkata "ganas" → lebih sedikit yang terlewat (recall naik), tetapi biasanya lebih banyak alarm palsu (presisi turun).
+- **Ambang naik** → model hanya berkata "ganas" jika sangat yakin → alarm palsu berkurang (presisi biasanya naik), tetapi lebih banyak yang terlewat (recall turun).
 
-Inilah **trade-off presisi–recall**: dengan model yang sama, menaikkan yang satu biasanya menurunkan yang lain. Satu-satunya cara menaikkan keduanya sekaligus adalah model yang lebih baik.
+Hanya recall yang pasti searah: menurunkan ambang tidak pernah menurunkan recall. Presisi bisa naik-turun, karena setiap data yang baru ditandai bisa positif benar atau positif palsu. Pada data 20 pasien di bagian Kurva ROC di bawah, ambang 0,7 memberi presisi 0,667 (2 dari 3 yang ditandai benar), sedangkan ambang 0,6 memberi 0,750 (3 dari 4).
+
+Inilah **tarik-ulur presisi–recall** (_precision–recall trade-off_): dengan model yang sama, menaikkan yang satu biasanya menurunkan yang lain. Satu-satunya cara menaikkan keduanya sekaligus adalah model yang lebih baik.
 
 Ambang mana yang dipilih bergantung pada **biaya** setiap kesalahan, bukan pada metriknya sendiri. Kolom `biaya` di atas memisalkan satu pasien ganas yang terlewat 20 kali lebih mahal daripada satu pemeriksaan lanjutan yang sia-sia. Dengan anggapan itu, ambang 0,1 (biaya 11) lebih murah daripada ambang bawaan 0,5 (biaya 21). Cara memilih ambang berbasis biaya secara lebih teliti, dengan data validasi, dibahas di [Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang#cara-3-menggeser-ambang).
 
@@ -796,15 +798,15 @@ Di ambang 0,5, model A tampak tidak berguna (F1 = 0), karena semua skornya di ba
 - **Presisi** = TP / (TP + FP): seberapa bisa dipercaya tanda positif. **Recall** (sensitivitas) = TP / (TP + FN): seberapa banyak kasus positif yang tertangkap. **Spesifisitas** = TN / (TN + FP).
 - **F1** adalah rata-rata harmonik presisi dan recall; hanya tinggi jika keduanya tinggi.
 - Metrik biner dihitung untuk satu **kelas positif**. Pastikan kelas itu adalah yang kamu cari, dengan `pos_label=` atau dengan membalik label.
-- Menurunkan **ambang** menaikkan recall dan menurunkan presisi, dan sebaliknya. Ambang dipilih menurut biaya kesalahan, memakai data validasi.
+- Menurunkan **ambang** tidak pernah menurunkan recall dan biasanya menurunkan presisi; menaikkannya sebaliknya. Ambang dipilih menurut biaya kesalahan, memakai data validasi.
 - **Kurva ROC** menggambar TPR (recall) terhadap FPR untuk semua ambang. **AUC** adalah peluang model memberi skor lebih tinggi ke kasus positif daripada ke kasus negatif: 1,0 sempurna, 0,5 acak.
 - AUC dihitung dari **peluang atau skor**, bukan dari hasil `predict`.
-- Untuk data yang sangat tidak seimbang, lengkapi dengan **average precision** (`average_precision_score`).
-- Untuk banyak kelas, metrik dihitung per kelas lalu dirata-rata: **macro** (setiap kelas sama berat) atau **weighted** (berbobot `support`).
+- Untuk data yang sangat tidak seimbang, lengkapi dengan **presisi rata-rata** (`average_precision_score`).
+- Untuk banyak kelas, metrik dihitung per kelas lalu dirata-rata: **rata-rata makro** (setiap kelas sama berat) atau **rata-rata berbobot** (berbobot `support`).
 
 ## Latihan
 
-Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: matriks kebingungan, akurasi, presisi, recall, F1, spesifisitas, ambang, kurva ROC, AUC, average precision, dan rata-rata macro/weighted.
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: matriks kebingungan, akurasi, presisi, recall, F1, spesifisitas, ambang, kurva ROC, AUC, presisi rata-rata, serta rata-rata makro dan rata-rata berbobot.
 
 ### Mudah
 
@@ -1023,7 +1025,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
 </Soal>
 
 <Soal no={7} level="menengah" judul="Macro atau weighted">
-  Model sentimen ulasan menebak `0` = negatif, `1` = netral, `2` = positif. Tampilkan recall per kelas, recall macro, recall weighted, dan akurasi (3 angka di belakang koma). Kenapa macro jauh lebih kecil daripada weighted? Apa yang kamu perhatikan tentang recall weighted dan akurasi?
+  Model sentimen ulasan menebak `0` = negatif, `1` = netral, `2` = positif. Tampilkan recall per kelas, recall rata-rata makro, recall rata-rata berbobot, dan akurasi (3 angka di belakang koma). Kenapa rata-rata makro jauh lebih kecil daripada rata-rata berbobot? Apa yang kamu perhatikan tentang recall rata-rata berbobot dan akurasi?
 
   ```python
   asli    = [2, 2, 0, 2, 1, 2, 0, 2, 2, 0, 1, 2, 2, 0, 2, 1, 2, 0, 2, 2]
