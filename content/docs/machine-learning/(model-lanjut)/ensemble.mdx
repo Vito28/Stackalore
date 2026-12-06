@@ -594,7 +594,7 @@ Dengan `learning_rate=0.1`, akurasi uji naik sampai sekitar 50 pohon (0,910), la
 
 ```python run="python"
 from sklearn.datasets import load_breast_cancer
-from sklearn.ensemble import GradientBoostingClassifier, HistGradientBoostingClassifier
+from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
 
@@ -603,22 +603,18 @@ X_latih, X_uji, y_latih, y_uji = train_test_split(
     data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
 )
 
-for nama, model in [
-    ("GradientBoosting", GradientBoostingClassifier(random_state=42)),
-    ("HistGradientBoosting", HistGradientBoostingClassifier(random_state=42)),
-]:
-    model.fit(X_latih, y_latih)
-    auc = roc_auc_score(y_uji, model.predict_proba(X_uji)[:, 1])
-    print(f"{nama:20} latih {model.score(X_latih, y_latih):.3f}  "
-          f"uji {model.score(X_uji, y_uji):.3f}  AUC {auc:.3f}")
+model = GradientBoostingClassifier(random_state=42)
+model.fit(X_latih, y_latih)
+auc = roc_auc_score(y_uji, model.predict_proba(X_uji)[:, 1])
+print(f"latih {model.score(X_latih, y_latih):.3f}  "
+      f"uji {model.score(X_uji, y_uji):.3f}  AUC {auc:.3f}")
 ```
 
 ```txt title="Output"
-GradientBoosting     latih 1.000  uji 0.958  AUC 0.992
-HistGradientBoosting latih 1.000  uji 0.965  AUC 0.994
+latih 1.000  uji 0.958  AUC 0.992
 ```
 
-`HistGradientBoostingClassifier` adalah versi gradient boosting yang mengelompokkan nilai setiap fitur ke dalam paling banyak 255 kelompok (seperti batang histogram) sebelum mencari ambang. Ambang yang dicoba jadi jauh lebih sedikit, sehingga ia jauh lebih cepat untuk data puluhan ribu baris ke atas, dan ia bisa menerima nilai hilang (`NaN`) tanpa imputasi. Untuk data kecil seperti ini hasil keduanya mirip.
+scikit-learn juga punya `HistGradientBoostingClassifier`, versi gradient boosting yang mengelompokkan nilai setiap fitur ke dalam paling banyak 255 kelompok (seperti batang histogram) sebelum mencari ambang. Ambang yang dicoba jadi jauh lebih sedikit, sehingga ia jauh lebih cepat untuk data puluhan ribu baris ke atas, dan ia bisa menerima nilai hilang (`NaN`) tanpa imputasi. Untuk data kecil seperti kanker payudara keunggulan kecepatannya belum terasa, jadi materi ini memakai `GradientBoostingClassifier` biasa.
 
 Di luar scikit-learn, ada pustaka gradient boosting yang sangat populer untuk data tabel, terutama **XGBoost** dan **LightGBM**. Idenya sama dengan yang kamu pelajari di sini, ditambah regularisasi dan banyak trik kecepatan. Keduanya tidak tersedia di Playground, jadi materi ini cukup memakai versi scikit-learn.
 
