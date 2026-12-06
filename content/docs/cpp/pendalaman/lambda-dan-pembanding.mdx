@@ -1,0 +1,421 @@
+---
+title: Lambda dan Pembanding
+description: Menulis fungsi kecil langsung di tempat pemakaiannya dengan lambda, menangkap variabel, memakai pembanding untuk sort, priority_queue, dan set, serta padanannya di Python (lambda, key=, cmp_to_key).
+sumber:
+  - ref: cppreference
+    judul: Lambda expressions
+    url: https://en.cppreference.com/w/cpp/language/lambda
+  - ref: cppreference
+    judul: "Named requirements: Compare"
+    url: https://en.cppreference.com/w/cpp/named_req/Compare
+  - ref: cppreference
+    judul: "std::count_if, std::find_if, std::all_of"
+    url: https://en.cppreference.com/w/cpp/algorithm/count
+  - ref: cppreference
+    judul: "std::priority_queue"
+    url: https://en.cppreference.com/w/cpp/container/priority_queue
+  - ref: python-docs
+    judul: Lambda Expressions
+    url: https://docs.python.org/3/tutorial/controlflow.html#lambda-expressions
+  - ref: python-docs
+    judul: Sorting Techniques, Key Functions
+    url: https://docs.python.org/3/howto/sorting.html#key-functions
+  - ref: python-docs
+    judul: functools.cmp_to_key
+    url: https://docs.python.org/3/library/functools.html#functools.cmp_to_key
+---
+
+<BackToLesson href="/docs/cpp/algoritma-pengurutan#mengurutkan-struct" label="Algoritma Pengurutan" />
+
+Di materi [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan#mengurutkan-struct), kita mengurutkan siswa dengan menulis fungsi pembanding `lebihDulu` di luar `main`, lalu mengirim namanya ke `sort`. Fungsi itu hanya dipakai sekali, tetapi harus diberi nama dan diletakkan jauh dari tempat pemakaiannya. Kode C++ dan Python modern, termasuk kode buatan AI, hampir selalu menulisnya dengan cara yang lebih ringkas: **lambda**.
+
+## Lambda: fungsi tanpa nama
+
+Lambda adalah fungsi kecil yang ditulis **langsung di tempat ia dipakai**. Bandingkan dua versi berikut. Keduanya mengurutkan siswa dari nilai tertinggi:
+
+```cpp tab="C++"
+// fungsi bernama, ditulis di luar main
+bool lebihDulu(const Siswa& a, const Siswa& b) {
+    return a.nilai > b.nilai;
+}
+sort(kelas.begin(), kelas.end(), lebihDulu);
+
+// lambda, ditulis langsung sebagai argumen ketiga
+sort(kelas.begin(), kelas.end(), [](const Siswa& a, const Siswa& b) {
+    return a.nilai > b.nilai;
+});
+```
+
+```python tab="Python"
+# fungsi bernama
+def ambil_nilai(s):
+    return s.nilai
+kelas.sort(key=ambil_nilai, reverse=True)
+
+# lambda
+kelas.sort(key=lambda s: s.nilai, reverse=True)
+```
+
+Bagian-bagian lambda C++:
+
+| Bagian | Contoh | Arti |
+| --- | --- | --- |
+| `[ ]` | `[]` | **Daftar tangkapan** (_capture list_): variabel dari luar yang boleh dipakai di dalam. Kosong berarti tidak ada |
+| `( )` | `(const Siswa& a, const Siswa& b)` | Parameter, sama seperti fungsi biasa |
+| `{ }` | `{ return a.nilai > b.nilai; }` | Isi fungsi. Tipe kembaliannya ditebak compiler dari `return` |
+
+Lambda Python lebih sederhana: `lambda parameter: ekspresi`. Isinya hanya boleh **satu ekspresi**, dan nilainya otomatis dikembalikan tanpa kata `return`. Jika butuh beberapa baris, `if`, atau perulangan, tulis fungsi biasa dengan `def`.
+
+Program utuhnya, dengan dua kunci sekaligus (nilai turun, lalu nama naik jika nilainya sama):
+
+```cpp tab="C++" input="4\nBudi 85\nDina 92\nAni 85\nEka 70"
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Siswa {
+    string nama;
+    int nilai = 0;
+};
+
+int main() {
+    int n;
+    cin >> n;
+    vector<Siswa> kelas(n);
+    for (int i = 0; i < n; i++) {
+        cin >> kelas[i].nama >> kelas[i].nilai;
+    }
+
+    sort(kelas.begin(), kelas.end(), [](const Siswa& a, const Siswa& b) {
+        if (a.nilai != b.nilai) {
+            return a.nilai > b.nilai;   // kunci utama: nilai tertinggi dulu
+        }
+        return a.nama < b.nama;         // kunci kedua: nama menurut abjad
+    });
+
+    for (int i = 0; i < n; i++) {
+        cout << kelas[i].nama << " " << kelas[i].nilai << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+class Siswa:
+    def __init__(self, nama, nilai):
+        self.nama = nama
+        self.nilai = nilai
+
+
+n = int(input())
+kelas = []
+for i in range(n):
+    data = input().split()
+    kelas.append(Siswa(data[0], int(data[1])))
+
+# tuple sebagai kunci: -nilai agar nilai tertinggi dulu, lalu nama menurut abjad
+kelas.sort(key=lambda s: (-s.nilai, s.nama))
+
+for s in kelas:
+    print(s.nama, s.nilai)
+```
+
+```txt title="Output"
+Dina 92
+Ani 85
+Budi 85
+Eka 70
+```
+
+Kunci Python berupa tuple `(-s.nilai, s.nama)`. Tuple dibandingkan dari elemen pertama, jadi nilai dibandingkan lebih dulu, dan tanda minus membalik urutannya menjadi turun tanpa ikut membalik urutan nama.
+
+## Menyimpan lambda di variabel
+
+Lambda juga bisa disimpan di variabel lalu dipanggil seperti fungsi biasa. Tipe lambda di C++ dibuat oleh compiler dan tidak punya nama yang bisa kita tulis, jadi variabelnya dideklarasikan dengan `auto`, yang berarti "biarkan compiler menentukan tipenya".
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int main() {
+    auto kuadrat = [](int x) { return x * x; };
+    auto lulus = [](int nilai) { return nilai >= 60; };
+
+    cout << kuadrat(7) << endl;                 // 49
+    cout << (lulus(75) ? "ya" : "tidak") << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+kuadrat = lambda x: x * x
+lulus = lambda nilai: nilai >= 60
+
+print(kuadrat(7))                               # 49
+print("ya" if lulus(75) else "tidak")
+```
+
+Di Python, menyimpan lambda di variabel seperti ini dianggap kurang rapi oleh panduan gaya PEP 8. Jika fungsinya perlu nama, pakai `def`. Lambda paling cocok sebagai argumen sekali pakai, misalnya untuk `key=`.
+
+## Menangkap variabel dari luar
+
+Misalkan kita ingin mengurutkan bilangan berdasarkan **kedekatannya** dengan sebuah target `t` yang dibaca dari input. Pembandingnya butuh `t`, padahal `t` bukan parameter. Di C++, lambda hanya boleh memakai variabel lokal dari luar jika variabel itu **ditangkap** lewat `[ ]`:
+
+```cpp tab="C++" input="5 50\n30 70 52 45 90"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n, t;
+    cin >> n >> t;
+    vector<int> data(n);
+    for (int i = 0; i < n; i++) {
+        cin >> data[i];
+    }
+
+    // [t]: lambda menyimpan salinan t
+    sort(data.begin(), data.end(), [t](int a, int b) {
+        if (abs(a - t) != abs(b - t)) {
+            return abs(a - t) < abs(b - t);   // yang lebih dekat ke t dulu
+        }
+        return a < b;                          // jarak sama: yang lebih kecil dulu
+    });
+
+    for (int i = 0; i < n; i++) {
+        cout << data[i] << (i + 1 < n ? " " : "\n");
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+n, t = map(int, input().split())
+data = list(map(int, input().split()))
+
+# Python menangkap t otomatis
+data.sort(key=lambda x: (abs(x - t), x))
+
+print(" ".join(map(str, data)))
+```
+
+```txt title="Output"
+52 45 30 70 90
+```
+
+| Tangkapan | Arti |
+| --- | --- |
+| `[]` | tidak menangkap apa pun |
+| `[t]` | menyalin `t` saat lambda dibuat |
+| `[&t]` | memakai `t` yang asli (seperti reference), perubahan terlihat di luar |
+| `[=]` | menyalin semua variabel lokal yang dipakai di dalam |
+| `[&]` | memakai semua variabel lokal yang dipakai di dalam secara langsung |
+
+Tanpa `[t]`, compiler menolak dengan pesan seperti `'t' is not captured`. Python tidak butuh daftar tangkapan: lambda Python bisa membaca variabel di sekitarnya begitu saja.
+
+`[&]` sering muncul di kode buatan AI karena praktis. Ia aman selama lambda dipakai **sebelum** fungsi tempat ia dibuat selesai, seperti saat dikirim ke `sort`. Ia berbahaya jika lambda disimpan dan dipanggil setelah variabel aslinya hilang, sama seperti <Term href="/docs/cpp/pendalaman/memori-dinamis">dangling pointer</Term>.
+
+## Predikat: `count_if`, `find_if`, `all_of`
+
+Lambda yang mengembalikan `true`/`false` untuk satu elemen disebut **predikat** (_predicate_). Beberapa fungsi di [`<algorithm>`](/docs/cpp/pustaka/algorithm) menerima predikat:
+
+```cpp tab="C++"
+#include <algorithm>
+#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    vector<int> nilai = {78, 45, 92, 60, 55};
+    auto lulus = [](int x) { return x >= 60; };
+
+    int banyakLulus = count_if(nilai.begin(), nilai.end(), lulus);
+    bool semuaLulus = all_of(nilai.begin(), nilai.end(), lulus);
+    bool adaSempurna = any_of(nilai.begin(), nilai.end(), [](int x) { return x == 100; });
+
+    // find_if: posisi elemen pertama yang memenuhi predikat
+    auto posisi = find_if(nilai.begin(), nilai.end(), [](int x) { return x < 50; });
+    int indeks = posisi - nilai.begin();
+
+    cout << banyakLulus << endl;                          // 3
+    cout << (semuaLulus ? "ya" : "tidak") << endl;        // tidak
+    cout << (adaSempurna ? "ya" : "tidak") << endl;       // tidak
+    cout << "Pertama di bawah 50: indeks " << indeks << endl;   // 1
+    return 0;
+}
+```
+
+```python tab="Python"
+nilai = [78, 45, 92, 60, 55]
+lulus = [x for x in nilai if x >= 60]
+
+banyak_lulus = len(lulus)
+semua_lulus = all(x >= 60 for x in nilai)
+ada_sempurna = any(x == 100 for x in nilai)
+
+# indeks elemen pertama yang memenuhi syarat
+indeks = next(i for i in range(len(nilai)) if nilai[i] < 50)
+
+print(banyak_lulus)                                   # 3
+print("ya" if semua_lulus else "tidak")               # tidak
+print("ya" if ada_sempurna else "tidak")              # tidak
+print("Pertama di bawah 50: indeks", indeks)          # 1
+```
+
+Python jarang memakai lambda untuk tugas ini. Bentuk `x for x in nilai if ...` (_comprehension_ dan _generator expression_) lebih umum. `all` dan `any` adalah fungsi bawaan. Jika tidak ada elemen yang cocok, `find_if` mengembalikan `nilai.end()`, sedangkan `next(...)` di atas melempar `StopIteration`. Beri nilai cadangan dengan `next((...), -1)`.
+
+## Pembanding untuk `priority_queue`
+
+Di IGD, pasien dengan prioritas sama seharusnya dilayani sesuai urutan datang. Simpan pasien sebagai struct berisi `prioritas` dan `nomor` kedatangan, lalu tulis pembandingnya:
+
+```cpp tab="C++" input="4\nCitra 2\nDodi 3\nAni 1\nBayu 2"
+#include <iostream>
+#include <queue>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Pasien {
+    string nama;
+    int prioritas;
+    int nomor;              // urutan datang
+};
+
+int main() {
+    // true jika a keluar SETELAH b (a lebih "rendah" di heap)
+    auto keluarBelakangan = [](const Pasien& a, const Pasien& b) {
+        if (a.prioritas != b.prioritas) {
+            return a.prioritas > b.prioritas;   // prioritas angka besar keluar belakangan
+        }
+        return a.nomor > b.nomor;               // datang belakangan, keluar belakangan
+    };
+    priority_queue<Pasien, vector<Pasien>, decltype(keluarBelakangan)> igd(keluarBelakangan);
+
+    int n;
+    cin >> n;
+    for (int i = 0; i < n; i++) {
+        Pasien p;
+        cin >> p.nama >> p.prioritas;
+        p.nomor = i;
+        igd.push(p);
+    }
+    while (!igd.empty()) {
+        cout << igd.top().nama << " " << igd.top().prioritas << endl;
+        igd.pop();
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+import heapq
+
+n = int(input())
+igd = []
+for i in range(n):
+    nama, prioritas = input().split()
+    # tuple (prioritas, nomor datang, nama): nomor memutus seri sesuai urutan datang
+    heapq.heappush(igd, (int(prioritas), i, nama))
+
+while igd:
+    prioritas, nomor, nama = heapq.heappop(igd)
+    print(nama, prioritas)
+```
+
+```txt title="Output"
+Ani 1
+Citra 2
+Bayu 2
+Dodi 3
+```
+
+Ada dua hal yang perlu diperhatikan di versi C++:
+
+- `decltype(keluarBelakangan)` berarti "tipe dari variabel `keluarBelakangan`". `priority_queue` butuh **tipe** pembanding di dalam `< >`, dan lambdanya sendiri dikirim lewat kurung `igd(keluarBelakangan)`.
+- Arti pembanding `priority_queue` **terbalik** dari intuisi. Pembanding yang mengembalikan `true` untuk `a` dan `b` berarti `a` keluar **setelah** `b`. Itulah sebabnya pembanding bawaan `less` (`a < b`) menghasilkan yang terbesar keluar dulu, dan kita menulis `>` agar prioritas terkecil keluar dulu.
+
+<Callout type="warning" title="Arah pembanding priority_queue kebalikan dari sort">
+  Pembanding yang sama, `a.prioritas > b.prioritas`, mengurutkan vector dengan `sort` dari prioritas **terbesar**, tetapi membuat `priority_queue` mengeluarkan prioritas **terkecil** lebih dulu. Selalu uji dengan data kecil siapa yang keluar pertama.
+</Callout>
+
+Versi Python tidak butuh pembanding: tuple `(prioritas, nomor, nama)` sudah dibandingkan dari elemen pertama. Nomor kedatangan juga mencegah `heapq` membandingkan elemen ketiga, yang bisa berupa objek yang tidak bisa dibandingkan.
+
+## Aturan yang harus dipenuhi pembanding
+
+`sort`, `priority_queue`, `set`, dan `map` mengandalkan pembanding yang **konsisten**. Aturan praktisnya:
+
+1. **Pakai `<` atau `>`, tidak pernah `<=` atau `>=`.** Pembanding harus mengembalikan `false` untuk dua elemen yang setara, termasuk saat `a` dibandingkan dengan dirinya sendiri. Pembanding `<=` bisa membuat `sort` membaca di luar vector. Penjelasan lengkapnya ada di [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan#kesalahan-yang-sering-terjadi).
+2. **Setiap kunci dibandingkan dengan arah yang sama di semua pemanggilan.** Jangan membuat pembanding yang jawabannya bergantung pada hal lain yang berubah, misalnya bilangan acak.
+3. **Pada `set` dan `map`, setara berarti sama.** Jika pembanding `set<Siswa, ...>` hanya melihat nilai, dua siswa berbeda dengan nilai sama dianggap **satu elemen**, dan yang kedua tidak masuk. Tambahkan kunci pembeda seperti nama.
+
+## Pembanding gaya C++ di Python: `cmp_to_key`
+
+Python 3 hanya menerima fungsi kunci. Jika aturan urutannya lebih mudah ditulis sebagai pembanding dua elemen, ubah dengan `functools.cmp_to_key`. Fungsi pembandingnya mengembalikan bilangan negatif jika `a` sebelum `b`, positif jika sesudah, dan 0 jika setara. Contoh klasiknya menyusun bilangan menjadi angka terbesar: `9`, `34`, `5` disusun menjadi `9534`, karena `a` ditaruh sebelum `b` jika `a + b` lebih besar dari `b + a` sebagai teks.
+
+```cpp tab="C++" input="4\n3 30 34 9"
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    vector<string> angka(n);
+    for (int i = 0; i < n; i++) {
+        cin >> angka[i];
+    }
+
+    sort(angka.begin(), angka.end(), [](const string& a, const string& b) {
+        return a + b > b + a;           // a dulu jika gabungan "a lalu b" lebih besar
+    });
+
+    string hasil;
+    for (const string& s : angka) {
+        hasil += s;
+    }
+    cout << hasil << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+from functools import cmp_to_key
+
+
+def banding(a, b):
+    if a + b > b + a:
+        return -1                       # a dulu
+    if a + b < b + a:
+        return 1                        # b dulu
+    return 0
+
+
+n = int(input())
+angka = input().split()
+angka.sort(key=cmp_to_key(banding))
+print("".join(angka))
+```
+
+```txt title="Output"
+934330
+```
+
+Tidak ada fungsi kunci sederhana untuk aturan ini, karena urutan `a` dan `b` baru bisa ditentukan setelah melihat keduanya. Untuk hampir semua kasus lain, fungsi kunci lebih sederhana dan lebih cepat.
+
+## Rangkuman
+
+- **Lambda** adalah fungsi tanpa nama yang ditulis langsung di tempat pemakaiannya: `[](parameter) { isi }` di C++, `lambda parameter: ekspresi` di Python.
+- Lambda C++ harus **menangkap** variabel lokal dari luar lewat `[ ]`: `[t]` menyalin, `[&t]` memakai yang asli. Lambda Python membaca variabel di sekitarnya tanpa daftar tangkapan.
+- Simpan lambda C++ di variabel dengan `auto`. Di Python, pakai `def` jika fungsinya perlu nama.
+- **Predikat** (lambda yang mengembalikan `true`/`false`) dipakai oleh `count_if`, `find_if`, `all_of`, dan `any_of`. Python lebih sering memakai comprehension, `all`, dan `any`.
+- Pembanding `priority_queue` bermakna "`a` keluar **setelah** `b`", kebalikan dari `sort`. Tipenya ditulis dengan `decltype`. Di Python, tuple dengan nomor kedatangan sudah cukup.
+- Pembanding selalu memakai `<` atau `>`. Pada `set`/`map`, elemen yang setara menurut pembanding dianggap sama.
+- Python memakai fungsi kunci (`key=`). Pembanding dua elemen bisa diubah menjadi kunci dengan `cmp_to_key`.
+
+<BackToLesson href="/docs/cpp/algoritma-pengurutan#mengurutkan-struct" label="Algoritma Pengurutan" />

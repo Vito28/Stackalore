@@ -167,6 +167,10 @@ Kalimat dibaca dengan [`getline`](/docs/cpp/pustaka/getline) karena berisi spasi
 | Angka → string | `to_string(19)` | `str(19)` |
 | String → angka | `stoi("42")`, `stod("3.5")` | `int("42")`, `float("3.5")` |
 
+<DeepDive href="/docs/cpp/pustaka/sstream" kind="pustaka" title="<sstream>">
+  Memecah teks menjadi kata atau kolom (padanan `split` di Python), membaca angka dari satu baris, dan menyusun teks dengan `ostringstream`.
+</DeepDive>
+
 Contoh memecah alamat email menjadi nama pengguna dan domain:
 
 ```cpp tab="C++"
@@ -239,7 +243,31 @@ angka = int(digit)        # 7
 
 Python tidak bisa menulis `c + 2` pada karakter. Fungsi `ord` mengubah karakter menjadi angkanya, dan `chr` melakukan kebalikannya.
 
+Tabel ASCII hanya berisi huruf Latin tanpa tanda, angka, dan tanda baca. Huruf seperti `é` disimpan sebagai **beberapa** `char` di C++, sehingga `string("é").length()` bernilai 2, sedangkan `len("é")` di Python bernilai 1. `toupper` dan trik `c - 'a'` hanya benar untuk huruf ASCII.
+
 Sifat ini menjadi dasar banyak teknik, termasuk sandi sederhana di dunia kriptografi (lihat [Soal 4](#soal-4) di Latihan).
+
+## Teks dalam tanda kutip belum bertipe `string`
+
+Beberapa jebakan di atas punya penyebab yang sama. Di C++, teks dalam tanda kutip seperti `"Medan"` bukan `string`, melainkan **C-string**: array `char` warisan bahasa C, yang diakhiri satu karakter khusus `'\0'` (karakter bernilai 0) sebagai tanda berhenti.
+
+```txt
+"Medan" di memori:   'M'  'e'  'd'  'a'  'n'  '\0'
+indeks:               0    1    2    3    4    5
+```
+
+Karena itu `char kota[] = "Medan";` berukuran 6, bukan 5. Fungsi lama dari `<cstring>` seperti `strlen(kota)` menghitung panjangnya dengan maju sampai bertemu `'\0'`, dan hasilnya 5.
+
+`string` dibuat justru agar kita tidak perlu mengurus semua itu. Begitu C-string disimpan ke `string`, misalnya `string kota = "Medan";`, isinya disalin dan semua operasi `string` bisa dipakai. Masalah hanya muncul jika **kedua** sisi operator masih berupa teks dalam tanda kutip:
+
+| Kode | Hasil | Sebab |
+| --- | --- | --- |
+| `string("Budi") + " Santoso"` | `"Budi Santoso"` | sisi kiri sudah `string` |
+| `"Budi" + " Santoso"` | ditolak compiler: `invalid operands of types 'const char [5]' and 'const char [9]' to binary 'operator+'` | dua array `char` tidak bisa dijumlah |
+| `"Umur: " + 19` | diterima, tetapi _undefined behavior_ | alamat array digeser 19 posisi ([Jebakan: menggabung angka](#jebakan-menggabung-angka)) |
+| `"apel" < "jeruk"` | diterima, tetapi tidak bermakna | yang dibandingkan alamat memori |
+
+Kamu akan melihat `char nama[50]` dan `strcpy` di kode lama dan di buku bahasa C. Untuk kode baru, pakai `string`. Jika suatu fungsi lama meminta C-string, `s.c_str()` memberikannya. Python tidak punya pembedaan ini: semua teks bertipe `str`.
 
 ## Rangkuman
 
@@ -249,6 +277,7 @@ Sifat ini menjadi dasar banyak teknik, termasuk sandi sederhana di dunia kriptog
 - `substr`/`find` di C++ setara dengan slicing/`find` di Python. `find` mengembalikan `string::npos` (Python: `-1`) jika tidak ditemukan.
 - String C++ bisa diubah per karakter. String Python _immutable_.
 - Karakter adalah angka (ASCII), sehingga bisa dihitung dan dibandingkan.
+- Teks dalam tanda kutip adalah **C-string** (array `char` diakhiri `'\0'`), bukan `string`. Pastikan salah satu sisi `+` atau `<` bertipe `string`.
 
 ## Latihan
 

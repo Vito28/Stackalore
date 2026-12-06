@@ -17,6 +17,8 @@
     "bilangan-pecahan",
     "debugger",
     "stress-test",
-    "membaca-diff"
+    "membaca-diff",
+    "dijkstra",
+    "lambda-dan-pembanding"
   ]
 }

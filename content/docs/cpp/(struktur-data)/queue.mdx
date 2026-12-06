@@ -131,6 +131,107 @@ Masalah yang sama terjadi di C++ jika kamu membuang elemen pertama vector dengan
   Cara memperkirakan seberapa cepat sebuah operasi saat datanya makin besar, sehingga kamu bisa membandingkan dua solusi tanpa harus mengukur waktunya.
 </DeepDive>
 
+## Queue melingkar dari array
+
+`deque` menyembunyikan caranya bekerja. Bagaimana jika kita harus membuat queue sendiri, misalnya di mikrokontroler tanpa pustaka standar, atau di soal ujian yang memintanya? Cara klasiknya adalah **queue melingkar** (_circular queue_): array berukuran tetap `K` yang ujung-ujungnya dianggap bersambung.
+
+Kita simpan dua angka: `depan`, indeks elemen paling depan, dan `banyak`, jumlah elemen di antrean. Elemen yang keluar tidak digeser. Yang bergeser hanya `depan`. Saat indeks sampai di ujung array, ia kembali ke 0 dengan bantuan [operator `%`](/docs/cpp/operator-aritmatika):
+
+| Operasi | Rumus |
+| --- | --- |
+| Posisi belakang (tempat elemen baru masuk) | `(depan + banyak) % K` |
+| Keluar | ambil `data[depan]`, lalu `depan = (depan + 1) % K` dan `banyak--` |
+| Kosong / penuh | `banyak == 0` / `banyak == K` |
+
+Program berikut memakai kapasitas 3. Perhatikan elemen 40: ia masuk di indeks 0, karena tempat itu sudah kosong setelah 10 keluar.
+
+```cpp tab="C++" input="8\nMASUK 10\nMASUK 20\nMASUK 30\nMASUK 40\nKELUAR\nMASUK 40\nKELUAR\nKELUAR"
+#include <iostream>
+#include <string>
+using namespace std;
+
+const int K = 3;                        // kapasitas
+
+int main() {
+    int data[K];
+    int depan = 0;                      // indeks elemen paling depan
+    int banyak = 0;                     // jumlah elemen di antrean
+
+    int n;
+    cin >> n;
+    for (int i = 0; i < n; i++) {
+        string perintah;
+        cin >> perintah;
+        if (perintah == "MASUK") {
+            int x;
+            cin >> x;
+            if (banyak == K) {
+                cout << "Antrean penuh, " << x << " ditolak" << endl;
+            } else {
+                int belakang = (depan + banyak) % K;    // melingkar ke 0 setelah K - 1
+                data[belakang] = x;
+                banyak++;
+                cout << x << " masuk di indeks " << belakang << endl;
+            }
+        } else if (perintah == "KELUAR") {
+            if (banyak == 0) {
+                cout << "Antrean kosong" << endl;
+            } else {
+                cout << data[depan] << " keluar dari indeks " << depan << endl;
+                depan = (depan + 1) % K;
+                banyak--;
+            }
+        }
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+K = 3                                   # kapasitas
+
+data = [0] * K
+depan = 0                               # indeks elemen paling depan
+banyak = 0                              # jumlah elemen di antrean
+
+n = int(input())
+for i in range(n):
+    bagian = input().split()
+    if bagian[0] == "MASUK":
+        x = int(bagian[1])
+        if banyak == K:
+            print(f"Antrean penuh, {x} ditolak")
+        else:
+            belakang = (depan + banyak) % K     # melingkar ke 0 setelah K - 1
+            data[belakang] = x
+            banyak += 1
+            print(f"{x} masuk di indeks {belakang}")
+    elif bagian[0] == "KELUAR":
+        if banyak == 0:
+            print("Antrean kosong")
+        else:
+            print(f"{data[depan]} keluar dari indeks {depan}")
+            depan = (depan + 1) % K
+            banyak -= 1
+```
+
+```txt title="Output"
+10 masuk di indeks 0
+20 masuk di indeks 1
+30 masuk di indeks 2
+Antrean penuh, 40 ditolak
+10 keluar dari indeks 0
+40 masuk di indeks 0
+20 keluar dari indeks 1
+30 keluar dari indeks 2
+```
+
+Setiap operasi hanya mengubah satu sel dan dua angka, tanpa menggeser elemen apa pun, jadi masuk dan keluar sama-sama secepat membaca satu elemen array, berapa pun panjang antreannya. Harganya, kapasitasnya tetap. Jika antrean bisa tumbuh tanpa batas, pakai `queue` atau `deque`.
+
+<Callout type="info" title="Kenapa menyimpan banyak, bukan belakang?">
+  Banyak buku menyimpan indeks `depan` dan `belakang`. Masalahnya, saat antrean kosong dan saat penuh, kedua indeks itu bisa menunjuk ke posisi yang sama, sehingga keduanya sulit dibedakan. Menyimpan `banyak` menghindari kebingungan itu.
+</Callout>
+
 ## Jebakan: queue kosong
 
 Seperti stack, mengambil dari queue yang kosong adalah kesalahan.
@@ -417,12 +518,24 @@ Di dalamnya, kedua bahasa menyusun data dalam bentuk yang disebut **heap**: susu
 
 Coba `print(pq)` setelah mem-push 30, 80, dan 50 di Python: hasilnya `[30, 80, 50]`, bukan `[30, 50, 80]`. Hanya `pq[0]` yang dijamin terkecil.
 
+## Seberapa cepat?
+
+| Operasi | `queue` / `deque` | queue melingkar | `priority_queue` / `heapq` |
+| --- | --- | --- | --- |
+| Masuk | O(1) | O(1) | O(log n) |
+| Keluar | O(1) | O(1) | O(log n) |
+| Lihat depan / prioritas tertinggi | O(1) | O(1) | O(1) |
+| Batas ukuran | tidak ada | kapasitas tetap | tidak ada |
+
+O(1) berarti waktunya tidak bergantung pada banyak elemen di antrean. O(log n) tumbuh sangat lambat: untuk sejuta elemen, log₂ n hanya sekitar 20. Cara antrean prioritas mencapai O(log n) dibahas di materi [Heap & Antrean Prioritas](/docs/cpp/heap-dan-priority-queue).
+
 ## Rangkuman
 
 - Queue bekerja dengan aturan **FIFO**: elemen masuk dari belakang dan keluar dari depan, sehingga yang pertama masuk keluar pertama.
 - C++: `queue` dari `<queue>` (`push`, `pop`, `front`, `back`). Python: `deque` dari `collections` (`append`, `popleft`, `[0]`, `[-1]`).
 - `pop()` di C++ tidak mengembalikan nilai, sedangkan `popleft()` di Python mengembalikannya.
 - Jangan pakai `list.pop(0)` atau `vector.erase(v.begin())` sebagai antrean untuk data besar, karena semua elemen lain harus digeser. Pakai `deque`.
+- **Queue melingkar** menyimpan antrean di array berukuran tetap. Indeks `depan` maju dengan `(depan + 1) % K`, sehingga tidak ada elemen yang perlu digeser.
 - Periksa `empty()` sebelum `front()` atau `pop()`. Di C++ kesalahannya _undefined behavior_ yang bisa tampak normal, di Python menjadi `IndexError`.
 - Deque bisa ditambah dan dikurangi di kedua ujung.
 - Antrean prioritas mengeluarkan elemen berprioritas tertinggi. Bawaan C++ `priority_queue` adalah terbesar dulu, sedangkan Python `heapq` terkecil dulu.

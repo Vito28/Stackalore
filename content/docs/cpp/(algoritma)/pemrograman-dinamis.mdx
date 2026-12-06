@@ -1,0 +1,1024 @@
+---
+title: Pemrograman Dinamis
+description: Menyelesaikan masalah yang submasalahnya muncul berulang kali dengan mengisi tabel jawaban, mulai dari memoisasi, tabel satu dimensi untuk uang kembalian, tabel dua dimensi untuk grid, sampai menyusun kembali pilihan terbaiknya.
+sumber:
+  - ref: erickson
+    judul: "Chapter 3: Dynamic Programming"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/book/03-dynprog.pdf
+  - ref: cppreference
+    judul: "std::vector"
+    url: https://en.cppreference.com/w/cpp/container/vector
+  - ref: cppreference
+    judul: "std::min"
+    url: https://en.cppreference.com/w/cpp/algorithm/min
+  - ref: python-docs
+    judul: Built-in Functions, min
+    url: https://docs.python.org/3/library/functions.html#min
+---
+
+## Masalah: submasalah yang muncul berulang kali
+
+Di akhir materi [Divide & Conquer](/docs/cpp/divide-and-conquer#kapan-divide--conquer-cocok), kita melihat bahwa membagi masalah tidak selalu menolong. Fibonacci rekursif membagi `fib(5)` menjadi `fib(4)` dan `fib(3)`, padahal `fib(4)` juga butuh `fib(3)`. Submasalahnya **tumpang tindih**, sehingga nilai yang sama dihitung berkali-kali.
+
+Contoh lain yang lebih nyata: ada berapa cara menaiki tangga 10 anak tangga jika setiap langkah naik 1 atau 2 anak tangga? Langkah terakhir pasti berasal dari anak tangga ke-9 (naik 1) atau ke-8 (naik 2). Jadi
+
+```txt
+cara(10) = cara(9) + cara(8)
+```
+
+dengan `cara(0) = cara(1) = 1`. Rumus ini sama dengan Fibonacci, dan masalahnya juga sama: jika ditulis sebagai rekursi biasa, `cara(10)` butuh 177 panggilan, dan `cara(30)` butuh lebih dari 2,6 juta panggilan, padahal hanya ada 31 nilai berbeda.
+
+**Pemrograman dinamis** (_dynamic programming_, sering disingkat DP) adalah cara menyelesaikan masalah seperti ini: setiap submasalah diselesaikan **satu kali**, jawabannya dicatat di sebuah tabel, lalu dipakai ulang setiap kali dibutuhkan.
+
+## Dari memoisasi ke tabel
+
+Kamu mungkin sudah membaca [Memoisasi](/docs/cpp/pendalaman/memoisasi). Di sana fungsi rekursif diberi catatan, sehingga setiap `cara(k)` hanya benar-benar dihitung sekali. Cara ini disebut **dari atas ke bawah** (_top-down_): mulai dari `cara(n)` dan turun lewat rekursi.
+
+Ada cara kedua yang lebih sering dipakai: isi tabelnya **dari bawah ke atas** (_bottom-up_) dengan perulangan biasa. Mulai dari kasus dasar, lalu hitung setiap sel dari sel-sel yang sudah terisi:
+
+```cpp tab="C++" input="10"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+
+    vector<long long> cara(n + 2, 0);   // n + 2 agar cara[1] tetap ada saat n = 0
+    cara[0] = 1;                        // kasus dasar: sudah di atas, satu cara (diam)
+    cara[1] = 1;                        // kasus dasar: satu langkah naik 1
+    for (int i = 2; i <= n; i++) {
+        cara[i] = cara[i - 1] + cara[i - 2];   // langkah terakhir naik 1 atau naik 2
+    }
+    cout << cara[n] << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+n = int(input())
+
+cara = [0] * (n + 2)                    # n + 2 agar cara[1] tetap ada saat n = 0
+cara[0] = 1                             # kasus dasar: sudah di atas, satu cara (diam)
+cara[1] = 1                             # kasus dasar: satu langkah naik 1
+for i in range(2, n + 1):
+    cara[i] = cara[i - 1] + cara[i - 2]     # langkah terakhir naik 1 atau naik 2
+print(cara[n])
+```
+
+Untuk input `10`, tabelnya terisi dari kiri ke kanan:
+
+| `i` | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `cara[i]` | 1 | 1 | 2 | 3 | 5 | 8 | 13 | 21 | 34 | 55 | 89 |
+
+Saat `cara[i]` dihitung, `cara[i - 1]` dan `cara[i - 2]` pasti sudah terisi, karena tabel diisi dari kecil ke besar. Tidak ada rekursi, jadi tidak ada batas kedalaman, dan totalnya hanya `n` kali penjumlahan: **O(n)**.
+
+<DeepDive href="/docs/cpp/pendalaman/memoisasi" title="Memoisasi">
+  Versi top-down dengan catatan, `@cache` di Python, dan perbandingan lengkap top-down dengan bottom-up.
+</DeepDive>
+
+## Empat pertanyaan untuk merancang DP
+
+Tangga terasa mudah karena rumusnya sudah kita kenal. Untuk masalah baru, rancang tabelnya dengan menjawab empat pertanyaan berikut, **berurutan**:
+
+1. **Apa arti satu sel?** Tulis dalam satu kalimat, misalnya "`cara[i]` = banyak cara sampai di anak tangga ke-`i`". Sel ini disebut **keadaan** (_state_).
+2. **Apa kasus dasarnya?** Sel mana yang jawabannya sudah jelas tanpa menghitung? Untuk tangga: `cara[0]` dan `cara[1]`.
+3. **Bagaimana menghitung satu sel dari sel yang lebih kecil?** Rumus ini disebut **transisi** (_transition_). Cara paling mudah menemukannya: tanyakan "apa **langkah terakhir** yang mungkin?", seperti pada tangga.
+4. **Dalam urutan apa tabel diisi, dan di mana jawabannya?** Setiap sel hanya boleh memakai sel yang **sudah** terisi. Jawabannya biasanya di sel paling akhir.
+
+<Callout title="Kunci DP ada di pertanyaan pertama">
+  Jika arti sel sudah jelas, transisinya biasanya mengikuti dengan sendirinya. Jika kamu kesulitan menulis transisi, kembali ke pertanyaan pertama dan coba arti sel yang lain.
+</Callout>
+
+## Uang kembalian dengan koin paling sedikit
+
+Sebuah negeri punya koin bernilai 1, 3, dan 4. Kamu ingin membayar tepat 6 dengan koin sesedikit mungkin. Cara yang terasa wajar adalah selalu mengambil koin terbesar yang masih muat: 4, lalu 1, lalu 1. Tiga koin. Padahal 3 + 3 hanya butuh **dua** koin.
+
+Mencoba semua kombinasi koin akan sangat lambat untuk jumlah besar. Kita jawab empat pertanyaan tadi:
+
+1. **Arti sel:** `dp[x]` = banyak koin paling sedikit untuk membayar tepat `x`.
+2. **Kasus dasar:** `dp[0] = 0`. Membayar 0 tidak butuh koin.
+3. **Transisi:** koin terakhir yang dipakai untuk membayar `x` pasti salah satu dari 1, 3, atau 4. Jika koin terakhirnya `c`, sisanya `x − c` dibayar dengan cara terbaik, yaitu `dp[x − c]` koin. Jadi `dp[x]` = nilai terkecil dari `dp[x − c] + 1` untuk setiap koin `c ≤ x`.
+4. **Urutan:** `x` dari 1 sampai jumlah target, karena `dp[x − c]` selalu lebih kecil dari `x`. Jawabannya di `dp[target]`.
+
+Ada satu hal lagi. Tidak semua jumlah bisa dibayar. Dengan koin 5 dan 7, jumlah 3 mustahil. Kita butuh penanda "mustahil" yang lebih besar dari jawaban mana pun, misalnya `TAK_HINGGA = 1000000000`. Sel bernilai `TAK_HINGGA` tidak boleh dipakai untuk menghitung sel lain.
+
+Format input: baris pertama berisi banyak jenis koin `k` dan jumlah target, baris kedua berisi `k` nilai koin.
+
+```cpp tab="C++" input="3 6\n1 3 4"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+const int TAK_HINGGA = 1000000000;      // penanda "tidak bisa dibayar"
+
+int main() {
+    int k, target;
+    cin >> k >> target;
+    vector<int> koin(k);
+    for (int i = 0; i < k; i++) {
+        cin >> koin[i];
+    }
+
+    vector<int> dp(target + 1, TAK_HINGGA);
+    dp[0] = 0;                          // kasus dasar
+    for (int x = 1; x <= target; x++) {
+        for (int c : koin) {
+            // koin c bisa jadi koin terakhir hanya jika c <= x dan sisanya bisa dibayar
+            if (c <= x && dp[x - c] != TAK_HINGGA) {
+                dp[x] = min(dp[x], dp[x - c] + 1);
+            }
+        }
+    }
+
+    if (dp[target] == TAK_HINGGA) {
+        cout << -1 << endl;
+    } else {
+        cout << dp[target] << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+TAK_HINGGA = 1000000000                 # penanda "tidak bisa dibayar"
+
+k, target = map(int, input().split())
+koin = list(map(int, input().split()))
+
+dp = [TAK_HINGGA] * (target + 1)
+dp[0] = 0                               # kasus dasar
+for x in range(1, target + 1):
+    for c in koin:
+        # koin c bisa jadi koin terakhir hanya jika c <= x dan sisanya bisa dibayar
+        if c <= x and dp[x - c] != TAK_HINGGA:
+            dp[x] = min(dp[x], dp[x - c] + 1)
+
+if dp[target] == TAK_HINGGA:
+    print(-1)
+else:
+    print(dp[target])
+```
+
+Program mencetak `2`. Ikuti pengisian tabelnya. Kolom "dicoba" berisi `dp[x − c] + 1` untuk koin 1, 3, dan 4 (tanda – berarti koinnya lebih besar dari `x`):
+
+| `x` | koin 1 | koin 3 | koin 4 | `dp[x]` |
+| --- | --- | --- | --- | --- |
+| 0 | | | | 0 |
+| 1 | `dp[0] + 1` = 1 | – | – | 1 |
+| 2 | `dp[1] + 1` = 2 | – | – | 2 |
+| 3 | `dp[2] + 1` = 3 | `dp[0] + 1` = 1 | – | 1 |
+| 4 | `dp[3] + 1` = 2 | `dp[1] + 1` = 2 | `dp[0] + 1` = 1 | 1 |
+| 5 | `dp[4] + 1` = 2 | `dp[2] + 1` = 3 | `dp[1] + 1` = 2 | 2 |
+| 6 | `dp[5] + 1` = 3 | `dp[3] + 1` = **2** | `dp[2] + 1` = 3 | 2 |
+
+Perhatikan baris `x = 6`. Mengambil koin 4 lebih dulu (kolom terakhir) menghasilkan 3 koin, tetapi tabel juga mencoba koin 3 dan menemukan yang lebih baik. DP tidak menebak koin mana yang terbaik. Ia **mencoba semua pilihan koin terakhir**, dan setiap pilihan cukup dibayar dengan membaca satu sel.
+
+Biayanya: ada `target` sel, dan setiap sel mencoba `k` koin, jadi waktunya **O(k × target)** dengan memori O(target). Untuk 10 jenis koin dan target 1.000.000, itu sekitar 10 juta langkah, selesai dalam sepersekian detik.
+
+<Callout type="info" title="Kenapa tidak cukup memakai koin terbesar?">
+  Untuk pecahan rupiah (100, 200, 500, 1.000, …), memilih koin terbesar lebih dulu kebetulan selalu benar. Untuk pecahan 1, 3, 4, tidak. Kapan cara "ambil yang terbaik saat ini" boleh dipakai dibahas di materi berikutnya, [Algoritma Greedy](/docs/cpp/algoritma-greedy).
+</Callout>
+
+## Menyusun kembali pilihannya
+
+Tabel `dp` hanya menyimpan **banyak** koin, bukan koin **apa** saja. Untuk mencetak koinnya, catat juga koin terakhir yang menghasilkan nilai terbaik di setiap sel:
+
+```cpp tab="C++"
+vector<int> terakhir(target + 1, 0);    // koin terakhir pada cara terbaik untuk x
+for (int x = 1; x <= target; x++) {
+    for (int c : koin) {
+        if (c <= x && dp[x - c] != TAK_HINGGA && dp[x - c] + 1 < dp[x]) {
+            dp[x] = dp[x - c] + 1;
+            terakhir[x] = c;
+        }
+    }
+}
+
+// mundur dari target: ambil koin terakhir, lalu lanjut dari sisanya
+for (int x = target; x > 0; x -= terakhir[x]) {
+    cout << terakhir[x] << " ";
+}
+```
+
+```python tab="Python"
+terakhir = [0] * (target + 1)           # koin terakhir pada cara terbaik untuk x
+for x in range(1, target + 1):
+    for c in koin:
+        if c <= x and dp[x - c] != TAK_HINGGA and dp[x - c] + 1 < dp[x]:
+            dp[x] = dp[x - c] + 1
+            terakhir[x] = c
+
+# mundur dari target: ambil koin terakhir, lalu lanjut dari sisanya
+x = target
+while x > 0:
+    print(terakhir[x], end=" ")
+    x -= terakhir[x]
+```
+
+Untuk contoh tadi, `terakhir[6] = 3`, lalu `terakhir[3] = 3`, lalu sisanya 0. Outputnya `3 3`. Pola "catat pilihan terbaik, lalu telusuri mundur dari jawaban" berlaku untuk hampir semua masalah DP. Idenya sama dengan array `induk` yang akan kamu temui di materi BFS.
+
+Perbandingannya memakai `<`, bukan `<=`. Dengan `<`, koin yang dicoba lebih dulu menang jika ada beberapa cara yang sama baiknya, sehingga hasilnya selalu sama setiap kali program dijalankan.
+
+## Tabel dua dimensi: rute tercepat di kebun
+
+Sebuah kebun dibagi menjadi petak-petak berbentuk grid. Setiap petak punya waktu tempuh dalam menit. Kamu mulai di petak kiri atas dan ingin sampai di petak kanan bawah. Setiap langkah hanya boleh ke **kanan** atau ke **bawah**. Berapa total waktu tempuh paling kecil, termasuk petak awal dan petak akhir?
+
+```txt title="Contoh input"
+3 4
+3 1 4 1
+1 5 9 2
+6 5 3 5
+```
+
+Kali ini keadaannya butuh dua angka, yaitu baris dan kolom:
+
+1. **Arti sel:** `dp[i][j]` = total waktu paling kecil dari petak kiri atas sampai petak `(i, j)`.
+2. **Kasus dasar:** `dp[0][0] = a[0][0]`.
+3. **Transisi:** langkah terakhir menuju `(i, j)` datang dari atas `(i − 1, j)` atau dari kiri `(i, j − 1)`. Jadi `dp[i][j] = a[i][j] + min(dp[i − 1][j], dp[i][j − 1])`. Petak di baris 0 hanya bisa didatangi dari kiri, dan petak di kolom 0 hanya dari atas.
+4. **Urutan:** baris demi baris dari atas, setiap baris dari kiri ke kanan. Sel atas dan sel kiri pasti sudah terisi. Jawabannya di `dp[r − 1][c − 1]`.
+
+```cpp tab="C++" input="3 4\n3 1 4 1\n1 5 9 2\n6 5 3 5"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int r, c;
+    cin >> r >> c;
+    vector<vector<int>> a(r, vector<int>(c));
+    for (int i = 0; i < r; i++) {
+        for (int j = 0; j < c; j++) {
+            cin >> a[i][j];
+        }
+    }
+
+    vector<vector<int>> dp(r, vector<int>(c, 0));
+    for (int i = 0; i < r; i++) {
+        for (int j = 0; j < c; j++) {
+            if (i == 0 && j == 0) {
+                dp[i][j] = a[i][j];                         // kasus dasar
+            } else if (i == 0) {
+                dp[i][j] = dp[i][j - 1] + a[i][j];          // baris atas: hanya dari kiri
+            } else if (j == 0) {
+                dp[i][j] = dp[i - 1][j] + a[i][j];          // kolom kiri: hanya dari atas
+            } else {
+                dp[i][j] = a[i][j] + min(dp[i - 1][j], dp[i][j - 1]);
+            }
+        }
+    }
+    cout << dp[r - 1][c - 1] << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+r, c = map(int, input().split())
+a = []
+for i in range(r):
+    a.append(list(map(int, input().split())))
+
+dp = [[0] * c for _ in range(r)]
+for i in range(r):
+    for j in range(c):
+        if i == 0 and j == 0:
+            dp[i][j] = a[i][j]                          # kasus dasar
+        elif i == 0:
+            dp[i][j] = dp[i][j - 1] + a[i][j]           # baris atas: hanya dari kiri
+        elif j == 0:
+            dp[i][j] = dp[i - 1][j] + a[i][j]           # kolom kiri: hanya dari atas
+        else:
+            dp[i][j] = a[i][j] + min(dp[i - 1][j], dp[i][j - 1])
+print(dp[r - 1][c - 1])
+```
+
+Program mencetak `16`. Ini tabelnya di samping grid aslinya:
+
+```txt
+waktu tempuh a:        dp (total terkecil sampai petak itu):
+
+3  1  4  1              3   4   8   9
+1  5  9  2              4   9  17  11
+6  5  3  5             10  14  17  16
+```
+
+Ambil contoh `dp[1][3] = 11`. Dari atas nilainya 9, dari kiri 17. Yang lebih kecil 9, ditambah waktu petak itu sendiri (2), hasilnya 11. Rute terbaiknya ke kanan tiga kali lalu ke bawah dua kali: 3 + 1 + 4 + 1 + 2 + 5 = 16. Perhatikan bahwa petak di kanan dan di bawah petak awal sama-sama bernilai 1, jadi dari langkah pertama saja kita tidak bisa tahu arah mana yang lebih baik. Tabellah yang memutuskannya: rute terbaik yang turun lebih dulu bernilai 22.
+
+Ada `r × c` sel, dan setiap sel dihitung dengan beberapa langkah saja, jadi waktunya **O(r × c)**. Mencoba semua rute akan jauh lebih lambat: grid 16 × 16 saja sudah punya lebih dari 155 juta rute.
+
+## DP, divide & conquer, atau greedy?
+
+Ketiganya memecah masalah menjadi bagian yang lebih kecil. Bedanya ada pada hubungan antarbagian:
+
+| Strategi | Ciri submasalahnya | Contoh |
+| --- | --- | --- |
+| [Divide & conquer](/docs/cpp/divide-and-conquer) | **Tidak tumpang tindih.** Setiap bagian diselesaikan sekali tanpa catatan | merge sort, binary search |
+| Pemrograman dinamis | **Tumpang tindih.** Bagian yang sama dibutuhkan berkali-kali, jadi dicatat di tabel | tangga, koin paling sedikit, rute grid |
+| [Greedy](/docs/cpp/algoritma-greedy) | Cukup **satu pilihan terbaik saat ini**, tanpa mencoba pilihan lain | koin rupiah, penjadwalan kegiatan |
+
+DP mencoba **semua** pilihan langkah terakhir, tetapi setiap pilihan murah karena jawabannya sudah ada di tabel. Greedy hanya mencoba **satu** pilihan, sehingga lebih cepat, tetapi hanya benar untuk masalah tertentu.
+
+## Kesalahan yang sering terjadi
+
+### Mengisi tabel dalam urutan yang salah
+
+```cpp tab="C++"
+// ✗ dp[i - 1][j] dan dp[i][j - 1] belum terisi saat dp[i][j] dihitung
+for (int i = r - 1; i >= 0; i--) {
+    for (int j = c - 1; j >= 0; j--) {
+        ...
+    }
+}
+```
+
+```python tab="Python"
+# ✗ dp[i - 1][j] dan dp[i][j - 1] belum terisi saat dp[i][j] dihitung
+for i in range(r - 1, -1, -1):
+    for j in range(c - 1, -1, -1):
+        ...
+```
+
+Program tetap berjalan, tetapi membaca sel yang masih bernilai 0, sehingga jawabannya salah tanpa pesan error apa pun. Sebelum menulis perulangan, lihat transisinya: jika `dp[i][j]` butuh sel atas dan sel kiri, isi dari atas ke bawah dan dari kiri ke kanan. Versi rute di [Memoisasi](/docs/cpp/pendalaman/memoisasi#contoh-kedua-banyak-jalur-di-grid) memakai arti sel yang lain ("dari sel ini **ke** tujuan"), sehingga urutannya memang dari kanan bawah.
+
+### Penanda mustahil yang meluap
+
+```cpp tab="C++"
+vector<int> dp(target + 1, INT_MAX);    // INT_MAX dari <climits>
+...
+dp[x] = min(dp[x], dp[x - c] + 1);      // ✗ INT_MAX + 1 meluap menjadi negatif
+```
+
+```python tab="Python"
+dp = [float("inf")] * (target + 1)
+...
+dp[x] = min(dp[x], dp[x - c] + 1)       # aman di Python: inf + 1 tetap inf
+```
+
+Di C++, `INT_MAX + 1` <Term href="/docs/cpp/pendalaman/undefined-behavior">meluap</Term>. Pada praktiknya hasilnya bilangan negatif yang sangat kecil, sehingga `min` memilihnya, dan jumlah yang mustahil malah tercatat sebagai "−2 miliar koin". Ada dua perbaikan: periksa dulu `dp[x - c] != TAK_HINGGA` sebelum menambah (seperti di materi), atau pilih `TAK_HINGGA` yang cukup jauh dari batas `int`, misalnya `1000000000`, sehingga ditambah sedikit pun masih muat. Python tidak punya masalah ini karena `float("inf") + 1` tetap tak hingga.
+
+### Lupa kasus `x − c < 0`
+
+```cpp tab="C++"
+for (int c : koin) {
+    dp[x] = min(dp[x], dp[x - c] + 1);  // ✗ jika c > x, indeksnya negatif
+}
+```
+
+```python tab="Python"
+for c in koin:
+    dp[x] = min(dp[x], dp[x - c] + 1)   # ✗ jika c > x, indeksnya negatif
+```
+
+Di C++, `dp[-2]` membaca memori di luar vector. Di Python lebih licik: `dp[-2]` sah dan membaca sel kedua dari **belakang**, sehingga program berjalan tanpa error tetapi jawabannya salah. Selalu periksa `c <= x` sebelum membaca `dp[x - c]`.
+
+## Rangkuman
+
+- **Pemrograman dinamis** menyelesaikan setiap submasalah yang **tumpang tindih** satu kali, lalu mencatat jawabannya di tabel.
+- **Top-down** (memoisasi) memakai rekursi dan catatan. **Bottom-up** mengisi tabel dengan perulangan dari kasus dasar, tanpa batas kedalaman rekursi.
+- Rancang DP dengan empat pertanyaan: **arti sel** (keadaan), **kasus dasar**, **transisi**, dan **urutan pengisian**. Transisi biasanya ditemukan dengan bertanya "apa langkah terakhirnya?".
+- DP mencoba **semua** pilihan langkah terakhir, sehingga tetap benar saat memilih yang terbaik sesaat gagal (koin 1, 3, 4 untuk jumlah 6).
+- Keadaan dengan dua angka menghasilkan tabel dua dimensi, seperti rute di grid. Waktunya kira-kira banyak sel dikali kerja per sel.
+- Untuk mencetak pilihannya, catat **pilihan terbaik** di setiap sel, lalu telusuri mundur dari jawaban.
+- Setiap sel hanya boleh memakai sel yang sudah terisi. Penanda "mustahil" tidak boleh ikut dihitung dan tidak boleh meluap.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Sebelum menulis kode, jawab empat pertanyaan DP di kertas: arti sel, kasus dasar, transisi, dan urutan pengisian. Semua soal cukup memakai perulangan, vector, string, dan materi sebelumnya.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Tangga dengan tiga pilihan langkah">
+  Setiap langkah boleh naik 1, 2, atau 3 anak tangga. Baca `n` (0 ≤ n ≤ 50), lalu tampilkan banyak cara menaiki tepat `n` anak tangga. Urutan langkah dibedakan: 1 + 2 dan 2 + 1 dihitung dua cara.
+
+  ```txt title="Contoh input"
+  4
+  ```
+
+  ```txt title="Contoh output"
+  7
+  ```
+
+  <Petunjuk>
+    Langkah terakhir sekarang punya tiga kemungkinan. Hati-hati dengan `i − 3` saat `i` masih kecil.
+  </Petunjuk>
+
+  <Pembahasan>
+    `cara[i]` = banyak cara sampai di anak tangga ke-`i`. Langkah terakhir berasal dari `i − 1`, `i − 2`, atau `i − 3`, jadi ketiganya dijumlahkan, asalkan indeksnya tidak negatif. Kasus dasarnya hanya `cara[0] = 1`. Untuk `n = 4`, tabelnya 1, 1, 2, 4, 7. Tujuh cara itu adalah 1111, 112, 121, 211, 22, 13, dan 31. Untuk `n = 50`, jawabannya sekitar 10¹³, jadi pakai `long long`.
+
+    ```cpp tab="C++" input="4"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+
+        vector<long long> cara(n + 1, 0);
+        cara[0] = 1;                                  // kasus dasar
+        for (int i = 1; i <= n; i++) {
+            for (int langkah = 1; langkah <= 3; langkah++) {
+                if (i - langkah >= 0) {
+                    cara[i] += cara[i - langkah];     // langkah terakhir naik 1, 2, atau 3
+                }
+            }
+        }
+        cout << cara[n] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+
+    cara = [0] * (n + 1)
+    cara[0] = 1                                       # kasus dasar
+    for i in range(1, n + 1):
+        for langkah in range(1, 4):
+            if i - langkah >= 0:
+                cara[i] += cara[i - langkah]          # langkah terakhir naik 1, 2, atau 3
+    print(cara[n])
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Tebak isi tabel koin">
+  Program uang kembalian di materi dijalankan dengan koin 1, 5, dan 6 untuk target 10. Tanpa menjalankan program, tuliskan isi `dp[0]` sampai `dp[10]`. Lalu jawab: berapa koin yang dipakai jika kita selalu mengambil koin terbesar yang masih muat?
+
+  <Pembahasan>
+    Isi setiap sel dengan nilai terkecil dari `dp[x − 1] + 1`, `dp[x − 5] + 1`, dan `dp[x − 6] + 1` (yang indeksnya tidak negatif):
+
+    | `x` | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | `dp[x]` | 0 | 1 | 2 | 3 | 4 | 1 | 1 | 2 | 3 | 4 | 2 |
+
+    `dp[10] = 2`, yaitu 5 + 5. Jika selalu mengambil koin terbesar, kita mengambil 6 lebih dulu, lalu sisa 4 hanya bisa dibayar dengan 1 + 1 + 1 + 1, totalnya **5 koin**. Ini contoh lain bahwa memilih yang terbesar sesaat bisa jauh dari jawaban terbaik.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Banyak rute di grid kosong">
+  Sebuah grid berukuran `r` baris dan `c` kolom (1 ≤ r, c ≤ 16) tidak punya tembok. Dari petak kiri atas, setiap langkah hanya boleh ke kanan atau ke bawah. Ada berapa rute berbeda menuju petak kanan bawah?
+
+  ```txt title="Contoh input"
+  3 4
+  ```
+
+  ```txt title="Contoh output"
+  10
+  ```
+
+  <Petunjuk>
+    `dp[i][j]` = banyak rute dari kiri atas ke `(i, j)`. Petak di baris 0 atau kolom 0 hanya bisa dicapai dengan satu cara.
+  </Petunjuk>
+
+  <Pembahasan>
+    Rute ke `(i, j)` datang dari atas atau dari kiri, jadi `dp[i][j] = dp[i − 1][j] + dp[i][j − 1]`. Petak di baris 0 hanya bisa dicapai dengan terus ke kanan, dan petak di kolom 0 dengan terus ke bawah, jadi nilainya 1. Tabel untuk 3 × 4:
+
+    ```txt
+    1  1  1  1
+    1  2  3  4
+    1  3  6 10
+    ```
+
+    Grid 16 × 16 menghasilkan 155.117.520, masih muat di `long long`.
+
+    ```cpp tab="C++" input="3 4"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int r, c;
+        cin >> r >> c;
+
+        vector<vector<long long>> dp(r, vector<long long>(c, 0));
+        for (int i = 0; i < r; i++) {
+            for (int j = 0; j < c; j++) {
+                if (i == 0 || j == 0) {
+                    dp[i][j] = 1;                     // hanya satu cara: lurus terus
+                } else {
+                    dp[i][j] = dp[i - 1][j] + dp[i][j - 1];
+                }
+            }
+        }
+        cout << dp[r - 1][c - 1] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    r, c = map(int, input().split())
+
+    dp = [[0] * c for _ in range(r)]
+    for i in range(r):
+        for j in range(c):
+            if i == 0 or j == 0:
+                dp[i][j] = 1                          # hanya satu cara: lurus terus
+            else:
+                dp[i][j] = dp[i - 1][j] + dp[i][j - 1]
+    print(dp[r - 1][c - 1])
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Jadwal lembur">
+  Budi boleh lembur di hari-hari tertentu dalam `n` hari ke depan (1 ≤ n ≤ 100.000). Upah lembur hari ke-`i` adalah `a[i]` ribu rupiah (0 ≤ a[i] ≤ 1.000). Agar tidak kelelahan, Budi **tidak boleh lembur dua hari berturut-turut**. Berapa total upah terbesar yang bisa ia dapat?
+
+  ```txt title="Contoh input"
+  5
+  3 2 7 10 1
+  ```
+
+  ```txt title="Contoh output"
+  13
+  ```
+
+  <Petunjuk>
+    `dp[i]` = upah terbesar dari hari 0 sampai hari `i`. Untuk hari `i` hanya ada dua pilihan: lembur atau tidak. Jika lembur, hari `i − 1` pasti libur.
+  </Petunjuk>
+
+  <Pembahasan>
+    Jika Budi tidak lembur di hari `i`, upah terbaiknya sama dengan `dp[i − 1]`. Jika lembur, hari sebelumnya libur, jadi upahnya `dp[i − 2] + a[i]`. Ambil yang lebih besar:
+
+    | `i` | 0 | 1 | 2 | 3 | 4 |
+    | --- | --- | --- | --- | --- | --- |
+    | `a[i]` | 3 | 2 | 7 | 10 | 1 |
+    | `dp[i]` | 3 | 3 | 10 | 13 | 13 |
+
+    `dp[3] = max(10, 3 + 10) = 13`: lembur di hari 0 dan hari 3. Perhatikan bahwa memilih hari dengan upah terbesar lebih dulu (10, lalu 3 atau 1) kebetulan benar di sini, tetapi gagal untuk `5 6 5`: hari bernilai 6 diambil, padahal 5 + 5 = 10 lebih besar.
+
+    ```cpp tab="C++" input="5\n3 2 7 10 1"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<long long> a(n);
+        for (int i = 0; i < n; i++) {
+            cin >> a[i];
+        }
+
+        vector<long long> dp(n, 0);
+        dp[0] = a[0];
+        for (int i = 1; i < n; i++) {
+            long long libur = dp[i - 1];
+            long long lembur = a[i] + (i >= 2 ? dp[i - 2] : 0);
+            dp[i] = max(libur, lembur);
+        }
+        cout << dp[n - 1] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+    a = list(map(int, input().split()))
+
+    dp = [0] * n
+    dp[0] = a[0]
+    for i in range(1, n):
+        libur = dp[i - 1]
+        lembur = a[i] + (dp[i - 2] if i >= 2 else 0)
+        dp[i] = max(libur, lembur)
+    print(dp[n - 1])
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Banyak cara membayar">
+  Ada `k` jenis koin, masing-masing tersedia sebanyak apa pun. Berapa banyak cara membayar tepat `target` (1 ≤ target ≤ 10.000)? Urutan koin **tidak** dibedakan: 2 + 2 + 1 dan 1 + 2 + 2 dihitung satu cara.
+
+  ```txt title="Contoh input"
+  3 5
+  1 2 5
+  ```
+
+  ```txt title="Contoh output"
+  4
+  ```
+
+  <Petunjuk>
+    Jika perulangan luar berjalan pada jumlah `x` dan perulangan dalam pada koin, 1 + 2 + 2 dan 2 + 1 + 2 terhitung berbeda. Coba tukar kedua perulangannya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Empat caranya: 5, 2 + 2 + 1, 2 + 1 + 1 + 1, dan 1 + 1 + 1 + 1 + 1.
+
+    `cara[x]` = banyak cara membayar `x` dengan koin-koin yang **sudah diproses**. Proses koin satu jenis demi satu jenis. Saat koin `c` diproses, setiap cara membayar `x − c` bisa ditambah satu koin `c`, jadi `cara[x] += cara[x − c]`. Karena koin diproses berurutan, setiap cara selalu "disusun" dengan urutan jenis koin yang sama, sehingga tidak ada cara yang terhitung dua kali.
+
+    Jika perulangannya ditukar (luar pada `x`, dalam pada koin), setiap urutan koin dihitung terpisah, dan untuk contoh ini hasilnya 9, bukan 4. Kedua versi benar untuk pertanyaannya masing-masing. Urutan perulangan menentukan apa yang sebenarnya dihitung.
+
+    ```cpp tab="C++" input="3 5\n1 2 5"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int k, target;
+        cin >> k >> target;
+        vector<int> koin(k);
+        for (int i = 0; i < k; i++) {
+            cin >> koin[i];
+        }
+
+        vector<long long> cara(target + 1, 0);
+        cara[0] = 1;                                  // membayar 0: satu cara, tanpa koin
+        for (int c : koin) {                          // luar: jenis koin
+            for (int x = c; x <= target; x++) {       // dalam: jumlah
+                cara[x] += cara[x - c];
+            }
+        }
+        cout << cara[target] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    k, target = map(int, input().split())
+    koin = list(map(int, input().split()))
+
+    cara = [0] * (target + 1)
+    cara[0] = 1                                       # membayar 0: satu cara, tanpa koin
+    for c in koin:                                    # luar: jenis koin
+        for x in range(c, target + 1):                # dalam: jumlah
+            cara[x] += cara[x - c]
+    print(cara[target])
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Segitiga angka">
+  Sebuah segitiga punya `n` baris (1 ≤ n ≤ 1.000). Baris ke-`i` (mulai dari 0) berisi `i + 1` bilangan. Mulai dari puncak, setiap langkah turun ke bilangan tepat di bawah atau di bawah kanannya. Berapa jumlah terbesar yang bisa dikumpulkan dari puncak sampai baris terakhir?
+
+  ```txt title="Contoh input"
+  4
+  5
+  9 6
+  4 6 8
+  0 7 1 5
+  ```
+
+  ```txt title="Contoh output"
+  27
+  ```
+
+  <Petunjuk>
+    Isi tabelnya dari baris paling bawah ke atas. `dp[i][j]` = jumlah terbesar dari bilangan `(i, j)` sampai ke bawah.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dari `(i, j)` hanya ada dua langkah berikutnya: `(i + 1, j)` dan `(i + 1, j + 1)`. Jadi `dp[i][j] = a[i][j] + max(dp[i + 1][j], dp[i + 1][j + 1])`, dan baris paling bawah adalah kasus dasarnya. Tabel diisi dari bawah ke atas, dan jawabannya di puncak `dp[0][0]`:
+
+    ```txt
+    27
+    22 19
+    11 13 13
+     0  7  1  5
+    ```
+
+    Rutenya 5 → 9 → 6 → 7. Perhatikan bahwa urutan pengisiannya mengikuti arti sel: karena `dp[i][j]` berarti "dari sini ke bawah", baris bawah harus terisi lebih dulu.
+
+    ```cpp tab="C++" input="4\n5\n9 6\n4 6 8\n0 7 1 5"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<vector<int>> a(n);
+        for (int i = 0; i < n; i++) {
+            a[i].resize(i + 1);
+            for (int j = 0; j <= i; j++) {
+                cin >> a[i][j];
+            }
+        }
+
+        vector<vector<long long>> dp(n, vector<long long>(n, 0));
+        for (int j = 0; j < n; j++) {
+            dp[n - 1][j] = a[n - 1][j];                   // kasus dasar: baris terbawah
+        }
+        for (int i = n - 2; i >= 0; i--) {
+            for (int j = 0; j <= i; j++) {
+                dp[i][j] = a[i][j] + max(dp[i + 1][j], dp[i + 1][j + 1]);
+            }
+        }
+        cout << dp[0][0] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+    a = []
+    for i in range(n):
+        a.append(list(map(int, input().split())))
+
+    dp = [None] * n
+    dp[n - 1] = a[n - 1][:]                           # kasus dasar
+    for i in range(n - 2, -1, -1):
+        dp[i] = [a[i][j] + max(dp[i + 1][j], dp[i + 1][j + 1]) for j in range(i + 1)]
+    print(dp[0][0])
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Bisa tepat atau tidak">
+  Dina punya voucer belanja senilai tepat `K` ribu rupiah dan ingin memakainya habis tanpa sisa. Ada `n` barang (1 ≤ n ≤ 100), harga barang ke-`i` adalah `h[i]` ribu (1 ≤ h[i] ≤ 1.000), dan setiap barang hanya bisa dibeli sekali. Tampilkan `Bisa` jika ada sekumpulan barang yang total harganya tepat `K` (1 ≤ K ≤ 10.000), selain itu `Tidak`.
+
+  ```txt title="Contoh input"
+  4 16
+  5 8 3 12
+  ```
+
+  ```txt title="Contoh output"
+  Bisa
+  ```
+
+  ```txt title="Contoh input 2"
+  4 7
+  5 8 3 12
+  ```
+
+  ```txt title="Contoh output 2"
+  Tidak
+  ```
+
+  <Petunjuk>
+    `bisa[i][x]` = apakah total tepat `x` bisa dibentuk dari `i` barang pertama. Barang ke-`i` hanya punya dua pilihan: dibeli atau tidak.
+  </Petunjuk>
+
+  <Pembahasan>
+    Jika barang ke-`i` tidak dibeli, `bisa[i][x] = bisa[i − 1][x]`. Jika dibeli (dan `h ≤ x`), sisanya `x − h` harus bisa dibentuk dari barang sebelumnya, yaitu `bisa[i − 1][x − h]`. Cukup salah satunya benar. Kasus dasarnya `bisa[0][0] = true`: total 0 bisa dibentuk tanpa barang apa pun.
+
+    Kenapa tabelnya butuh `i`, bukan hanya `x` seperti uang kembalian? Karena setiap barang hanya boleh dipakai **sekali**. Dimensi `i` mencatat barang mana saja yang sudah dipertimbangkan, sehingga barang yang sama tidak terpakai dua kali. Untuk contoh 1, 5 + 8 + 3 = 16. Untuk contoh 2, total yang mungkin di bawah 10 hanya 3, 5, dan 8, jadi 7 mustahil.
+
+    ```cpp tab="C++" input="4 16\n5 8 3 12"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n, k;
+        cin >> n >> k;
+        vector<int> h(n + 1);
+        for (int i = 1; i <= n; i++) {
+            cin >> h[i];                              // barang diberi nomor 1..n
+        }
+
+        vector<vector<bool>> bisa(n + 1, vector<bool>(k + 1, false));
+        bisa[0][0] = true;                            // kasus dasar
+        for (int i = 1; i <= n; i++) {
+            for (int x = 0; x <= k; x++) {
+                bisa[i][x] = bisa[i - 1][x];          // barang i tidak dibeli
+                if (h[i] <= x && bisa[i - 1][x - h[i]]) {
+                    bisa[i][x] = true;                // barang i dibeli
+                }
+            }
+        }
+        cout << (bisa[n][k] ? "Bisa" : "Tidak") << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n, k = map(int, input().split())
+    h = [0] + list(map(int, input().split()))         # barang diberi nomor 1..n
+
+    bisa = [[False] * (k + 1) for _ in range(n + 1)]
+    bisa[0][0] = True                                 # kasus dasar
+    for i in range(1, n + 1):
+        for x in range(k + 1):
+            bisa[i][x] = bisa[i - 1][x]               # barang i tidak dibeli
+            if h[i] <= x and bisa[i - 1][x - h[i]]:
+                bisa[i][x] = True                     # barang i dibeli
+    print("Bisa" if bisa[n][k] else "Tidak")
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Huruf bersama terpanjang">
+  Diberikan dua kata `s` dan `t` (huruf kecil, panjang masing-masing paling banyak 1.000). Cari panjang barisan huruf terpanjang yang muncul di **kedua** kata dengan urutan yang sama, walaupun tidak harus bersebelahan. Contohnya, `king` muncul di `kucing` (k, i, n, g) dan di `kambing` (k, i, n, g).
+
+  ```txt title="Contoh input"
+  kucing
+  kambing
+  ```
+
+  ```txt title="Contoh output"
+  4
+  ```
+
+  <Petunjuk>
+    `dp[i][j]` = jawaban untuk `i` huruf pertama `s` dan `j` huruf pertama `t`. Lihat huruf terakhir keduanya, `s[i − 1]` dan `t[j − 1]`: apakah sama atau tidak?
+  </Petunjuk>
+
+  <Pembahasan>
+    Masalah ini dikenal sebagai _longest common subsequence_. Bandingkan huruf terakhir kedua awalan:
+
+    - Jika `s[i − 1] == t[j − 1]`, huruf itu bisa menjadi huruf terakhir barisan bersama, jadi `dp[i][j] = dp[i − 1][j − 1] + 1`.
+    - Jika berbeda, salah satunya pasti tidak dipakai. Buang huruf terakhir `s` atau huruf terakhir `t`, lalu ambil yang lebih baik: `max(dp[i − 1][j], dp[i][j − 1])`.
+
+    Kasus dasarnya baris 0 dan kolom 0: jika salah satu awalan kosong, jawabannya 0. Tabel berukuran `(|s| + 1) × (|t| + 1)`, jadi waktunya O(|s| × |t|), sekitar satu juta langkah untuk kata sepanjang 1.000.
+
+    ```cpp tab="C++" input="kucing\nkambing"
+    #include <iostream>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        string s, t;
+        cin >> s >> t;
+        int n = (int)s.size();
+        int m = (int)t.size();
+
+        vector<vector<int>> dp(n + 1, vector<int>(m + 1, 0));   // baris 0 dan kolom 0 tetap 0
+        for (int i = 1; i <= n; i++) {
+            for (int j = 1; j <= m; j++) {
+                if (s[i - 1] == t[j - 1]) {
+                    dp[i][j] = dp[i - 1][j - 1] + 1;
+                } else {
+                    dp[i][j] = max(dp[i - 1][j], dp[i][j - 1]);
+                }
+            }
+        }
+        cout << dp[n][m] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    s = input()
+    t = input()
+    n = len(s)
+    m = len(t)
+
+    dp = [[0] * (m + 1) for _ in range(n + 1)]       # baris 0 dan kolom 0 tetap 0
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            if s[i - 1] == t[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1] + 1
+            else:
+                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+    print(dp[n][m])
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Ransel pendaki">
+  Seorang pendaki membawa ransel yang hanya kuat menampung berat total `W` kg (1 ≤ W ≤ 10.000). Ada `n` barang (1 ≤ n ≤ 100). Barang ke-`i` beratnya `b[i]` kg dan nilai kegunaannya `v[i]`. Setiap barang hanya ada satu. Berapa total nilai terbesar yang bisa dibawa?
+
+  Baris pertama berisi `n` dan `W`, lalu `n` baris berisi `b[i]` dan `v[i]`.
+
+  ```txt title="Contoh input"
+  4 8
+  3 40
+  4 50
+  5 70
+  2 30
+  ```
+
+  ```txt title="Contoh output"
+  110
+  ```
+
+  <Petunjuk>
+    Mirip Soal 7, tetapi isi sel sekarang angka, bukan benar/salah. `dp[i][w]` = nilai terbesar dari `i` barang pertama dengan berat total paling banyak `w`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Masalah ini dikenal sebagai _0/1 knapsack_. Untuk barang ke-`i` ada dua pilihan:
+
+    - tidak dibawa: `dp[i − 1][w]`;
+    - dibawa (jika `b[i] ≤ w`): `dp[i − 1][w − b[i]] + v[i]`, yaitu sisa kapasitas diisi sebaik mungkin dengan barang sebelumnya.
+
+    Ambil yang lebih besar. Kasus dasarnya baris 0: tanpa barang, nilainya 0 untuk kapasitas berapa pun. Jawabannya 110, dari barang berbobot 3 dan 5 (3 + 5 = 8 kg, nilai 40 + 70).
+
+    Memilih barang dengan nilai per kg terbesar lebih dulu tidak selalu benar di sini. Barang 2 kg punya nilai per kg tertinggi (15), lalu 5 kg (14), sehingga cara itu mengambil 2 + 5 = 7 kg dengan nilai 100, dan sisa 1 kg tidak cukup untuk barang lain. Waktunya O(n × W), sekitar satu juta langkah untuk batas soal.
+
+    ```cpp tab="C++" input="4 8\n3 40\n4 50\n5 70\n2 30"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n, kapasitas;
+        cin >> n >> kapasitas;
+        vector<int> b(n + 1), v(n + 1);
+        for (int i = 1; i <= n; i++) {
+            cin >> b[i] >> v[i];
+        }
+
+        vector<vector<long long>> dp(n + 1, vector<long long>(kapasitas + 1, 0));
+        for (int i = 1; i <= n; i++) {
+            for (int w = 0; w <= kapasitas; w++) {
+                dp[i][w] = dp[i - 1][w];                              // tidak dibawa
+                if (b[i] <= w) {
+                    dp[i][w] = max(dp[i][w], dp[i - 1][w - b[i]] + v[i]);   // dibawa
+                }
+            }
+        }
+        cout << dp[n][kapasitas] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n, kapasitas = map(int, input().split())
+    b = [0] * (n + 1)
+    v = [0] * (n + 1)
+    for i in range(1, n + 1):
+        b[i], v[i] = map(int, input().split())
+
+    dp = [[0] * (kapasitas + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        for w in range(kapasitas + 1):
+            dp[i][w] = dp[i - 1][w]                                   # tidak dibawa
+            if b[i] <= w:
+                dp[i][w] = max(dp[i][w], dp[i - 1][w - b[i]] + v[i])  # dibawa
+    print(dp[n][kapasitas])
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Nilai yang terus naik">
+  Diberikan `n` nilai ujian Budi sepanjang semester (1 ≤ n ≤ 2.000). Pilih beberapa nilai **sesuai urutan aslinya** (tidak harus berurutan) sehingga setiap nilai yang dipilih **lebih besar** dari nilai sebelumnya. Berapa banyak nilai terbanyak yang bisa dipilih?
+
+  ```txt title="Contoh input"
+  8
+  3 1 8 2 5 9 4 7
+  ```
+
+  ```txt title="Contoh output"
+  4
+  ```
+
+  <Petunjuk>
+    `dp[i]` = panjang barisan naik terpanjang yang **berakhir tepat di** nilai ke-`i`. Nilai sebelum `a[i]` di barisan itu adalah salah satu `a[j]` dengan `j < i` dan `a[j] < a[i]`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Masalah ini dikenal sebagai _longest increasing subsequence_. Kuncinya ada di arti sel: "berakhir tepat di `i`". Dengan arti ini, kita tahu nilai terakhir barisannya, sehingga bisa memeriksa apakah `a[i]` boleh disambung ke barisan yang berakhir di `j`:
+
+    - `dp[i] = 1` jika tidak ada `j` yang cocok (barisan berisi `a[i]` saja);
+    - selain itu, `dp[i]` = nilai terbesar dari `dp[j] + 1` untuk setiap `j < i` dengan `a[j] < a[i]`.
+
+    Jawabannya bukan `dp[n − 1]`, melainkan nilai **terbesar** di seluruh tabel, karena barisan terpanjang bisa berakhir di mana saja.
+
+    | `i` | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | `a[i]` | 3 | 1 | 8 | 2 | 5 | 9 | 4 | 7 |
+    | `dp[i]` | 1 | 1 | 2 | 2 | 3 | 4 | 3 | 4 |
+
+    Contohnya 1, 2, 5, 9 atau 1, 2, 4, 7. Waktunya O(n²), sekitar empat juta langkah untuk `n = 2.000`.
+
+    ```cpp tab="C++" input="8\n3 1 8 2 5 9 4 7"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<int> a(n);
+        for (int i = 0; i < n; i++) {
+            cin >> a[i];
+        }
+
+        vector<int> dp(n, 1);                         // setiap nilai sendirian: panjang 1
+        int terbaik = 0;
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < i; j++) {
+                if (a[j] < a[i]) {
+                    dp[i] = max(dp[i], dp[j] + 1);    // sambungkan a[i] ke barisan yang berakhir di j
+                }
+            }
+            terbaik = max(terbaik, dp[i]);
+        }
+        cout << terbaik << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+    a = list(map(int, input().split()))
+
+    dp = [1] * n                                      # setiap nilai sendirian: panjang 1
+    for i in range(n):
+        for j in range(i):
+            if a[j] < a[i]:
+                dp[i] = max(dp[i], dp[j] + 1)         # sambungkan a[i] ke barisan yang berakhir di j
+    print(max(dp))
+    ```
+  </Pembahasan>
+</Soal>

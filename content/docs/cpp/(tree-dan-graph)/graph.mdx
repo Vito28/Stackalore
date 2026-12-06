@@ -89,6 +89,8 @@ Di graph berarah, derajat dipecah menjadi dua:
 
 Simpul 4 punya derajat masuk 2 (dari 2 dan 3) dan derajat keluar 1 (ke 5). Simpul dengan derajat masuk 0, yaitu 1 dan 3, adalah mata kuliah yang bisa langsung diambil tanpa prasyarat.
 
+Graph prasyarat ini juga tidak punya siklus berarah: tidak ada jalur yang mengikuti panah lalu kembali ke simpul awalnya, karena dua mata kuliah tidak mungkin saling menjadi prasyarat. Graph berarah seperti ini disebut **graph berarah tanpa siklus** (_directed acyclic graph_, disingkat DAG). Cara memeriksa siklus dan menyusun urutan mengambil mata kuliahnya dibahas di materi [DFS](/docs/cpp/dfs#mendeteksi-siklus-di-graph-berarah).
+
 ### Graph berbobot
 
 Kadang setiap sisi membawa angka, misalnya panjang jalan dalam kilometer, ongkos perjalanan, atau waktu tempuh. Angka itu disebut **bobot**, dan graph-nya disebut **berbobot** (_weighted_).

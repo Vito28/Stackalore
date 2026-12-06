@@ -100,19 +100,19 @@ Semua usulan per halaman ada di lampiran. Ini yang paling penting, per modul:
 | perulangan-bersarang | Menghitung langkah n(n+1)/2 pada perulangan segitiga; flag yang harus di-reset per putaran. ✅ Juga pola pasangan `i < j` (`260524c`) |
 | fungsi | `print` vs `return`, scope, overloading, tautan ke call stack. ✅ Juga `UnboundLocalError`, mengembalikan beberapa nilai, argumen bernama (`d2bf0c8`) |
 | membaca-error-dan-debugging | Debugger (breakpoint, step), `assert`, `.at()`, linker error. ✅ Juga `-D_GLIBCXX_DEBUG`, error Python lain, pendalaman `debugger`, `stress-test` (`f4436ab`), `membaca-diff` (`cb09eb3`) |
-| array-dan-vector | Salinan vs alias, `for (int& x : v)`, nilai awal array lokal |
+| array-dan-vector | ✅ `c1570b0`. Salinan vs alias, `for (int& x : v)`, nilai awal array lokal |
 | string | C-string vs `std::string`, `size_t`/`npos`, sekilas Unicode |
-| queue | Circular queue dari array |
-| map-dan-set | `at()`, `lower_bound`/`upper_bound`, multiset |
-| algoritma-pengurutan | Kasus terbaik tiap algoritma, contoh ketidakstabilan selection sort |
-| algoritma-pencarian | Gaya rentang setengah terbuka, invariant sebagai alat memeriksa kode |
-| divide-and-conquer | Quick sort dengan banyak nilai kembar |
-| binary-search-tree | Floor/ceil, `lower_bound` pada `set` |
-| heap-dan-priority-queue | Lazy deletion, pembanding untuk struct |
-| dfs | Siklus graph berarah (tiga status) dan urutan topologis, naik dari soal ke badan materi |
-| bfs | Dijkstra sebagai pendalaman (heap dan `Edge` sudah ada) |
-| pendalaman/undefined-behavior | Lengkapi daftar UB yang ditautkan dari materi utama (fungsi tanpa `return`, `top`/`pop` pada wadah kosong, pembanding `<=` di `sort`, geser ≥ lebar bit, struct tanpa nilai awal) |
-| pendalaman/pointer | Bingkai ulang agar juga cocok sebagai prasyarat Fungsi dan Array, bukan hanya Linked list |
+| queue | ✅ `7bb662d` (plus tabel biaya operasi). Circular queue dari array |
+| map-dan-set | ✅ `e7a359b`. `at()`, `lower_bound`/`upper_bound`, multiset |
+| algoritma-pengurutan | ✅ `0df577b` (tabel terbaik/rata-rata/terburuk dan invarian; contoh ketidakstabilan selection sort sudah ada). Kasus terbaik tiap algoritma, contoh ketidakstabilan selection sort |
+| algoritma-pencarian | ✅ `7c06ffc`. Gaya rentang setengah terbuka, invariant sebagai alat memeriksa kode |
+| divide-and-conquer | ✅ `4d995ba` (partisi tiga arah). Quick sort dengan banyak nilai kembar |
+| binary-search-tree | ✅ `f26c4aa` (`lower_bound` pada `set` ada di map-dan-set `e7a359b`). Floor/ceil, `lower_bound` pada `set` |
+| heap-dan-priority-queue | ✅ `f95dfc0` (pembanding struct di pendalaman lambda-dan-pembanding). Lazy deletion, pembanding untuk struct |
+| dfs | ✅ `8a65693`. Siklus graph berarah (tiga status) dan urutan topologis, naik dari soal ke badan materi |
+| bfs | ✅ `f95dfc0`. Dijkstra sebagai pendalaman (heap dan `Edge` sudah ada) |
+| pendalaman/undefined-behavior | ✅ lima item sudah ada sebelumnya; ditambah `end()`, iterator tidak berlaku, wadah kosong, array lokal di `4869759`. Lengkapi daftar UB yang ditautkan dari materi utama (fungsi tanpa `return`, `top`/`pop` pada wadah kosong, pembanding `<=` di `sort`, geser ≥ lebar bit, struct tanpa nilai awal) |
+| pendalaman/pointer | ✅ sudah dibingkai ulang sebelum putaran ini (paragraf pembuka menyebut fungsi, array, linked list); tidak diubah. Bingkai ulang agar juga cocok sebagai prasyarat Fungsi dan Array, bukan hanya Linked list |
 
 ## 4. Kelengkapan: celah topik
 
@@ -127,14 +127,14 @@ Patokan: CS Core ACM CS2023 (SDF dan AL) dan bekal seri Machine Learning. Peta l
 | Pengujian (`assert`, test case) | **tinggi** | Materi utama kedua di modul Debugging | Cara paling langsung memeriksa kode AI |
 | Python idiomatik (comprehension, `enumerate`, `zip`, `lambda`, slicing) | sedang (tinggi untuk ML) | Materi "jembatan ke Python" atau halaman pembuka seri ML | |
 | Galat bilangan pecahan | sedang | Bagian di variabel + pendalaman `bilangan-pecahan` | |
-| Lambda & pembanding (C++) | sedang | Pendalaman | Lambda tidak muncul di seluruh seri |
-| Pemrograman dinamis | sedang | Materi utama setelah Divide & Conquer | Sekarang hanya ada di pendalaman Memoisasi |
-| Greedy | sedang | Materi utama atau bagian baru | Tidak disebut sama sekali, padahal dipakai diam-diam di beberapa soal |
-| Urutan topologis, siklus berarah | sedang | Bagian di DFS/BFS | |
-| Dijkstra | sedang | Pendalaman dari BFS | |
-| Debugger IDE, invariant, git dasar (membaca `diff`) | sedang | Bagian/pendalaman | |
-| `stringstream`, iterator/`auto`/`pair`, `<random>` | sedang–rendah | Pustaka | |
-| MST, union-find, Big-Θ/Ω, P vs NP | rendah | Pendalaman singkat | |
+| Lambda & pembanding (C++) | sedang | Pendalaman | ✅ `f95dfc0`. Lambda tidak muncul di seluruh seri |
+| Pemrograman dinamis | sedang | Materi utama setelah Divide & Conquer | ✅ `c052cf7`. Sekarang hanya ada di pendalaman Memoisasi |
+| Greedy | sedang | Materi utama atau bagian baru | ✅ `c052cf7`. Tidak disebut sama sekali, padahal dipakai diam-diam di beberapa soal |
+| Urutan topologis, siklus berarah | sedang | Bagian di DFS/BFS | ✅ `8a65693` |
+| Dijkstra | sedang | Pendalaman dari BFS | ✅ `f95dfc0` |
+| Debugger IDE, invariant, git dasar (membaca `diff`) | sedang | Bagian/pendalaman | invariant ✅ `7c06ffc`, `0df577b`; debugger dan git di wilayah cpp-a |
+| `stringstream`, iterator/`auto`/`pair`, `<random>` | sedang–rendah | Pustaka | ✅ `8ea1bee` |
+| MST, union-find, Big-Θ/Ω, P vs NP | rendah | Pendalaman singkat | Big-Θ/Ω ✅ `bede052` (plus kompleksitas ruang); MST, union-find, P vs NP belum |
 
 Sengaja tidak perlu: automata/teori komputasi, rotasi AVL/red-black, OOP C++ lanjutan, algoritma string lanjutan (alasan di lampiran g9).
 

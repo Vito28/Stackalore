@@ -57,6 +57,17 @@ nilai[2] = 95      # ubah elemen ketiga
   Array berukuran 5 memiliki indeks **0 sampai 4**. Tidak ada `nilai[5]`. Ini sumber kesalahan _off-by-one_ yang paling umum.
 </Callout>
 
+Isi awal array bergantung pada cara menulisnya:
+
+| Kode | Isi awal |
+| --- | --- |
+| `int a[5] = {80, 75, 90, 60, 85};` | sesuai yang ditulis |
+| `int a[5] = {80, 75};` | `80 75 0 0 0`: sisanya diisi 0 |
+| `int a[5] = {};` | semua 0 |
+| `int a[5];` (di dalam fungsi) | **sampah**: angka sisa yang kebetulan ada di memori |
+
+Membaca elemen yang masih berisi sampah adalah _undefined behavior_, dan hasilnya bisa berbeda setiap kali program dijalankan. Jika array akan dipakai untuk menjumlah atau menghitung, beri nilai awal dengan `= {}`. List Python tidak punya masalah ini, karena isinya selalu ditulis saat dibuat, misalnya `[0] * 5`.
+
 ## Mengolah array dengan perulangan
 
 Kekuatan array muncul saat dipadukan dengan [perulangan](/docs/cpp/perulangan): indeksnya bisa berupa variabel.
@@ -97,8 +108,44 @@ print(len(nilai), sum(nilai), max(nilai))
 ```
 
 <Callout type="warning" title="Mengubah x tidak mengubah array">
-  Di dalam `for (int x : nilai)`, `x` hanyalah salinan elemen, jadi `x += 5` tidak mengubah isi `nilai`. Hal yang sama berlaku untuk `for x in nilai` di Python. Untuk mengubah elemennya, pakai perulangan dengan indeks: `nilai[i] += 5`.
+  Di dalam `for (int x : nilai)`, `x` hanyalah salinan elemen, jadi `x += 5` tidak mengubah isi `nilai`. Hal yang sama berlaku untuk `for x in nilai` di Python. Untuk mengubahnya, pakai indeks (`nilai[i] += 5`), atau di C++ tambahkan `&`: `for (int& x : nilai)`.
 </Callout>
+
+Tanda `&` pada `int& x` membuat `x` menjadi **nama lain** untuk elemen aslinya, bukan salinan. Jadi perulangan berikut benar-benar menambah 5 ke setiap nilai:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int nilai[5] = {80, 75, 90, 60, 85};
+
+    for (int& x : nilai) {         // x adalah elemen aslinya
+        x += 5;
+    }
+    for (int x : nilai) {          // cukup salinan, karena hanya membaca
+        cout << x << " ";
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+nilai = [80, 75, 90, 60, 85]
+
+for i in range(len(nilai)):        # Python tidak punya for-each yang mengubah elemen
+    nilai[i] += 5
+for x in nilai:
+    print(x, end=" ")
+print()
+```
+
+```txt title="Output"
+85 80 95 65 90
+```
+
+Arti `&` yang sama dipakai untuk parameter fungsi, dan dijelaskan lebih lengkap di [Pass by Value & Pass by Reference](/docs/cpp/pendalaman/pass-by-value-dan-reference).
 
 ## Indeks di luar batas
 
@@ -156,6 +203,15 @@ Ada juga cara membuat `vector` dengan ukuran tertentu, yang semua elemennya bern
 vector<int> data(5);    // {0, 0, 0, 0, 0}
 ```
 
+Untuk vector, ada cara mengakses yang **memeriksa** batas: `nilai.at(i)`. Jika `i` di luar batas, program langsung berhenti dengan pesan yang jelas, bukan membaca memori sembarangan:
+
+```txt
+terminate called after throwing an instance of 'std::out_of_range'
+  what():  vector::_M_range_check: __n (which is 5) >= this->size() (which is 3)
+```
+
+Pesan ini menyebut indeks yang salah (5) dan ukuran vector (3). Saat mencari bug, ganti sementara `v[i]` yang dicurigai dengan `v.at(i)`. Perilakunya paling mirip `IndexError` di Python.
+
 <Callout type="info" title="Bagaimana dengan int data[n]?">
   Kamu mungkin melihat kode seperti `int n; cin >> n; int data[n];`. Compiler `g++` menerimanya, tetapi bentuk ini **bukan C++ standar** dan bisa gagal di compiler lain. Gunakan `vector<int> data(n);`.
 </Callout>
@@ -163,6 +219,47 @@ vector<int> data(5);    // {0, 0, 0, 0, 0}
 <DeepDive href="/docs/cpp/pustaka/vector" kind="pustaka" title="<vector>: fungsi-fungsi lengkap">
   `pop_back`, `front`, `back`, `at`, `insert`, `erase`, mengurutkan dengan `sort`, dan jebakan `size()` yang bertipe unsigned. Lengkap dengan padanan method list di Python.
 </DeepDive>
+
+## Menyalin: C++ menyalin, Python berbagi
+
+Apa yang terjadi jika sebuah vector diberikan ke variabel lain, lalu variabel baru itu diubah?
+
+```cpp tab="C++" check="no-compare"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    vector<int> a = {80, 75, 90};
+    vector<int> b = a;             // b adalah SALINAN seluruh isi a
+    b[0] = 100;
+
+    cout << a[0] << " " << b[0] << endl;   // 80 100
+    return 0;
+}
+```
+
+```python tab="Python"
+a = [80, 75, 90]
+b = a                              # b adalah NAMA LAIN untuk list yang sama
+b[0] = 100
+
+print(a[0], b[0])                  # 100 100
+```
+
+Hasilnya berbeda. Di C++, `vector<int> b = a;` membuat vector **baru** dan menyalin semua isinya, jadi mengubah `b` tidak menyentuh `a`. Di Python, `b = a` tidak menyalin apa pun: `a` dan `b` hanyalah **dua nama untuk list yang sama**, sehingga perubahan lewat `b` juga terlihat lewat `a`.
+
+| | C++ `vector` | Python list |
+| --- | --- | --- |
+| `b = a` | salinan baru, terpisah | nama lain untuk list yang sama |
+| Membuat salinan | `vector<int> b = a;` | `b = a.copy()` atau `b = a[:]` |
+| Berbagi data yang sama | reference `vector<int>& b = a;` | `b = a` |
+
+Array biasa C++ bahkan tidak bisa disalin dengan `=`. `int b[5]; b = a;` ditolak compiler dengan pesan `invalid array assignment`. Ini salah satu alasan lain memakai vector.
+
+<Callout type="warning" title="b = a di Python tidak menyalin">
+  Jika kode Python mengubah list "salinan" lalu list aslinya ikut berubah, periksa apakah salinannya dibuat dengan `b = a`. Ganti dengan `b = a.copy()`. Untuk list berisi list, seperti matriks, `copy()` pun belum cukup; lihat materi [Matriks](/docs/cpp/matriks).
+</Callout>
 
 ## Contoh lengkap: nilai di atas rata-rata
 
@@ -352,8 +449,11 @@ Cara membaca matriks dari input, operasi seperti transpose dan perkalian, serta 
 
 - Array menyimpan banyak nilai bertipe sama dengan satu nama. Elemennya diakses lewat indeks yang **dimulai dari 0**.
 - Array diolah dengan perulangan: `for (int i = 0; i < n; i++)` atau `for (int x : data)`.
+- `int a[5];` di dalam fungsi berisi sampah. Beri nilai awal dengan `= {}`. `for (int x : a)` memberi salinan; pakai `for (int& x : a)` untuk mengubah elemen.
 - C++ **tidak memeriksa** indeks di luar batas (_undefined behavior_), sedangkan Python berhenti dengan `IndexError`.
 - `vector` adalah array yang ukurannya bisa berubah (`push_back`, `size`). Padanannya di Python adalah `list`.
+- `vector<int> b = a;` **menyalin** seluruh isi, sedangkan `b = a` di Python membuat **nama lain** untuk list yang sama. Salinan list Python dibuat dengan `a.copy()`.
+- `v.at(i)` memeriksa batas dan menghentikan program dengan pesan yang jelas, berguna saat mencari bug.
 - Kirim `vector` ke fungsi sebagai `const vector<int>&` agar tidak disalin dan tidak bisa diubah oleh fungsi.
 - Data perlu disimpan di array jika harus diperiksa lebih dari sekali, misalnya membandingkan dengan rata-rata.
 

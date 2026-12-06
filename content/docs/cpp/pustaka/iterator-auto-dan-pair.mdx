@@ -1,0 +1,307 @@
+---
+title: Iterator, auto, dan pair
+description: Membaca dan menulis tiga hal yang sering muncul bersama di kode C++ modern, yaitu pair dan tuple, structured binding, auto, serta iterator (begin, end, find, erase), beserta padanannya di Python.
+sumber:
+  - ref: cppreference
+    judul: "std::pair"
+    url: https://en.cppreference.com/w/cpp/utility/pair
+  - ref: cppreference
+    judul: "std::tuple"
+    url: https://en.cppreference.com/w/cpp/utility/tuple
+  - ref: cppreference
+    judul: Structured binding declaration
+    url: https://en.cppreference.com/w/cpp/language/structured_binding
+  - ref: cppreference
+    judul: Placeholder type specifiers (auto)
+    url: https://en.cppreference.com/w/cpp/language/auto
+  - ref: cppreference
+    judul: Iterator library
+    url: https://en.cppreference.com/w/cpp/iterator
+  - ref: cppreference
+    judul: "std::vector::erase"
+    url: https://en.cppreference.com/w/cpp/container/vector/erase
+  - ref: python-docs
+    judul: Tutorial, Tuples and Sequences
+    url: https://docs.python.org/3/tutorial/datastructures.html#tuples-and-sequences
+  - ref: python-docs
+    judul: Tutorial, Looping Techniques
+    url: https://docs.python.org/3/tutorial/datastructures.html#looping-techniques
+---
+
+<BackToLesson href="/docs/cpp/map-dan-set" label="Map & Set" />
+
+<Callout title="Ringkasan">
+  `pair` membungkus dua nilai (`.first`, `.second`), padanan tuple Python. `auto` meminta compiler menentukan tipe variabel. **Iterator** adalah penunjuk posisi di dalam wadah: `begin()` di elemen pertama, `end()` **setelah** elemen terakhir, dan `*it` membaca isinya. Ketiganya sering muncul bersama, misalnya `auto it = m.find(k); it->second`.
+</Callout>
+
+## `pair`: dua nilai jadi satu
+
+`pair` dari `<utility>` menyimpan tepat dua nilai, yang boleh berbeda tipe. Isinya dibaca dengan `.first` dan `.second`. Padanannya di Python adalah tuple dua elemen.
+
+```cpp tab="C++"
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+int main() {
+    pair<string, int> p = {"Budi", 85};
+    cout << p.first << " " << p.second << endl;      // Budi 85
+
+    // vector berisi pasangan (nilai, nama), diurutkan dari elemen pertama
+    vector<pair<int, string>> kelas = {{85, "Budi"}, {92, "Dina"}, {85, "Ani"}};
+    sort(kelas.begin(), kelas.end());
+    for (int i = 0; i < (int)kelas.size(); i++) {
+        cout << kelas[i].first << " " << kelas[i].second << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+p = ("Budi", 85)
+print(p[0], p[1])                                    # Budi 85
+
+# list berisi tuple (nilai, nama), diurutkan dari elemen pertama
+kelas = [(85, "Budi"), (92, "Dina"), (85, "Ani")]
+kelas.sort()
+for t in kelas:
+    print(t[0], t[1])
+```
+
+```txt title="Output"
+Budi 85
+85 Ani
+85 Budi
+92 Dina
+```
+
+Dua pair dibandingkan seperti dua tuple: `first` lebih dulu, dan `second` baru diperiksa jika `first` sama. Karena itu `(85, Ani)` berada sebelum `(85, Budi)`. Sifat ini membuat pair praktis sebagai isi [antrean prioritas](/docs/cpp/heap-dan-priority-queue#prioritas-berupa-pasangan) dan kunci [map](/docs/cpp/map-dan-set).
+
+Untuk tiga nilai atau lebih, C++ punya `tuple` dari `<tuple>`, dengan isi dibaca lewat `get<0>(t)`, `get<1>(t)`, dan seterusnya. Kode jadi sulit dibaca jika isinya banyak. Pada titik itu, [struct](/docs/cpp/struct) dengan nama anggota yang jelas biasanya lebih baik, baik di C++ maupun di Python.
+
+## Structured binding: membongkar pasangan
+
+Sejak C++17, isi pair bisa langsung dibongkar menjadi beberapa nama, sama seperti `nama, nilai = p` di Python:
+
+```cpp tab="C++"
+#include <iostream>
+#include <map>
+#include <string>
+using namespace std;
+
+int main() {
+    pair<string, int> p = {"Budi", 85};
+    auto [nama, nilai] = p;                          // nama = "Budi", nilai = 85
+    cout << nama << " " << nilai << endl;
+
+    map<string, int> stok = {{"apel", 5}, {"jeruk", 0}, {"mangga", 3}};
+    for (const auto& [buah, jumlah] : stok) {        // setiap isi map adalah pair
+        cout << buah << ": " << jumlah << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+p = ("Budi", 85)
+nama, nilai = p                                      # nama = "Budi", nilai = 85
+print(nama, nilai)
+
+stok = {"apel": 5, "jeruk": 0, "mangga": 3}
+for buah, jumlah in stok.items():
+    print(f"{buah}: {jumlah}")
+```
+
+```txt title="Output"
+Budi 85
+apel: 5
+jeruk: 0
+mangga: 3
+```
+
+Bentuk `auto [a, b]` wajib memakai `auto`. Tambahkan `&` agar perulangan memakai pasangan asli tanpa menyalin, dan `const` jika isinya hanya dibaca.
+
+## `auto`: biarkan compiler menentukan tipe
+
+`auto` berarti "tipe variabel ini sama dengan tipe nilai yang diberikan". Compiler menentukannya saat kompilasi, jadi C++ tetap _statically typed_: tipe variabel tidak bisa berubah setelah itu.
+
+```cpp
+auto a = 5;            // int
+auto b = 5.0;          // double
+auto c = "teks";       // const char*, BUKAN string
+auto d = string("ok"); // string
+auto it = stok.find("apel");   // map<string, int>::iterator, panjang sekali jika ditulis
+```
+
+`auto` paling berguna untuk tipe yang panjang, seperti iterator dan lambda. Untuk `int` dan `double`, menulis tipenya langsung biasanya lebih jelas.
+
+<Callout type="warning" title="auto mengikuti tipe aslinya, termasuk yang tidak kamu harapkan">
+  `auto n = v.size();` membuat `n` bertipe bilangan tak bertanda, sehingga `n - 1` pada vector kosong menjadi angka raksasa (lihat [pustaka vector](/docs/cpp/pustaka/vector#jebakan-size-unsigned)). `auto c = "teks";` bukan `string`, sehingga `c + "!"` gagal dikompilasi. Jika tipenya penting, tulis tipenya.
+</Callout>
+
+Di perulangan, `auto` punya tiga bentuk yang perlu dibedakan:
+
+| Bentuk | Yang terjadi | Pakai untuk |
+| --- | --- | --- |
+| `for (auto x : v)` | `x` adalah **salinan** setiap elemen | angka kecil yang hanya dibaca |
+| `for (auto& x : v)` | `x` adalah elemen **aslinya** | mengubah isi `v` |
+| `for (const auto& x : v)` | elemen asli, tetapi tidak boleh diubah | membaca string, struct, atau pair tanpa menyalin |
+
+Mengubah `x` di bentuk pertama tidak mengubah `v` sama sekali, dan tidak ada error yang memberi tahu. Penjelasannya sama dengan [pass by value dan pass by reference](/docs/cpp/pendalaman/pass-by-value-dan-reference).
+
+## Iterator: penunjuk posisi di dalam wadah
+
+Setiap wadah pustaka standar (`vector`, `string`, `map`, `set`, `list`, …) punya **iterator**: nilai yang menunjuk ke satu posisi di dalam wadah. Iterator mirip <Term href="/docs/cpp/pendalaman/pointer">pointer</Term>: `*it` membaca isi posisi itu, `it->anggota` membaca anggotanya, dan `++it` pindah ke posisi berikutnya.
+
+```txt
+          v.begin()                          v.end()
+              |                                 |
+              v                                 v
+           +----+----+----+----+
+       v:  | 70 | 85 | 90 | 65 |   (tidak ada elemen di sini)
+           +----+----+----+----+
+```
+
+`v.end()` **tidak** menunjuk ke elemen terakhir, melainkan ke posisi tepat **setelah** elemen terakhir. Karena itu rentang `[begin, end)` mencakup semua elemen, dan `*v.end()` adalah _undefined behavior_.
+
+```cpp tab="C++"
+#include <algorithm>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+using namespace std;
+
+int main() {
+    vector<int> v = {70, 85, 90, 65};
+
+    // menelusuri dengan iterator
+    for (auto it = v.begin(); it != v.end(); ++it) {
+        cout << *it << " ";
+    }
+    cout << endl;
+
+    // find mengembalikan iterator; end() berarti tidak ditemukan
+    auto posisi = find(v.begin(), v.end(), 90);
+    if (posisi != v.end()) {
+        cout << "90 di indeks " << posisi - v.begin() << endl;   // selisih dua iterator vector
+    }
+
+    // map terurut menurut kunci: begin() kunci terkecil, rbegin() kunci terbesar
+    map<string, int> umur = {{"dina", 19}, {"andi", 20}, {"budi", 18}};
+    cout << "pertama: " << umur.begin()->first << endl;
+    cout << "terakhir: " << umur.rbegin()->first << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+v = [70, 85, 90, 65]
+
+for x in v:
+    print(x, end=" ")
+print()
+
+if 90 in v:
+    print("90 di indeks", v.index(90))
+
+umur = {"dina": 19, "andi": 20, "budi": 18}
+print("pertama:", min(umur))                         # dict Python tidak terurut menurut kunci
+print("terakhir:", max(umur))
+```
+
+```txt title="Output"
+70 85 90 65
+90 di indeks 2
+pertama: andi
+terakhir: dina
+```
+
+Perulangan `for (int x : v)` sebenarnya adalah singkatan dari perulangan iterator di atas. Python juga memakai iterator di balik `for x in v`, tetapi hampir tidak pernah perlu menyentuhnya secara langsung.
+
+| C++ | Arti | Python |
+| --- | --- | --- |
+| `v.begin()`, `v.end()` | posisi elemen pertama, posisi setelah terakhir | – |
+| `*it`, `it->first` | isi posisi itu | – |
+| `++it` | pindah ke posisi berikutnya | – |
+| `v.rbegin()` | posisi elemen terakhir, untuk menelusuri mundur | `reversed(v)` |
+| `find(...) == v.end()` | tidak ditemukan | `x not in v` |
+| `it - v.begin()` | indeks posisi (hanya untuk vector, string, deque) | `v.index(x)` |
+
+## Iterator yang tidak berlaku lagi
+
+Iterator menunjuk ke posisi di memori. Jika wadahnya berubah, posisi itu bisa **tidak berlaku lagi** (_invalidated_), dan memakainya adalah _undefined behavior_:
+
+- `push_back` pada vector bisa memindahkan seluruh isi ke memori baru saat kapasitasnya habis. Semua iterator, pointer, dan reference ke elemen lama tidak berlaku lagi.
+- `erase` membuat iterator ke elemen yang dihapus tidak berlaku lagi. Pada vector, iterator ke elemen sesudahnya juga ikut tidak berlaku.
+
+Kesalahan yang paling sering adalah menghapus sambil menelusuri:
+
+```cpp tab="C++" check="skip"
+for (auto it = v.begin(); it != v.end(); ++it) {
+    if (*it % 2 != 0) {
+        v.erase(it);                    // ✗ it tidak berlaku lagi, lalu ++it dipakai
+    }
+}
+```
+
+```python tab="Python" check="skip"
+for x in v:
+    if x % 2 != 0:
+        v.remove(x)                     # ✗ elemen sesudahnya terlewati
+```
+
+Perbaikannya: `erase` mengembalikan iterator ke elemen **sesudah** yang dihapus. Pakai iterator itu, dan maju hanya jika tidak menghapus. Di Python, buat list baru.
+
+```cpp tab="C++"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    vector<int> v = {3, 8, 5, 7, 10, 4};
+
+    for (auto it = v.begin(); it != v.end(); ) {   // ++it tidak di sini
+        if (*it % 2 != 0) {
+            it = v.erase(it);           // lanjut dari elemen sesudah yang dihapus
+        } else {
+            ++it;
+        }
+    }
+
+    for (int x : v) {
+        cout << x << " ";
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+v = [3, 8, 5, 7, 10, 4]
+
+v = [x for x in v if x % 2 == 0]        # list baru berisi yang dipertahankan saja
+
+for x in v:
+    print(x, end=" ")
+print()
+```
+
+```txt title="Output"
+8 10 4
+```
+
+Pola yang sama berlaku untuk `map` dan `set`: `it = m.erase(it)`. Di Python, menghapus kunci dict di dalam `for k in d:` menghasilkan `RuntimeError: dictionary changed size during iteration`. Telusuri salinan kuncinya dengan `for k in list(d):`.
+
+## Rangkuman
+
+- `pair<A, B>` menyimpan dua nilai (`.first`, `.second`) dan dibandingkan dari `first` lebih dulu, seperti tuple Python. Untuk banyak nilai, struct biasanya lebih jelas daripada `tuple`.
+- `auto [a, b] = p;` dan `for (const auto& [k, v] : m)` membongkar pasangan, padanan `a, b = p` dan `for k, v in d.items()`.
+- `auto` mengambil tipe dari nilai awalnya. Hati-hati dengan `size()` (tak bertanda) dan literal teks (bukan `string`). `auto x` menyalin, `auto& x` memakai yang asli.
+- **Iterator** menunjuk posisi di wadah: `begin()` elemen pertama, `end()` setelah terakhir, `*it` isinya, `++it` maju. `find` mengembalikan `end()` jika tidak ditemukan.
+- Mengubah wadah bisa membuat iterator tidak berlaku lagi. Saat menghapus sambil menelusuri, pakai `it = v.erase(it)`. Di Python, buat list baru.
+
+<BackToLesson href="/docs/cpp/map-dan-set" label="Map & Set" />

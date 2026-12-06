@@ -32,7 +32,7 @@ Banyak materi dan halaman pendalaman sudah menyinggung UB. Di bawah ini yang pal
 
 | Kesalahan | Contoh C++ | Yang terjadi di Python |
 | --- | --- | --- |
-| Memakai variabel atau anggota struct yang belum diisi | `int x; cout << x;` ([Variabel](/docs/cpp/variabel-dan-tipe-data#membuat-variabel)), `Mahasiswa d; cout << d.nilai;` ([Struct](/docs/cpp/struct#memberi-nilai-awal)) | Tidak mungkin: variabel tercipta saat diisi. Jika belum, `NameError` (atau `AttributeError` untuk atribut objek) |
+| Memakai variabel atau anggota struct yang belum diisi | `int x; cout << x;` ([Variabel](/docs/cpp/variabel-dan-tipe-data#membuat-variabel)), `Mahasiswa d; cout << d.nilai;` ([Struct](/docs/cpp/struct#memberi-nilai-awal)), `int a[5]; total += a[0];` ([Array](/docs/cpp/array-dan-vector#membuat-dan-mengakses-array)) | Tidak mungkin: variabel tercipta saat diisi. Jika belum, `NameError` (atau `AttributeError` untuk atribut objek) |
 | Overflow bilangan bertanda | `int besar = 2147483647; besar + 1;` ([Overflow](/docs/cpp/variabel-dan-tipe-data#batas-tipe-data-overflow)) | `int` Python tidak punya batas |
 | Pembagian bilangan bulat dengan nol | `int a = 10 / 0;` | `ZeroDivisionError` |
 | Menggeser sejauh 32 posisi atau lebih | `1 << 40` ([Operator Bitwise](/docs/cpp/operator-bitwise#geser-kiri-dan-geser-kanan)) | Tidak ada batas: `1 << 40` menghasilkan `1099511627776` |
@@ -45,6 +45,8 @@ Banyak materi dan halaman pendalaman sudah menyinggung UB. Di bawah ini yang pal
 | Indeks negatif dari `%` | `tabel[x % m]` dengan `x` negatif ([Hash Table](/docs/cpp/hash-table#sisa-bagi-bilangan-negatif-c)) | `%` Python tidak pernah negatif untuk `m` positif |
 | Menggabung teks literal dengan angka | `"Umur: " + 19` ([String](/docs/cpp/string#jebakan-menggabung-angka)) | `TypeError` |
 | Dereference pointer kosong | `int* p = nullptr; cout << *p;` ([Pointer](/docs/cpp/pendalaman/pointer)) | Tidak ada pointer. Memakai `None` seperti objek menghasilkan `AttributeError` |
+| Membaca posisi `end()` | `*v.end()`, atau `*it` setelah `find` gagal ([Iterator](/docs/cpp/pustaka/iterator-auto-dan-pair#iterator-penunjuk-posisi-di-dalam-wadah)) | Tidak ada iterator. `v.index(x)` yang gagal menghasilkan `ValueError` |
+| Memakai iterator yang tidak berlaku lagi | `v.erase(it); ++it;` di dalam perulangan ([Iterator](/docs/cpp/pustaka/iterator-auto-dan-pair#iterator-yang-tidak-berlaku-lagi)) | Tidak ada error, tetapi elemen terlewati. Mengubah ukuran dict saat ditelusuri menghasilkan `RuntimeError` |
 | Memakai memori yang sudah di-`delete` (_use after free_) | `delete p; cout << *p;` ([Memori Dinamis](/docs/cpp/pendalaman/memori-dinamis)) | Tidak mungkin: objek baru dihapus setelah tidak ada yang menunjuknya |
 
 ### Wadah kosong
@@ -52,6 +54,7 @@ Banyak materi dan halaman pendalaman sudah menyinggung UB. Di bawah ini yang pal
 | Kesalahan | Contoh C++ | Yang terjadi di Python |
 | --- | --- | --- |
 | Mengambil dari stack, queue, atau priority queue kosong | `s.top()`, `q.front()`, `pq.pop()` ([Stack](/docs/cpp/stack#jebakan-stack-kosong), [Queue](/docs/cpp/queue#jebakan-queue-kosong), [Heap](/docs/cpp/heap-dan-priority-queue#mengambil-dari-heap-kosong)) | `IndexError` |
+| Elemen pertama atau terakhir dari wadah kosong | `v.front()`, `v.back()`, `*s.begin()` pada `set` kosong ([Map & Set](/docs/cpp/map-dan-set#memanfaatkan-urutan-kunci)) | `v[0]` pada list kosong menghasilkan `IndexError` |
 | Nilai terkecil atau terbesar dari vector kosong | `*min_element(v.begin(), v.end())` ([`<algorithm>`](/docs/cpp/pustaka/algorithm#nilai-terkecil-dan-terbesar)) | `min([])` menghasilkan `ValueError` |
 
 ### Fungsi

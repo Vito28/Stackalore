@@ -1,0 +1,1072 @@
+---
+title: Algoritma Greedy
+description: Menyelesaikan masalah dengan selalu mengambil pilihan yang terlihat terbaik saat ini, kapan cara itu benar (uang kembalian rupiah, penjadwalan kegiatan), kapan salah, dan cara mencari contoh tandingan.
+sumber:
+  - ref: erickson
+    judul: "Chapter 4: Greedy Algorithms"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/book/04-greedy.pdf
+  - ref: cppreference
+    judul: "std::sort"
+    url: https://en.cppreference.com/w/cpp/algorithm/sort
+  - ref: python-docs
+    judul: Sorting Techniques
+    url: https://docs.python.org/3/howto/sorting.html
+---
+
+## Memilih yang terbaik saat ini
+
+Seorang kasir harus memberi kembalian Rp87.300. Tanpa berpikir panjang, ia mengambil lembaran terbesar yang masih muat, lalu mengulanginya untuk sisanya:
+
+| Sisa | Diambil |
+| --- | --- |
+| 87.300 | 50.000 |
+| 37.300 | 20.000 |
+| 17.300 | 10.000 |
+| 7.300 | 5.000 |
+| 2.300 | 2.000 |
+| 300 | 200 |
+| 100 | 100 |
+
+Tujuh lembar atau keping, dan memang tidak ada cara yang lebih sedikit. Cara berpikir seperti ini disebut **greedy** (serakah): di setiap langkah, ambil pilihan yang **terlihat terbaik saat itu**, dan jangan pernah meninjau ulang pilihan yang sudah diambil.
+
+Di materi [Pemrograman Dinamis](/docs/cpp/pemrograman-dinamis#uang-kembalian-dengan-koin-paling-sedikit), cara yang sama gagal untuk koin 1, 3, dan 4: untuk jumlah 6, greedy mengambil 4 + 1 + 1, padahal 3 + 3 cukup. Jadi pertanyaan utama materi ini bukan "bagaimana menulis greedy", karena kodenya biasanya pendek. Pertanyaannya: **kapan greedy benar?**
+
+## Uang kembalian rupiah
+
+Program berikut menghitung kembalian dengan pecahan rupiah, dari yang terbesar:
+
+```cpp tab="C++" input="87300"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int pecahan[10] = {100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100};
+    int sisa;
+    cin >> sisa;
+
+    int total = 0;
+    for (int i = 0; i < 10; i++) {
+        int banyak = sisa / pecahan[i];         // ambil pecahan ini sebanyak mungkin
+        if (banyak > 0) {
+            cout << pecahan[i] << " x " << banyak << endl;
+        }
+        sisa = sisa % pecahan[i];               // sisanya dibayar pecahan yang lebih kecil
+        total += banyak;
+    }
+    cout << "Total: " << total << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+pecahan = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100]
+sisa = int(input())
+
+total = 0
+for p in pecahan:
+    banyak = sisa // p                          # ambil pecahan ini sebanyak mungkin
+    if banyak > 0:
+        print(p, "x", banyak)
+    sisa = sisa % p                             # sisanya dibayar pecahan yang lebih kecil
+    total += banyak
+print("Total:", total)
+```
+
+```txt title="Output"
+50000 x 1
+20000 x 1
+10000 x 1
+5000 x 1
+2000 x 1
+200 x 1
+100 x 1
+Total: 7
+```
+
+Programnya hanya satu perulangan sebanyak jenis pecahan, jauh lebih sederhana daripada tabel DP. Untuk pecahan rupiah, hasilnya selalu paling sedikit. Ini bukan kebetulan, tetapi juga bukan hal yang berlaku untuk semua pecahan. Dengan koin 1, 3, 4 atau 1, 5, 6, cara yang sama gagal, padahal programnya tidak berubah sedikit pun.
+
+<Callout type="warning" title="Kode yang benar untuk satu data bisa salah untuk data lain">
+  Greedy uang kembalian benar untuk rupiah, tetapi salah untuk pecahan 1, 3, 4. Jika soal atau kode menyebut "pecahan apa pun", jangan pakai greedy. Pakai [pemrograman dinamis](/docs/cpp/pemrograman-dinamis), yang selalu benar.
+</Callout>
+
+## Penjadwalan kegiatan
+
+Aula kampus hanya bisa dipakai satu kegiatan pada satu waktu. Ada enam pengajuan, masing-masing dengan jam mulai dan jam selesai. Kegiatan yang selesai pukul 10 boleh langsung disusul kegiatan yang mulai pukul 10. Pengurus ingin menyetujui **sebanyak mungkin** kegiatan.
+
+| Kegiatan | Mulai | Selesai |
+| --- | --- | --- |
+| A | 8 | 12 |
+| B | 9 | 10 |
+| C | 10 | 11 |
+| D | 11 | 13 |
+| E | 12 | 15 |
+| F | 13 | 14 |
+
+Ada beberapa aturan greedy yang terdengar masuk akal. Kita coba satu per satu.
+
+**Aturan 1: pilih yang mulai paling awal.** A dipilih lebih dulu (mulai pukul 8). B, C, dan D bertabrakan dengan A. Kegiatan berikutnya yang mulai setelah pukul 12 adalah E, dan F bertabrakan dengan E. Hasilnya hanya **2** kegiatan. Masalahnya, A memang mulai paling awal, tetapi menghabiskan aula sampai siang.
+
+**Aturan 2: pilih yang paling singkat.** Untuk data ini, hasilnya kebetulan 4. Tetapi lihat tiga kegiatan berikut: P (8–11), Q (10–12), R (11–14). Q paling singkat (2 jam), dan memilihnya memblokir P dan R sekaligus. Hasilnya 1, padahal P dan R bisa sama-sama disetujui.
+
+**Aturan 3: pilih yang selesai paling awal.** Urutkan berdasarkan jam selesai: B (10), C (11), A (12), D (13), F (14), E (15). Ambil B. C mulai pukul 10, tepat saat B selesai, jadi ambil. A mulai pukul 8, bertabrakan. D mulai pukul 11, ambil. F mulai pukul 13, ambil. E mulai pukul 12, bertabrakan dengan F. Hasilnya **4** kegiatan: B, C, D, F.
+
+Aturan ketiga ternyata selalu benar. Alasannya sederhana: kegiatan yang selesai paling awal **menyisakan waktu paling banyak** untuk kegiatan lain.
+
+## Kenapa "selesai paling awal" pasti benar
+
+Kita tidak cukup mencoba beberapa contoh. Aturan 2 juga berhasil pada data aula, tetapi gagal pada data lain. Untuk greedy, kita perlu alasan yang berlaku untuk **semua** data. Alasan yang paling sering dipakai disebut **argumen pertukaran** (_exchange argument_):
+
+1. Misalkan `k` adalah kegiatan yang selesai paling awal.
+2. Ambil jadwal terbaik mana pun, yang tidak kita ketahui isinya. Kegiatan pertamanya, sebut `x`, selesai tidak lebih awal dari `k`, karena `k` yang paling awal.
+3. **Tukar** `x` dengan `k`. Karena `k` selesai lebih awal atau bersamaan dengan `x`, `k` tidak mungkin bertabrakan dengan kegiatan kedua dan seterusnya di jadwal itu. Banyak kegiatannya tetap sama.
+4. Jadi selalu ada jadwal terbaik yang dimulai dengan `k`. Memilih `k` tidak pernah merugikan.
+
+Setelah `k` dipilih, sisa masalahnya sama persis: pilih sebanyak mungkin kegiatan dari yang mulai setelah `k` selesai. Alasan yang sama berlaku lagi, dan begitu seterusnya. Coba lakukan langkah 3 untuk Aturan 2 pada contoh P, Q, R: menukar kegiatan di jadwal terbaik dengan Q bisa membuat tabrakan, karena Q selesai lebih lambat dari P. Di situlah argumennya patah.
+
+Kodenya: urutkan berdasarkan jam selesai, lalu ambil setiap kegiatan yang mulainya tidak lebih awal dari selesainya kegiatan terakhir yang diambil.
+
+```cpp tab="C++" input="6\n8 12\n9 10\n10 11\n11 13\n12 15\n13 14"
+#include <algorithm>
+#include <iostream>
+#include <vector>
+using namespace std;
+
+struct Kegiatan {
+    int mulai;
+    int selesai;
+};
+
+bool selesaiLebihAwal(const Kegiatan& a, const Kegiatan& b) {
+    return a.selesai < b.selesai;
+}
+
+int main() {
+    int n;
+    cin >> n;
+    vector<Kegiatan> daftar(n);
+    for (int i = 0; i < n; i++) {
+        cin >> daftar[i].mulai >> daftar[i].selesai;
+    }
+
+    sort(daftar.begin(), daftar.end(), selesaiLebihAwal);
+
+    int banyak = 0;
+    int selesaiTerakhir = 0;                    // aula kosong sejak pukul 0
+    for (int i = 0; i < n; i++) {
+        if (daftar[i].mulai >= selesaiTerakhir) {   // tidak bertabrakan
+            banyak++;
+            selesaiTerakhir = daftar[i].selesai;
+            cout << daftar[i].mulai << "-" << daftar[i].selesai << endl;
+        }
+    }
+    cout << "Banyak kegiatan: " << banyak << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+class Kegiatan:
+    def __init__(self, mulai, selesai):
+        self.mulai = mulai
+        self.selesai = selesai
+
+
+def ambil_selesai(k):
+    return k.selesai
+
+
+n = int(input())
+daftar = []
+for i in range(n):
+    mulai, selesai = map(int, input().split())
+    daftar.append(Kegiatan(mulai, selesai))
+
+daftar.sort(key=ambil_selesai)
+
+banyak = 0
+selesai_terakhir = 0                            # aula kosong sejak pukul 0
+for k in daftar:
+    if k.mulai >= selesai_terakhir:             # tidak bertabrakan
+        banyak += 1
+        selesai_terakhir = k.selesai
+        print(f"{k.mulai}-{k.selesai}")
+print("Banyak kegiatan:", banyak)
+```
+
+```txt title="Output"
+9-10
+10-11
+11-13
+13-14
+Banyak kegiatan: 4
+```
+
+Waktunya didominasi oleh pengurutan, **O(n log n)**. Perulangan setelahnya hanya O(n). Ini pola yang sangat umum: kebanyakan algoritma greedy dimulai dengan [mengurutkan](/docs/cpp/algoritma-pengurutan#mengurutkan-struct) data menurut kunci yang tepat, lalu menelusurinya sekali dari depan.
+
+## Mencari contoh tandingan
+
+Sebelum mempercayai sebuah aturan greedy, coba **bantah** dulu. Satu data yang membuat greedy memberi jawaban salah disebut **contoh tandingan** (_counterexample_). Satu contoh tandingan sudah cukup untuk membuktikan bahwa aturannya salah.
+
+Mencari contoh tandingan dengan tangan melelahkan. Jika kamu punya cara lain yang lambat tetapi pasti benar, biarkan komputer yang membandingkan. Program berikut membandingkan greedy dengan DP untuk setiap jumlah dari 1 sampai 50, lalu berhenti di selisih pertama:
+
+```cpp tab="C++" input="3\n1 3 4"
+#include <algorithm>
+#include <iostream>
+#include <vector>
+using namespace std;
+
+const int TAK_HINGGA = 1000000000;
+
+int main() {
+    int k;
+    cin >> k;
+    vector<int> koin(k);
+    for (int i = 0; i < k; i++) {
+        cin >> koin[i];
+    }
+    sort(koin.begin(), koin.end());             // kecil ke besar
+
+    // jawaban pasti benar: DP koin paling sedikit
+    int batas = 50;
+    vector<int> dp(batas + 1, TAK_HINGGA);
+    dp[0] = 0;
+    for (int x = 1; x <= batas; x++) {
+        for (int c : koin) {
+            if (c <= x && dp[x - c] != TAK_HINGGA) {
+                dp[x] = min(dp[x], dp[x - c] + 1);
+            }
+        }
+    }
+
+    for (int x = 1; x <= batas; x++) {
+        // greedy: koin terbesar lebih dulu
+        int sisa = x;
+        int greedy = 0;
+        for (int i = k - 1; i >= 0; i--) {
+            greedy += sisa / koin[i];
+            sisa %= koin[i];
+        }
+        if (greedy != dp[x]) {
+            cout << "Contoh tandingan: " << x << endl;
+            cout << "greedy " << greedy << " koin, terbaik " << dp[x] << " koin" << endl;
+            return 0;
+        }
+    }
+    cout << "Tidak ditemukan sampai " << batas << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+TAK_HINGGA = 1000000000
+
+k = int(input())
+koin = sorted(map(int, input().split()))        # kecil ke besar
+
+# jawaban pasti benar: DP koin paling sedikit
+batas = 50
+dp = [TAK_HINGGA] * (batas + 1)
+dp[0] = 0
+for x in range(1, batas + 1):
+    for c in koin:
+        if c <= x and dp[x - c] != TAK_HINGGA:
+            dp[x] = min(dp[x], dp[x - c] + 1)
+
+ketemu = False
+for x in range(1, batas + 1):
+    # greedy: koin terbesar lebih dulu
+    sisa = x
+    greedy = 0
+    for c in reversed(koin):
+        greedy += sisa // c
+        sisa %= c
+    if greedy != dp[x]:
+        print("Contoh tandingan:", x)
+        print("greedy", greedy, "koin, terbaik", dp[x], "koin")
+        ketemu = True
+        break
+if not ketemu:
+    print("Tidak ditemukan sampai", batas)
+```
+
+```txt title="Output"
+Contoh tandingan: 6
+greedy 3 koin, terbaik 2 koin
+```
+
+Ganti inputnya dengan `4` lalu `1 5 10 25` (koin dolar Amerika), dan program tidak menemukan contoh tandingan. Ganti dengan `3` lalu `1 7 10`, dan contoh tandingannya 14: greedy memakai 10 + 1 + 1 + 1 + 1 (lima koin), padahal 7 + 7 cukup.
+
+Perhatikan bahwa "tidak ditemukan sampai 50" **bukan bukti** bahwa greedy benar untuk semua jumlah. Itu hanya berarti kita belum menemukan contoh tandingan. Cara ini sangat berguna untuk **membantah**, dan juga untuk memeriksa kode buatan AI yang terlihat meyakinkan. Untuk **membuktikan**, kita tetap perlu alasan seperti argumen pertukaran.
+
+<DeepDive href="/docs/cpp/pustaka/random" kind="pustaka" title="<random>">
+  Membuat data uji acak, misalnya pecahan koin acak, untuk membandingkan greedy dengan cara yang pasti benar secara otomatis.
+</DeepDive>
+
+## Greedy yang sudah kamu pakai
+
+Tanpa disebut namanya, kamu sudah beberapa kali memakai greedy:
+
+- Di [Algoritma Pencarian](/docs/cpp/algoritma-pencarian), fungsi `hariDibutuhkan` mengisi setiap hari dengan bab sebanyak mungkin sebelum pindah ke hari berikutnya. Soal 9 di sana ("Jarak antar-kios") mendirikan setiap kios sedini mungkin, dan Pembahasannya memakai argumen pertukaran: menggeser kios ke kiri tidak merusak susunan yang berhasil.
+- Di [Queue](/docs/cpp/queue), soal "Menggabungkan berkas" selalu menggabungkan dua berkas terkecil lebih dulu.
+- Nanti di Tree & Graph, [antrean prioritas](/docs/cpp/heap-dan-priority-queue) sering menjadi alat greedy: ia selalu memberikan elemen "terbaik saat ini" dengan cepat.
+
+## Greedy atau pemrograman dinamis?
+
+| | Greedy | Pemrograman dinamis |
+| --- | --- | --- |
+| Pilihan di setiap langkah | satu, yang terlihat terbaik | semua pilihan dicoba, lewat tabel |
+| Meninjau ulang | tidak pernah | jawaban setiap submasalah dibandingkan |
+| Kode | pendek, sering diawali `sort` | tabel + perulangan |
+| Waktu | sering O(n log n) | sering O(n × ukuran tabel) |
+| Benar untuk | masalah tertentu yang **bisa dibuktikan** | semua masalah yang bisa dirumuskan dengan tabel |
+
+Aturan praktisnya: jika kamu bisa menemukan argumen pertukaran, pakai greedy. Jika kamu menemukan contoh tandingan, beralihlah ke DP. Jika belum yakin, tulis keduanya untuk data kecil dan bandingkan hasilnya seperti di atas.
+
+## Kesalahan yang sering terjadi
+
+### Mengurutkan dengan kunci yang salah
+
+```cpp tab="C++"
+bool lebihDulu(const Kegiatan& a, const Kegiatan& b) {
+    return a.mulai < b.mulai;                   // ✗ seharusnya a.selesai < b.selesai
+}
+```
+
+```python tab="Python"
+def ambil_kunci(k):
+    return k.mulai                              # ✗ seharusnya k.selesai
+```
+
+Programnya berjalan dan hasilnya terlihat wajar, tetapi untuk data aula ia hanya memilih 2 kegiatan, bukan 4. Bagian tersulit greedy adalah memilih **kunci** urutannya, dan kunci itu harus sesuai dengan argumen kenapa greedy benar.
+
+### Lupa memperbarui keadaan setelah memilih
+
+```cpp tab="C++"
+if (daftar[i].mulai >= selesaiTerakhir) {
+    banyak++;                                   // ✗ selesaiTerakhir tidak diperbarui
+}
+```
+
+```python tab="Python"
+if k.mulai >= selesai_terakhir:
+    banyak += 1                                 # ✗ selesai_terakhir tidak diperbarui
+```
+
+Karena `selesaiTerakhir` tetap 0, setiap kegiatan dianggap tidak bertabrakan, dan program menyetujui keenam kegiatan. Setiap kali greedy mengambil pilihan, perbarui juga keadaan yang membatasi pilihan berikutnya.
+
+### Salah tanda pada batas yang bersentuhan
+
+```cpp tab="C++"
+if (daftar[i].mulai > selesaiTerakhir) {        // ✗ kegiatan yang mulai tepat saat yang lain selesai ditolak
+```
+
+```python tab="Python"
+if k.mulai > selesai_terakhir:                  # ✗ kegiatan yang mulai tepat saat yang lain selesai ditolak
+```
+
+Soal ini membolehkan kegiatan pukul 10–11 menyusul kegiatan 9–10. Dengan `>`, C ditolak karena mulainya (10) tidak **lebih besar** dari 10, dan hasilnya berkurang. Baca lagi aturan soal tentang batas yang bersentuhan, lalu pilih `>=` atau `>` sesuai aturan itu.
+
+## Rangkuman
+
+- **Greedy** mengambil pilihan yang terlihat terbaik di setiap langkah dan tidak pernah meninjau ulang pilihannya. Kodenya pendek dan cepat.
+- Greedy **tidak selalu benar**. Uang kembalian rupiah benar, tetapi pecahan 1, 3, 4 gagal untuk jumlah 6.
+- Untuk penjadwalan kegiatan, "selesai paling awal" benar, sedangkan "mulai paling awal" dan "paling singkat" punya contoh tandingan.
+- **Argumen pertukaran** membuktikan greedy: tunjukkan bahwa jawaban terbaik mana pun bisa diubah agar memuat pilihan greedy tanpa menjadi lebih buruk.
+- Satu **contoh tandingan** sudah cukup untuk membantah greedy. Membandingkan greedy dengan cara yang lambat tetapi pasti benar pada banyak data kecil adalah cara cepat mencarinya.
+- Banyak algoritma greedy berbentuk "urutkan dengan kunci yang tepat, lalu telusuri sekali", dengan waktu O(n log n).
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Untuk setiap soal greedy, coba juga cari contoh tandingan untuk aturanmu sebelum menulis kode. Semua soal cukup memakai pengurutan, struct, vector, dan pemrograman dinamis.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Banyak lembar kembalian">
+  Baca besar kembalian `x` rupiah (kelipatan 100, 100 ≤ x ≤ 10.000.000). Dengan pecahan 100.000, 50.000, 20.000, 10.000, 5.000, 2.000, 1.000, 500, 200, dan 100, tampilkan banyak lembar atau keping paling sedikit.
+
+  ```txt title="Contoh input"
+  2800
+  ```
+
+  ```txt title="Contoh output"
+  4
+  ```
+
+  <Pembahasan>
+    Untuk pecahan rupiah, greedy dari pecahan terbesar selalu benar. 2.800 = 2.000 + 500 + 200 + 100, yaitu 4 lembar atau keping. Kodenya sama dengan contoh di materi tanpa mencetak rinciannya.
+
+    ```cpp tab="C++" input="2800"
+    #include <iostream>
+    using namespace std;
+
+    int main() {
+        int pecahan[10] = {100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100};
+        int sisa;
+        cin >> sisa;
+
+        int total = 0;
+        for (int i = 0; i < 10; i++) {
+            total += sisa / pecahan[i];
+            sisa %= pecahan[i];
+        }
+        cout << total << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    pecahan = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100]
+    sisa = int(input())
+
+    total = 0
+    for p in pecahan:
+        total += sisa // p
+        sisa %= p
+    print(total)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Cari contoh tandingan">
+  Sebuah negeri memakai koin 1, 7, dan 10. Tanpa menjalankan program, cari jumlah **terkecil** yang membuat greedy (koin terbesar lebih dulu) memakai lebih banyak koin daripada cara terbaik. Tulis juga koin yang dipakai greedy dan koin pada cara terbaik.
+
+  <Petunjuk>
+    Untuk jumlah di bawah 10, greedy hanya bisa memakai 7 dan 1, sama seperti cara terbaik. Mulailah dari 10, lalu perhatikan jumlah yang merupakan kelipatan 7.
+  </Petunjuk>
+
+  <Pembahasan>
+    Di bawah 10, hanya koin 7 dan 1 yang muat, dan mengambil 7 sebanyak mungkin memang terbaik. Dari 10 sampai 13, greedy memakai 10 ditambah 0 sampai 3 koin 1 (1 sampai 4 koin), dan tidak ada cara yang lebih baik: tanpa koin 10, jumlah itu butuh 7 ditambah 3 sampai 6 koin 1.
+
+    Pada **14**, greedy memakai 10 + 1 + 1 + 1 + 1 (5 koin), padahal 7 + 7 hanya 2 koin. Jadi 14 adalah contoh tandingan terkecil. Program pencari contoh tandingan di materi memberi jawaban yang sama untuk input `3` lalu `1 7 10`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Sumbangan paling sedikit orang">
+  Panitia butuh dana paling sedikit `X` ribu rupiah. Ada `n` donatur (1 ≤ n ≤ 100.000), dan donatur ke-`i` bersedia menyumbang `s[i]` ribu (1 ≤ s[i] ≤ 10.000). Berapa donatur paling sedikit yang perlu dihubungi agar dananya cukup? Tampilkan `-1` jika semua donatur pun tidak cukup.
+
+  ```txt title="Contoh input"
+  5 100
+  30 50 10 40 20
+  ```
+
+  ```txt title="Contoh output"
+  3
+  ```
+
+  <Pembahasan>
+    Hubungi donatur dengan sumbangan terbesar lebih dulu. Greedy ini benar: jika ada `k` donatur yang sumbangannya cukup, maka `k` donatur dengan sumbangan terbesar pasti juga cukup, karena masing-masing sumbangannya tidak lebih kecil. Urutkan turun, lalu jumlahkan sampai mencapai `X`. Pada contoh, 50 + 40 + 30 = 120 ≥ 100 dengan 3 donatur. Pakai `long long` karena totalnya bisa mencapai 10⁹.
+
+    ```cpp tab="C++" input="5 100\n30 50 10 40 20"
+    #include <algorithm>
+    #include <functional>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        long long x;
+        cin >> n >> x;
+        vector<int> s(n);
+        for (int i = 0; i < n; i++) {
+            cin >> s[i];
+        }
+        sort(s.begin(), s.end(), greater<int>());     // terbesar lebih dulu
+
+        long long terkumpul = 0;
+        for (int i = 0; i < n; i++) {
+            terkumpul += s[i];
+            if (terkumpul >= x) {
+                cout << i + 1 << endl;
+                return 0;
+            }
+        }
+        cout << -1 << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n, x = map(int, input().split())
+    s = list(map(int, input().split()))
+    s.sort(reverse=True)                              # terbesar lebih dulu
+
+    terkumpul = 0
+    jawaban = -1
+    for i in range(n):
+        terkumpul += s[i]
+        if terkumpul >= x:
+            jawaban = i + 1
+            break
+    print(jawaban)
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Antrean fotokopi">
+  Ada `n` pekerjaan fotokopi (1 ≤ n ≤ 100.000) yang dikerjakan satu per satu oleh satu mesin. Pekerjaan ke-`i` butuh `d[i]` menit (1 ≤ d[i] ≤ 1.000). Setiap pemesan menunggu sampai pekerjaannya **selesai**. Atur urutannya agar **total waktu selesai** semua pemesan sekecil mungkin, lalu tampilkan total itu.
+
+  ```txt title="Contoh input"
+  3
+  5 2 8
+  ```
+
+  ```txt title="Contoh output"
+  24
+  ```
+
+  <Petunjuk>
+    Pekerjaan pertama menambah waktu tunggu semua orang. Pekerjaan mana yang sebaiknya membebani semua orang?
+  </Petunjuk>
+
+  <Pembahasan>
+    Kerjakan yang **paling singkat** lebih dulu. Dengan urutan 2, 5, 8, waktu selesainya 2, 7, dan 15, totalnya 24. Urutan 5, 2, 8 menghasilkan 5 + 7 + 15 = 27.
+
+    Argumen pertukarannya: misalkan dua pekerjaan bersebelahan, yang lebih lama `p` di depan yang lebih singkat `q`. Menukar keduanya tidak mengubah waktu selesai pekerjaan lain. Waktu selesai pasangan itu berubah dari `(t + p) + (t + p + q)` menjadi `(t + q) + (t + q + p)`, berkurang `p − q`. Jadi urutan yang punya pasangan "lama sebelum singkat" selalu bisa diperbaiki, dan urutan terbaik adalah urutan naik.
+
+    ```cpp tab="C++" input="3\n5 2 8"
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<int> d(n);
+        for (int i = 0; i < n; i++) {
+            cin >> d[i];
+        }
+        sort(d.begin(), d.end());                     // paling singkat lebih dulu
+
+        long long waktu = 0;
+        long long total = 0;
+        for (int i = 0; i < n; i++) {
+            waktu += d[i];                            // pekerjaan ke-i selesai pada menit ini
+            total += waktu;
+        }
+        cout << total << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+    d = list(map(int, input().split()))
+    d.sort()                                          # paling singkat lebih dulu
+
+    waktu = 0
+    total = 0
+    for durasi in d:
+        waktu += durasi                               # pekerjaan ini selesai pada menit ini
+        total += waktu
+    print(total)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Perahu penyeberangan">
+  Setiap perahu memuat **paling banyak dua orang** dengan berat total paling banyak `W` kg. Ada `n` orang (1 ≤ n ≤ 100.000), dan berat setiap orang tidak lebih dari `W`. Berapa perahu paling sedikit yang dibutuhkan?
+
+  ```txt title="Contoh input"
+  5 100
+  60 40 70 30 50
+  ```
+
+  ```txt title="Contoh output"
+  3
+  ```
+
+  <Petunjuk>
+    Urutkan beratnya. Orang terberat pasti naik perahu. Dengan siapa sebaiknya ia berbagi perahu?
+  </Petunjuk>
+
+  <Pembahasan>
+    Orang terberat harus naik perahu bagaimanapun caranya. Jika ia bisa berbagi dengan **orang teringan**, pasangkan keduanya. Jika tidak bisa, ia tidak bisa berbagi dengan siapa pun, jadi naik sendiri. Pakai dua penunjuk: `i` di orang teringan, `j` di orang terberat.
+
+    Kenapa orang teringan? Jika di jawaban terbaik orang terberat berpasangan dengan orang lain (atau sendiri), menukar pasangannya dengan orang teringan tidak membuat perahu mana pun kelebihan beban, karena orang teringan tidak lebih berat dari siapa pun. Pada contoh, berat terurut 30 40 50 60 70: 70 + 30, 60 + 40, lalu 50 sendirian, totalnya 3 perahu.
+
+    ```cpp tab="C++" input="5 100\n60 40 70 30 50"
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n, w;
+        cin >> n >> w;
+        vector<int> berat(n);
+        for (int i = 0; i < n; i++) {
+            cin >> berat[i];
+        }
+        sort(berat.begin(), berat.end());
+
+        int i = 0;                                    // orang teringan yang belum naik
+        int j = n - 1;                                // orang terberat yang belum naik
+        int perahu = 0;
+        while (i <= j) {
+            if (i < j && berat[i] + berat[j] <= w) {
+                i++;                                  // teringan ikut perahu yang sama
+            }
+            j--;                                      // terberat selalu naik
+            perahu++;
+        }
+        cout << perahu << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n, w = map(int, input().split())
+    berat = sorted(map(int, input().split()))
+
+    i = 0                                             # orang teringan yang belum naik
+    j = n - 1                                         # orang terberat yang belum naik
+    perahu = 0
+    while i <= j:
+        if i < j and berat[i] + berat[j] <= w:
+            i += 1                                    # teringan ikut perahu yang sama
+        j -= 1                                        # terberat selalu naik
+        perahu += 1
+    print(perahu)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Lampu jalan">
+  Ada `n` rumah di sebuah jalan lurus (1 ≤ n ≤ 100.000), di posisi bilangan bulat `p[i]` (tidak harus urut). Lampu yang dipasang di posisi `x` menerangi semua rumah dari `x − r` sampai `x + r`. Berapa lampu paling sedikit agar semua rumah terang?
+
+  ```txt title="Contoh input"
+  6 2
+  1 2 3 7 8 12
+  ```
+
+  ```txt title="Contoh output"
+  3
+  ```
+
+  <Petunjuk>
+    Lihat rumah paling kiri yang belum terang. Lampu yang meneranginya harus dipasang paling jauh di mana?
+  </Petunjuk>
+
+  <Pembahasan>
+    Rumah paling kiri yang belum terang, misalnya di posisi `p`, harus diterangi oleh lampu di antara `p − r` dan `p + r`. Pasang lampu **sejauh mungkin ke kanan**, yaitu di `p + r`. Lampu itu tetap menerangi `p`, dan menjangkau rumah di kanan sejauh mungkin. Lalu lewati semua rumah sampai posisi `p + 2r`.
+
+    Pada contoh: rumah 1 belum terang, lampu di 3 menerangi 1 sampai 5 (rumah 1, 2, 3). Rumah 7 belum terang, lampu di 9 menerangi 7 sampai 11 (rumah 7, 8). Rumah 12 butuh lampu ketiga.
+
+    ```cpp tab="C++" input="6 2\n1 2 3 7 8 12"
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n, r;
+        cin >> n >> r;
+        vector<int> p(n);
+        for (int i = 0; i < n; i++) {
+            cin >> p[i];
+        }
+        sort(p.begin(), p.end());
+
+        int lampu = 0;
+        int i = 0;
+        while (i < n) {
+            int posisiLampu = p[i] + r;               // sejauh mungkin ke kanan, tetap menerangi p[i]
+            lampu++;
+            while (i < n && p[i] <= posisiLampu + r) {
+                i++;                                  // rumah ini sudah terang
+            }
+        }
+        cout << lampu << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n, r = map(int, input().split())
+    p = sorted(map(int, input().split()))
+
+    lampu = 0
+    i = 0
+    while i < n:
+        posisi_lampu = p[i] + r                       # sejauh mungkin ke kanan, tetap menerangi p[i]
+        lampu += 1
+        while i < n and p[i] <= posisi_lampu + r:
+            i += 1                                    # rumah ini sudah terang
+    print(lampu)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Tugas dengan tenggat">
+  Dina punya `n` tugas (1 ≤ n ≤ 100.000). Tugas ke-`i` butuh `d[i]` hari dan bertenggat hari ke-`t[i]`. Ia mulai di hari 0 dan mengerjakan satu tugas sampai selesai sebelum memulai tugas lain. Keterlambatan sebuah tugas adalah `selesai − tenggat` jika positif, selain itu 0. Atur urutannya agar keterlambatan **terbesar** sekecil mungkin, lalu tampilkan nilainya.
+
+  ```txt title="Contoh input"
+  4
+  3 4
+  2 2
+  1 7
+  4 9
+  ```
+
+  ```txt title="Contoh output"
+  1
+  ```
+
+  <Petunjuk>
+    Ada dua kunci yang menggoda: durasi tersingkat atau tenggat terdekat. Coba cari contoh tandingan untuk salah satunya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kerjakan tugas dengan **tenggat terdekat** lebih dulu. Pada contoh, urutannya (2, 2), (3, 4), (1, 7), (4, 9). Waktu selesainya 2, 5, 6, 10, dan keterlambatannya 0, 1, 0, 1. Jawabannya 1.
+
+    Durasi tersingkat lebih dulu salah. Contoh tandingannya dua tugas: (1, 10) dan (5, 5). Mengerjakan yang 1 hari lebih dulu membuat tugas kedua selesai di hari 6, terlambat 1. Mengerjakan yang bertenggat 5 lebih dulu tidak membuat apa pun terlambat.
+
+    Argumen pertukarannya: misalkan dua tugas bersebelahan dikerjakan dengan tugas bertenggat jauh di depan. Setelah keduanya ditukar, tugas bertenggat dekat selesai lebih awal dari sebelumnya. Tugas bertenggat jauh kini selesai pada saat pasangan itu dulu selesai, yaitu saat yang sama dengan selesainya tugas bertenggat dekat sebelum ditukar, padahal tenggatnya lebih longgar. Jadi keterlambatan terbesar tidak bertambah.
+
+    ```cpp tab="C++" input="4\n3 4\n2 2\n1 7\n4 9"
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    struct Tugas {
+        int durasi;
+        int tenggat;
+    };
+
+    bool tenggatLebihAwal(const Tugas& a, const Tugas& b) {
+        return a.tenggat < b.tenggat;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<Tugas> tugas(n);
+        for (int i = 0; i < n; i++) {
+            cin >> tugas[i].durasi >> tugas[i].tenggat;
+        }
+        sort(tugas.begin(), tugas.end(), tenggatLebihAwal);
+
+        long long hari = 0;
+        long long terburuk = 0;
+        for (int i = 0; i < n; i++) {
+            hari += tugas[i].durasi;                  // tugas ini selesai di hari ini
+            terburuk = max(terburuk, hari - tugas[i].tenggat);
+        }
+        cout << terburuk << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Tugas:
+        def __init__(self, durasi, tenggat):
+            self.durasi = durasi
+            self.tenggat = tenggat
+
+
+    def ambil_tenggat(t):
+        return t.tenggat
+
+
+    n = int(input())
+    tugas = []
+    for i in range(n):
+        durasi, tenggat = map(int, input().split())
+        tugas.append(Tugas(durasi, tenggat))
+    tugas.sort(key=ambil_tenggat)
+
+    hari = 0
+    terburuk = 0
+    for t in tugas:
+        hari += t.durasi                              # tugas ini selesai di hari ini
+        terburuk = max(terburuk, hari - t.tenggat)
+    print(terburuk)
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Isi bensin paling jarang">
+  Sebuah motor berangkat dari posisi 0 dengan tangki penuh menuju posisi `D` km. Dengan tangki penuh, motor bisa menempuh `K` km. Ada `n` pom bensin di posisi `p[1] < p[2] < … < p[n]` (semuanya di antara 0 dan `D`), dan di setiap pom tangki bisa diisi penuh. Berapa kali **paling sedikit** motor harus mengisi bensin? Tampilkan `-1` jika tujuan tidak bisa dicapai.
+
+  Baris pertama berisi `D`, `K`, dan `n`. Baris kedua berisi posisi pom (jika `n = 0`, baris kedua kosong).
+
+  ```txt title="Contoh input"
+  20 7 6
+  3 6 9 12 15 18
+  ```
+
+  ```txt title="Contoh output"
+  3
+  ```
+
+  <Petunjuk>
+    Jangan mengisi bensin selama masih bisa sampai ke pom berikutnya. Jika harus mengisi, isi di pom terjauh yang masih bisa dicapai.
+  </Petunjuk>
+
+  <Pembahasan>
+    Simpan `jangkauan`, posisi terjauh yang bisa dicapai dengan bensin saat ini. Selama `jangkauan < D`, cari pom **terjauh** yang posisinya `≤ jangkauan`, isi bensin di sana, dan jangkauannya menjadi posisi pom itu + `K`. Jika tidak ada pom baru yang bisa dicapai, tujuan mustahil.
+
+    Pada contoh, jangkauan awal 7. Pom terjauh yang terjangkau adalah 6, jadi jangkauan menjadi 13. Lalu pom 12, jangkauan 19. Lalu pom 18, jangkauan 25 ≥ 20. Tiga kali mengisi.
+
+    Kenapa pom terjauh? Bandingkan dengan jawaban terbaik mana pun. Pengisian pertamanya pasti di pom yang terjangkau dari 0, jadi tidak lebih jauh dari pilihan greedy. Mengganti pengisian pertamanya dengan pom greedy membuat jangkauan setelahnya tidak berkurang, sehingga sisa rencananya tetap bisa dijalankan.
+
+    ```cpp tab="C++" input="20 7 6\n3 6 9 12 15 18"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int d, k, n;
+        cin >> d >> k >> n;
+        vector<int> p(n);
+        for (int i = 0; i < n; i++) {
+            cin >> p[i];
+        }
+
+        int jangkauan = k;
+        int isi = 0;
+        int i = 0;                                    // pom pertama yang belum dilewati
+        while (jangkauan < d) {
+            int terjauh = -1;
+            while (i < n && p[i] <= jangkauan) {
+                terjauh = p[i];                       // pom terjauh yang masih terjangkau
+                i++;
+            }
+            if (terjauh == -1) {
+                cout << -1 << endl;                   // tidak ada pom baru yang terjangkau
+                return 0;
+            }
+            jangkauan = terjauh + k;
+            isi++;
+        }
+        cout << isi << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    d, k, n = map(int, input().split())
+    p = list(map(int, input().split())) if n > 0 else []
+
+    jangkauan = k
+    isi = 0
+    i = 0                                             # pom pertama yang belum dilewati
+    mustahil = False
+    while jangkauan < d:
+        terjauh = -1
+        while i < n and p[i] <= jangkauan:
+            terjauh = p[i]                            # pom terjauh yang masih terjangkau
+            i += 1
+        if terjauh == -1:
+            mustahil = True                           # tidak ada pom baru yang terjangkau
+            break
+        jangkauan = terjauh + k
+        isi += 1
+    print(-1 if mustahil else isi)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Apakah pecahan ini aman?">
+  Diberikan `k` jenis koin (2 ≤ k ≤ 10, nilai 1 sampai 100, berbeda, selalu ada koin 1). Periksa setiap jumlah dari 1 sampai 1.000. Jika ada jumlah yang membuat greedy (koin terbesar lebih dulu) memakai lebih banyak koin daripada cara terbaik, tampilkan jumlah **terkecil** tersebut. Jika tidak ada, tampilkan `Aman`.
+
+  ```txt title="Contoh input"
+  3
+  1 5 6
+  ```
+
+  ```txt title="Contoh output"
+  10
+  ```
+
+  ```txt title="Contoh input 2"
+  4
+  25 10 5 1
+  ```
+
+  ```txt title="Contoh output 2"
+  Aman
+  ```
+
+  <Pembahasan>
+    Ini program pencari contoh tandingan dari materi dengan batas 1.000. Jawaban terbaik dihitung dengan DP koin paling sedikit, dan greedy dihitung terpisah untuk setiap jumlah. Karena koin 1 selalu ada, setiap jumlah pasti bisa dibayar, sehingga penanda mustahil tidak pernah tersisa.
+
+    Untuk 1, 5, 6, jumlah 10 dibayar greedy dengan 6 + 1 + 1 + 1 + 1 (5 koin), padahal 5 + 5 hanya 2 koin. Koin input belum tentu urut, jadi urutkan dulu sebelum greedy berjalan dari koin terbesar.
+
+    ```cpp tab="C++" input="3\n1 5 6"
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int k;
+        cin >> k;
+        vector<int> koin(k);
+        for (int i = 0; i < k; i++) {
+            cin >> koin[i];
+        }
+        sort(koin.begin(), koin.end());
+
+        int batas = 1000;
+        vector<int> dp(batas + 1, 0);
+        for (int x = 1; x <= batas; x++) {
+            dp[x] = x;                                // paling buruk: x koin bernilai 1
+            for (int c : koin) {
+                if (c <= x) {
+                    dp[x] = min(dp[x], dp[x - c] + 1);
+                }
+            }
+        }
+
+        for (int x = 1; x <= batas; x++) {
+            int sisa = x;
+            int greedy = 0;
+            for (int i = k - 1; i >= 0; i--) {
+                greedy += sisa / koin[i];
+                sisa %= koin[i];
+            }
+            if (greedy > dp[x]) {
+                cout << x << endl;
+                return 0;
+            }
+        }
+        cout << "Aman" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    k = int(input())
+    koin = sorted(map(int, input().split()))
+
+    batas = 1000
+    dp = [0] * (batas + 1)
+    for x in range(1, batas + 1):
+        dp[x] = x                                     # paling buruk: x koin bernilai 1
+        for c in koin:
+            if c <= x:
+                dp[x] = min(dp[x], dp[x - c] + 1)
+
+    jawaban = "Aman"
+    for x in range(1, batas + 1):
+        sisa = x
+        greedy = 0
+        for c in reversed(koin):
+            greedy += sisa // c
+            sisa %= c
+        if greedy > dp[x]:
+            jawaban = x
+            break
+    print(jawaban)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kegiatan berhonor">
+  Seorang pembicara menerima tawaran mengisi `n` kegiatan (1 ≤ n ≤ 2.000). Kegiatan ke-`i` berlangsung dari jam `mulai` sampai `selesai` dan memberi honor `h` ribu rupiah. Ia tidak bisa mengisi dua kegiatan yang bertabrakan, tetapi kegiatan boleh mulai tepat saat kegiatan lain selesai. Berapa total honor terbesar?
+
+  ```txt title="Contoh input"
+  5
+  1 4 50
+  3 6 80
+  5 8 60
+  6 9 90
+  2 5 40
+  ```
+
+  ```txt title="Contoh output"
+  170
+  ```
+
+  <Petunjuk>
+    "Selesai paling awal" tidak lagi benar, karena kegiatan sekarang punya nilai berbeda. Urutkan berdasarkan jam selesai, lalu pakai DP: `dp[i]` = honor terbesar jika hanya memakai `i` kegiatan pertama setelah diurutkan.
+  </Petunjuk>
+
+  <Pembahasan>
+    Greedy "selesai paling awal" memilih kegiatan 1–4 lalu 5–8, totalnya 110. Padahal 3–6 lalu 6–9 menghasilkan 170. Aturan yang benar untuk banyaknya kegiatan tidak otomatis benar untuk total honor.
+
+    Urutkan kegiatan berdasarkan jam selesai, lalu untuk kegiatan ke-`i` (dihitung dari 1) ada dua pilihan:
+
+    - tidak diambil: `dp[i − 1]`;
+    - diambil: honornya ditambah `dp[j]`, dengan `j` = banyak kegiatan di awal urutan yang selesai paling lambat saat kegiatan `i` mulai. Karena urutannya berdasarkan jam selesai, kegiatan-kegiatan itu pasti berada di depan.
+
+    Untuk `n ≤ 2.000`, `j` cukup dicari dengan menelusuri mundur, sehingga totalnya O(n²). Dengan pencarian biner, `j` bisa ditemukan dalam O(log n). Soal ini memperlihatkan pola yang sering muncul: greedy (mengurutkan) menyiapkan data, lalu DP memilih jawabannya.
+
+    ```cpp tab="C++" input="5\n1 4 50\n3 6 80\n5 8 60\n6 9 90\n2 5 40"
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    struct Kegiatan {
+        int mulai;
+        int selesai;
+        int honor;
+    };
+
+    bool selesaiLebihAwal(const Kegiatan& a, const Kegiatan& b) {
+        return a.selesai < b.selesai;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<Kegiatan> k(n + 1);                    // kegiatan diberi nomor 1..n
+        for (int i = 1; i <= n; i++) {
+            cin >> k[i].mulai >> k[i].selesai >> k[i].honor;
+        }
+        sort(k.begin() + 1, k.end(), selesaiLebihAwal);
+
+        vector<long long> dp(n + 1, 0);               // dp[0] = 0: tanpa kegiatan
+        for (int i = 1; i <= n; i++) {
+            int j = i - 1;
+            while (j >= 1 && k[j].selesai > k[i].mulai) {
+                j--;                                  // cari kegiatan terakhir yang tidak bertabrakan
+            }
+            long long ambil = k[i].honor + dp[j];
+            dp[i] = max(dp[i - 1], ambil);
+        }
+        cout << dp[n] << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Kegiatan:
+        def __init__(self, mulai, selesai, honor):
+            self.mulai = mulai
+            self.selesai = selesai
+            self.honor = honor
+
+
+    def ambil_selesai(k):
+        return k.selesai
+
+
+    n = int(input())
+    daftar = []
+    for i in range(n):
+        mulai, selesai, honor = map(int, input().split())
+        daftar.append(Kegiatan(mulai, selesai, honor))
+    daftar.sort(key=ambil_selesai)
+    k = [None] + daftar                               # kegiatan diberi nomor 1..n
+
+    dp = [0] * (n + 1)                                # dp[0] = 0: tanpa kegiatan
+    for i in range(1, n + 1):
+        j = i - 1
+        while j >= 1 and k[j].selesai > k[i].mulai:
+            j -= 1                                    # cari kegiatan terakhir yang tidak bertabrakan
+        ambil = k[i].honor + dp[j]
+        dp[i] = max(dp[i - 1], ambil)
+    print(dp[n])
+    ```
+  </Pembahasan>
+</Soal>

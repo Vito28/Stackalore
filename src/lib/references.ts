@@ -121,6 +121,12 @@ export const references = {
     license: 'MIT',
     licenseNote: 'kamus kata dasarnya (Kateglo) berlisensi terpisah dan tidak dipakai',
   },
+  erickson: {
+    title: 'Algorithms, 1st Edition',
+    author: 'Jeff Erickson, 2019',
+    url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/',
+    license: 'CC BY 4.0',
+  },
 } satisfies Record<string, Reference>;
 
 export type ReferenceKey = keyof typeof references;

@@ -126,12 +126,19 @@ Ada beberapa hal baru di versi C++. Baca satu per satu:
 3. Setiap isi map adalah **pasangan**: `first` adalah kuncinya dan `second` nilainya. Isi pasangan dibaca lewat posisi dengan `->`, seperti pointer di [Linked List](/docs/cpp/linked-list): `it->second`.
 4. `auto` meminta compiler menentukan tipe variabel `it` sendiri, karena nama tipe aslinya panjang sekali.
 
+<DeepDive href="/docs/cpp/pustaka/iterator-auto-dan-pair" kind="pustaka" title="Iterator, auto, dan pair">
+  Penjelasan lengkap keempat hal ini: `begin`/`end`, `*it` dan `it->`, kapan `auto` menyalin, `pair`, dan menghapus sambil menelusuri.
+</DeepDive>
+
 | Tujuan | C++ | Python |
 | --- | --- | --- |
 | Cek apakah kunci ada | `m.count(k) > 0` | `k in d` |
 | Ambil nilai, kunci pasti ada | `m[k]` | `d[k]` |
 | Ambil nilai jika ada | `m.find(k)` lalu `it->second` | `d.get(k)` atau `d.get(k, cadangan)` |
+| Ambil nilai, berhenti dengan error jika tidak ada | `m.at(k)` | `d[k]` |
 | Baca kunci yang tidak ada dengan `[]` | Kunci **ditambahkan** dengan nilai bawaan | `KeyError` |
+
+`m.at(k)` adalah padanan paling dekat `d[k]` di Python. Jika kunci ada, hasilnya sama dengan `m[k]`. Jika tidak ada, `at` tidak menambah kunci apa pun, tetapi menghentikan program dengan pesan `std::out_of_range`, mirip `KeyError`. Pakai `at` saat kunci **seharusnya** selalu ada, agar kesalahan langsung ketahuan.
 
 ## Menghapus pasangan
 
@@ -408,6 +415,127 @@ print(a | b)    # gabungan: {1, 2, 3, 4, 5}
 print(a - b)    # selisih:  {1, 2}, anggota a yang tidak ada di b
 ```
 
+## Memanfaatkan urutan kunci
+
+`map` dan `set` di C++ menyimpan kuncinya **terurut**. Selain membuat hasil penelusuran urut, sifat ini menjawab pertanyaan yang tidak bisa dijawab hash table dengan cepat: "kunci terkecil berapa?", atau "kunci pertama yang tidak kurang dari `x` berapa?".
+
+Contohnya jadwal keberangkatan kereta dalam satu hari, ditulis sebagai jam: 6, 9, 13, 17, dan 20. Penumpang yang tiba pukul 10 ingin tahu kereta berikutnya.
+
+```cpp tab="C++" input="5\n13 6 20 9 17\n3\n10 17 21"
+#include <iostream>
+#include <set>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    set<int> jadwal;
+    for (int i = 0; i < n; i++) {
+        int jam;
+        cin >> jam;
+        jadwal.insert(jam);
+    }
+
+    cout << "Paling awal: " << *jadwal.begin() << endl;      // kunci terkecil
+    cout << "Paling akhir: " << *jadwal.rbegin() << endl;    // kunci terbesar
+
+    int q;
+    cin >> q;
+    for (int i = 0; i < q; i++) {
+        int tiba;
+        cin >> tiba;
+        auto it = jadwal.lower_bound(tiba);    // kunci pertama yang >= tiba
+        if (it == jadwal.end()) {
+            cout << "Tiba " << tiba << ": tidak ada kereta lagi" << endl;
+        } else {
+            cout << "Tiba " << tiba << ": kereta pukul " << *it << endl;
+        }
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+from bisect import bisect_left
+
+n = int(input())
+jadwal = sorted(set(map(int, input().split())))   # set Python tidak terurut, jadi urutkan
+
+print("Paling awal:", jadwal[0])
+print("Paling akhir:", jadwal[-1])
+
+q = int(input())
+for tiba in map(int, input().split()):
+    i = bisect_left(jadwal, tiba)                  # indeks pertama yang >= tiba
+    if i == len(jadwal):
+        print(f"Tiba {tiba}: tidak ada kereta lagi")
+    else:
+        print(f"Tiba {tiba}: kereta pukul {jadwal[i]}")
+```
+
+```txt title="Output"
+Paling awal: 6
+Paling akhir: 20
+Tiba 10: kereta pukul 13
+Tiba 17: kereta pukul 17
+Tiba 21: tidak ada kereta lagi
+```
+
+| C++ (`set` / `map`) | Arti | Python (list terurut) |
+| --- | --- | --- |
+| `*s.begin()`, `m.begin()->first` | kunci terkecil | `a[0]` |
+| `*s.rbegin()`, `m.rbegin()->first` | kunci terbesar | `a[-1]` |
+| `s.lower_bound(x)` | kunci pertama **≥ x** (batas bawah) | `bisect_left(a, x)` |
+| `s.upper_bound(x)` | kunci pertama **> x** (batas atas) | `bisect_right(a, x)` |
+
+`lower_bound` dan `upper_bound` mengembalikan iterator. Jika tidak ada kunci yang memenuhi, hasilnya `end()`, jadi selalu bandingkan dulu dengan `end()` sebelum membaca `*it`. Keduanya bekerja dalam O(log n), sama dengan `find`. Istilah batas bawah dan batas atas ini sama dengan yang dipakai di [Algoritma Pencarian](/docs/cpp/algoritma-pencarian).
+
+Python tidak punya set atau dict yang terurut menurut kunci. Padanan terdekatnya adalah list terurut ditambah modul `bisect`, yang cepat untuk dicari tetapi lambat untuk disisipi (O(n) per sisip). `set` C++ tetap O(log n) untuk keduanya.
+
+### `multiset`: boleh kembar
+
+`set` membuang nilai kembar. Untuk data seperti nilai ujian, nilai kembar justru penting. `multiset` menyimpan semuanya, tetap terurut:
+
+```cpp tab="C++"
+#include <iostream>
+#include <set>
+using namespace std;
+
+int main() {
+    multiset<int> nilai = {80, 75, 80, 90, 80};
+    cout << nilai.size() << " " << nilai.count(80) << endl;     // 5 3
+
+    nilai.erase(nilai.find(80));        // hapus SATU nilai 80
+    cout << nilai.count(80) << endl;    // 2
+
+    nilai.erase(80);                    // hapus SEMUA nilai 80
+    for (int x : nilai) {
+        cout << x << " ";               // 75 90
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+nilai = sorted([80, 75, 80, 90, 80])
+print(len(nilai), nilai.count(80))      # 5 3
+
+nilai.remove(80)                        # hapus SATU nilai 80
+print(nilai.count(80))                  # 2
+
+nilai = [x for x in nilai if x != 80]   # hapus SEMUA nilai 80
+for x in nilai:
+    print(x, end=" ")                   # 75 90
+print()
+```
+
+<Callout type="warning" title="erase(x) pada multiset menghapus semuanya">
+  `nilai.erase(80)` menghapus **semua** nilai 80, bukan satu. Untuk menghapus satu saja, hapus lewat iterator: `nilai.erase(nilai.find(80))`, setelah memastikan `find` tidak mengembalikan `end()`.
+</Callout>
+
+Hal yang sama tersedia untuk map: `multimap` membolehkan beberapa pasangan dengan kunci yang sama.
+
 ## Memilih struktur yang tepat
 
 | Kebutuhan | C++ | Python |
@@ -428,6 +556,7 @@ Untuk data berukuran kecil sampai sedang, perbedaan kecepatan `map` dan `unorder
 - **Hashing** menghitung "nomor loker" dari kunci, sehingga pencarian langsung menuju tempat yang tepat tanpa memeriksa semua data.
 - Pola menghitung frekuensi: `frekuensi[x]++` di C++, `d[x] = d.get(x, 0) + 1` di Python.
 - **Set** menyimpan nilai unik dan cocok untuk membuang duplikat serta mengecek keanggotaan. Python mendukung `&`, `|`, dan `-` untuk irisan, gabungan, dan selisih.
+- `map` dan `set` C++ terurut menurut kunci: `begin()`/`rbegin()` memberi kunci terkecil/terbesar, dan `lower_bound(x)` memberi kunci pertama ≥ x dalam O(log n). `multiset` menyimpan nilai kembar.
 
 ## Latihan
 

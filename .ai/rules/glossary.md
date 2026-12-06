@@ -117,6 +117,25 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | runut-balik | backtracking |
 | jumlah awalan | prefix sum |
 | kompleksitas waktu | time complexity |
+| kompleksitas ruang | space complexity |
+| keadaan (DP) | state |
+| transisi (DP) | transition |
+| greedy (tetap Inggris, ditulis biasa) | greedy |
+| argumen pertukaran | exchange argument |
+| contoh tandingan | counterexample |
+| graph berarah tanpa siklus (DAG) | directed acyclic graph |
+| relaksasi | relaxation |
+| penghapusan malas / entri usang | lazy deletion / stale entry |
+| predikat | predicate |
+| daftar tangkapan (lambda) | capture list |
+| lambda (tetap Inggris, ditulis biasa) | lambda |
+| acak semu | pseudo-random |
+| seed (tetap Inggris, ditulis biasa) | seed |
+| tidak berlaku lagi (iterator) | invalidated |
+| partisi tiga arah | three-way partition |
+| perfect binary tree, full binary tree (tetap Inggris, ditulis biasa) | perfect / full binary tree |
+| C-string (tetap Inggris, ditulis biasa) | C-string |
+| stack overflow / stack underflow (tetap Inggris, ditulis biasa) | stack overflow / underflow |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

@@ -1,5 +1,5 @@
 {
   "title": "Rekursi & Algoritma",
   "icon": "Workflow",
-  "pages": ["rekursi", "algoritma-pengurutan", "algoritma-pencarian", "divide-and-conquer"]
+  "pages": ["rekursi", "algoritma-pengurutan", "algoritma-pencarian", "divide-and-conquer", "pemrograman-dinamis", "algoritma-greedy"]
 }

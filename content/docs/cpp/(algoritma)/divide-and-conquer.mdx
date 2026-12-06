@@ -528,7 +528,87 @@ Coba sendiri dengan 7 data yang sudah urut. Pivot selalu tertinggal di ujung kan
 
 Masalahnya tidak hanya waktu. Kedalaman rekursinya juga menjadi `n`. Python sudah berhenti dengan `RecursionError` untuk 1.000 data urut, dan C++ bisa crash karena _stack overflow_ untuk data yang lebih besar (lihat [Call Stack](/docs/cpp/pendalaman/call-stack)).
 
-Ironisnya, data yang sudah (hampir) urut sangat sering muncul di dunia nyata. Karena itu, implementasi sungguhan tidak memakai elemen paling kanan begitu saja. Pivot diambil dari tengah rentang, dipilih secara acak, atau diambil nilai tengah dari tiga kandidat. Caranya mudah: tukar elemen pilihan itu ke posisi `kanan` dulu, lalu jalankan partisi yang sama. Kamu akan memakai trik ini di Soal 10.
+Ironisnya, data yang sudah (hampir) urut sangat sering muncul di dunia nyata. Karena itu, implementasi sungguhan tidak memakai elemen paling kanan begitu saja. Pivot diambil dari tengah rentang, dipilih secara acak, atau diambil nilai tengah dari tiga kandidat. Caranya mudah: tukar elemen pilihan itu ke posisi `kanan` dulu, lalu jalankan partisi yang sama. Kamu akan memakai trik ini di Soal 10. Cara membuat indeks acak yang adil di C++ ada di [pustaka random](/docs/cpp/pustaka/random).
+
+### Banyak nilai kembar
+
+Pivot acak menyelamatkan data urut, tetapi tidak menyelamatkan data yang **banyak kembarnya**, misalnya 1.000 nilai ujian yang semuanya 80. Partisi Lomuto hanya memindahkan elemen yang `< pivot` ke kiri. Elemen yang sama dengan pivot tetap di kanan, sehingga bagian kanan berisi semua sisa elemen, persis seperti data urut tadi. Apa pun pivot yang dipilih, hasilnya 499.500 perbandingan.
+
+Perbaikannya adalah **partisi tiga arah**: rentang dibagi menjadi tiga bagian, yaitu `< pivot`, `= pivot`, dan `> pivot`. Bagian tengah sudah di tempatnya dan tidak perlu direkursi lagi.
+
+```cpp tab="C++"
+#include <iostream>
+#include <utility>
+#include <vector>
+using namespace std;
+
+// a[kiri..lt-1] < pivot, a[lt..i-1] == pivot, a[gt+1..kanan] > pivot
+void quickSort3(vector<int>& a, int kiri, int kanan) {
+    if (kiri >= kanan) {
+        return;
+    }
+    int pivot = a[kanan];
+    int lt = kiri, i = kiri, gt = kanan;
+    while (i <= gt) {
+        if (a[i] < pivot) {
+            swap(a[lt], a[i]);
+            lt++;
+            i++;
+        } else if (a[i] > pivot) {
+            swap(a[i], a[gt]);              // a[gt] belum diperiksa, jadi i tidak maju
+            gt--;
+        } else {
+            i++;                            // sama dengan pivot: biarkan di tengah
+        }
+    }
+    quickSort3(a, kiri, lt - 1);            // hanya bagian < pivot
+    quickSort3(a, gt + 1, kanan);           // hanya bagian > pivot
+}
+
+int main() {
+    vector<int> a = {5, 2, 5, 8, 5, 1, 5};
+    quickSort3(a, 0, (int)a.size() - 1);
+    for (int x : a) {
+        cout << x << " ";
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+# a[kiri..lt-1] < pivot, a[lt..i-1] == pivot, a[gt+1..kanan] > pivot
+def quick_sort3(a, kiri, kanan):
+    if kiri >= kanan:
+        return
+    pivot = a[kanan]
+    lt, i, gt = kiri, kiri, kanan
+    while i <= gt:
+        if a[i] < pivot:
+            a[lt], a[i] = a[i], a[lt]
+            lt += 1
+            i += 1
+        elif a[i] > pivot:
+            a[i], a[gt] = a[gt], a[i]       # a[gt] belum diperiksa, jadi i tidak maju
+            gt -= 1
+        else:
+            i += 1                          # sama dengan pivot: biarkan di tengah
+    quick_sort3(a, kiri, lt - 1)            # hanya bagian < pivot
+    quick_sort3(a, gt + 1, kanan)           # hanya bagian > pivot
+
+
+a = [5, 2, 5, 8, 5, 1, 5]
+quick_sort3(a, 0, len(a) - 1)
+for x in a:
+    print(x, end=" ")
+print()
+```
+
+```txt title="Output"
+1 2 5 5 5 5 8
+```
+
+Pada 1.000 nilai yang semuanya sama, versi ini cukup satu kali lewat: 1.000 perbandingan, bukan 499.500. Pada 1.000 data yang hanya berisi 5 nilai berbeda, jumlahnya sekitar 2 ribu, dibanding sekitar 100 ribu untuk partisi Lomuto. `sort` di C++ dan `sorted` di Python sudah menangani nilai kembar dengan baik, jadi cara ini terutama penting saat kamu menulis quick sort sendiri.
 
 ## Pangkat cepat
 
@@ -609,7 +689,7 @@ Divide & conquer cocok jika:
 - submasalahnya **tidak saling bergantung**, sehingga bagian kiri bisa diselesaikan tanpa tahu jawaban bagian kanan;
 - jawaban submasalah bisa **digabung dengan murah**, misalnya sebanding dengan `n` seperti pada merge sort, atau malah tanpa penggabungan seperti pada binary search dan quick sort.
 
-Jika submasalahnya saling **tumpang tindih**, divide & conquer bisa sangat boros. Fibonacci rekursif adalah contohnya: `fib(5)` memanggil `fib(4)` dan `fib(3)`, padahal `fib(4)` juga memanggil `fib(3)` lagi. Nilai yang sama dihitung berkali-kali. Untuk masalah seperti ini, simpan hasil yang sudah dihitung, seperti dijelaskan di [Memoisasi](/docs/cpp/pendalaman/memoisasi).
+Jika submasalahnya saling **tumpang tindih**, divide & conquer bisa sangat boros. Fibonacci rekursif adalah contohnya: `fib(5)` memanggil `fib(4)` dan `fib(3)`, padahal `fib(4)` juga memanggil `fib(3)` lagi. Nilai yang sama dihitung berkali-kali. Untuk masalah seperti ini, simpan hasil yang sudah dihitung, seperti dijelaskan di [Memoisasi](/docs/cpp/pendalaman/memoisasi). Cara ini dibahas lengkap di materi berikutnya, [Pemrograman Dinamis](/docs/cpp/pemrograman-dinamis).
 
 Perbandingan cara mengurutkan yang sudah kamu kenal:
 
@@ -702,6 +782,7 @@ Dua panggilan dengan argumen yang sama menghitung hal yang sama dua kali. Setiap
 - Pangkat cepat menghitung `a` pangkat `b` dengan sekitar log₂ b panggilan, asalkan `a^(b/2)` dihitung sekali saja.
 - Kasus dasar harus menangkap rentang berisi 0 dan 1 elemen, dan setiap panggilan rekursif harus menerima rentang yang lebih kecil.
 - Dalam praktik, pakai `sort`/`sorted()`. Ide menggabung dan mempartisi tetap berguna untuk banyak masalah lain.
+- Quick sort dengan partisi Lomuto menjadi O(n²) pada data yang banyak kembarnya, apa pun pivotnya. **Partisi tiga arah** (`<`, `=`, `>`) mengatasinya.
 
 ## Latihan
 
