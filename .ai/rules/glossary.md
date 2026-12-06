@@ -231,6 +231,11 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | estimasi kemungkinan maksimum (MLE) | maximum likelihood estimation |
 | log-peluang | log probability |
 | _underflow_ (tetap Inggris, ditulis miring) | underflow |
+| Laplace smoothing / add-k (tetap Inggris, ditulis biasa) | Laplace (add-one) smoothing / add-k smoothing |
+| kata asing (token `<UNK>`) | unknown word / out-of-vocabulary word |
+| backoff (tetap Inggris, ditulis biasa) | backoff |
+| interpolasi | interpolation |
+| sampling (tetap Inggris, ditulis biasa) | sampling |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

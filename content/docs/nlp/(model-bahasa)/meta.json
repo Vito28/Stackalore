@@ -1,5 +1,5 @@
 {
   "title": "Model Bahasa",
   "icon": "Keyboard",
-  "pages": ["model-bahasa-n-gram"]
+  "pages": ["model-bahasa-n-gram", "smoothing-dan-perplexity"]
 }

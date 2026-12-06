@@ -1,0 +1,998 @@
+---
+title: Smoothing dan Perplexity
+description: Mengatasi peluang nol dengan Laplace dan add-k smoothing, menangani kata asing dengan <UNK>, mengukur model bahasa dengan perplexity di data uji, memakai backoff, dan membangkitkan teks.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 3: N-gram Language Models, §3.2–3.4 (data latih dan uji, perplexity, sampling) dan §3.6 Smoothing, Interpolation, and Backoff"
+    url: https://web.stanford.edu/~jurafsky/slp3/3.pdf
+  - ref: python-docs
+    judul: "random.seed dan random.choices"
+    url: https://docs.python.org/3/library/random.html#random.choices
+---
+
+## Satu bigram yang hilang
+
+Di materi [Model Bahasa N-gram](/docs/nlp/model-bahasa-n-gram#menghitung-peluang-kalimat), kalimat "dia suka es teh" mendapat peluang 0. Kalimat itu wajar; masalahnya hanya bigram `dia suka` tidak pernah muncul di enam pesan latih kita.
+
+Di dunia nyata, masalah ini jauh lebih parah. Korpus sebesar apa pun tidak memuat semua pasangan kata yang mungkin, dan pengguna selalu mengetik kata baru: nama teman, merek, singkatan baru. Model yang memberi peluang 0 pada kalimat wajar tidak bisa dipakai untuk menilai teks baru.
+
+Materi ini membahas tiga hal: cara mengambil sedikit peluang dari bigram yang sering muncul untuk diberikan ke bigram yang belum pernah dilihat (**smoothing**), cara mengukur seberapa baik sebuah model bahasa (**perplexity**), dan cara memakai model untuk membangkitkan kalimat baru.
+
+## Laplace smoothing: tambah satu
+
+Ide paling sederhana: **pura-pura setiap bigram sudah muncul satu kali lebih banyak** dari hitungan sebenarnya. Bigram yang tidak pernah muncul kini berhitungan 1, bukan 0.
+
+Supaya peluang semua kata setelah `v` tetap berjumlah 1, penyebutnya juga harus ditambah. Ada V kata yang mungkin muncul setelah `v` (V = ukuran kosakata), dan masing-masing mendapat tambahan 1, jadi penyebutnya bertambah V:
+
+```txt
+P_laplace(w | v) = (hitungan(v w) + 1) / (hitungan(v) + V)
+```
+
+Cara ini disebut **Laplace smoothing** atau _add-one smoothing_. Kosakata V di sini berisi semua kata di data latih ditambah `</s>`, karena `</s>` juga bisa muncul setelah sebuah kata. `<s>` tidak dihitung, karena ia tidak pernah muncul **setelah** kata lain.
+
+```python run="python"
+from collections import Counter
+
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+bigram = Counter()
+for kalimat in latih:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+
+kosakata = {w for kalimat in latih for w in kalimat.split()} | {"</s>"}
+V = len(kosakata)
+print("V =", V)
+
+def mle(w, v):
+    return bigram[(v, w)] / konteks[v]
+
+def laplace(w, v):
+    return (bigram[(v, w)] + 1) / (konteks[v] + V)
+
+for w in ["makan", "minum", "tidur"]:
+    print(f"P({w} | mau): MLE {mle(w, 'mau'):.3f}, Laplace {laplace(w, 'mau'):.3f}")
+print(f"P(suka | dia): MLE {mle('suka', 'dia'):.3f}, Laplace {laplace('suka', 'dia'):.3f}")
+print(f"Jumlah Laplace setelah 'mau': {sum(laplace(w, 'mau') for w in kosakata):.3f}")
+```
+
+```txt title="Output"
+V = 15
+P(makan | mau): MLE 0.750, Laplace 0.211
+P(minum | mau): MLE 0.250, Laplace 0.105
+P(tidur | mau): MLE 0.000, Laplace 0.053
+P(suka | dia): MLE 0.000, Laplace 0.062
+Jumlah Laplace setelah 'mau': 1.000
+```
+
+- `{...} | {"</s>"}` adalah gabungan dua set: semua kata di data latih ditambah `</s>`.
+- `dia suka` kini punya peluang 1/16 ≈ 0,06, sehingga "dia suka es teh" tidak lagi bernilai 0.
+- Jumlah peluang semua kata setelah `mau` tetap 1, jadi hasilnya masih peluang yang sah.
+
+Namun lihat harga yang dibayar: P(makan | mau) turun dari 0,75 menjadi 0,21. Dengan kosakata 15 kata dan hanya 4 kemunculan `mau`, tambahan 15 hitungan palsu jauh lebih banyak daripada data aslinya. Di korpus nyata dengan kosakata puluhan ribu kata, efek ini jauh lebih besar.
+
+## Add-k: tambah sedikit saja
+
+Perbaikannya, tambahkan bilangan k yang lebih kecil dari 1, misalnya 0,1 atau 0,01:
+
+```txt
+P_addk(w | v) = (hitungan(v w) + k) / (hitungan(v) + k × V)
+```
+
+Laplace smoothing adalah add-k dengan k = 1. Semakin kecil k, semakin dekat hasilnya ke MLE, tetapi bigram yang belum pernah dilihat tetap mendapat peluang yang bukan nol.
+
+```python run="python"
+from collections import Counter
+
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+bigram = Counter()
+for kalimat in latih:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+V = len({w for kalimat in latih for w in kalimat.split()} | {"</s>"})
+
+def add_k(w, v, k):
+    return (bigram[(v, w)] + k) / (konteks[v] + k * V)
+
+print("    k  makan|mau  tidur|mau")
+for k in [1, 0.5, 0.1, 0.01]:
+    print(f"{k:5}  {add_k('makan', 'mau', k):9.3f}  {add_k('tidur', 'mau', k):9.4f}")
+```
+
+```txt title="Output"
+    k  makan|mau  tidur|mau
+    1      0.211     0.0526
+  0.5      0.304     0.0435
+  0.1      0.564     0.0182
+ 0.01      0.725     0.0024
+```
+
+Nilai k yang terbaik tidak bisa ditebak dari rumusnya. Kita harus **mengukur** model dengan berbagai k, lalu memilih yang paling baik. Untuk itu, kita butuh data uji dan sebuah ukuran.
+
+## Kata yang belum pernah dilihat: `<UNK>`
+
+Smoothing menangani pasangan baru dari kata-kata yang sudah dikenal. Bagaimana dengan kata yang sama sekali baru, misalnya `bakso` di "saya mau makan bakso"? Kata itu tidak ada di kosakata, jadi kita tidak tahu peluangnya.
+
+Cara yang umum adalah menyediakan satu token khusus, `<UNK>` (dari _unknown_), untuk mewakili **semua** kata yang tidak ada di kosakata. Setiap kata asing di data baru diganti `<UNK>` sebelum dihitung, dan `<UNK>` ikut dihitung di V.
+
+```python run="python"
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+]
+kosakata = {w for kalimat in latih for w in kalimat.split()} | {"</s>", "<UNK>"}
+
+def siapkan(kalimat):
+    token = [w if w in kosakata else "<UNK>" for w in kalimat.split()]
+    return ["<s>"] + token + ["</s>"]
+
+print(siapkan("saya mau makan bakso"))
+print(siapkan("kamu mau minum jus alpukat"))
+```
+
+```txt title="Output"
+['<s>', 'saya', 'mau', 'makan', '<UNK>', '</s>']
+['<s>', 'kamu', 'mau', 'minum', '<UNK>', '<UNK>', '</s>']
+```
+
+Dengan Laplace atau add-k, bigram seperti `makan <UNK>` mendapat peluang kecil yang bukan nol, sehingga kalimat dengan kata asing tetap bisa dinilai.
+
+## Data latih dan data uji
+
+Untuk menilai sebuah model bahasa, kita tidak boleh mengujinya dengan kalimat yang dipakai untuk melatihnya. Model yang hanya menghafal data latih akan terlihat sempurna di sana, tetapi gagal di kalimat baru.
+
+Karena itu, korpus dibagi dua:
+
+- **Data latih** (_training set_): kalimat-kalimat yang dihitung untuk membangun model.
+- **Data uji** (_test set_): kalimat-kalimat yang **tidak pernah dilihat** model saat dilatih, dipakai hanya untuk mengukur.
+
+Model yang lebih baik memberi peluang yang **lebih tinggi** pada data uji, karena berarti ia lebih pandai menebak teks yang benar-benar muncul. Pembagian ini juga dipakai di klasifikasi teks, materi berikutnya.
+
+## Perplexity
+
+Log-peluang total data uji tergantung pada panjangnya: semakin banyak kata, semakin kecil nilainya. Supaya bisa dibandingkan, kita ambil **rata-rata log-peluang per token**, lalu ubah menjadi satu angka yang mudah dibaca. Angka itu disebut **perplexity**:
+
+```txt
+perplexity = exp( −(1/N) × jumlah log P(setiap token) )
+```
+
+N adalah banyak token yang ditebak di seluruh data uji. Setiap kata dan setiap `</s>` dihitung, tetapi `<s>` tidak, karena `<s>` tidak pernah ditebak; ia selalu ada di awal.
+
+Cara membacanya: perplexity adalah **rata-rata banyak pilihan** yang dirasakan model di setiap langkah. Model yang menebak acak di antara 10 kata yang sama mungkin memberi setiap kata peluang 1/10, sehingga perplexity-nya tepat 10:
+
+```python run="python"
+import math
+
+peluang = [1 / 10] * 8                  # 8 token, masing-masing berpeluang 1/10
+jumlah_log = sum(math.log(p) for p in peluang)
+print(f"perplexity = {math.exp(-jumlah_log / len(peluang)):.3f}")
+```
+
+```txt title="Output"
+perplexity = 10.000
+```
+
+Semakin **kecil** perplexity, semakin yakin dan semakin tepat model menebak data uji. Model yang selalu menebak dengan benar dengan peluang 1 mencapai perplexity 1, nilai terkecil yang mungkin.
+
+<Callout title="Perplexity">
+  Perplexity = exp(−rata-rata log-peluang per token) di data uji. Nilainya kira-kira "banyak pilihan yang sama mungkin" di setiap langkah. Lebih kecil lebih baik, dan hanya bisa dibandingkan antarmodel dengan data uji dan kosakata yang sama.
+</Callout>
+
+Sekarang kita bisa membandingkan model. Kode berikut menghitung perplexity model unigram (setiap kata ditebak tanpa melihat kata sebelumnya) dan model bigram dengan beberapa nilai k, di data latih dan di data uji:
+
+```python run="python"
+import math
+from collections import Counter
+
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+uji = [
+    "dia suka nasi goreng",
+    "kamu mau minum es teh",
+    "saya mau makan bakso",
+]
+
+kosakata = {w for kalimat in latih for w in kalimat.split()} | {"</s>", "<UNK>"}
+V = len(kosakata)
+
+def siapkan(kalimat):
+    return ["<s>"] + [w if w in kosakata else "<UNK>" for w in kalimat.split()] + ["</s>"]
+
+unigram, konteks, bigram = Counter(), Counter(), Counter()
+for kalimat in latih:
+    token = siapkan(kalimat)
+    unigram.update(token[1:])
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+total = sum(unigram.values())
+
+def perplexity(data, peluang):
+    jumlah_log, N = 0.0, 0
+    for kalimat in data:
+        token = siapkan(kalimat)
+        for v, w in zip(token, token[1:]):
+            jumlah_log += math.log(peluang(w, v))
+            N += 1
+    return math.exp(-jumlah_log / N)
+
+def model_unigram(w, v):
+    return (unigram[w] + 1) / (total + V)
+
+def model_bigram(k):
+    return lambda w, v: (bigram[(v, w)] + k) / (konteks[v] + k * V)
+
+print(f"V = {V}, token uji = {sum(len(siapkan(k)) - 1 for k in uji)}")
+print(f"unigram (Laplace)  latih {perplexity(latih, model_unigram):6.3f}  uji {perplexity(uji, model_unigram):6.3f}")
+for k in [1, 0.1, 0.01, 0.001]:
+    model = model_bigram(k)
+    print(f"bigram k={k:<6}     latih {perplexity(latih, model):6.3f}  uji {perplexity(uji, model):6.3f}")
+```
+
+```txt title="Output"
+V = 16, token uji = 16
+unigram (Laplace)  latih 13.293  uji 14.241
+bigram k=1          latih  7.185  uji  8.519
+bigram k=0.1        latih  2.612  uji  4.176
+bigram k=0.01       latih  1.787  uji  3.889
+bigram k=0.001      latih  1.693  uji  4.929
+```
+
+- `model_bigram(k)` mengembalikan sebuah `lambda`, yaitu fungsi peluang dengan nilai k tertentu. Dengan begitu, `perplexity` bisa dipakai untuk model apa pun yang menerima `(w, v)`.
+- Model bigram jauh lebih baik daripada unigram: melihat satu kata sebelumnya mengurangi "banyak pilihan" dari sekitar 14 menjadi sekitar 4.
+- Di data **latih**, perplexity terus turun saat k mengecil, karena model makin mirip MLE yang menghafal data latih. Di data **uji**, perplexity turun sampai k = 0,01, lalu **naik lagi** di k = 0,001. Bigram uji yang belum pernah dilihat (`dia suka`, `makan <UNK>`) mendapat peluang yang terlalu kecil.
+
+Inilah alasan model selalu diukur di data uji: data latih selalu menyarankan k sekecil mungkin, padahal itu bukan pilihan terbaik untuk teks baru. Nilai yang dipilih seperti k ini disebut **hiperparameter** (_hyperparameter_): bukan dihitung dari data latih, tetapi dipilih dengan mencoba beberapa nilai.
+
+<Callout type="info" title="Data validasi">
+  Jika k dipilih dengan melihat data uji, data uji itu sudah ikut "melatih" pilihan kita, sehingga angkanya terlalu optimistis. Praktik yang lebih jujur adalah menyisihkan bagian ketiga, **data validasi** (_validation set_), untuk memilih k, dan memakai data uji sekali saja di akhir.
+</Callout>
+
+## Backoff: mundur ke konteks yang lebih pendek
+
+Smoothing membagi peluang secara merata ke semua bigram yang belum pernah dilihat. Padahal, jika `dia suka` belum pernah muncul, kita masih punya petunjuk lain: seberapa sering kata `suka` muncul secara umum.
+
+Ide **backoff**: pakai n-gram yang panjang jika ada datanya, dan **mundur** ke n-gram yang lebih pendek jika tidak ada. Versi paling sederhana, yang dipakai untuk korpus sangat besar, menghitung skor seperti ini:
+
+```txt
+skor(w | v) = hitungan(v w) / hitungan(v)            jika hitungan(v w) > 0
+skor(w | v) = 0.4 × hitungan(w) / jumlah semua token   jika tidak
+```
+
+Angka 0,4 adalah pengali tetap yang membuat skor hasil mundur selalu lebih rendah daripada skor dari bigram yang benar-benar pernah dilihat. Cara ini cocok untuk saran kata di keyboard, termasuk setelah kata yang tidak dikenal:
+
+```python run="python"
+from collections import Counter
+
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+unigram, konteks, bigram = Counter(), Counter(), Counter()
+for kalimat in latih:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    unigram.update(token[1:-1])
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+total = sum(unigram.values())
+
+def skor(w, v):
+    if bigram[(v, w)] > 0:
+        return bigram[(v, w)] / konteks[v]
+    return 0.4 * unigram[w] / total
+
+def saran(ketikan, banyak=3):
+    v = (["<s>"] + ketikan.split())[-1]
+    calon = sorted(unigram, key=lambda w: (-skor(w, v), w))
+    return [(w, round(skor(w, v), 3)) for w in calon[:banyak]]
+
+print(saran("dia suka"))
+print(saran("aku mau beli"))
+```
+
+```txt title="Output"
+[('es', 0.5), ('nasi', 0.5), ('mau', 0.057)]
+[('mau', 0.057), ('goreng', 0.043), ('makan', 0.043)]
+```
+
+- Setelah `suka`, dua saran pertama berasal dari bigram yang pernah dilihat, dan saran ketiga dari hasil mundur ke unigram.
+- Kata `beli` tidak pernah muncul, jadi semua saran berasal dari unigram: kata-kata yang paling sering secara umum.
+- Skor ini **bukan** peluang yang sah, karena jumlahnya untuk semua kata tidak tepat 1. Ia cukup untuk mengurutkan saran, tetapi tidak boleh dipakai untuk menghitung perplexity.
+
+<Callout type="info" title="Interpolasi">
+  Cara lain menggabungkan n-gram adalah **interpolasi** (_interpolation_): selalu campurkan keduanya dengan bobot tetap, misalnya 0,7 × P(w | v) + 0,3 × P(w). Jika kedua bobot berjumlah 1 dan kedua peluangnya sah, hasilnya juga peluang yang sah, sehingga bisa diukur dengan perplexity.
+</Callout>
+
+## Membangkitkan teks
+
+Model bahasa juga bisa dipakai "terbalik": alih-alih menilai kalimat, ia **membuat** kalimat. Mulai dari `<s>`, pilih kata berikutnya secara acak sesuai peluangnya, lalu ulangi dari kata yang baru dipilih, sampai yang terpilih adalah `</s>`. Cara memilih acak sesuai peluang ini disebut **sampling**.
+
+`random.choices(calon, weights=bobot)` memilih satu elemen dari `calon` secara acak, dengan peluang sebanding dengan `bobot`-nya. Kata dengan hitungan 3 terpilih tiga kali lebih sering daripada kata dengan hitungan 1. Kita memakai `random.seed` supaya hasilnya selalu sama setiap kali dijalankan, seperti di [Pustaka random](/docs/cpp/pustaka/random#seed-acak-yang-bisa-diulang).
+
+```python run="python"
+import random
+from collections import Counter
+
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+bigram = Counter()
+for kalimat in latih:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    bigram.update(zip(token, token[1:]))
+
+def bangkitkan(maks=10):
+    v = "<s>"
+    hasil = []
+    while len(hasil) < maks:
+        calon = sorted(w for (a, w) in bigram if a == v)
+        bobot = [bigram[(v, w)] for w in calon]
+        w = random.choices(calon, weights=bobot)[0]
+        if w == "</s>":
+            break
+        hasil.append(w)
+        v = w
+    return " ".join(hasil)
+
+random.seed(7)
+for _ in range(5):
+    print(bangkitkan())
+```
+
+```txt title="Output"
+kamu mau makan apa
+kamu mau makan apa
+dia mau makan nasi goreng
+saya suka nasi goreng
+dia mau makan apa
+```
+
+- `random.choices` mengembalikan **list** berisi satu pilihan, jadi kita ambil `[0]`.
+- `calon` diurutkan dulu supaya urutan pilihan tidak bergantung pada urutan isi `Counter`, sehingga hasil dengan seed yang sama selalu sama.
+- `maks` menjaga agar perulangan pasti berhenti, meskipun `</s>` tidak kunjung terpilih.
+
+Dua kalimat yang dihasilkan, "dia mau makan nasi goreng" dan "dia mau makan apa", tidak ada di data latih. Model menyambung potongan-potongan bigram dari pesan yang berbeda. Dengan korpus jutaan kalimat dan n yang lebih besar, teks yang dibangkitkan menjadi jauh lebih lancar. Model bahasa modern membangkitkan teks dengan cara yang sama, satu token demi satu token, hanya dengan cara menghitung peluang yang jauh lebih canggih.
+
+## Kesalahan yang sering terjadi
+
+### Mengukur perplexity di data latih
+
+```python run="python"
+import math
+from collections import Counter
+
+latih = ["saya mau makan", "saya mau minum", "kamu mau makan"]
+uji = ["kamu mau minum"]
+
+konteks, bigram = Counter(), Counter()
+for kalimat in latih:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+V = 6  # saya mau makan minum kamu </s>
+
+def perplexity(data, k):
+    jumlah_log, N = 0.0, 0
+    for kalimat in data:
+        token = ["<s>"] + kalimat.split() + ["</s>"]
+        for v, w in zip(token, token[1:]):
+            jumlah_log += math.log((bigram[(v, w)] + k) / (konteks[v] + k * V))
+            N += 1
+    return math.exp(-jumlah_log / N)
+
+for k in [0.5, 0.001]:
+    print(f"k={k}: latih {perplexity(latih, k):.3f} (✗ menyesatkan), uji {perplexity(uji, k):.3f} (✓)")
+```
+
+```txt title="Output"
+k=0.5: latih 2.503 (✗ menyesatkan), uji 3.266 (✓)
+k=0.001: latih 1.378 (✗ menyesatkan), uji 1.737 (✓)
+```
+
+Di contoh sekecil ini, keduanya kebetulan memilih k yang sama, tetapi angka di data latih selalu lebih optimistis, dan seperti yang kita lihat di bagian perplexity, bisa menyarankan k yang salah. Ukur dan pilih model hanya dengan kalimat yang **tidak** dipakai untuk melatihnya.
+
+### Menghitung V tanpa `</s>` atau `<UNK>`
+
+```python run="python"
+from collections import Counter
+
+latih = ["saya mau makan", "kamu mau minum"]
+konteks, bigram = Counter(), Counter()
+for kalimat in latih:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+
+kata = {w for kalimat in latih for w in kalimat.split()}
+for nama, kosakata in [("✗ tanpa </s>", kata), ("✓ dengan </s>", kata | {"</s>"})]:
+    V = len(kosakata)
+    total = sum((bigram[("makan", w)] + 1) / (konteks["makan"] + V) for w in kosakata)
+    print(f"{nama}: jumlah P(w | makan) = {total:.3f}")
+```
+
+```txt title="Output"
+✗ tanpa </s>: jumlah P(w | makan) = 0.833
+✓ dengan </s>: jumlah P(w | makan) = 1.000
+```
+
+Jika `</s>` tidak ikut dihitung di V, peluang semua kata yang bisa muncul setelah `makan` tidak lagi berjumlah 1, dan perplexity yang dihitung menjadi tidak sah. V harus berisi **setiap** token yang bisa ditebak model: semua kata di data latih, `</s>`, dan `<UNK>` jika dipakai.
+
+### Membandingkan perplexity dengan kosakata yang berbeda
+
+```python run="python"
+import math
+
+# Model A: kosakata 1.000 kata, semua kata asing menjadi <UNK>
+# Model B: kosakata hanya 10 kata, hampir semua kata menjadi <UNK>
+token_uji = ["saya", "mau", "makan", "rendang", "padang"]
+
+kosakata_b = {"saya", "mau", "<UNK>"}
+diganti = [w if w in kosakata_b else "<UNK>" for w in token_uji]
+print(diganti)                                                  # ✗ tugas model B jauh lebih mudah
+print(f"perplexity tebak <UNK> terus: {math.exp(-math.log(0.9)):.3f}")
+```
+
+```txt title="Output"
+['saya', 'mau', '<UNK>', '<UNK>', '<UNK>']
+perplexity tebak <UNK> terus: 1.111
+```
+
+Model dengan kosakata sangat kecil mengubah sebagian besar kata menjadi `<UNK>`, lalu cukup menebak `<UNK>` terus-menerus untuk mendapat perplexity yang sangat rendah. Angka itu bukan berarti modelnya lebih baik. Bandingkan perplexity hanya antarmodel dengan **kosakata dan data uji yang sama**.
+
+## Rangkuman
+
+- N-gram yang belum pernah dilihat membuat peluang kalimat 0. **Smoothing** memindahkan sedikit peluang dari n-gram yang sering ke n-gram yang belum pernah dilihat.
+- **Laplace smoothing**: (hitungan(v w) + 1) / (hitungan(v) + V). Sederhana, tetapi memindahkan terlalu banyak peluang.
+- **Add-k**: (hitungan(v w) + k) / (hitungan(v) + k × V) dengan k < 1. Nilai k adalah **hiperparameter** yang dipilih dengan mengukur.
+- Kata asing diganti token `<UNK>`. V berisi semua kata latih, `</s>`, dan `<UNK>`.
+- Model diukur di **data uji** yang tidak dipakai saat melatih. **Perplexity** = exp(−rata-rata log-peluang per token); lebih kecil lebih baik, dan N menghitung `</s>` tetapi tidak `<s>`.
+- **Backoff** mundur ke n-gram yang lebih pendek jika n-gram panjang tidak pernah muncul. Versi sederhananya menghasilkan skor, bukan peluang yang sah.
+- **Sampling** membangkitkan kalimat dengan memilih kata berikutnya secara acak sesuai peluangnya, mulai dari `<s>` sampai `</s>`.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan [Model Bahasa N-gram](/docs/nlp/model-bahasa-n-gram). Jika tidak disebutkan lain, kalimat dipecah dengan `split()`, diberi `<s>` dan `</s>`, dan V adalah banyak kata berbeda di data latih ditambah 1 untuk `</s>`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Hitung Laplace">
+  Baca empat bilangan bulat dalam satu baris: hitungan(v w), hitungan(v), V, dan banyak kata uji. Abaikan bilangan keempat. Tampilkan peluang MLE dan Laplace untuk P(w | v), tiga angka di belakang koma.
+
+  | Input | Output |
+  | --- | --- |
+  | `3 4 15 0` | `MLE 0.750, Laplace 0.211` |
+  | `0 4 15 0` | `MLE 0.000, Laplace 0.053` |
+
+  <Pembahasan>
+    Langsung masukkan ke rumus: MLE = 3 / 4, Laplace = (3 + 1) / (4 + 15) = 4 / 19.
+
+    ```python run="python" input="3 4 15 0"
+    c_vw, c_v, V, _ = map(int, input().split())
+    print(f"MLE {c_vw / c_v:.3f}, Laplace {(c_vw + 1) / (c_v + V):.3f}")
+    ```
+
+    ```txt title="Output"
+    MLE 0.750, Laplace 0.211
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Perplexity dari daftar peluang">
+  Baris pertama berisi `n`, baris kedua berisi `n` peluang token. Tampilkan perplexity-nya dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  4
+  0.5 0.25 0.5 0.125
+  ```
+
+  ```txt title="Contoh output"
+  3.364
+  ```
+
+  <Pembahasan>
+    Jumlahkan log setiap peluang, bagi dengan n, beri tanda minus, lalu `exp`. Rata-rata log-nya (ln 0,5 + ln 0,25 + ln 0,5 + ln 0,125) / 4 = −1,213, sehingga perplexity-nya e pangkat 1,213 ≈ 3,364.
+
+    ```python run="python" input="4\n0.5 0.25 0.5 0.125"
+    import math
+
+    n = int(input())
+    peluang = [float(x) for x in input().split()]
+    rata_log = sum(math.log(p) for p in peluang) / n
+    print(f"{math.exp(-rata_log):.3f}")
+    ```
+
+    ```txt title="Output"
+    3.364
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Membaca perplexity">
+  Tiga model bahasa diukur di data uji yang sama dengan kosakata yang sama. Model A: perplexity 120. Model B: perplexity 85. Model C: perplexity 1,2 di data **latih**, tetapi 140 di data uji. Urutkan dari yang terbaik, dan jelaskan apa yang terjadi pada model C.
+
+  <Pembahasan>
+    Urutannya B (85), A (120), lalu C (140), karena perplexity yang lebih kecil di data uji lebih baik. Angka di data latih tidak dipakai untuk membandingkan.
+
+    Model C hampir sempurna di data latih (perplexity 1,2 berarti ia hampir selalu yakin dan benar), tetapi paling buruk di data uji. Ia **menghafal** data latih, misalnya karena memakai n yang besar atau k yang terlalu kecil, sehingga tidak bisa menangani kalimat baru.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Peluang kalimat dengan add-k">
+  Baris pertama berisi `n`, lalu `n` baris korpus latih, lalu nilai `k`, lalu satu kalimat uji. Kata uji yang tidak ada di kosakata diganti `<UNK>`, dan V = kata latih + `</s>` + `<UNK>`. Tampilkan log-peluang kalimat itu dengan add-k smoothing, tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  3
+  besok kuliah pagi
+  besok libur
+  kuliah pagi dibatalkan
+  0.5
+  besok kuliah siang
+  ```
+
+  ```txt title="Contoh output"
+  -6.599
+  ```
+
+  <Pembahasan>
+    Kosakata: `besok`, `kuliah`, `pagi`, `libur`, `dibatalkan`, `</s>`, `<UNK>`, jadi V = 7. Kata `siang` menjadi `<UNK>`. Setiap bigram dihitung dengan (hitungan + 0,5) / (hitungan konteks + 0,5 × 7).
+
+    ```python run="python" input="3\nbesok kuliah pagi\nbesok libur\nkuliah pagi dibatalkan\n0.5\nbesok kuliah siang"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    latih = [input().split() for _ in range(n)]
+    k = float(input())
+
+    kosakata = {w for kalimat in latih for w in kalimat} | {"</s>", "<UNK>"}
+    V = len(kosakata)
+
+    def siapkan(kalimat):
+        return ["<s>"] + [w if w in kosakata else "<UNK>" for w in kalimat] + ["</s>"]
+
+    konteks, bigram = Counter(), Counter()
+    for kalimat in latih:
+        token = siapkan(kalimat)
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+
+    token = siapkan(input().split())
+    total = sum(math.log((bigram[(v, w)] + k) / (konteks[v] + k * V)) for v, w in zip(token, token[1:]))
+    print(f"{total:.3f}")
+    ```
+
+    ```txt title="Output"
+    -6.599
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Ganti kata langka dengan UNK">
+  Supaya `<UNK>` punya hitungan di data latih, kata yang muncul **hanya sekali** di data latih juga diganti `<UNK>`. Baris pertama berisi `n`, lalu `n` baris korpus. Tampilkan setiap kalimat setelah diganti, lalu kosakata akhirnya (urut abjad, tanpa `<s>`/`</s>`).
+
+  ```txt title="Contoh input"
+  3
+  saya mau makan bakso
+  kamu mau makan mi
+  saya mau tidur
+  ```
+
+  ```txt title="Contoh output"
+  saya mau makan <UNK>
+  <UNK> mau makan <UNK>
+  saya mau <UNK>
+  <UNK> makan mau saya
+  ```
+
+  <Pembahasan>
+    Hitung semua kata dulu, baru ganti, karena kita harus tahu hitungan totalnya sebelum memutuskan. `sorted` menempatkan `<UNK>` paling depan, karena tanda `<` lebih kecil daripada huruf di tabel karakter.
+
+    ```python run="python" input="3\nsaya mau makan bakso\nkamu mau makan mi\nsaya mau tidur"
+    from collections import Counter
+
+    n = int(input())
+    korpus = [input().split() for _ in range(n)]
+    hitung = Counter(w for kalimat in korpus for w in kalimat)
+
+    kosakata = set()
+    for kalimat in korpus:
+        baru = [w if hitung[w] > 1 else "<UNK>" for w in kalimat]
+        kosakata.update(baru)
+        print(" ".join(baru))
+    print(" ".join(sorted(kosakata)))
+    ```
+
+    ```txt title="Output"
+    saya mau makan <UNK>
+    <UNK> mau makan <UNK>
+    saya mau <UNK>
+    <UNK> makan mau saya
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Unigram atau bigram?">
+  Baris pertama berisi `n`, lalu `n` baris korpus latih, lalu `m`, lalu `m` baris data uji. Kata uji yang tidak dikenal diganti `<UNK>`; V = kata latih + `</s>` + `<UNK>`. Hitung perplexity data uji untuk model unigram Laplace (P(w) = (hitungan(w) + 1) / (total token + V), dengan `</s>` ikut dihitung sebagai token) dan model bigram Laplace. Tampilkan keduanya dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  4
+  saya mau makan
+  saya mau minum
+  kamu mau makan
+  dia mau tidur
+  2
+  kamu mau minum
+  dia mau makan
+  ```
+
+  ```txt title="Contoh output"
+  unigram 7.515
+  bigram 5.213
+  ```
+
+  <Pembahasan>
+    Untuk unigram, token latih yang dihitung adalah semua kata dan `</s>` (16 token), dan setiap token uji ditebak tanpa melihat kata sebelumnya. Untuk bigram, setiap token ditebak dari kata sebelumnya. N untuk keduanya sama, 8 token (6 kata dan 2 `</s>`).
+
+    ```python run="python" input="4\nsaya mau makan\nsaya mau minum\nkamu mau makan\ndia mau tidur\n2\nkamu mau minum\ndia mau makan"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    latih = [input().split() for _ in range(n)]
+    m = int(input())
+    uji = [input().split() for _ in range(m)]
+
+    kosakata = {w for kalimat in latih for w in kalimat} | {"</s>", "<UNK>"}
+    V = len(kosakata)
+
+    def siapkan(kalimat):
+        return ["<s>"] + [w if w in kosakata else "<UNK>" for w in kalimat] + ["</s>"]
+
+    unigram, konteks, bigram = Counter(), Counter(), Counter()
+    for kalimat in latih:
+        token = siapkan(kalimat)
+        unigram.update(token[1:])
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+    total = sum(unigram.values())
+
+    def perplexity(peluang):
+        jumlah_log, N = 0.0, 0
+        for kalimat in uji:
+            token = siapkan(kalimat)
+            for v, w in zip(token, token[1:]):
+                jumlah_log += math.log(peluang(w, v))
+                N += 1
+        return math.exp(-jumlah_log / N)
+
+    print(f"unigram {perplexity(lambda w, v: (unigram[w] + 1) / (total + V)):.3f}")
+    print(f"bigram {perplexity(lambda w, v: (bigram[(v, w)] + 1) / (konteks[v] + V)):.3f}")
+    ```
+
+    ```txt title="Output"
+    unigram 7.515
+    bigram 5.213
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Kalimat bangkitan dengan seed">
+  Baris pertama berisi `n`, lalu `n` baris korpus, lalu satu bilangan seed. Bangkitkan **tiga** kalimat dengan model bigram persis seperti fungsi `bangkitkan` di materi (calon diurutkan, bobot = hitungan bigram, paling banyak 10 kata), setelah memanggil `random.seed(seed)` sekali.
+
+  ```txt title="Contoh input"
+  4
+  otw kampus sekarang
+  otw rumah
+  aku otw kampus
+  aku di rumah
+  13
+  ```
+
+  ```txt title="Contoh output"
+  aku otw rumah
+  aku di rumah
+  otw kampus sekarang
+  ```
+
+  <Pembahasan>
+    Seed dipanggil **sekali** sebelum perulangan, sehingga ketiga kalimat berbeda tetapi selalu sama setiap kali program dijalankan dengan seed yang sama. "aku otw rumah" tidak ada di korpus; ia disambung dari bigram `aku otw` dan `otw rumah`.
+
+    ```python run="python" input="4\notw kampus sekarang\notw rumah\naku otw kampus\naku di rumah\n13"
+    import random
+    from collections import Counter
+
+    n = int(input())
+    bigram = Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        bigram.update(zip(token, token[1:]))
+    random.seed(int(input()))
+
+    def bangkitkan(maks=10):
+        v = "<s>"
+        hasil = []
+        while len(hasil) < maks:
+            calon = sorted(w for (a, w) in bigram if a == v)
+            bobot = [bigram[(v, w)] for w in calon]
+            w = random.choices(calon, weights=bobot)[0]
+            if w == "</s>":
+                break
+            hasil.append(w)
+            v = w
+        return " ".join(hasil)
+
+    for _ in range(3):
+        print(bangkitkan())
+    ```
+
+    ```txt title="Output"
+    aku otw rumah
+    aku di rumah
+    otw kampus sekarang
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Memilih k terbaik">
+  Baris pertama berisi `n`, lalu `n` baris korpus latih, lalu `m`, lalu `m` baris data validasi. Dengan model bigram add-k (kata asing menjadi `<UNK>`, V = kata latih + `</s>` + `<UNK>`), hitung perplexity data validasi untuk k = 1, 0.5, 0.1, 0.05, 0.01, 0.005, dan 0.001. Tampilkan setiap k dan perplexity-nya (tiga angka di belakang koma), lalu k dengan perplexity terkecil.
+
+  ```txt title="Contoh input"
+  6
+  saya mau makan nasi goreng
+  saya mau minum es teh
+  kamu mau makan apa
+  saya suka nasi goreng
+  dia mau makan mi goreng
+  kamu suka es teh manis
+  3
+  dia suka nasi goreng
+  kamu mau minum es teh
+  saya mau makan bakso
+  ```
+
+  ```txt title="Contoh output"
+  k=1 8.519
+  k=0.5 6.640
+  k=0.1 4.176
+  k=0.05 3.826
+  k=0.01 3.889
+  k=0.005 4.125
+  k=0.001 4.929
+  Terbaik: k=0.05
+  ```
+
+  <Pembahasan>
+    Perplexity turun selama k mengecil dari 1 sampai 0,05, lalu naik lagi. Di materi, k = 0,01 terlihat terbaik karena k = 0,05 tidak dicoba; mencoba lebih banyak nilai memberi pilihan yang lebih tepat. Bentuk "turun lalu naik" ini khas pemilihan hiperparameter: terlalu besar membuat model terlalu rata, terlalu kecil membuatnya terlalu yakin pada data latih.
+
+    ```python run="python" input="6\nsaya mau makan nasi goreng\nsaya mau minum es teh\nkamu mau makan apa\nsaya suka nasi goreng\ndia mau makan mi goreng\nkamu suka es teh manis\n3\ndia suka nasi goreng\nkamu mau minum es teh\nsaya mau makan bakso"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    latih = [input().split() for _ in range(n)]
+    m = int(input())
+    validasi = [input().split() for _ in range(m)]
+
+    kosakata = {w for kalimat in latih for w in kalimat} | {"</s>", "<UNK>"}
+    V = len(kosakata)
+
+    def siapkan(kalimat):
+        return ["<s>"] + [w if w in kosakata else "<UNK>" for w in kalimat] + ["</s>"]
+
+    konteks, bigram = Counter(), Counter()
+    for kalimat in latih:
+        token = siapkan(kalimat)
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+
+    def perplexity(k):
+        jumlah_log, N = 0.0, 0
+        for kalimat in validasi:
+            token = siapkan(kalimat)
+            for v, w in zip(token, token[1:]):
+                jumlah_log += math.log((bigram[(v, w)] + k) / (konteks[v] + k * V))
+                N += 1
+        return math.exp(-jumlah_log / N)
+
+    hasil = []
+    for k in [1, 0.5, 0.1, 0.05, 0.01, 0.005, 0.001]:
+        pp = perplexity(k)
+        hasil.append((pp, k))
+        print(f"k={k} {pp:.3f}")
+    print(f"Terbaik: k={min(hasil)[1]}")
+    ```
+
+    ```txt title="Output"
+    k=1 8.519
+    k=0.5 6.640
+    k=0.1 4.176
+    k=0.05 3.826
+    k=0.01 3.889
+    k=0.005 4.125
+    k=0.001 4.929
+    Terbaik: k=0.05
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Interpolasi bigram dan unigram">
+  Model interpolasi menghitung P(w | v) = λ × P_bigram(w | v) + (1 − λ) × P_unigram(w), dengan P_bigram memakai MLE (0 jika konteksnya tidak pernah muncul) dan P_unigram memakai Laplace seperti soal 6. Baris pertama berisi `n`, lalu `n` baris korpus latih, lalu `m`, lalu `m` baris data uji. Tampilkan perplexity data uji untuk λ = 0, 0.3, 0.5, 0.7, 0.9, tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  4
+  saya mau makan
+  saya mau minum
+  kamu mau makan
+  dia mau tidur
+  2
+  kamu mau minum
+  dia mau makan
+  ```
+
+  ```txt title="Contoh output"
+  lambda=0 7.515
+  lambda=0.3 3.874
+  lambda=0.5 2.937
+  lambda=0.7 2.367
+  lambda=0.9 1.983
+  ```
+
+  <Petunjuk>
+    Karena P_unigram tidak pernah 0, campurannya juga tidak pernah 0 selama λ < 1, meskipun bigram MLE-nya 0.
+  </Petunjuk>
+
+  <Pembahasan>
+    λ = 0 sama dengan model unigram saja, sehingga hasilnya sama dengan soal 6. Semakin besar λ, semakin besar porsi bigram. Di data uji ini, semua bigram uji pernah muncul di data latih, jadi λ besar paling baik. Jika data uji memuat bigram baru, λ yang terlalu dekat ke 1 akan membuat perplexity naik lagi.
+
+    ```python run="python" input="4\nsaya mau makan\nsaya mau minum\nkamu mau makan\ndia mau tidur\n2\nkamu mau minum\ndia mau makan"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    latih = [input().split() for _ in range(n)]
+    m = int(input())
+    uji = [input().split() for _ in range(m)]
+
+    kosakata = {w for kalimat in latih for w in kalimat} | {"</s>", "<UNK>"}
+    V = len(kosakata)
+
+    def siapkan(kalimat):
+        return ["<s>"] + [w if w in kosakata else "<UNK>" for w in kalimat] + ["</s>"]
+
+    unigram, konteks, bigram = Counter(), Counter(), Counter()
+    for kalimat in latih:
+        token = siapkan(kalimat)
+        unigram.update(token[1:])
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+    total = sum(unigram.values())
+
+    def peluang(w, v, lam):
+        p_bi = bigram[(v, w)] / konteks[v] if konteks[v] > 0 else 0.0
+        p_uni = (unigram[w] + 1) / (total + V)
+        return lam * p_bi + (1 - lam) * p_uni
+
+    for lam in [0, 0.3, 0.5, 0.7, 0.9]:
+        jumlah_log, N = 0.0, 0
+        for kalimat in uji:
+            token = siapkan(kalimat)
+            for v, w in zip(token, token[1:]):
+                jumlah_log += math.log(peluang(w, v, lam))
+                N += 1
+        print(f"lambda={lam} {math.exp(-jumlah_log / N):.3f}")
+    ```
+
+    ```txt title="Output"
+    lambda=0 7.515
+    lambda=0.3 3.874
+    lambda=0.5 2.937
+    lambda=0.7 2.367
+    lambda=0.9 1.983
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Bangkitkan dengan awalan">
+  Baris pertama berisi `n`, lalu `n` baris korpus, lalu seed, lalu satu baris awalan (satu kata atau lebih). Lanjutkan awalan itu dengan sampling bigram (seperti soal 7) sampai `</s>` atau total 10 kata. Jika kata terakhir awalan tidak pernah menjadi konteks, mundur: pilih kata berikutnya dari unigram (bobot = hitungan kata, tanpa `</s>`), lalu lanjutkan dengan bigram seperti biasa. Bangkitkan tiga kalimat.
+
+  ```txt title="Contoh input"
+  4
+  otw kampus sekarang
+  otw rumah
+  aku otw kampus
+  aku di rumah
+  2
+  besok aku
+  ```
+
+  ```txt title="Contoh output"
+  besok aku otw rumah
+  besok aku di rumah
+  besok aku otw kampus sekarang
+  ```
+
+  <Pembahasan>
+    Kata `aku` dikenal, jadi lanjutannya langsung dari bigram. Coba ganti awalan menjadi `nanti sore`: `sore` tidak dikenal, sehingga kata pertama sesudahnya dipilih dari unigram, lalu kalimat berlanjut dengan bigram dari kata itu.
+
+    ```python run="python" input="4\notw kampus sekarang\notw rumah\naku otw kampus\naku di rumah\n2\nbesok aku"
+    import random
+    from collections import Counter
+
+    n = int(input())
+    unigram, bigram = Counter(), Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        unigram.update(token[1:-1])
+        bigram.update(zip(token, token[1:]))
+    random.seed(int(input()))
+    awalan = input().split()
+
+    def pilih(v):
+        calon = sorted(w for (a, w) in bigram if a == v)
+        if calon:
+            bobot = [bigram[(v, w)] for w in calon]
+        else:
+            calon = sorted(unigram)
+            bobot = [unigram[w] for w in calon]
+        return random.choices(calon, weights=bobot)[0]
+
+    def bangkitkan(maks=10):
+        hasil = list(awalan)
+        while len(hasil) < maks:
+            w = pilih(hasil[-1])
+            if w == "</s>":
+                break
+            hasil.append(w)
+        return " ".join(hasil)
+
+    for _ in range(3):
+        print(bangkitkan())
+    ```
+
+    ```txt title="Output"
+    besok aku otw rumah
+    besok aku di rumah
+    besok aku otw kampus sekarang
+    ```
+  </Pembahasan>
+</Soal>
