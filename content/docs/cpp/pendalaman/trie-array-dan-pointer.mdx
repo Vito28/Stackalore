@@ -58,7 +58,9 @@ Kelebihannya kecepatan: mencari anak hanya satu akses array, tanpa perbandingan 
 | Tempat anak yang terpakai | 13, satu per node selain root |
 | Memori node | 14 × 108 = 1.512 byte |
 
-Lebih dari 96% tempat anak berisi -1. Untuk kumpulan kata yang besar dan jarang berbagi awalan, pemborosan ini menjadi alasan utama memilih `map`. Sebaliknya, pada soal kompetisi dengan huruf `a` sampai `z` dan batas waktu ketat, array 26 hampir selalu dipilih.
+Lebih dari 96% tempat anak berisi -1. Namun versi `map` dari materi Trie tidak otomatis jauh lebih hemat. Pada g++ 64-bit, node berisi `map` kosong sudah 56 byte, dan setiap anak menambah sekitar 40 byte lagi untuk elemen `map`-nya. Untuk trie contoh, totalnya 14 × 56 + 13 × 40 = 1.304 byte, hanya sedikit lebih kecil dari 1.512 byte, dan node dengan 2 anak atau lebih malah lebih besar dari 108 byte.
+
+Jadi alasan utama memilih `map` adalah karakternya bebas: huruf besar, angka, atau tanda baca bisa langsung dipakai. Sebaliknya, pada soal kompetisi dengan huruf `a` sampai `z` dan batas waktu ketat, array 26 hampir selalu dipilih.
 
 ## Node yang saling menunjuk
 
@@ -236,7 +238,7 @@ Pointer di komputer 64-bit berukuran 8 byte, jadi satu node di sini berukuran 21
 | --- | --- | --- | --- |
 | Karakter yang diterima | apa saja | hanya `a`–`z` | hanya `a`–`z` (jika memakai array 26) |
 | Mencari anak | beberapa perbandingan | satu akses array | satu akses array |
-| Memori per node | kecil jika anaknya sedikit | 26 tempat, selalu | 26 pointer, selalu |
+| Memori per node (g++ 64-bit) | 56 byte + sekitar 40 byte per anak | 26 tempat, selalu (108 byte) | 26 pointer, selalu (216 byte) |
 | Membebaskan memori | otomatis oleh vector | otomatis oleh vector | harus `delete` setiap node |
 | Anak urut abjad saat ditelusuri | ya (`map` terurut) | ya (indeks 0–25) | ya (indeks 0–25) |
 
