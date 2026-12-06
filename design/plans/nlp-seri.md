@@ -27,7 +27,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | 5 | Representasi Teks `(representasi-teks)` | `bag-of-words` | Bag of Words | Kosakata, vektor hitungan, matriks dokumen-term, n-gram, `CountVectorizer`, `min_df`/`max_df`, sparse | selesai |
 | 6 | | `tf-idf` | TF-IDF | TF, DF, IDF, normalisasi L2, `TfidfVectorizer` (rumus smooth), tabel TF-IDF | selesai |
 | 7 | | `kemiripan-kosinus` | Kemiripan Kosinus dan Pencarian | Dot product, panjang vektor, kosinus, mesin pencari mini, dokumen mirip | selesai |
-| 8 | Model Bahasa `(model-bahasa)` | `model-bahasa-n-gram` | Model Bahasa N-gram | Peluang kalimat, aturan rantai, asumsi Markov, MLE bigram, token `<s>`/`</s>`, log-prob | rencana |
+| 8 | Model Bahasa `(model-bahasa)` | `model-bahasa-n-gram` | Model Bahasa N-gram | Peluang kalimat, aturan rantai, asumsi Markov, MLE bigram, token `<s>`/`</s>`, log-prob | selesai |
 | 9 | | `smoothing-dan-perplexity` | Smoothing dan Perplexity | Masalah nol, Laplace/add-k, backoff sederhana, perplexity, membangkitkan teks | rencana |
 | 10 | Klasifikasi Teks `(klasifikasi-teks)` | `naive-bayes` | Naive Bayes | Klasifikasi terawasi secukupnya (fitur, label, data latih/uji), aturan Bayes, Laplace, implementasi sendiri, `MultinomialNB` | rencana |
 | 11 | | `regresi-logistik-teks` | Regresi Logistik untuk Teks | Skor linear, sigmoid, softmax, bobot kata, `LogisticRegression` + `Pipeline` | rencana |

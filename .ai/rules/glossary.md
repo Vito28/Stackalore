@@ -225,6 +225,12 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | pelabelan urutan | sequence labeling |
 | pengenalan entitas bernama | named entity recognition (NER) |
 | pemodelan topik | topic modeling |
+| peluang / peluang bersyarat | probability / conditional probability |
+| aturan rantai (peluang) | chain rule of probability |
+| asumsi Markov | Markov assumption |
+| estimasi kemungkinan maksimum (MLE) | maximum likelihood estimation |
+| log-peluang | log probability |
+| _underflow_ (tetap Inggris, ditulis miring) | underflow |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

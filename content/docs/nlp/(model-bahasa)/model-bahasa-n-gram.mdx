@@ -1,0 +1,974 @@
+---
+title: Model Bahasa N-gram
+description: Menghitung peluang sebuah kalimat dari hitungan bigram, memakai aturan rantai, asumsi Markov, token awal dan akhir kalimat, dan log-peluang, lalu menebak kata berikutnya seperti keyboard di HP.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 3: N-gram Language Models, §3.1 N-Grams (3.1.1 bigram, 3.1.2 estimasi MLE, 3.1.3 skala dan log-peluang)"
+    url: https://web.stanford.edu/~jurafsky/slp3/3.pdf
+  - ref: python-docs
+    judul: "collections.Counter, math.log, math.exp"
+    url: https://docs.python.org/3/library/collections.html#collections.Counter
+---
+
+## Menebak kata berikutnya
+
+Ketik "saya mau" di keyboard HP, dan keyboard akan menawarkan beberapa kata: `makan`, `pulang`, `tidur`. Keyboard itu tidak paham isi pesanmu. Ia hanya tahu bahwa di teks yang pernah dilihatnya, kata-kata itu **sering** muncul setelah "saya mau".
+
+Di materi [Bag of Words](/docs/nlp/bag-of-words#n-gram-menyimpan-sedikit-urutan), kita memakai n-gram sebagai fitur supaya sedikit urutan kata tidak hilang. Kali ini kita memakai hitungan n-gram untuk tujuan lain: memberi setiap kalimat sebuah **peluang**. Program yang melakukan ini disebut **model bahasa** (_language model_).
+
+Model bahasa bisa menjawab dua pertanyaan yang ternyata sama:
+
+- Kata apa yang paling mungkin muncul **berikutnya**? Dipakai di keyboard HP dan pelengkap otomatis kolom pencarian.
+- Kalimat mana yang lebih **wajar**? "saya mau makan nasi goreng" jelas lebih wajar daripada "goreng nasi makan mau saya", padahal vektor bag of words keduanya sama persis. Dipakai untuk memilih hasil terjemahan, pengenalan suara, dan koreksi ejaan yang paling masuk akal.
+
+## Peluang dari hitungan
+
+Sepanjang materi ini, kita memakai korpus kecil berisi enam pesan:
+
+```txt
+saya mau makan nasi goreng
+saya mau minum es teh
+kamu mau makan apa
+saya suka nasi goreng
+dia mau makan mi goreng
+kamu suka es teh manis
+```
+
+Kata `mau` muncul 4 kali. Tiga kali di antaranya diikuti `makan`, dan sekali diikuti `minum`. Jika kita bertemu `mau` lagi, wajar menebak bahwa kata berikutnya `makan` dengan kemungkinan 3 dari 4, atau 0,75.
+
+Angka 0,75 ini adalah **peluang** (_probability_): ukuran seberapa mungkin sesuatu terjadi, antara 0 (tidak mungkin) dan 1 (pasti). Karena yang kita hitung adalah peluang `makan` **dengan syarat** kata sebelumnya `mau`, namanya **peluang bersyarat** (_conditional probability_), ditulis dengan garis tegak:
+
+```txt
+P(makan | mau) = hitungan("mau makan") / hitungan("mau") = 3 / 4 = 0.75
+```
+
+Bacanya: "peluang `makan`, jika kata sebelumnya `mau`". Mari hitung dengan Python:
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+kata = Counter()
+pasangan = Counter()
+for kalimat in korpus:
+    token = kalimat.split()
+    kata.update(token)
+    pasangan.update(zip(token, token[1:]))
+
+print("hitungan mau:", kata["mau"])
+print("hitungan mau makan:", pasangan[("mau", "makan")])
+print("P(makan | mau) =", pasangan[("mau", "makan")] / kata["mau"])
+print("P(minum | mau) =", pasangan[("mau", "minum")] / kata["mau"])
+```
+
+```txt title="Output"
+hitungan mau: 4
+hitungan mau makan: 3
+P(makan | mau) = 0.75
+P(minum | mau) = 0.25
+```
+
+`zip(token, token[1:])` menghasilkan semua bigram sebuah kalimat sebagai tuple `(kata1, kata2)`, seperti di materi Bag of Words. `Counter` bisa memakai tuple sebagai kunci, jadi `pasangan[("mau", "makan")]` adalah hitungan bigram `mau makan`.
+
+Perhatikan bahwa `P(makan | mau) + P(minum | mau) = 1`. Setelah `mau`, pasti ada **salah satu** kata berikutnya, jadi peluang semua kemungkinan kata berikutnya selalu berjumlah 1.
+
+## Peluang sebuah kalimat: aturan rantai
+
+Sekarang pertanyaan yang lebih besar: berapa peluang seluruh kalimat "saya mau makan"? Kita memecahnya menjadi tebakan kata demi kata, dari kiri ke kanan:
+
+```txt
+P(saya mau makan) = P(saya) × P(mau | saya) × P(makan | saya mau)
+```
+
+Peluang kalimat = peluang kata pertama, dikali peluang kata kedua jika kata pertamanya sudah diketahui, dikali peluang kata ketiga jika dua kata sebelumnya sudah diketahui, dan seterusnya. Cara memecah ini disebut **aturan rantai** (_chain rule_) peluang, dan berlaku untuk kalimat sepanjang apa pun.
+
+Masalahnya ada di suku-suku terakhir. Untuk kalimat 15 kata, suku terakhir adalah peluang kata ke-15 jika **14 kata sebelumnya** sudah diketahui. Untuk menghitungnya dari data, kita butuh deretan 14 kata yang persis sama di korpus. Seperti yang kita lihat di materi [Tokenisasi](/docs/nlp/tokenisasi#kosakata-terus-bertambah), bahasa terus menghasilkan kombinasi baru, sehingga deretan sepanjang itu hampir pasti belum pernah muncul.
+
+## Asumsi Markov
+
+Jalan keluarnya adalah penyederhanaan yang berani: **anggap kata berikutnya hanya bergantung pada beberapa kata terakhir**. Penyederhanaan ini disebut **asumsi Markov** (_Markov assumption_).
+
+| Model | Kata yang dilihat | Contoh suku untuk "saya mau makan nasi" |
+| --- | --- | --- |
+| Unigram | Tidak ada | P(nasi) |
+| Bigram | 1 kata terakhir | P(nasi \| makan) |
+| Trigram | 2 kata terakhir | P(nasi \| mau makan) |
+
+Dengan model bigram, aturan rantai menjadi perkalian peluang bigram:
+
+```txt
+P(saya mau makan) ≈ P(saya) × P(mau | saya) × P(makan | mau)
+```
+
+Tanda ≈ mengingatkan bahwa ini **perkiraan**. Kata `makan` tentu juga dipengaruhi `saya`, tetapi kita sengaja mengabaikannya. Imbalannya, setiap suku cukup dihitung dari pasangan dua kata, dan pasangan dua kata jauh lebih mungkin pernah muncul di korpus.
+
+## Token awal dan akhir kalimat
+
+Ada dua hal yang belum ditangani. Pertama, suku pertama `P(saya)` tidak punya kata sebelumnya. Kedua, model belum tahu kapan sebuah kalimat **selesai**: "saya mau" dan "saya mau makan nasi goreng" dua-duanya diawali kata yang sama.
+
+Solusinya, tambahkan dua token khusus di setiap kalimat: `<s>` di awal dan `</s>` di akhir.
+
+```txt
+<s> saya mau makan nasi goreng </s>
+```
+
+Kini kata pertama juga punya "kata sebelumnya", yaitu `<s>`, sehingga P(saya | `<s>`) berarti "peluang sebuah kalimat diawali `saya`". Token `</s>` diperlakukan seperti kata biasa: P(`</s>` | goreng) adalah peluang kalimat **berakhir** setelah `goreng`. Tanpa `</s>`, model tidak bisa membedakan kalimat yang selesai dari kalimat yang terpotong.
+
+## Melatih model bigram
+
+Rumus umum peluang bigram adalah hitungan pasangan dibagi hitungan kata pertamanya:
+
+```txt
+P(w | v) = hitungan(v w) / hitungan(v)
+```
+
+Cara memperkirakan peluang langsung dari perbandingan hitungan ini disebut **estimasi kemungkinan maksimum** (_maximum likelihood estimation_, MLE). Namanya panjang, tetapi isinya sederhana: peluang yang paling cocok dengan data latih adalah frekuensi relatifnya di data itu.
+
+Mari latih model bigram dari korpus pesan, lengkap dengan `<s>` dan `</s>`:
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+bigram = Counter()
+for kalimat in korpus:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+
+def peluang(w, v):
+    return bigram[(v, w)] / konteks[v]
+
+for v in ["<s>", "mau", "makan", "goreng"]:
+    berikut = sorted(w for (a, w) in bigram if a == v)
+    print(v, "->", ", ".join(f"{w} {peluang(w, v):.2f}" for w in berikut))
+```
+
+```txt title="Output"
+<s> -> dia 0.17, kamu 0.33, saya 0.50
+mau -> makan 0.75, minum 0.25
+makan -> apa 0.33, mi 0.33, nasi 0.33
+goreng -> </s> 1.00
+```
+
+- `konteks.update(token[:-1])` menghitung setiap token **kecuali yang terakhir**. Token terakhir (`</s>`) tidak pernah menjadi kata pertama sebuah bigram, jadi tidak ikut dihitung sebagai konteks.
+- Tiga dari enam pesan diawali `saya`, sehingga P(saya | `<s>`) = 0,50.
+- `goreng` selalu muncul di akhir pesan, sehingga P(`</s>` | goreng) = 1.
+
+## Menghitung peluang kalimat
+
+Peluang kalimat adalah hasil kali peluang semua bigram-nya, dari `<s>` sampai `</s>`. Untuk "saya mau makan nasi goreng":
+
+| Bigram | Hitungan | Peluang |
+| --- | --- | --- |
+| `<s>` saya | 3 / 6 | 0,500 |
+| saya mau | 2 / 3 | 0,667 |
+| mau makan | 3 / 4 | 0,750 |
+| makan nasi | 1 / 3 | 0,333 |
+| nasi goreng | 2 / 2 | 1,000 |
+| goreng `</s>` | 3 / 3 | 1,000 |
+| **Hasil kali** | | **0,0833** |
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+bigram = Counter()
+for kalimat in korpus:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+
+def peluang_kalimat(kalimat):
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    hasil = 1.0
+    for v, w in zip(token, token[1:]):
+        hasil *= bigram[(v, w)] / konteks[v]
+    return hasil
+
+for kalimat in ["saya mau makan nasi goreng",
+                "kamu mau makan mi goreng",
+                "goreng nasi makan mau saya",
+                "dia suka es teh"]:
+    print(f"{peluang_kalimat(kalimat):.4f}  {kalimat}")
+```
+
+```txt title="Output"
+0.0833  saya mau makan nasi goreng
+0.0417  kamu mau makan mi goreng
+0.0000  goreng nasi makan mau saya
+0.0000  dia suka es teh
+```
+
+Tiga hal menarik dari hasil ini:
+
+- "kamu mau makan mi goreng" **tidak ada** di korpus, tetapi peluangnya bukan nol. Setiap bigram-nya pernah muncul di pesan yang berbeda-beda, dan asumsi Markov menyambungkannya. Inilah kekuatan model n-gram: ia bisa menilai kalimat baru.
+- Kalimat yang diacak mendapat peluang 0, karena bigram seperti `<s> goreng` tidak pernah muncul. Model bahasa memang membedakan urutan kata.
+- "dia suka es teh" terdengar wajar, tetapi peluangnya juga 0, karena bigram `dia suka` kebetulan tidak ada di korpus kecil kita. Satu bigram yang belum pernah dilihat membuat seluruh hasil kali menjadi 0. Masalah ini diperbaiki di materi berikutnya dengan _smoothing_.
+
+## Log-peluang
+
+Setiap peluang bigram kurang dari 1, jadi hasil kalinya mengecil dengan cepat. Untuk kalimat panjang atau dokumen utuh, hasilnya bisa lebih kecil daripada bilangan terkecil yang bisa disimpan komputer:
+
+```python run="python"
+import math
+
+hasil = 1.0
+for _ in range(200):
+    hasil *= 0.01
+print("hasil kali:", hasil)
+
+jumlah_log = 0.0
+for _ in range(200):
+    jumlah_log += math.log(0.01)
+print(f"jumlah log: {jumlah_log:.3f}")
+```
+
+```txt title="Output"
+hasil kali: 0.0
+jumlah log: -921.034
+```
+
+Hasil kali yang sebenarnya, 10 pangkat −400, terlalu kecil untuk bilangan pecahan biasa, sehingga dibulatkan menjadi 0. Kejadian ini disebut _underflow_. Akibatnya, semua kalimat panjang terlihat sama-sama "mustahil".
+
+Solusinya adalah **log-peluang** (_log probability_). Logaritma mengubah perkalian menjadi penjumlahan:
+
+```txt
+log(a × b × c) = log(a) + log(b) + log(c)
+```
+
+Jadi, alih-alih mengalikan peluang, kita **menjumlahkan logaritmanya**. Logaritma dari bilangan antara 0 dan 1 selalu negatif, dan jumlah ratusan bilangan negatif seperti −921 tidak bermasalah bagi komputer. Kalimat yang lebih wajar punya log-peluang yang **lebih besar** (lebih dekat ke 0).
+
+```python run="python"
+import math
+from collections import Counter
+
+korpus = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+bigram = Counter()
+for kalimat in korpus:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+
+def log_peluang(kalimat):
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    total = 0.0
+    for v, w in zip(token, token[1:]):
+        if bigram[(v, w)] == 0:
+            return -math.inf
+        total += math.log(bigram[(v, w)] / konteks[v])
+    return total
+
+for kalimat in ["saya mau makan nasi goreng", "kamu mau makan mi goreng", "dia suka es teh"]:
+    lp = log_peluang(kalimat)
+    print(f"log P = {lp:7.3f}   P = {math.exp(lp):.4f}   {kalimat}")
+```
+
+```txt title="Output"
+log P =  -2.485   P = 0.0833   saya mau makan nasi goreng
+log P =  -3.178   P = 0.0417   kamu mau makan mi goreng
+log P =    -inf   P = 0.0000   dia suka es teh
+```
+
+- `math.log(x)` adalah logaritma natural (ln). Basis apa pun boleh dipakai, asalkan konsisten; kita memakai ln karena kebalikannya, `math.exp`, mengembalikan peluang aslinya.
+- Logaritma dari 0 tidak terdefinisi (`math.log(0)` menghasilkan `ValueError`). Karena itu, bigram yang tidak pernah muncul langsung mengembalikan `-math.inf`, yaitu minus tak hingga, yang mewakili log dari peluang 0.
+
+<Callout title="Selalu jumlahkan log-peluang">
+  Model bahasa hampir selalu menyimpan dan menjumlahkan log-peluang, bukan mengalikan peluang. Penjumlahan tidak mengalami _underflow_, dan juga lebih cepat dihitung. Ubah kembali ke peluang dengan `math.exp` hanya saat perlu ditampilkan.
+</Callout>
+
+## Menebak kata berikutnya
+
+Sekarang kita bisa membuat versi sederhana dari saran kata di keyboard HP: untuk kata terakhir yang diketik, tampilkan kata-kata dengan peluang bigram tertinggi.
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+bigram = Counter()
+for kalimat in korpus:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(token[:-1])
+    bigram.update(zip(token, token[1:]))
+
+def saran(ketikan, banyak=3):
+    v = (["<s>"] + ketikan.split())[-1]
+    calon = [(bigram[(a, w)] / konteks[v], w) for (a, w) in bigram if a == v]
+    calon.sort(key=lambda p: (-p[0], p[1]))
+    return [w for _, w in calon[:banyak]]
+
+for ketikan in ["", "kamu", "saya mau", "kamu suka es"]:
+    print(f"{ketikan!r:15} -> {saran(ketikan)}")
+```
+
+```txt title="Output"
+''              -> ['saya', 'kamu', 'dia']
+'kamu'          -> ['mau', 'suka']
+'saya mau'      -> ['makan', 'minum']
+'kamu suka es'  -> ['teh']
+```
+
+- `(["<s>"] + ketikan.split())[-1]` mengambil kata terakhir yang diketik. Jika belum ada yang diketik, kata terakhirnya `<s>`, sehingga sarannya adalah kata-kata yang sering mengawali pesan.
+- Calon diurutkan dari peluang terbesar, dan menurut abjad jika peluangnya sama, supaya hasilnya selalu sama.
+- `{ketikan!r}` menampilkan string lengkap dengan tanda kutipnya, sehingga ketikan kosong terlihat sebagai `''`.
+
+Keyboard sungguhan bekerja dengan ide yang sama, hanya dengan korpus yang jauh lebih besar dan model yang lebih canggih.
+
+## Trigram dan n yang lebih besar
+
+Model trigram melihat dua kata terakhir. Rumusnya sama, hanya konteksnya dua kata:
+
+```txt
+P(w | u v) = hitungan(u v w) / hitungan(u v)
+```
+
+Supaya kata pertama juga punya dua kata sebelumnya, kalimat diawali **dua** token `<s>`.
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+    "dia mau makan mi goreng",
+    "kamu suka es teh manis",
+]
+
+konteks = Counter()
+trigram = Counter()
+for kalimat in korpus:
+    token = ["<s>", "<s>"] + kalimat.split() + ["</s>"]
+    konteks.update(zip(token, token[1:-1]))
+    trigram.update(zip(token, token[1:], token[2:]))
+
+def peluang(w, u, v):
+    return trigram[(u, v, w)] / konteks[(u, v)]
+
+print(f"P(makan | saya mau) = {peluang('makan', 'saya', 'mau'):.2f}")
+print(f"P(makan | kamu mau) = {peluang('makan', 'kamu', 'mau'):.2f}")
+```
+
+```txt title="Output"
+P(makan | saya mau) = 0.50
+P(makan | kamu mau) = 1.00
+```
+
+Model bigram memberi P(makan | mau) = 0,75 untuk keduanya. Model trigram bisa membedakan: di korpus kita, `saya mau` diikuti `makan` atau `minum`, sedangkan `kamu mau` selalu diikuti `makan`.
+
+| | n kecil (bigram) | n besar (trigram, 4-gram, ...) |
+| --- | --- | --- |
+| Konteks yang dilihat | Pendek | Lebih panjang, tebakan lebih tepat |
+| Hitungan per n-gram | Banyak | Sedikit, banyak n-gram hanya muncul sekali |
+| N-gram yang belum pernah dilihat | Lebih jarang | Sangat sering, peluang 0 di mana-mana |
+| Data yang dibutuhkan | Sedikit | Sangat banyak |
+
+Model n-gram di dunia nyata biasanya memakai n antara 3 dan 5, dilatih dari miliaran kata.
+
+## Kesalahan yang sering terjadi
+
+### Menggabungkan semua kalimat menjadi satu deretan
+
+```python run="python"
+from collections import Counter
+
+korpus = ["saya mau makan", "dia suka teh"]
+
+salah = " ".join(korpus).split()                   # ✗ batas kalimat hilang
+print(list(zip(salah, salah[1:])))
+
+bigram = Counter()
+for kalimat in korpus:                             # ✓ bigram per kalimat
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    bigram.update(zip(token, token[1:]))
+print(sorted(bigram))
+```
+
+```txt title="Output"
+[('saya', 'mau'), ('mau', 'makan'), ('makan', 'dia'), ('dia', 'suka'), ('suka', 'teh')]
+[('<s>', 'dia'), ('<s>', 'saya'), ('dia', 'suka'), ('makan', '</s>'), ('mau', 'makan'), ('saya', 'mau'), ('suka', 'teh'), ('teh', '</s>')]
+```
+
+Jika semua teks digabung, model melihat bigram palsu `makan dia` yang melintasi batas dua pesan, dan tidak pernah melihat bahwa `makan` mengakhiri sebuah pesan. Hitung bigram **per kalimat**, dan tandai awal serta akhirnya dengan `<s>` dan `</s>`.
+
+### Membagi dengan jumlah semua bigram
+
+```python run="python"
+from collections import Counter
+
+token = "<s> saya mau makan </s> <s> saya mau minum </s>".split()
+bigram = Counter(zip(token, token[1:]))
+total = sum(bigram.values())
+
+print(f"{bigram[('mau', 'makan')] / total:.3f}")    # ✗ dibagi semua bigram
+print(f"{bigram[('mau', 'makan')] / token.count('mau'):.3f}")   # ✓ dibagi hitungan 'mau'
+```
+
+```txt title="Output"
+0.111
+0.500
+```
+
+Membagi dengan total semua bigram menghasilkan peluang **munculnya pasangan itu di mana saja**, bukan peluang `makan` setelah `mau`. Peluang bersyarat P(w | v) selalu dibagi hitungan konteksnya, hitungan(v), supaya peluang semua kata setelah `v` berjumlah 1.
+
+### Membandingkan peluang kalimat yang panjangnya berbeda
+
+```python run="python"
+import math
+
+peluang_bigram_a = [0.5, 0.6, 0.7]                  # kalimat 3 bigram
+peluang_bigram_b = [0.5, 0.6, 0.7, 0.9, 0.9, 0.9]   # kalimat 6 bigram, setiap langkah lebih yakin
+
+for nama, daftar in [("a", peluang_bigram_a), ("b", peluang_bigram_b)]:
+    total = sum(math.log(p) for p in daftar)
+    print(f"{nama}: log P = {total:.3f}, rata-rata per bigram = {total / len(daftar):.3f}")
+```
+
+```txt title="Output"
+a: log P = -1.561, rata-rata per bigram = -0.520
+b: log P = -1.877, rata-rata per bigram = -0.313
+```
+
+Setiap kata tambahan mengalikan peluang dengan bilangan kurang dari 1, jadi kalimat yang lebih panjang hampir selalu berpeluang lebih kecil, sewajar apa pun isinya. Untuk membandingkan teks yang panjangnya berbeda, pakai **rata-rata log-peluang per token**. Ukuran yang dibangun dari rata-rata ini, _perplexity_, dibahas di materi berikutnya.
+
+## Rangkuman
+
+- **Model bahasa** memberi peluang pada kalimat, sehingga bisa menebak kata berikutnya dan menilai kalimat mana yang lebih wajar.
+- **Peluang bersyarat** P(w | v) dihitung dari data sebagai hitungan(v w) / hitungan(v). Cara ini disebut **estimasi kemungkinan maksimum** (MLE).
+- **Aturan rantai** memecah peluang kalimat menjadi perkalian peluang setiap kata jika kata-kata sebelumnya diketahui.
+- **Asumsi Markov** menyederhanakannya: bigram hanya melihat 1 kata terakhir, trigram 2 kata terakhir.
+- Token `<s>` dan `</s>` menandai awal dan akhir kalimat, sehingga model bisa menilai kata pertama dan tahu kapan kalimat selesai. Bigram dihitung per kalimat.
+- Satu bigram yang belum pernah dilihat membuat peluang seluruh kalimat menjadi 0.
+- Jumlahkan **log-peluang** alih-alih mengalikan peluang, supaya tidak terjadi _underflow_.
+- Kalimat panjang selalu berpeluang lebih kecil; bandingkan dengan rata-rata log-peluang per token.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan modul-modul sebelumnya. Jika tidak disebutkan lain, setiap kalimat sudah huruf kecil tanpa tanda baca, dipecah dengan `split()`, dan diberi `<s>` di awal serta `</s>` di akhir.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Bigram dengan tanda kalimat">
+  Baca satu kalimat. Tambahkan `<s>` dan `</s>`, lalu tampilkan setiap bigram-nya dalam satu baris, dan terakhir banyak bigram-nya.
+
+  ```txt title="Contoh input"
+  besok kuliah pagi
+  ```
+
+  ```txt title="Contoh output"
+  <s> besok
+  besok kuliah
+  kuliah pagi
+  pagi </s>
+  Banyak bigram: 4
+  ```
+
+  <Pembahasan>
+    Kalimat dengan k kata menjadi k + 2 token setelah diberi tanda, sehingga punya k + 1 bigram.
+
+    ```python run="python" input="besok kuliah pagi"
+    token = ["<s>"] + input().split() + ["</s>"]
+    pasangan = list(zip(token, token[1:]))
+    for v, w in pasangan:
+        print(v, w)
+    print("Banyak bigram:", len(pasangan))
+    ```
+
+    ```txt title="Output"
+    <s> besok
+    besok kuliah
+    kuliah pagi
+    pagi </s>
+    Banyak bigram: 4
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Hitung dengan tangan">
+  Sebuah korpus pesan grup kelas menghasilkan hitungan berikut. Tanpa program, hitung peluang bigram kalimat `<s> kelas libur </s>`.
+
+  | Hitungan | Nilai |
+  | --- | --- |
+  | `<s>` (banyak kalimat) | 20 |
+  | `<s> kelas` | 5 |
+  | `kelas` | 8 |
+  | `kelas libur` | 2 |
+  | `libur` | 4 |
+  | `libur </s>` | 3 |
+
+  <Pembahasan>
+    | Bigram | Peluang |
+    | --- | --- |
+    | `<s>` kelas | 5 / 20 = 0,25 |
+    | kelas libur | 2 / 8 = 0,25 |
+    | libur `</s>` | 3 / 4 = 0,75 |
+
+    Peluang kalimat = 0,25 × 0,25 × 0,75 ≈ 0,0469. Log-peluangnya ln(0,25) + ln(0,25) + ln(0,75) ≈ −1,386 − 1,386 − 0,288 = −3,060.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Kali atau jumlahkan log">
+  Baris pertama berisi `n`, baris kedua berisi `n` peluang dipisah spasi. Tampilkan hasil kali semua peluang, jumlah log-nya (`math.log`), dan `math.exp` dari jumlah log itu. Semua dengan format `.6g`.
+
+  ```txt title="Contoh input"
+  4
+  0.5 0.25 0.8 0.1
+  ```
+
+  ```txt title="Contoh output"
+  kali: 0.01
+  jumlah log: -4.60517
+  exp: 0.01
+  ```
+
+  <Pembahasan>
+    `math.exp(jumlah log)` sama dengan hasil kali, karena log mengubah perkalian menjadi penjumlahan dan `exp` membaliknya. Format `.6g` menampilkan paling banyak 6 angka penting, sehingga galat pembulatan kecil di digit terakhir tidak terlihat.
+
+    ```python run="python" input="4\n0.5 0.25 0.8 0.1"
+    import math
+
+    n = int(input())
+    peluang = [float(x) for x in input().split()]
+
+    kali = 1.0
+    for p in peluang:
+        kali *= p
+    jumlah_log = sum(math.log(p) for p in peluang)
+
+    print(f"kali: {kali:.6g}")
+    print(f"jumlah log: {jumlah_log:.6g}")
+    print(f"exp: {math.exp(jumlah_log):.6g}")
+    ```
+
+    ```txt title="Output"
+    kali: 0.01
+    jumlah log: -4.60517
+    exp: 0.01
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Peluang bigram dari korpus">
+  Baris pertama berisi `n`, lalu `n` baris kalimat, lalu satu baris `v w`. Tampilkan P(w | v) dengan MLE, tiga angka di belakang koma. Jika `v` tidak pernah menjadi konteks, tampilkan `tidak diketahui`.
+
+  ```txt title="Contoh input"
+  4
+  besok kuliah pagi
+  besok libur
+  kuliah pagi dibatalkan
+  besok kuliah siang
+  besok kuliah
+  ```
+
+  ```txt title="Contoh output"
+  0.667
+  ```
+
+  <Pembahasan>
+    `besok` muncul 3 kali sebagai konteks, dan 2 kali diikuti `kuliah`, jadi peluangnya 2/3.
+
+    ```python run="python" input="4\nbesok kuliah pagi\nbesok libur\nkuliah pagi dibatalkan\nbesok kuliah siang\nbesok kuliah"
+    from collections import Counter
+
+    n = int(input())
+    konteks = Counter()
+    bigram = Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+
+    v, w = input().split()
+    if konteks[v] == 0:
+        print("tidak diketahui")
+    else:
+        print(f"{bigram[(v, w)] / konteks[v]:.3f}")
+    ```
+
+    ```txt title="Output"
+    0.667
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Log-peluang kalimat">
+  Baris pertama berisi `n`, lalu `n` baris korpus, lalu `m`, lalu `m` kalimat uji. Untuk setiap kalimat uji, tampilkan log-peluang bigram-nya dengan tiga angka di belakang koma, atau `-inf` jika ada bigram yang tidak pernah muncul.
+
+  ```txt title="Contoh input"
+  3
+  besok kuliah pagi
+  besok libur
+  kuliah pagi dibatalkan
+  2
+  besok kuliah pagi
+  kuliah besok
+  ```
+
+  ```txt title="Contoh output"
+  -1.792
+  -inf
+  ```
+
+  <Pembahasan>
+    Untuk `besok kuliah pagi`: P(besok | `<s>`) = 2/3, P(kuliah | besok) = 1/2, P(pagi | kuliah) = 2/2, P(`</s>` | pagi) = 1/2. Jumlah log-nya ln(2/3) + ln(1/2) + ln(1) + ln(1/2) ≈ −0,405 − 0,693 + 0 − 0,693 = −1,792. Kalimat kedua memuat `kuliah besok`, yang tidak pernah muncul.
+
+    ```python run="python" input="3\nbesok kuliah pagi\nbesok libur\nkuliah pagi dibatalkan\n2\nbesok kuliah pagi\nkuliah besok"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    konteks = Counter()
+    bigram = Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+
+    def log_peluang(token):
+        total = 0.0
+        for v, w in zip(token, token[1:]):
+            if bigram[(v, w)] == 0:
+                return -math.inf
+            total += math.log(bigram[(v, w)] / konteks[v])
+        return total
+
+    m = int(input())
+    for _ in range(m):
+        lp = log_peluang(["<s>"] + input().split() + ["</s>"])
+        print("-inf" if lp == -math.inf else f"{lp:.3f}")
+    ```
+
+    ```txt title="Output"
+    -1.792
+    -inf
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Saran kata keyboard">
+  Baris pertama berisi `n`, lalu `n` baris korpus, lalu satu baris ketikan (boleh kosong). Tampilkan paling banyak tiga saran kata berikutnya berdasarkan kata terakhir ketikan, beserta peluangnya (dua angka di belakang koma). Urutkan dari peluang terbesar, lalu abjad. Jangan sarankan `</s>`. Jika tidak ada saran, tampilkan `-`.
+
+  ```txt title="Contoh input"
+  5
+  otw kampus sekarang
+  otw rumah
+  aku otw kampus
+  aku di rumah
+  otw kampus ya
+  aku otw
+  ```
+
+  ```txt title="Contoh output"
+  kampus 0.75
+  rumah 0.25
+  ```
+
+  <Pembahasan>
+    Kata terakhir ketikan adalah `otw`. Di korpus, `otw` muncul 4 kali sebagai konteks: 3 kali diikuti `kampus` dan sekali `rumah`. Peluang tetap dibagi hitungan(otw) seperti biasa; `</s>` hanya disaring dari daftar saran, karena keyboard tidak menyarankan "akhir pesan".
+
+    ```python run="python" input="5\notw kampus sekarang\notw rumah\naku otw kampus\naku di rumah\notw kampus ya\naku otw"
+    from collections import Counter
+
+    n = int(input())
+    konteks = Counter()
+    bigram = Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+
+    v = (["<s>"] + input().split())[-1]
+    calon = [(bigram[(a, w)] / konteks[v], w) for (a, w) in bigram if a == v and w != "</s>"]
+    calon.sort(key=lambda p: (-p[0], p[1]))
+
+    if not calon:
+        print("-")
+    for p, w in calon[:3]:
+        print(w, f"{p:.2f}")
+    ```
+
+    ```txt title="Output"
+    kampus 0.75
+    rumah 0.25
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Peluang trigram">
+  Baris pertama berisi `n`, lalu `n` baris korpus, lalu satu baris `u v w`. Dengan model trigram (dua `<s>` di awal), tampilkan P(w | u v) dengan tiga angka di belakang koma, lalu P(w | v) dari model bigram untuk pembanding. Tampilkan `tidak diketahui` jika konteksnya tidak pernah muncul.
+
+  ```txt title="Contoh input"
+  4
+  saya mau makan nasi
+  kamu mau minum teh
+  saya mau makan mi
+  kamu mau minum kopi
+  kamu mau minum
+  ```
+
+  ```txt title="Contoh output"
+  trigram: 1.000
+  bigram: 0.500
+  ```
+
+  <Pembahasan>
+    `mau` diikuti `makan` dua kali dan `minum` dua kali, sehingga bigram memberi 0,5. Trigram melihat bahwa `kamu mau` **selalu** diikuti `minum`.
+
+    ```python run="python" input="4\nsaya mau makan nasi\nkamu mau minum teh\nsaya mau makan mi\nkamu mau minum kopi\nkamu mau minum"
+    from collections import Counter
+
+    n = int(input())
+    k3, tri, k2, bi = Counter(), Counter(), Counter(), Counter()
+    for _ in range(n):
+        token = ["<s>", "<s>"] + input().split() + ["</s>"]
+        k3.update(zip(token, token[1:-1]))
+        tri.update(zip(token, token[1:], token[2:]))
+        k2.update(token[1:-1])
+        bi.update(zip(token[1:], token[2:]))
+
+    u, v, w = input().split()
+
+    def tampil(nama, atas, bawah):
+        print(f"{nama}: " + ("tidak diketahui" if bawah == 0 else f"{atas / bawah:.3f}"))
+
+    tampil("trigram", tri[(u, v, w)], k3[(u, v)])
+    tampil("bigram", bi[(v, w)], k2[v])
+    ```
+
+    ```txt title="Output"
+    trigram: 1.000
+    bigram: 0.500
+    ```
+
+    Model bigram memakai token yang sama, tetapi mulai dari `<s>` kedua (`token[1:]`), sehingga setiap kalimat tetap punya tepat satu `<s>` di depannya.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Menyusun ulang kata yang teracak">
+  Baris pertama berisi `n`, lalu `n` baris korpus, lalu satu baris berisi beberapa kata yang urutannya teracak. Coba semua urutan kata itu, lalu tampilkan urutan dengan log-peluang bigram tertinggi beserta log-peluangnya (tiga angka di belakang koma). Jika ada beberapa yang sama tinggi, pilih yang pertama menurut abjad. Jika semua urutan berpeluang 0, tampilkan `tidak ada`.
+
+  ```txt title="Contoh input"
+  4
+  saya mau makan nasi goreng
+  saya suka nasi goreng
+  dia mau makan mi
+  kamu mau minum teh
+  makan mau dia mi
+  ```
+
+  ```txt title="Contoh output"
+  dia mau makan mi
+  -2.485
+  ```
+
+  <Petunjuk>
+    `itertools.permutations(daftar)` menghasilkan semua urutan isi `daftar` sebagai tuple. Simpan pasangan `(log_peluang, kalimat)`, lalu cari yang terbaik.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dari 24 urutan, hanya `dia mau makan mi` yang semua bigram-nya pernah muncul: P(dia | `<s>`) = 1/4, P(mau | dia) = 1, P(makan | mau) = 2/3, P(mi | makan) = 1/2, dan P(`</s>` | mi) = 1. Log-peluangnya ln(1/12) ≈ −2,485.
+
+    Coba ganti input terakhir menjadi `makan mau saya nasi`. Urutan `saya mau makan nasi` terdengar paling wajar, tetapi di korpus `nasi` **selalu** diikuti `goreng`, sehingga P(`</s>` | nasi) = 0 dan program menampilkan `tidak ada`.
+
+    ```python run="python" input="4\nsaya mau makan nasi goreng\nsaya suka nasi goreng\ndia mau makan mi\nkamu mau minum teh\nmakan mau dia mi"
+    import math
+    from collections import Counter
+    from itertools import permutations
+
+    n = int(input())
+    konteks = Counter()
+    bigram = Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        konteks.update(token[:-1])
+        bigram.update(zip(token, token[1:]))
+
+    def log_peluang(token):
+        total = 0.0
+        for v, w in zip(token, token[1:]):
+            if bigram[(v, w)] == 0:
+                return -math.inf
+            total += math.log(bigram[(v, w)] / konteks[v])
+        return total
+
+    calon = []
+    for urutan in permutations(input().split()):
+        kalimat = " ".join(urutan)
+        calon.append((log_peluang(["<s>"] + list(urutan) + ["</s>"]), kalimat))
+
+    terbaik = max(lp for lp, _ in calon)
+    if terbaik == -math.inf:
+        print("tidak ada")
+    else:
+        kalimat = min(k for lp, k in calon if lp == terbaik)
+        print(kalimat)
+        print(f"{terbaik:.3f}")
+    ```
+
+    ```txt title="Output"
+    dia mau makan mi
+    -2.485
+    ```
+
+    Untuk k kata ada k! urutan (4 kata = 24, 10 kata = 3.628.800), jadi mencoba semua urutan hanya cocok untuk kalimat pendek.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Pembuka kalimat favorit">
+  Baca satu paragraf. Pecah menjadi kalimat dengan `re.split(r"(?<=[.!?])\s+", ...)`, ubah ke huruf kecil, dan tokenisasi setiap kalimat dengan `re.findall(r"\w+", ...)`. Tampilkan peluang P(w | `<s>`) untuk setiap kata pembuka kalimat, dari yang terbesar (lalu abjad), dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  Besok kuliah jam 8. Jangan telat ya! Besok juga ada kuis. Kuisnya bab 3? Jangan lupa bawa kalkulator.
+  ```
+
+  ```txt title="Contoh output"
+  besok 0.40
+  jangan 0.40
+  kuisnya 0.20
+  ```
+
+  <Pembahasan>
+    Ada 5 kalimat, sehingga hitungan(`<s>`) = 5. Dua diawali `besok`, dua diawali `jangan`, dan satu diawali `kuisnya`. Pemecah kalimat dari materi [Tokenisasi](/docs/nlp/tokenisasi#memecah-kalimat) memastikan setiap kalimat mendapat `<s>` sendiri.
+
+    ```python run="python" input="Besok kuliah jam 8. Jangan telat ya! Besok juga ada kuis. Kuisnya bab 3? Jangan lupa bawa kalkulator."
+    import re
+    from collections import Counter
+
+    kalimat = re.split(r"(?<=[.!?])\s+", input())
+    pembuka = Counter()
+    for k in kalimat:
+        token = re.findall(r"\w+", k.lower())
+        if token:
+            pembuka[token[0]] += 1
+
+    total = sum(pembuka.values())
+    for kata, jumlah in sorted(pembuka.items(), key=lambda p: (-p[1], p[0])):
+        print(kata, f"{jumlah / total:.2f}")
+    ```
+
+    ```txt title="Output"
+    besok 0.40
+    jangan 0.40
+    kuisnya 0.20
+    ```
+
+    P(w | `<s>`) = hitungan(`<s>` w) / hitungan(`<s>`), dan hitungan(`<s>`) sama dengan banyak kalimat. Karena itu, cukup hitung kata pertama setiap kalimat lalu bagi dengan totalnya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Seberapa sering keyboard menebak benar?">
+  Baris pertama berisi `n`, lalu `n` baris korpus latih, lalu `m`, lalu `m` baris kalimat uji. Untuk setiap posisi di kalimat uji (termasuk kata pertama dan `</s>`), model menebak satu kata berikutnya: kata dengan peluang bigram tertinggi setelah kata sebelumnya (abjad jika sama). Jika kata sebelumnya tidak pernah menjadi konteks, tebakannya dianggap salah. Tampilkan banyak tebakan benar, banyak tebakan, dan persentasenya (satu angka di belakang koma).
+
+  ```txt title="Contoh input"
+  4
+  saya mau makan
+  saya mau minum
+  kamu mau makan
+  dia suka teh
+  2
+  saya mau makan
+  kamu suka teh
+  ```
+
+  ```txt title="Contoh output"
+  Benar 6 dari 8 (75.0%)
+  ```
+
+  <Pembahasan>
+    Tebakan terbaik untuk setiap konteks dihitung sekali di awal. Jejak untuk kalimat uji:
+
+    | Konteks | Tebakan | Sebenarnya | Benar? |
+    | --- | --- | --- | --- |
+    | `<s>` | saya | saya | ✓ |
+    | saya | mau | mau | ✓ |
+    | mau | makan | makan | ✓ |
+    | makan | `</s>` | `</s>` | ✓ |
+    | `<s>` | saya | kamu | ✗ |
+    | kamu | mau | suka | ✗ |
+    | suka | teh | teh | ✓ |
+    | teh | `</s>` | `</s>` | ✓ |
+
+    Hanya dua tebakan yang salah, keduanya di kalimat kedua: model menebak `saya` karena itu pembuka yang paling sering, dan menebak `mau` setelah `kamu`. Hasilnya 6 benar dari 8 tebakan.
+
+    ```python run="python" input="4\nsaya mau makan\nsaya mau minum\nkamu mau makan\ndia suka teh\n2\nsaya mau makan\nkamu suka teh"
+    from collections import Counter
+
+    n = int(input())
+    bigram = Counter()
+    for _ in range(n):
+        token = ["<s>"] + input().split() + ["</s>"]
+        bigram.update(zip(token, token[1:]))
+
+    tebakan = {}
+    for (v, w), jumlah in sorted(bigram.items()):
+        if v not in tebakan or jumlah > bigram[(v, tebakan[v])]:
+            tebakan[v] = w
+
+    benar = total = 0
+    m = int(input())
+    for _ in range(m):
+        token = ["<s>"] + input().split() + ["</s>"]
+        for v, w in zip(token, token[1:]):
+            total += 1
+            if tebakan.get(v) == w:
+                benar += 1
+
+    print(f"Benar {benar} dari {total} ({benar / total * 100:.1f}%)")
+    ```
+
+    ```txt title="Output"
+    Benar 6 dari 8 (75.0%)
+    ```
+
+    Membandingkan hitungan bigram sama dengan membandingkan peluangnya, karena semua calon kata setelah `v` dibagi bilangan yang sama, hitungan(v). Bigram diperiksa dalam urutan abjad, dan tebakan hanya diganti jika hitungannya **lebih besar**, sehingga jika ada yang sama, kata yang pertama menurut abjad yang bertahan.
+  </Pembahasan>
+</Soal>
