@@ -900,7 +900,9 @@ else:
 
 DFS dari 1 menelusuri 1 → 2 → 4 → 5, lalu simpul selesai dengan urutan 5, 4, 2, 1. DFS berikutnya dimulai dari 3, yang langsung selesai karena tetangganya (4) sudah selesai. Catatan selesai `5 4 2 1 3` dibalik menjadi `3 1 2 4 5`. Waktunya tetap O(n + m), sama dengan DFS biasa.
 
-Sebuah DAG biasanya punya lebih dari satu urutan topologis. `1 3 2 4 5` juga benar untuk graph ini. Urutan yang dihasilkan bergantung pada urutan simpul awal dan urutan tetangga. Cara lain menyusun urutan topologis adalah dengan mengambil simpul berderajat masuk 0 satu per satu memakai queue, yang dikenal sebagai algoritma Kahn.
+Sebuah DAG biasanya punya lebih dari satu urutan topologis. `1 3 2 4 5` juga benar untuk graph ini. Urutan yang dihasilkan bergantung pada urutan simpul awal dan urutan tetangga.
+
+Cara lain menyusun urutan topologis adalah dengan mengambil simpul berderajat masuk 0 satu per satu memakai queue, yang dikenal sebagai algoritma Kahn. Cara ini dicoba di [Soal 9](#soal-9).
 
 ## Kompleksitas DFS
 
@@ -1972,19 +1974,22 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Pembahasan>
 </Soal>
 
-<Soal no={9} level="sulit" judul="Siklus di graph berarah">
-  Baca sebuah graph **berarah** (baris `u v` berarti panah dari `u` ke `v`). Tampilkan `YA` jika graph itu punya siklus berarah, yaitu jalur yang mengikuti arah panah dan kembali ke simpul awalnya, atau `TIDAK` jika tidak ada.
+<Soal no={9} level="sulit" judul="Urutan kuliah dengan nomor terkecil">
+  Sebuah program studi punya `n` mata kuliah bernomor 1 sampai `n` dan `m` aturan prasyarat. Baris `u v` berarti `u` harus diambil sebelum `v`. Mahasiswa mengambil mata kuliah satu per satu. Setiap kali ada beberapa mata kuliah yang semua prasyaratnya sudah diambil, ia memilih yang **nomornya terkecil**.
+
+  Tampilkan urutan pengambilannya dipisah spasi, atau `Ada siklus` jika prasyaratnya melingkar sehingga tidak semua mata kuliah bisa diambil. Format input: baris pertama berisi `n` dan `m` (1 ≤ n ≤ 100.000, 0 ≤ m ≤ 200.000), lalu `m` baris `u v`.
 
   ```txt title="Contoh input"
-  4 4
-  1 2
-  1 3
+  6 5
+  3 1
   3 2
+  1 4
   2 4
+  5 6
   ```
 
   ```txt title="Contoh output"
-  TIDAK
+  3 1 2 4 5 6
   ```
 
   ```txt title="Contoh input 2"
@@ -1996,104 +2001,104 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   ```txt title="Contoh output 2"
-  YA
+  Ada siklus
   ```
 
   <Petunjuk>
-    Cara untuk graph tak berarah ("ketemu simpul yang sudah dikunjungi berarti siklus") memberi jawaban salah pada contoh 1. Bedakan tiga keadaan simpul: **belum dikunjungi**, **sedang ditelusuri** (pemanggilannya masih di call stack), dan **selesai**. Siklus hanya ada jika DFS tiba di simpul yang sedang ditelusuri.
+    Ini algoritma Kahn yang disebut di akhir bagian [Urutan topologis](#urutan-topologis). Hitung derajat masuk setiap simpul, yaitu banyak prasyaratnya yang belum diambil. Simpul berderajat masuk 0 siap diambil. Agar yang terkecil selalu diambil lebih dulu, simpan simpul yang siap di [min-heap](/docs/cpp/heap-dan-priority-queue).
   </Petunjuk>
 
   <Pembahasan>
-    Pada contoh 1, DFS dari 1 menelusuri 1 → 2 → 4, lalu mundur. Saat kemudian menelusuri 1 → 3 → 2, simpul 2 sudah dikunjungi. Namun 2 sudah **selesai**, dan dari 2 tidak ada jalan kembali ke 3, jadi ini bukan siklus. Hanya dua jalan berbeda yang bertemu di simpul yang sama.
+    Pada contoh 1, yang siap di awal hanya 3 dan 5, jadi 3 diambil. Setelah itu 1 dan 2 kehilangan prasyarat terakhirnya, sehingga yang siap menjadi 1, 2, dan 5. Mahasiswa mengambil 1, lalu 2. Kini 4 juga siap, dan karena 4 < 5, urutannya berlanjut 4, 5, lalu 6.
 
-    Simpul yang **sedang ditelusuri** adalah simpul di call stack, yaitu jalur dari simpul awal ke simpul sekarang. Jika dari `u` ada panah ke simpul seperti itu, panah tersebut menutup jalur menjadi lingkaran. Pada contoh 2, saat DFS berada di 4 (call stack 1 → 2 → 3 → 4), panah 4 → 2 menuju simpul yang masih sedang ditelusuri, sehingga ada siklus 2 → 3 → 4 → 2.
+    Setiap kali sebuah simpul diambil, derajat masuk semua tetangganya berkurang satu. Tetangga yang derajat masuknya menjadi 0 masuk ke heap. Simpul di dalam siklus tidak pernah mencapai derajat masuk 0, karena setiap simpul di siklus menunggu simpul sebelumnya di siklus yang sama. Jadi jika banyak simpul yang diambil kurang dari `n`, pasti ada siklus. Pada contoh 2, hanya 1 yang pernah siap.
 
-    Status diberi nilai 0 (belum), 1 (sedang), atau 2 (selesai). Sebuah simpul berubah dari 1 menjadi 2 tepat sebelum pemanggilannya selesai, yaitu saat ia keluar dari call stack. DFS harus dicoba dari setiap simpul yang masih berstatus 0, karena siklus bisa saja tidak terjangkau dari simpul 1.
-
-    ```cpp tab="C++" input="4 4\n1 2\n1 3\n3 2\n2 4"
+    ```cpp tab="C++" input="6 5\n3 1\n3 2\n1 4\n2 4\n5 6"
+    #include <functional>
     #include <iostream>
+    #include <queue>
     #include <vector>
     using namespace std;
-
-    // status: 0 = belum dikunjungi, 1 = sedang ditelusuri, 2 = selesai
-    bool adaSiklus(int u, const vector<vector<int>>& adj, vector<int>& status) {
-        if (status[u] == 1) {
-            return true;                     // kasus dasar: kembali ke simpul di call stack
-        }
-        if (status[u] == 2) {
-            return false;                    // kasus dasar: sudah tuntas diperiksa
-        }
-        status[u] = 1;
-        for (int v : adj[u]) {
-            if (adaSiklus(v, adj, status)) {
-                return true;
-            }
-        }
-        status[u] = 2;                       // keluar dari call stack
-        return false;
-    }
 
     int main() {
         int n, m;
         cin >> n >> m;
         vector<vector<int>> adj(n + 1);
+        vector<int> masuk(n + 1, 0);                 // derajat masuk setiap simpul
         for (int i = 0; i < m; i++) {
             int u, v;
             cin >> u >> v;
             adj[u].push_back(v);
+            masuk[v]++;
         }
 
-        vector<int> status(n + 1, 0);
-        bool siklus = false;
+        // min-heap: simpul siap diambil, nomor terkecil di atas
+        priority_queue<int, vector<int>, greater<int>> siap;
         for (int u = 1; u <= n; u++) {
-            if (status[u] == 0 && adaSiklus(u, adj, status)) {
-                siklus = true;
-                break;
+            if (masuk[u] == 0) {
+                siap.push(u);
             }
         }
 
-        if (siklus) {
-            cout << "YA" << endl;
+        vector<int> urutan;
+        while (!siap.empty()) {
+            int u = siap.top();
+            siap.pop();
+            urutan.push_back(u);
+            for (int v : adj[u]) {
+                masuk[v]--;                          // satu prasyarat v sudah diambil
+                if (masuk[v] == 0) {
+                    siap.push(v);
+                }
+            }
+        }
+
+        if ((int)urutan.size() < n) {
+            cout << "Ada siklus" << endl;            // simpul di siklus tidak pernah siap
         } else {
-            cout << "TIDAK" << endl;
+            for (int i = 0; i < n; i++) {
+                cout << urutan[i];
+                if (i < n - 1) {
+                    cout << " ";
+                }
+            }
+            cout << endl;
         }
         return 0;
     }
     ```
 
     ```python tab="Python"
-    # status: 0 = belum dikunjungi, 1 = sedang ditelusuri, 2 = selesai
-    def ada_siklus(u, adj, status):
-        if status[u] == 1:
-            return True                      # kasus dasar: kembali ke simpul di call stack
-        if status[u] == 2:
-            return False                     # kasus dasar: sudah tuntas diperiksa
-        status[u] = 1
-        for v in adj[u]:
-            if ada_siklus(v, adj, status):
-                return True
-        status[u] = 2                        # keluar dari call stack
-        return False
-
+    import heapq
 
     n, m = map(int, input().split())
     adj = [[] for _ in range(n + 1)]
+    masuk = [0] * (n + 1)                        # derajat masuk setiap simpul
     for _ in range(m):
         u, v = map(int, input().split())
         adj[u].append(v)
+        masuk[v] += 1
 
-    status = [0] * (n + 1)
-    siklus = False
-    for u in range(1, n + 1):
-        if status[u] == 0 and ada_siklus(u, adj, status):
-            siklus = True
-            break
+    # min-heap: simpul siap diambil, nomor terkecil di depan
+    siap = [u for u in range(1, n + 1) if masuk[u] == 0]
+    heapq.heapify(siap)
 
-    if siklus:
-        print("YA")
+    urutan = []
+    while siap:
+        u = heapq.heappop(siap)
+        urutan.append(u)
+        for v in adj[u]:
+            masuk[v] -= 1                        # satu prasyarat v sudah diambil
+            if masuk[v] == 0:
+                heapq.heappush(siap, v)
+
+    if len(urutan) < n:
+        print("Ada siklus")                      # simpul di siklus tidak pernah siap
     else:
-        print("TIDAK")
+        print(" ".join(map(str, urutan)))
     ```
+
+    Urutan ini berbeda dengan hasil DFS di bagian Urutan topologis, tetapi keduanya sah. Setiap simpul masuk dan keluar heap sekali, jadi waktunya O((n + m) log n).
   </Pembahasan>
 </Soal>
 
