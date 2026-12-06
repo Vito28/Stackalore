@@ -159,6 +159,8 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | matriks dokumen-term | document-term matrix |
 | jarang (matriks) | sparse |
 | frekuensi term / frekuensi dokumen | term frequency / document frequency |
+| IDF (tetap disingkat) | inverse document frequency |
+| normalisasi panjang vektor | length (L2) normalization |
 | kemiripan kosinus | cosine similarity |
 | model bahasa | language model |
 | analisis sentimen | sentiment analysis |

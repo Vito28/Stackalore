@@ -1,5 +1,5 @@
 {
   "title": "Representasi Teks",
   "icon": "Binary",
-  "pages": ["bag-of-words"]
+  "pages": ["bag-of-words", "tf-idf"]
 }
