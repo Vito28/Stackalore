@@ -1,5 +1,8 @@
 {
   "title": "Topik dan Lanjutan",
   "icon": "Layers",
-  "pages": ["topic-modeling"]
+  "pages": [
+    "topic-modeling",
+    "menuju-transformer"
+  ]
 }

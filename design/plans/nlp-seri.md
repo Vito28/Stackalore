@@ -37,7 +37,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | 15 | Pelabelan Urutan `(pelabelan-urutan)` | `pos-tagging-dan-ner` | POS Tagging dan NER | Kelas kata, tag set, ambiguitas, label BIO, entitas di teks Indonesia, baseline kamus | selesai |
 | 16 | | `hmm-dan-viterbi` | HMM dan Viterbi | Peluang transisi dan emisi, tabel Viterbi, backpointer (kandidat visualisasi) | selesai |
 | 17 | Topik dan Lanjutan `(topik-dan-lanjutan)` | `topic-modeling` | Topic Modeling | Klasterisasi dokumen, LDA dengan scikit-learn, membaca topik, NMF sebagai pembanding | selesai |
-| 18 | | `menuju-transformer` | Menuju Transformer | Keterbatasan BoW dan n-gram, embedding kontekstual, intuisi attention, tokenisasi subkata (BPE) | rencana |
+| 18 | | `menuju-transformer` | Menuju Transformer | Keterbatasan BoW dan n-gram, embedding kontekstual, intuisi attention, tokenisasi subkata (BPE) | selesai |
 
 ## Visualisasi yang direncanakan
 

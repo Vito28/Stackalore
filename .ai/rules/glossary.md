@@ -259,6 +259,14 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | LDA (tetap disingkat) | latent Dirichlet allocation |
 | NMF (tetap disingkat) | non-negative matrix factorization |
 | galat rekonstruksi / titik siku | reconstruction error / elbow |
+| subkata / tokenisasi subkata | subword / subword tokenization |
+| BPE (tetap disingkat) / aturan penggabungan | byte-pair encoding / merge |
+| penanda akhir kata | end-of-word marker |
+| embedding kontekstual | contextual embedding |
+| attention (tetap Inggris, ditulis biasa) / mekanisme perhatian | attention mechanism |
+| softmax, query, key, value (tetap Inggris, ditulis biasa) | softmax, query, key, value |
+| embedding posisi | positional embedding |
+| model bahasa besar | large language model (LLM) |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
