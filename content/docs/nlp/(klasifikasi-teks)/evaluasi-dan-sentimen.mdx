@@ -546,6 +546,8 @@ dengan penandaan akurasi=91.7% F1(neg)=0.923
 
 Fungsi `tandai_negasi` kali ini ditulis lebih ringkas dengan ekspresi `a if syarat else b` di dalam comprehension, tetapi hasilnya sama dengan versi sebelumnya. Penandaan harus diterapkan pada data latih **dan** data uji dengan fungsi yang sama.
 
+Tiga dari empat kesalahan hilang. `tidak_bagus` pernah muncul di ulasan negatif latih, jadi kini menjadi bukti negatif. `tidak_cepat` dan `tidak_kecewa` tidak pernah muncul di data latih sehingga diabaikan, tetapi itu pun membantu: `cepat` dan `kecewa`, yang tadinya menyesatkan, tidak lagi dihitung. "kualitas tidak oke" masih salah: setelah `tidak_oke` diabaikan, yang tersisa hanya `kualitas` dan `tidak`, dan bukti keduanya kebetulan sedikit condong ke `pos`. Penandaan paling membantu untuk pasangan negasi yang sering muncul di data latih.
+
 <Callout type="info" title="Sampai tanda baca berikutnya">
   Versi yang lebih umum menandai **semua** kata sesudah kata negasi sampai tanda baca berikutnya, misalnya "tidak suka warnanya, tapi" menandai `suka` dan `warnanya`. Untuk ulasan pendek tanpa tanda baca seperti contoh kita, versi itu menandai terlalu banyak kata, jadi kita memakai jendela satu kata.
 </Callout>
