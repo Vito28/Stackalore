@@ -29,7 +29,7 @@ sumber:
 
 Di [Memahami Data](/docs/machine-learning/memahami-data) kita menemukan masalah di dataset: nilai hilang, kolom teks, dan kolom yang skalanya jauh berbeda. Sekarang kita memperbaikinya. Di [alur CRISP-DM](/docs/machine-learning/alur-proyek-machine-learning), tahap ini disebut **persiapan data** (_data preparation_), dan biasanya memakan waktu paling banyak dalam sebuah proyek.
 
-Kenapa perlu? Coba latih model pada data pelamar beasiswa yang masih mentah:
+Kenapa perlu? Coba latih model pada data pelamar beasiswa yang masih mentah. Modelnya, `LogisticRegression`, adalah model klasifikasi yang baru dibahas di [Regresi Logistik](/docs/machine-learning/regresi-logistik); untuk sekarang anggap saja kotak hitam yang menebak diterima atau tidak.
 
 ```python run="python" check="skip"
 import pandas as pd
@@ -48,7 +48,7 @@ model = LogisticRegression().fit(X, y)
 # ValueError: could not convert string to float: 'Medan'
 ```
 
-Model di scikit-learn menghitung dengan angka, jadi teks `"Medan"` tidak bisa diterimanya. Jika kolom `kota` dibuang, muncul error berikutnya: `Input X contains NaN`, karena IPK pelamar ketiga kosong. Bahkan setelah keduanya beres, masih ada masalah yang tidak memunculkan error: IPK bernilai 2 sampai 4, sedangkan penghasilan bernilai 2 sampai 12. Model yang menghitung jarak atau memakai penurunan gradien akan lebih "memperhatikan" kolom yang angkanya besar.
+Model di scikit-learn menghitung dengan angka, jadi teks `"Medan"` tidak bisa diterimanya. Jika kolom `kota` dibuang, muncul error berikutnya: `Input X contains NaN`, karena IPK pelamar ketiga kosong. Bahkan setelah keduanya beres, masih ada masalah yang tidak memunculkan error: IPK bernilai 2 sampai 4, sedangkan penghasilan bernilai 2 sampai 12. Model yang menghitung jarak akan lebih "memperhatikan" kolom yang angkanya besar, dan sebagian model lain jadi lambat atau kurang adil dilatih (lihat [Kapan scaling perlu?](#kapan-scaling-perlu)).
 
 Jadi data mentah harus melewati beberapa langkah sebelum sampai ke model:
 
@@ -128,7 +128,7 @@ print(np.round(pengisi.transform(uji).ravel(), 2))
 [3.35 3.4 ]
 ```
 
-`fit` menghitung rata-rata IPK data latih, yaitu (3,6 + 2,9 + 3,8 + 3,1) / 4 = 3,35, lalu menyimpannya di atribut `statistics_`. `transform` memakai angka yang tersimpan itu untuk mengisi nilai kosong. Perhatikan baris terakhir: nilai kosong di data uji juga diisi 3,35, bukan rata-rata yang ikut menghitung 3,4 milik data uji. `transform` selalu menghasilkan array NumPy 2D (baris × kolom); `ravel()` hanya meratakannya menjadi 1D agar ringkas ditampilkan.
+`fit` menghitung rata-rata IPK data latih, yaitu (3,6 + 2,9 + 3,8 + 3,1) / 4 = 3,35, lalu menyimpannya di atribut `statistics_`. `transform` memakai angka yang tersimpan itu untuk mengisi nilai kosong. Perhatikan baris terakhir: nilai kosong di data uji juga diisi 3,35, bukan rata-rata yang ikut menghitung 3,4 milik data uji. `transform` milik `SimpleImputer` menghasilkan array NumPy 2D (baris × kolom); `ravel()` hanya meratakannya menjadi 1D agar ringkas ditampilkan.
 
 | Method | Yang terjadi | Dipanggil pada |
 | --- | --- | --- |
@@ -232,7 +232,7 @@ print(pd.DataFrame(encoder.transform(uji), columns=nama_kolom))
 
 `fit` mempelajari daftar kategori dari data latih (diurutkan menurut abjad), dan `get_feature_names_out()` memberi nama kolom hasilnya. Kedua argumen penting:
 
-- `sparse_output=False` meminta hasil berupa array biasa. Bawaannya adalah _sparse matrix_, format hemat memori untuk tabel yang hampir semuanya 0, yang tidak bisa dicetak serapi array biasa.
+- `sparse_output=False` meminta hasil berupa array biasa. Bawaannya adalah sparse matrix, format hemat memori untuk tabel yang hampir semuanya 0, yang tidak bisa dicetak serapi array biasa.
 - `handle_unknown="ignore"` mengatur kategori yang **tidak ada di data latih**. Padang tidak pernah muncul saat `fit`, jadi barisnya diisi 0 semua. Tanpa argumen ini, `transform` gagal dengan error.
 
 ### Kategori yang berurutan: `OrdinalEncoder`
@@ -367,8 +367,10 @@ Kadar alkohol bernilai belasan, sedangkan `proline` bernilai ratusan sampai ribu
 | Perlu scaling | Tidak perlu scaling |
 | --- | --- |
 | Model berbasis jarak: kNN, k-means | Model berbasis pohon: decision tree, random forest, gradient boosting |
-| Model yang dilatih dengan penurunan gradien: regresi logistik, jaringan saraf | |
+| Model yang dilatih dengan cara berbasis gradien atau diberi denda untuk bobot besar (regularisasi): regresi logistik, jaringan saraf | |
 | SVM, PCA | |
+
+Sebagian besar nama di tabel ini, seperti k-means, random forest, SVM, dan PCA, baru dibahas di modul-modul berikutnya. Untuk sekarang, cukup ingat polanya: model yang memakai jarak atau besar angka secara langsung butuh scaling, sedangkan model pohon tidak.
 
 Jika ragu, scaling hampir tidak pernah merugikan. Karena itu banyak praktisi selalu memasangnya untuk fitur angka.
 
@@ -435,7 +437,7 @@ print(np.round(np.log1p(harga), 2))
 [0.   2.3  4.61 6.91 9.21]
 ```
 
-Setiap kali nilai `1 + x` menjadi 10 kali lipat, hasil log hanya bertambah sekitar 2,3. Jarak antara 1 juta dan 10 juta menjadi hampir sama dengan jarak antara 100 juta dan 1 miliar. `np.log1p(x)` menghitung `log(1 + x)`, sehingga nilai 0 tetap aman (log dari 0 tidak terdefinisi).
+Setiap kali nilai `1 + x` menjadi 10 kali lipat, hasil log hanya bertambah sekitar 2,3. `np.log1p(x)` menghitung `log(1 + x)`, sehingga nilai 0 tetap aman (log dari 0 tidak terdefinisi). Untuk nilai yang jauh lebih besar dari 1, `+ 1` itu hampir tidak berpengaruh: jika harga ditulis dalam rupiah, jarak antara 1 juta dan 10 juta menjadi hampir sama dengan jarak antara 100 juta dan 1 miliar.
 
 ## Kebocoran data
 
@@ -487,7 +489,7 @@ from sklearn.model_selection import train_test_split
 X, y = make_classification(n_samples=300, n_features=5, n_informative=3, random_state=42)
 rng = np.random.default_rng(42)
 dana_cair = y * rng.uniform(5, 10, 300)  # 0 untuk yang ditolak
-X_bocor = np.column_stack([X, dana_cair])
+X_bocor = np.column_stack([X, dana_cair])  # tempel dana_cair sebagai kolom terakhir
 
 for nama, data in [("tanpa dana_cair", X), ("dengan dana_cair", X_bocor)]:
     X_latih, X_uji, y_latih, y_uji = train_test_split(
@@ -527,7 +529,7 @@ Melakukan semuanya dengan tangan berarti memanggil `fit_transform` dan `transfor
   { label: 'Diterima / tidak' },
 ]} />
 
-Data berikut dibuat dengan angka acak agar cukup banyak (240 pelamar), lengkap dengan nilai kosong di `ipk` dan `kota`.
+Data berikut dibuat dengan angka acak agar cukup banyak (240 pelamar), lengkap dengan nilai kosong di `ipk` dan `kota`. Bagian pembuat data memakai beberapa fungsi acak NumPy yang belum dibahas; kamu boleh melewatinya dan mulai membaca dari langkah 1.
 
 ```python run="python"
 import numpy as np
@@ -612,9 +614,9 @@ Nama fitur hasil `get_feature_names_out()` diberi awalan nama langkahnya (`angka
   Setelah dibungkus, `model` diperlakukan seperti model biasa: `fit` pada data latih, lalu `predict` atau `score` pada data apa pun. Data mentah langsung masuk, termasuk teks dan nilai kosong.
 </Callout>
 
-### Pipeline mencegah kebocoran dengan sendirinya
+### Pipeline mencegah kebocoran dari langkah persiapan
 
-Karena `fit` hanya pernah dipanggil dengan `X_latih`, setiap angka yang dipelajari pasti berasal dari data latih. Kita bisa memeriksanya, sekaligus memakai model untuk dua pelamar baru. Kali ini modelnya diganti `KNeighborsClassifier`; langkah persiapannya tidak perlu diubah sama sekali.
+Karena `fit` hanya pernah dipanggil dengan `X_latih`, setiap angka yang dipelajari pasti berasal dari data latih. Fitur yang mengandung jawaban, seperti `dana_cair`, tetap harus dibuang sendiri; Pipeline tidak bisa mengenalinya. Kita bisa memeriksanya, sekaligus memakai model untuk dua pelamar baru. Kali ini modelnya diganti `KNeighborsClassifier`; langkah persiapannya tidak perlu diubah sama sekali.
 
 ```python run="python"
 import numpy as np
@@ -876,7 +878,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
     | --- | --- | --- |
     | 1 | Ya | kNN menghitung jarak. Selisih penghasilan jutaan rupiah akan menenggelamkan selisih IPK yang hanya 0 sampai 2 |
     | 2 | Tidak | Decision tree bertanya pada satu fitur sekaligus ("penghasilan lebih dari X?"). Scaling tidak mengubah urutan nilai, jadi pertanyaannya tetap sama |
-    | 3 | Ya | Regresi logistik dilatih dengan penurunan gradien, yang bekerja lebih baik jika fitur berskala sebanding |
+    | 3 | Ya | Regresi logistik di scikit-learn dilatih langkah demi langkah dengan cara berbasis gradien dan diberi denda kecil untuk bobot besar. Pelatihannya lebih cepat, dan dendanya lebih adil, jika fitur berskala sebanding |
     | 4 | Biasanya tidak wajib | Ketiganya sudah berada di skala yang sama (0–100). Scaling tetap boleh dan tidak merugikan |
   </Pembahasan>
 </Soal>
@@ -896,7 +898,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
   ```
 
   <Pembahasan>
-    Scaler mempelajari min = 50 dan max = 90 dari data latih. Untuk 45: (45 − 50) / 40 = −0,125; untuk 100: (100 − 50) / 40 = 1,25. Rentang 0–1 hanya dijamin untuk data latih. Data uji boleh berada di luar rentang itu, dan **memang harus** dibiarkan begitu: memakai min dan max data uji berarti kebocoran data. Jika model butuh batas tegas, `MinMaxScaler(clip=True)` memotong hasilnya ke 0–1.
+    Scaler mempelajari min = 50 dan max = 90 dari data latih. Untuk 45: (45 − 50) / 40 = −0,125; untuk 100: (100 − 50) / 40 = 1,25. Rentang 0–1 hanya dijamin untuk data latih. Data uji boleh berada di luar rentang itu, dan **memang harus** dibiarkan begitu: memakai min dan max data uji berarti kebocoran data.
+
+    Jika model butuh batas tegas, `MinMaxScaler(clip=True)` memotong hasilnya ke 0–1.
 
     ```python run="python"
     import numpy as np
@@ -1113,7 +1117,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
   </Petunjuk>
 
   <Pembahasan>
-    Korelasi `denda` dengan `gagal_bayar` jauh lebih tinggi dari fitur lain, dan dengan `denda` akurasinya hampir sempurna (0,99). Itu tanda bahaya. Denda keterlambatan baru ada **setelah** peminjam terlambat membayar, padahal model dipakai saat pinjaman diajukan, ketika denda setiap peminjam masih 0. Fitur itu harus dibuang. Akurasi tanpa `denda` lebih rendah, tetapi itulah gambaran jujur kemampuan model.
+    Korelasi `denda` dengan `gagal_bayar` jauh lebih tinggi dari fitur lain, dan dengan `denda` akurasinya hampir sempurna (0,99). Itu tanda bahaya. Denda keterlambatan baru ada **setelah** peminjam terlambat membayar, padahal model dipakai saat pinjaman diajukan, ketika denda setiap peminjam masih 0.
+
+    Fitur itu harus dibuang. Akurasi tanpa `denda` lebih rendah, tetapi itulah gambaran jujur kemampuan model.
 
     ```python run="python"
     import numpy as np
