@@ -74,7 +74,9 @@ harga (juta rupiah)
            40       60       80       100      120   luas (m²)
 ```
 
-Titik-titiknya tidak tepat segaris. Rumah 60 m² lebih mahal dari yang "seharusnya", mungkin karena letaknya di pinggir jalan besar. Tetapi polanya jelas naik. Seorang teman bertanya: "Rumah 80 m² kira-kira berapa harganya?" Untuk menjawabnya, kita butuh satu garis yang mewakili semua titik. Masalahnya, ada tak terhingga banyaknya garis yang bisa ditarik. **Garis mana yang paling cocok?**
+Titik-titiknya tidak tepat segaris. Rumah 60 m² lebih mahal dari yang "seharusnya", mungkin karena letaknya di pinggir jalan besar. Tetapi polanya jelas naik.
+
+Seorang teman bertanya: "Rumah 80 m² kira-kira berapa harganya?" Untuk menjawabnya, kita butuh satu garis yang mewakili semua titik. Masalahnya, ada tak terhingga banyaknya garis yang bisa ditarik. **Garis mana yang paling cocok?**
 
 Menebak angka seperti ini adalah tugas **regresi**. Model yang memakai garis lurus untuk menebaknya disebut **regresi linear** (_linear regression_).
 
@@ -402,7 +404,9 @@ Sendirian, setiap kamar tambahan seolah bernilai 260 juta. Itu karena rumah deng
 
 ### Satuan menentukan besar koefisien
 
-Dari ketiga koefisien, kamar (35,96) paling besar dan luas (8,14) paling kecil. Apakah kamar fitur yang paling penting? Belum tentu. Koefisien punya satuan: luas dalam "juta per m²", kamar dalam "juta per kamar". Menambah 1 kamar adalah perubahan besar, sedangkan menambah 1 m² hampir tidak terasa. Coba ganti satuan jarak dari kilometer ke meter:
+Dari ketiga koefisien, kamar (35,96) paling besar dan luas (8,14) paling kecil. Apakah kamar fitur yang paling penting? Belum tentu.
+
+Koefisien punya satuan: luas dalam "juta per m²", kamar dalam "juta per kamar". Menambah 1 kamar adalah perubahan besar, sedangkan menambah 1 m² hampir tidak terasa. Coba ganti satuan jarak dari kilometer ke meter:
 
 ```python run="python"
 import pandas as pd
@@ -546,7 +550,9 @@ s5     695.8
 dtype: float64
 ```
 
-Untuk model regresi, `score` tidak menghitung akurasi, melainkan **R²** (dibaca "R kuadrat"). Untuk sekarang cukup pegang dua patokan: semakin dekat ke 1 semakin baik, dan 0 berarti tidak lebih baik dari selalu menebak rata-rata. Baseline mendapat sekitar 0 (sedikit negatif, karena rata-rata data latih tidak persis sama dengan rata-rata data uji), sedangkan model mendapat 0,485 di data uji. Model jelas belajar sesuatu dari fitur, walaupun masih jauh dari sempurna. Cara menghitung dan membaca R² dibahas di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi).
+Untuk model regresi, `score` tidak menghitung akurasi, melainkan **R²** (dibaca "R kuadrat"). Untuk sekarang cukup pegang dua patokan: semakin dekat ke 1 semakin baik, dan 0 berarti tidak lebih baik dari selalu menebak rata-rata.
+
+Baseline mendapat sekitar 0 (sedikit negatif, karena rata-rata data latih tidak persis sama dengan rata-rata data uji), sedangkan model mendapat 0,485 di data uji. Model jelas belajar sesuatu dari fitur, walaupun masih jauh dari sempurna. Cara menghitung dan membaca R² dibahas di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi).
 
 Karena semua fitur sudah berskala sama, koefisiennya bisa dibandingkan lebih adil daripada di data rumah: `bmi` (indeks massa tubuh) dan `s5` termasuk yang paling berpengaruh ke arah naik.
 
@@ -596,7 +602,9 @@ print(dengan_luas.coef_.round(1).tolist())  # ✓ pengaruh AC hampir hilang
 [8.9, 3.0]
 ```
 
-Koefisien 259,1 bukan berarti memasang satu AC menaikkan harga rumah 259 juta. Rumah besar punya lebih banyak AC **dan** lebih mahal; AC hanya ikut naik bersama luas. Begitu luas masuk ke model, koefisien AC tinggal 3 juta. Koefisien regresi menjelaskan bagaimana tebakan berubah mengikuti fitur di data yang ada, seperti [korelasi](/docs/machine-learning/matematika-untuk-ml#korelasi-apakah-dua-kolom-bergerak-bersama), bukan apa yang akan terjadi jika kita mengubah fitur itu di dunia nyata. Bahkan model yang memuat luas pun belum membuktikan sebab-akibat, karena bisa saja ada faktor lain yang tidak tercatat di data.
+Koefisien 259,1 bukan berarti memasang satu AC menaikkan harga rumah 259 juta. Rumah besar punya lebih banyak AC **dan** lebih mahal; AC hanya ikut naik bersama luas. Begitu luas masuk ke model, koefisien AC tinggal 3 juta.
+
+Koefisien regresi menjelaskan bagaimana tebakan berubah mengikuti fitur di data yang ada, seperti [korelasi](/docs/machine-learning/matematika-untuk-ml#korelasi-apakah-dua-kolom-bergerak-bersama), bukan apa yang akan terjadi jika kita mengubah fitur itu di dunia nyata. Bahkan model yang memuat luas pun belum membuktikan sebab-akibat, karena bisa saja ada faktor lain yang tidak tercatat di data.
 
 ### Menebak jauh di luar rentang data
 
@@ -907,7 +915,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   <Petunjuk>
-    Ingat Callout tentang pembagi `n` dan `n - 1` di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#seberapa-menyebar-varians-dan-simpangan-baku). `np.cov` memakai pembagi yang mana?
+    `np.cov(x, y)` menghitung kovarians dan mengembalikan matriks 2×2; kovarians `x` dengan `y` ada di posisi `[0, 1]`. Seperti `Series.std()`, ia punya parameter `ddof` untuk memilih pembagi. Ingat Callout tentang pembagi `n` dan `n - 1` di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#seberapa-menyebar-varians-dan-simpangan-baku). `np.cov` memakai pembagi yang mana?
   </Petunjuk>
 
   <Pembahasan>
