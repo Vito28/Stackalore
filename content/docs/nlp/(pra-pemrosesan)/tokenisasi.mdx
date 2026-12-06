@@ -25,7 +25,7 @@ print(teks.split())
 
 Emoji menempel di `aja`, dan tanda seru menempel di `Mantap`. Jika kita memakai `strip(".,!?")`, harga `Rp1.250.000` aman, tetapi bagaimana dengan URL yang berisi titik dan garis miring?
 
-Memecah teks menjadi satuan-satuan yang akan diolah disebut **tokenisasi** (_tokenization_), dan setiap satuannya disebut **token**. Token biasanya berupa kata, tetapi bisa juga angka, tanda baca, emoji, URL, atau tagar. Tokenisasi adalah langkah pertama hampir semua sistem NLP, dan keputusan di sini memengaruhi semua langkah berikutnya.
+Memecah teks menjadi satuan-satuan yang akan diolah disebut **tokenisasi** (_tokenization_), dan setiap satuannya disebut **token**. Program atau fungsi yang melakukan tokenisasi disebut **tokenizer**. Token biasanya berupa kata, tetapi bisa juga angka, tanda baca, emoji, URL, atau tagar. Tokenisasi adalah langkah pertama hampir semua sistem NLP, dan keputusan di sini memengaruhi semua langkah berikutnya.
 
 ## Token dan tipe
 
@@ -86,9 +86,9 @@ for i, kalimat in enumerate(ulasan, start=1):
 6 ulasan: N = 32, |V| = 17
 ```
 
-`enumerate(ulasan, start=1)` memberi nomor urut sekaligus isinya, dimulai dari 1. Di ulasan ke-5, ada 6 token baru tetapi hanya 1 tipe baru (`rapi`), karena kata lainnya sudah pernah muncul.
+`enumerate(ulasan, start=1)` memberi nomor urut sekaligus isinya, dimulai dari 1. `{len(semua):2}` di f-string mencetak angka dengan lebar minimal 2 karakter, supaya kolomnya rata. Di ulasan ke-5, ada 6 token baru tetapi hanya 1 tipe baru (`rapi`), karena kata lainnya sudah pernah muncul.
 
-Pengamatan ini dikenal sebagai **hukum Herdan** atau hukum Heaps: ukuran kosakata tumbuh kira-kira sebanding dengan akar dari banyak token. Di korpus besar, kata fungsi seperti `dan`, `yang`, dan `di` cepat habis ditemukan, sedangkan nama orang, nama produk, dan istilah baru terus bertambah. Akibatnya, sistem NLP **pasti** akan bertemu kata yang belum pernah dilihatnya. Masalah ini muncul lagi di model bahasa nanti.
+Pengamatan ini dikenal sebagai **hukum Herdan** (_Herdan's law_) atau hukum Heaps: ukuran kosakata tumbuh kira-kira sebanding dengan akar dari banyak token. Di korpus besar, **kata fungsi** (_function word_) seperti `dan`, `yang`, dan `di` cepat habis ditemukan, sedangkan nama orang, nama produk, dan istilah baru terus bertambah. Akibatnya, sistem NLP **pasti** akan bertemu kata yang belum pernah dilihatnya. Masalah ini muncul lagi di model bahasa nanti.
 
 <Callout type="info" title="Sedikit kata, banyak kemunculan">
   Di korpus besar, segelintir kata (seperti `yang`, `dan`, `di`) menyumbang sebagian besar token, sedangkan kebanyakan tipe hanya muncul sekali atau dua kali. Pola frekuensi yang timpang ini dikenal sebagai **hukum Zipf** (_Zipf's law_).
@@ -109,7 +109,7 @@ Pengamatan ini dikenal sebagai **hukum Herdan** atau hukum Heaps: ukuran kosakat
 
 Aturan terakhir, `\S`, menangkap satu karakter apa pun yang bukan spasi. Dengan begitu, tidak ada karakter yang hilang diam-diam: tanda baca dan emoji menjadi token tersendiri.
 
-Semua aturan digabung menjadi satu pola dengan `|`. Setiap aturan dibungkus **grup bernama** `(?P<nama>...)`, supaya kita tahu aturan mana yang cocok:
+Semua aturan digabung menjadi satu pola dengan `|`. Setiap aturan dibungkus **grup bernama** (_named group_) `(?P<nama>...)`, supaya kita tahu aturan mana yang cocok:
 
 ```python run="python"
 import re
@@ -196,12 +196,14 @@ Tidak ada tokenizer yang benar untuk semua keperluan. Berikut beberapa keputusan
 | --- | --- | --- | --- |
 | Kata ulang dengan tanda hubung | `buku-buku`, `hati-hati` | Satu token | Maknanya satu (jamak atau penegasan) |
 | Kata ulang dengan angka | `buku2`, `hati2` | `buku` + `2` | Perlu dinormalisasi dulu dengan regex, seperti di materi [Ekspresi Reguler](/docs/nlp/ekspresi-reguler#latihan) |
-| Klitik `-nya`, `-ku`, `-mu` | `bukunya`, `seller-nya` | Satu token | Dipisah nanti saat normalisasi jika perlu |
+| **Klitik** (_clitic_) `-nya`, `-ku`, `-mu` | `bukunya`, `seller-nya` | Satu token | Dipisah nanti saat normalisasi jika perlu |
 | Angka dengan titik ribuan | `Rp1.250.000` | Satu token | Titik di sini bukan akhir kalimat |
 | Singkatan bertitik | `dr.`, `a.n.`, `dll.` | `dr` + `.` | Diperlukan saat memecah kalimat, dibahas di bawah |
-| Emoji | `😂`, `🙏` | Satu token per emoji | Emoji membawa sentimen yang kuat |
+| Emoji | `😂`, `🙏` | Satu token per emoji sederhana | Emoji membawa sentimen yang kuat |
 
-**Klitik** (_clitic_) adalah bentuk pendek yang selalu menempel pada kata lain, seperti `-nya` di `bukunya` atau `ku-` di `kubaca`. Ia punya makna sendiri ("dia/milik dia", "aku"), tetapi tidak bisa berdiri sendiri sebagai kata.
+Klitik adalah bentuk pendek yang selalu menempel pada kata lain, seperti `-nya` di `bukunya` atau `ku-` di `kubaca`. Ia punya makna sendiri ("dia/milik dia", "aku"), tetapi tidak bisa berdiri sendiri sebagai kata.
+
+Satu emoji yang tampak di layar bisa tersusun dari beberapa karakter, misalnya `🙏🏽` (tangan ditambah warna kulit) atau emoji keluarga `👨‍👩‍👧` yang disambung karakter tak terlihat. Aturan `\S` memecah emoji gabungan seperti ini menjadi beberapa token, jadi teks yang banyak memakainya butuh aturan tambahan.
 
 ## Memecah kalimat
 
@@ -221,7 +223,7 @@ print(re.split(r"(?<=[.!?])\s+", teks))
 ['Kuliah dimulai jam 8.', 'Dosennya dr.', 'Budi, modul Rp1.500 per lembar.', 'Jangan telat ya!']
 ```
 
-`split(".")` memotong di setiap titik, termasuk di tengah harga. Versi regex lebih baik: pola `(?<=[.!?])\s+` berarti "spasi yang **didahului** tanda titik, seru, atau tanya". Bagian `(?<=...)` disebut _lookbehind_: ia memeriksa karakter sebelumnya tanpa ikut mengambilnya, sehingga tanda bacanya tetap menempel di akhir kalimat.
+`split(".")` memotong di setiap titik, termasuk di tengah harga. Versi regex lebih baik: pola `(?<=[.!?])\s+` berarti "spasi yang **didahului** tanda titik, seru, atau tanya". Bagian `(?<=...)` disebut **lookbehind**: ia memeriksa karakter sebelumnya tanpa ikut mengambilnya, sehingga tanda bacanya tetap menempel di akhir kalimat. Kebalikannya, `(?=...)` disebut **lookahead**: ia memeriksa karakter **sesudahnya**, juga tanpa mengambilnya.
 
 Masih ada satu kesalahan: `dr.` dianggap akhir kalimat. Perbaikannya, simpan daftar singkatan, lalu gabungkan kembali potongan yang diakhiri singkatan:
 
@@ -253,7 +255,7 @@ for i, kalimat in enumerate(pecah_kalimat(teks), start=1):
 `hasil[-1].split()[-1]` adalah kata terakhir dari kalimat yang sedang dibangun. Jika kata itu ada di `SINGKATAN`, potongan berikutnya disambung ke kalimat yang sama, bukan menjadi kalimat baru.
 
 <Callout type="info" title="Tokenisasi subkata">
-  Model bahasa modern tidak memakai daftar kata yang tetap, karena kosakata selalu bertambah. Mereka memecah kata yang jarang menjadi potongan yang lebih kecil, misalnya `pengirimannya` menjadi `peng`, `iriman`, `nya`. Cara ini, misalnya _byte-pair encoding_ (BPE), dibahas di materi terakhir seri ini.
+  Model bahasa modern tidak menyimpan kosakata berisi kata utuh, karena kata baru selalu muncul. Kosakatanya berisi potongan kata, sehingga kata yang jarang bisa dipecah menjadi potongan yang lebih kecil, misalnya `pengirimannya` menjadi `peng`, `iriman`, `nya`. Cara ini, misalnya _byte-pair encoding_ (BPE), dibahas di materi terakhir seri ini.
 </Callout>
 
 ## Kesalahan yang sering terjadi
@@ -316,7 +318,7 @@ Titik di bahasa Indonesia dipakai untuk akhir kalimat, pemisah ribuan, jam (`14.
 - Tokenizer berbasis aturan menggabungkan beberapa pola dengan `|`. Alternatif dicoba dari kiri, jadi **aturan paling khusus ditulis paling depan**.
 - `re.compile`, grup bernama `(?P<nama>...)`, `finditer`, dan `lastgroup` membantu membangun dan menelusuri tokenizer.
 - Teks Indonesia butuh keputusan untuk kata ulang, **klitik** (`-nya`, `-ku`), angka bertitik, singkatan, dan emoji.
-- Memecah kalimat dengan _lookbehind_ `(?<=[.!?])\s+`, lalu gabungkan kembali potongan yang diakhiri singkatan.
+- Memecah kalimat dengan lookbehind `(?<=[.!?])\s+`, lalu gabungkan kembali potongan yang diakhiri singkatan.
 
 ## Latihan
 
@@ -426,7 +428,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Petunjuk>
-    Karakter `)` dan `(` punya arti khusus di regex, jadi tulis sebagai `\)` dan `\(`. Taruh aturan ini sebelum aturan `simbol`.
+    Karakter `)` dan `(` punya arti khusus di regex, jadi tulis sebagai `\)` dan `\(`, kecuali di dalam kurung siku. Taruh aturan ini sebelum aturan `simbol`.
   </Petunjuk>
 
   <Pembahasan>
@@ -525,7 +527,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={7} level="menengah" judul="Pisahkan klitik -nya">
-  Buat tokenizer yang memisahkan akhiran `-nya` menjadi token tersendiri, baik ditulis menempel (`bukunya`) maupun dengan tanda hubung (`seller-nya`). Kata `nya` hanya dipisah jika sisa katanya minimal 3 huruf, supaya kata seperti `nyanyi` atau `tanya` tidak rusak. Baca satu kalimat huruf kecil dan tampilkan tokennya dipisah spasi.
+  Buat tokenizer yang memisahkan akhiran `-nya` menjadi token tersendiri, baik ditulis menempel (`bukunya`) maupun dengan tanda hubung (`seller-nya`). Kata `nya` hanya dipisah jika sisa katanya minimal 3 huruf, supaya kata seperti `punya` atau `tanya` tidak rusak. Baca satu kalimat huruf kecil dan tampilkan tokennya dipisah spasi.
 
   | Input | Output |
   | --- | --- |
@@ -536,7 +538,9 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   </Petunjuk>
 
   <Pembahasan>
-    Setiap token diperiksa: jika berakhiran `nya` dan sisanya (setelah `-` di ujung dibuang) minimal 3 huruf, token dipecah dua. `tanya` tidak dipecah karena sisanya `ta` hanya 2 huruf. Aturan panjang minimal ini hanya pendekatan kasar: tanpa kamus kata dasar, kita tidak bisa yakin bahwa `nya` di ujung sebuah kata memang klitik. Cara memakai kamus kata dasar dibahas di materi berikutnya.
+    Setiap token diperiksa: jika berakhiran `nya` dan sisanya (setelah `-` di ujung dibuang) minimal 3 huruf, token dipecah dua. `tanya` tidak dipecah karena sisanya `ta` hanya 2 huruf.
+
+    Aturan panjang minimal ini hanya pendekatan kasar: `bertanya` tetap dipecah menjadi `berta` dan `nya`, padahal `nya` di sana bagian dari kata dasar `tanya`. Tanpa kamus kata dasar, kita tidak bisa yakin bahwa `nya` di ujung sebuah kata memang klitik. Cara memakai kamus kata dasar dibahas di materi berikutnya.
 
     ```python run="python" input="bukunya hilang tapi seller-nya mau tanya"
     import re
@@ -574,7 +578,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Petunjuk>
-    Pola pemisah bisa berupa `(?<=[.!?])\s+|(?<=[.!?])(?=[A-Z])`. Bagian `(?=...)` adalah _lookahead_: memeriksa karakter **sesudahnya** tanpa mengambilnya.
+    Pola pemisah bisa berupa `(?<=[.!?])\s+|(?<=[.!?])(?=[A-Z])`. Bagian `(?=...)` adalah lookahead yang sudah kita kenal di bagian memecah kalimat.
   </Petunjuk>
 
   <Pembahasan>
@@ -646,7 +650,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={10} level="sulit" judul="Membandingkan dua tokenizer">
-  Baris pertama berisi `n`, lalu `n` baris teks. Untuk setiap teks, tokenisasi dengan dua cara: `split()` dan `\w+`. Tampilkan jumlah token masing-masing, lalu di akhir tampilkan berapa tipe (huruf kecil) yang **hanya** muncul di hasil `split()` dan tidak di hasil `\w+`, diurutkan menurut abjad. Tipe seperti ini biasanya tanda bahwa `split()` meninggalkan tanda baca.
+  Baris pertama berisi `n`, lalu `n` baris teks. Untuk setiap teks, tokenisasi dengan dua cara: `split()` dan `\w+`. Tampilkan jumlah token masing-masing, lalu di akhir tampilkan tipe-tipe (huruf kecil) yang **hanya** muncul di hasil `split()` dan tidak di hasil `\w+`, diurutkan menurut abjad. Tipe seperti ini biasanya tanda bahwa `split()` meninggalkan tanda baca.
 
   ```txt title="Contoh input"
   2

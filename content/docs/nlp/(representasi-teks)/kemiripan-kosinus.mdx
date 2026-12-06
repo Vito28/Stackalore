@@ -15,7 +15,7 @@ sumber:
 
 ## Seberapa mirip dua dokumen?
 
-Di [soal terakhir materi TF-IDF](/docs/nlp/tf-idf#latihan), kita mencari dokumen dengan menjumlahkan bobot kata kueri. Cara itu hanya melihat kata-kata kueri, bukan dokumen secara keseluruhan. Kita butuh satu angka yang menjawab pertanyaan yang lebih umum: **seberapa mirip dua vektor teks?**
+Di [soal 9 materi TF-IDF](/docs/nlp/tf-idf#latihan), kita mencari dokumen dengan menjumlahkan bobot kata **kueri** (_query_), yaitu kata-kata yang diketik pengguna untuk mencari. Cara itu hanya melihat kata-kata kueri, bukan dokumen secara keseluruhan. Kita butuh satu angka yang menjawab pertanyaan yang lebih umum: **seberapa mirip dua vektor teks?**
 
 Pertanyaan ini muncul di banyak tempat. Mesin pencari membandingkan kueri dengan setiap dokumen. Portal berita menampilkan "berita terkait" yang mirip dengan berita yang sedang dibaca. Sistem tanya-jawab kampus mencari pertanyaan lama yang paling mirip dengan pertanyaan baru.
 
@@ -129,7 +129,7 @@ Sekarang `a` dan `a3` dianggap identik (1,000), dan skornya terhadap `b` sama. K
 
 ## Kosinus dengan TF-IDF
 
-Hitungan mentah masih memberi bobot besar pada kata umum. Gabungkan kosinus dengan TF-IDF, dan kata yang muncul di semua dokumen hampir tidak berpengaruh.
+Hitungan mentah masih memberi bobot besar pada kata umum. Gabungkan kosinus dengan TF-IDF, dan bobot kata yang muncul di semua dokumen menjadi jauh lebih kecil. Dengan `TfidfVectorizer`, bobotnya tidak sampai 0, karena IDF-nya diberi tambahan +1 seperti di [materi TF-IDF](/docs/nlp/tf-idf#tfidfvectorizer-di-scikit-learn).
 
 Ada satu kemudahan. `TfidfVectorizer` sudah membagi setiap baris dengan panjangnya, sehingga panjang setiap vektor adalah 1. Akibatnya, kosinus antara dua baris cukup dihitung dengan hasil kali titik. scikit-learn menyediakan `cosine_similarity` yang menghitung kosinus antara semua pasangan baris sekaligus:
 
@@ -157,11 +157,13 @@ for i, baris in enumerate(S.tolist(), start=1):
 4 0.37 0.00 0.00 1.00
 ```
 
-`S` adalah **matriks kemiripan**: `S[i][j]` adalah kemiripan dokumen i dan j. Diagonalnya selalu 1 (setiap dokumen identik dengan dirinya), dan matriksnya simetris. Judul 1 paling mirip dengan judul 2 (0,47), karena keduanya berbagi tiga kata: `jadwal`, `semester`, dan `ganjil`. Judul 1 dan 4 hanya berbagi dua kata, `ujian susulan`, tetapi kemiripannya tetap cukup tinggi (0,37) karena kedua kata itu jarang di korpus ini. Sebaliknya, judul 3 hanya berbagi `semester ganjil` dengan judul lain, dan karena IDF kedua kata itu rendah, kemiripannya kecil (0,25 dan 0,23).
+`S` adalah **matriks kemiripan**: `S[i][j]` adalah kemiripan dokumen i dan j. Diagonalnya selalu 1 (setiap dokumen identik dengan dirinya), dan matriksnya simetris.
+
+Judul 1 paling mirip dengan judul 2 (0,47), karena keduanya berbagi tiga kata: `jadwal`, `semester`, dan `ganjil`. Judul 1 dan 4 hanya berbagi dua kata, `ujian susulan`, tetapi kemiripannya tetap cukup tinggi (0,37) karena kedua kata itu jarang di korpus ini. Sebaliknya, judul 3 hanya berbagi `semester ganjil` dengan judul lain, dan karena IDF kedua kata itu rendah, kemiripannya kecil (0,25 dan 0,23).
 
 ## Mesin pencari mini
 
-Sekarang kita punya semua bahan untuk mesin pencari: anggap **kueri** sebagai dokumen pendek, ubah dengan vektorizer yang sama, lalu urutkan dokumen menurut kemiripan kosinusnya dengan kueri.
+Sekarang kita punya semua bahan untuk mesin pencari: anggap kueri sebagai dokumen pendek, ubah dengan vektorizer yang sama, lalu urutkan dokumen menurut kemiripan kosinusnya dengan kueri.
 
 <Pipeline steps={[
   { label: 'Korpus', note: 'pengumuman kampus' },
@@ -219,10 +221,12 @@ Kueri: wisuda
 - `cosine_similarity(q, X)` menghasilkan matriks 1 × 6: kemiripan kueri dengan setiap dokumen. `[0]` mengambil baris satu-satunya.
 - `sorted(range(len(skor)), key=...)` mengurutkan **nomor dokumen** menurut skornya, dari yang terbesar. Nomor dokumen dipakai sebagai penentu jika skornya sama.
 
-Lihat hasil untuk "jadwal semester". Dokumen 1 memuat kedua kata, jadi berada di puncak. Dokumen 3 dan 4 sama-sama memuat `semester` saja, tetapi hanya dokumen 4 yang masuk tiga besar. Dokumen 4 lebih pendek, sehingga setelah vektornya dinormalisasi, porsi `semester` di dalamnya lebih besar. Dokumen yang pendek dan fokus lebih diuntungkan daripada dokumen panjang yang memuat kata yang sama.
+Lihat hasil untuk "jadwal semester". Dokumen 1 memuat kedua kata, jadi berada di puncak. Dokumen 3 dan 4 sama-sama memuat `semester` saja, tetapi hanya dokumen 4 yang masuk tiga besar.
+
+Dokumen 4 lebih pendek, sehingga setelah vektornya dinormalisasi, porsi `semester` di dalamnya lebih besar. Dokumen yang pendek dan fokus lebih diuntungkan daripada dokumen panjang yang memuat kata yang sama.
 
 <Callout type="info" title="Mesin pencari sungguhan">
-  Mesin pencari nyata tidak menghitung kosinus dengan setiap dokumen satu per satu. Mereka memakai _inverted index_ (seperti di [latihan normalisasi teks](/docs/nlp/normalisasi-teks#latihan)) agar hanya dokumen yang memuat kata kueri yang diperiksa, dan biasanya memakai varian TF-IDF bernama BM25.
+  Mesin pencari nyata tidak menghitung kosinus dengan setiap dokumen satu per satu. Mereka memakai inverted index (seperti di [latihan normalisasi teks](/docs/nlp/normalisasi-teks#latihan)) agar hanya dokumen yang memuat kata kueri yang diperiksa. Bobotnya pun biasanya BM25, varian TF-IDF yang membatasi pengaruh kata yang diulang-ulang dan memperhitungkan panjang dokumen.
 </Callout>
 
 ## Dokumen terkait
@@ -308,7 +312,7 @@ jarak  : panjang 4.24, lain 1.41
 kosinus: panjang 1.00, lain 0.50
 ```
 
-Jarak biasa (Euclid) menganggap dokumen panjang "jauh" dari kueri hanya karena angkanya besar, padahal isinya tepat tentang kueri itu. Kosinus hanya melihat arah, sehingga dokumen yang relevan tetap menang. Untuk membandingkan teks, pakai kosinus atau normalisasi vektornya dulu.
+Jarak biasa (jarak Euclidean) menganggap dokumen panjang "jauh" dari kueri hanya karena angkanya besar, padahal isinya tepat tentang kueri itu. Kosinus hanya melihat arah, sehingga dokumen yang relevan tetap menang. Untuk membandingkan teks, pakai kosinus atau normalisasi vektornya dulu.
 
 ### Membandingkan teks yang belum dinormalisasi
 
@@ -321,7 +325,7 @@ b = "dikirim dengan cepet"
 X = CountVectorizer().fit_transform([a, b])
 print(f"{cosine_similarity(X)[0][1]:.2f}")   # ✗ dianggap tidak mirip sama sekali
 
-a2 = "kirim cepat"      # setelah stemming dan kamus normalisasi
+a2 = "kirim cepat"      # setelah stemming, kamus normalisasi, dan penghapusan stopword
 b2 = "kirim cepat"
 X = CountVectorizer().fit_transform([a2, b2])
 print(f"{cosine_similarity(X)[0][1]:.2f}")   # ✓
@@ -332,7 +336,7 @@ print(f"{cosine_similarity(X)[0][1]:.2f}")   # ✓
 1.00
 ```
 
-Kosinus hanya bisa melihat kata yang **persis** sama. `pengirimannya` dan `dikirim`, atau `cepat` dan `cepet`, adalah kolom yang berbeda. Terapkan [normalisasi teks](/docs/nlp/normalisasi-teks) yang sesuai, misalnya stemming dan kamus singkatan, sebelum membandingkan dokumen.
+Kosinus hanya bisa melihat kata yang **persis** sama. `pengirimannya` dan `dikirim`, atau `cepat` dan `cepet`, adalah kolom yang berbeda. Terapkan [normalisasi teks](/docs/nlp/normalisasi-teks) yang sesuai, misalnya stemming, kamus singkatan, dan penghapusan stopword, sebelum membandingkan dokumen.
 
 ## Rangkuman
 
@@ -341,11 +345,11 @@ Kosinus hanya bisa melihat kata yang **persis** sama. `pengirimannya` dan `dikir
 - Karena `TfidfVectorizer` sudah menormalisasi setiap baris, kosinus antar barisnya sama dengan hasil kali titik. `cosine_similarity` menghitung **matriks kemiripan** semua pasangan.
 - Mesin pencari mini: `fit` pada korpus, `transform` kueri, hitung kosinus dengan setiap dokumen, lalu urutkan.
 - Dokumen terkait: untuk setiap dokumen, cari dokumen **lain** dengan kosinus tertinggi.
-- Tangani vektor nol (kueri tanpa kata dikenal), hindari jarak Euclid untuk teks berbeda panjang, dan normalisasi teks sebelum membandingkan.
+- Tangani vektor nol (kueri tanpa kata dikenal), hindari jarak Euclidean untuk teks berbeda panjang, dan normalisasi teks sebelum membandingkan.
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan materi-materi sebelumnya di modul ini. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca, dan nilai ditampilkan dengan tiga angka di belakang koma.
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini, materi-materi sebelumnya di seri NLP (soal 7 memakai kamus normalisasi dari materi [Normalisasi Teks](/docs/nlp/normalisasi-teks)), dan [BFS](/docs/cpp/bfs) dari seri C++ untuk soal 10. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca, dan nilai ditampilkan dengan tiga angka di belakang koma.
 
 ### Mudah
 

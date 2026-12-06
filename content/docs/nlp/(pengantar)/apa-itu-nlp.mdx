@@ -96,9 +96,9 @@ for teks in ulasan:
 0 Kemasan rapi tapi warnanya jelek
 ```
 
-Program ini sudah memakai tiga tahap: **pra-pemrosesan** (_preprocessing_) dengan `lower()`, `split()`, dan `strip(".,!?")`; **representasi** berupa skor angka; dan **model** berupa aturan "jumlahkan skornya". `strip(".,!?")` membuang tanda baca yang ada di awal atau akhir kata, sehingga `'cepat!'` menjadi `'cepat'`.
+Program ini sudah memakai tiga tahap: **pra-pemrosesan** (_preprocessing_) dengan `lower()`, `split()`, dan `strip(".,!?")`; **representasi** berupa nilai +1 atau −1 untuk setiap kata yang ada di daftar; dan **model** berupa aturan "jumlahkan nilainya". `strip(".,!?")` membuang tanda baca yang ada di awal atau akhir kata, sehingga `'cepat!'` menjadi `'cepat'`.
 
-Pendekatan ini disebut **berbasis aturan**: manusia yang menulis daftar katanya. Cara ini cepat dibuat, tetapi mudah gagal, seperti yang akan kita lihat di bagian berikutnya.
+Pendekatan ini disebut **berbasis aturan** (_rule-based_): manusia yang menulis daftar katanya. Cara ini cepat dibuat, tetapi mudah gagal, seperti yang akan kita lihat di bagian berikutnya.
 
 ## Kenapa bahasa sulit bagi komputer
 
@@ -145,7 +145,7 @@ Ketiganya salah. Penyebabnya adalah ciri bahasa yang sangat umum, terutama di te
 Seri ini membahas cara menangani ciri-ciri itu satu per satu. Imbuhan dan singkatan ditangani di pra-pemrosesan, negasi dibantu oleh pasangan kata (n-gram), dan ambiguitas makna dibahas di bagian makna kata.
 
 <Callout title="Dua pendekatan NLP">
-  **Berbasis aturan**: manusia menulis aturan dan daftar kata. **Berbasis data**: program menghitung pola dari banyak contoh teks yang sudah diberi label, lalu memakai pola itu untuk teks baru. Sistem NLP modern hampir semuanya berbasis data, tetapi aturan sederhana tetap berguna untuk membersihkan teks.
+  **Berbasis aturan**: manusia menulis aturan dan daftar kata. **Berbasis data** (_data-driven_): program menghitung pola dari banyak contoh teks yang sudah diberi label, lalu memakai pola itu untuk teks baru. Sistem NLP modern hampir semuanya berbasis data, tetapi aturan sederhana tetap berguna untuk membersihkan teks.
 </Callout>
 
 ## Korpus: kumpulan teks untuk dipelajari
@@ -218,6 +218,8 @@ print(panjang)
 
 Bacalah `[k.lower() for k in kata]` sebagai "list berisi `k.lower()` untuk setiap `k` di `kata`". Bagian `if` di belakang menyaring elemen. Jika comprehension terasa membingungkan, tulis saja versi perulangannya; hasilnya sama.
 
+Comprehension juga bisa ditulis dengan kurung kurawal, `{k.lower() for k in kata}`. Hasilnya set, sehingga kata kembar otomatis hilang. Dua set bisa diiris dengan `&` dan digabung dengan `|`: `{"a", "b"} & {"b", "c"}` menghasilkan `{"b"}`, sedangkan `{"a", "b"} | {"b", "c"}` menghasilkan `{"a", "b", "c"}`.
+
 ## Kesalahan yang sering terjadi
 
 ### Membandingkan tanpa menyamakan huruf
@@ -278,7 +280,7 @@ False
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua soal cukup memakai materi ini dan Python dasar dari seri C++: `split`, `lower`, `strip`, list, set, dict, `Counter`, dan perulangan. Setiap input dibaca dengan `input()`.
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua soal cukup memakai Python dasar dari seri C++ (`split`, `lower`, `strip`, list, set, dict, dan perulangan) dan materi ini (`Counter`, comprehension, serta operator set `&` dan `|`). Setiap input dibaca dengan `input()`.
 
 ### Mudah
 

@@ -472,7 +472,7 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | underflow (tetap Inggris, ditulis biasa) | underflow |
 | algoritma maju | forward algorithm |
 | klaster / pusat klaster | cluster / centroid |
-| KMeans (tetap Inggris, ditulis biasa) | k-means |
+| K-Means (tetap Inggris, ditulis biasa) | k-means |
 | topik / proporsi topik | topic / document-topic proportion |
 | LDA (tetap disingkat) | latent Dirichlet allocation |
 | NMF (tetap disingkat) | non-negative matrix factorization |
@@ -485,6 +485,13 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | query, key, value (tetap Inggris, ditulis biasa) | query, key, value |
 | embedding posisi | positional embedding |
 | model bahasa besar | large language model (LLM) |
+| berbasis aturan / berbasis data | rule-based / data-driven |
+| jangkar (regex) | anchor |
+| pilihan (regex, tanda `\|`) | alternation |
+| karakter khusus (regex) | metacharacter |
+| tokenizer (tetap Inggris, ditulis biasa) | tokenizer |
+| grup bernama (regex) | named group |
+| hukum Herdan (hukum Heaps) | Herdan's law / Heaps' law |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

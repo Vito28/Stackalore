@@ -146,7 +146,7 @@ Kata-kata teratas setiap judul kini memang yang paling khas. `semester` dan `gan
 
 `sorted(..., key=lambda p: (-p[1], p[0]))` mengurutkan pasangan `(kata, bobot)`. `lambda p: ...` adalah fungsi singkat tanpa nama: untuk setiap pasangan `p`, kunci urutannya adalah `(-bobot, kata)`. Tanda minus membuat bobot terbesar di depan, dan kata dipakai sebagai penentu jika bobotnya sama, supaya hasilnya selalu sama setiap kali dijalankan.
 
-Tabel berikut adalah matriks TF-IDF lengkap untuk beberapa kolom. Bandingkan dengan matriks hitungan di materi sebelumnya: kolom `semester` dan `ganjil` kini nyaris hilang.
+Tabel berikut menampilkan sebagian kolom matriks TF-IDF keempat judul. Di vektor hitungan, `semester` dan `ganjil` bernilai 1 di tiga judul, sama seperti `beasiswa` di judul 3. Di sini bobot keduanya kini jauh lebih kecil.
 
 | Judul | jadwal | ujian | semester | ganjil | beasiswa | mahasiswa |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -171,7 +171,7 @@ Tabel berikut adalah matriks TF-IDF lengkap untuk beberapa kolom. Bandingkan den
 
 `ln` adalah logaritma natural, yaitu `math.log` di Python. Dua penambahan di rumus IDF scikit-learn punya alasan:
 
-- **+1 di pembilang dan penyebut** (_smoothing_) seolah-olah ada satu dokumen tambahan yang memuat semua kata. Ini mencegah pembagian dengan nol.
+- **+1 di pembilang dan penyebut** (smoothing) seolah-olah ada satu dokumen tambahan yang memuat semua kata. Ini mencegah pembagian dengan nol.
 - **+1 di belakang** membuat kata yang ada di semua dokumen tetap punya bobot kecil (1), bukan 0.
 
 ```python run="python"
@@ -207,17 +207,17 @@ prestasi  0.512
 semester  0.327
 ```
 
-`v.idf_` berisi nilai IDF setiap kolom. Urutannya tetap sama dengan versi buku teks: `beasiswa` paling langka, `semester` paling umum. Hanya skalanya yang berbeda.
+`v.idf_` berisi nilai IDF setiap kolom. Urutannya tetap sama dengan versi buku teks: `beasiswa` paling langka, `semester` paling umum. Namun jaraknya jauh lebih rapat. Di buku teks, IDF `beasiswa` sekitar 4,8 kali IDF `semester`, sedangkan di sini hanya sekitar 1,6 kali, dan kata yang ada di semua dokumen tetap berbobot 1, bukan 0.
 
 ### Normalisasi panjang vektor
 
-Langkah terakhir `TfidfVectorizer` adalah membagi setiap vektor dengan **panjangnya**, yaitu akar dari jumlah kuadrat isinya:
+Langkah terakhir `TfidfVectorizer` adalah **normalisasi panjang vektor** (_length (L2) normalization_): membagi setiap vektor dengan panjangnya, yaitu akar dari jumlah kuadrat isinya:
 
 ```txt
 panjang(v) = √(v1² + v2² + ... + vn²)
 ```
 
-Setelah dibagi, panjang setiap vektor menjadi tepat 1. Tujuannya supaya dokumen panjang tidak otomatis punya bobot besar hanya karena berisi lebih banyak kata. Kita bisa memeriksanya sendiri dengan `norm=None`, yang mematikan normalisasi:
+Setelah dibagi, panjang setiap vektor menjadi tepat 1. Pengecualiannya vektor nol, yaitu dokumen yang tidak memuat satu pun kata dari kosakata: vektornya tetap nol. Tujuannya supaya dokumen panjang tidak otomatis punya bobot besar hanya karena berisi lebih banyak kata. Kita bisa memeriksanya sendiri dengan `norm=None`, yang mematikan normalisasi:
 
 ```python run="python"
 import math
@@ -404,7 +404,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
     | `rendang` | 1 | log10(25) ≈ 1,398 | ≈ 1,40 |
     | `pelayanan` | 1 + log10(3) ≈ 1,48 | log10(2) ≈ 0,301 | ≈ 0,44 |
 
-    Tertinggi `rendang`, terendah `makanan`. `pelayanan` muncul paling sering di ulasan ini, tetapi kalah dari `rendang` karena IDF-nya jauh lebih kecil: hampir separuh ulasan restoran membahas pelayanan, sedangkan rendang hanya disebut di dua ulasan.
+    Tertinggi `rendang`, terendah `makanan`. `pelayanan` muncul paling sering di ulasan ini, tetapi kalah dari `rendang` karena IDF-nya jauh lebih kecil: separuh ulasan restoran membahas pelayanan, sedangkan rendang hanya disebut di dua ulasan.
   </Pembahasan>
 </Soal>
 
@@ -548,18 +548,18 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   kuliah pagi
   kuliah siang
   kuliah malam
-  kuliah
+  pagi
   ```
 
   ```txt title="Contoh output"
-  smooth=True: 1.000
-  smooth=False: 1.000
+  smooth=True: 1.693
+  smooth=False: 2.099
   ```
 
   <Pembahasan>
-    Untuk kata yang ada di semua dokumen, kedua rumus memberi ln(1) + 1 = 1. Coba ganti kata terakhir dengan `pagi` (df = 1): smoothing memberi ln(4/2) + 1 ≈ 1,693, tanpa smoothing ln(3/1) + 1 ≈ 2,099. Smoothing sedikit menurunkan bobot kata langka.
+    Kata `pagi` hanya ada di satu dokumen (df = 1). Smoothing memberi ln(4/2) + 1 ≈ 1,693, sedangkan tanpa smoothing ln(3/1) + 1 ≈ 2,099. Smoothing sedikit menurunkan bobot kata langka. Coba ganti kata terakhir dengan `kuliah`, yang ada di semua dokumen: kedua rumus memberi ln(1) + 1 = 1.
 
-    ```python run="python" input="3\nkuliah pagi\nkuliah siang\nkuliah malam\nkuliah"
+    ```python run="python" input="3\nkuliah pagi\nkuliah siang\nkuliah malam\npagi"
     from sklearn.feature_extraction.text import TfidfVectorizer
 
     n = int(input())
@@ -573,8 +573,8 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
     ```
 
     ```txt title="Output"
-    smooth=True: 1.000
-    smooth=False: 1.000
+    smooth=True: 1.693
+    smooth=False: 2.099
     ```
   </Pembahasan>
 </Soal>
