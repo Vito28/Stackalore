@@ -242,7 +242,7 @@ Budi dari Medan, nilai + 5 = 90
 Untuk berkas CSV sungguhan, yang isinya bisa memuat koma di dalam tanda kutip, pemecahan sederhana seperti ini tidak cukup. Python punya modul `csv` untuk itu.
 
 <Callout type="warning" title="stoi pada teks yang bukan angka">
-  `stoi("12a")` mengembalikan 12 dan diam-diam mengabaikan sisanya, sedangkan `stoi("abc")` menghentikan program dengan exception `invalid_argument`. Python `int("12a")` dan `int("abc")` sama-sama melempar `ValueError`. Periksa dulu isi teksnya jika input bisa saja tidak valid.
+  `stoi("12a")` mengembalikan 12 dan diam-diam mengabaikan sisanya, sedangkan `stoi("abc")` menghentikan program dengan error `invalid_argument` (sebuah exception, dibahas di materi [Exception](/docs/cpp/exception)). Python `int("12a")` dan `int("abc")` sama-sama melempar `ValueError`. Periksa dulu isi teksnya jika input bisa saja tidak valid.
 </Callout>
 
 ## Menyusun teks: `ostringstream`
@@ -276,7 +276,9 @@ print(f"{label}, panjang {len(label)}")
 Budi (85.2), panjang 11
 ```
 
-Format seperti `fixed` dan `setprecision` dari [`<iomanip>`](/docs/cpp/pustaka/iomanip) bekerja sama persis di `ostringstream`. Di Python, f-string sudah melakukan semuanya. Perhatikan bahwa 85.25 dibulatkan menjadi 85.2, bukan 85.3, karena 85.25 tidak tersimpan tepat di `double`. Kedua bahasa memberi hasil yang sama.
+Format seperti `fixed` dan `setprecision` dari [`<iomanip>`](/docs/cpp/pustaka/iomanip) bekerja sama persis di `ostringstream`. Di Python, f-string sudah melakukan semuanya.
+
+Perhatikan bahwa 85.25 dibulatkan menjadi 85.2, bukan 85.3. Nilai 85,25 = 85 + 1/4 tersimpan **tepat** di `double`, jadi ia benar-benar berada tepat di tengah antara 85,2 dan 85,3. Untuk nilai yang tepat di tengah, g++ dan Python sama-sama membulatkan ke digit **genap** terdekat, sehingga 85.25 menjadi `85.2`, sedangkan 85.75 menjadi `85.8`.
 
 ## Jebakan
 

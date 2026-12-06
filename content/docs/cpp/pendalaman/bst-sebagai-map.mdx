@@ -199,7 +199,9 @@ for kata in sorted(banyak):                    # dict tidak terurut kunci
     print(kata, banyak[kata])
 ```
 
-Hasilnya sama. `banyak[kata]++` melakukan pekerjaan `tambahSatu`: mencari kunci, membuat elemen bernilai 0 jika belum ada, lalu menambah nilainya. Menelusuri `map` dengan for-each menghasilkan urutan kunci, persis seperti inorder. Bedanya, `map` memakai BST yang menyeimbangkan diri, sehingga setiap operasi dijamin O(log n) walaupun kata-katanya datang urut abjad.
+Hasilnya sama. `banyak[kata]++` melakukan pekerjaan `tambahSatu`: mencari kunci, membuat elemen bernilai 0 jika belum ada, lalu menambah nilainya. Menelusuri `map` dengan for-each menghasilkan urutan kunci, persis seperti inorder.
+
+Bedanya, standar C++ menjamin setiap operasi `map` berjalan dalam O(log n) walaupun kata-katanya datang urut abjad. Pustaka standar yang umum memenuhinya dengan BST yang menyeimbangkan diri (biasanya red-black tree), seperti dijelaskan di materi [Binary Search Tree](/docs/cpp/binary-search-tree#bst-di-pustaka-standar).
 
 | BST buatan sendiri | `map<string, int>` |
 | --- | --- |
@@ -224,7 +226,7 @@ Penghitung lebih hemat jika nilai kembarnya banyak, karena 1.000 nilai 80 tetap 
 - BST bisa menyimpan pasangan **kunci dan nilai**. Posisi node hanya ditentukan oleh kunci; nilai ikut tersimpan.
 - Saat kunci yang sama disisipkan lagi, ubah nilai di node yang sudah ada alih-alih membuat node baru. Dengan nilai berupa penghitung, nilai kembar tercatat tanpa hilang.
 - Inorder pada BST berkunci string mencetak kunci urut abjad.
-- `map` di C++ adalah BST kunci–nilai yang menyeimbangkan diri. `banyak[kata]++` setara dengan mencari atau membuat node, lalu menambah nilainya.
+- `map` di C++ dijamin O(log n) per operasi, dan di pustaka standar yang umum dibuat sebagai BST kunci–nilai yang menyeimbangkan diri. `banyak[kata]++` setara dengan mencari atau membuat node, lalu menambah nilainya.
 - Untuk nilai kembar, pakai penghitung di node, atau `multiset` jika setiap kemunculan perlu disimpan terpisah.
 
 <BackToLesson href="/docs/cpp/binary-search-tree" label="Binary Search Tree" />

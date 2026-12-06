@@ -257,8 +257,12 @@ banyak_lulus = len(lulus)
 semua_lulus = all(x >= 60 for x in nilai)
 ada_sempurna = any(x == 100 for x in nilai)
 
-# indeks elemen pertama yang memenuhi syarat
-indeks = next(i for i in range(len(nilai)) if nilai[i] < 50)
+# indeks elemen pertama yang memenuhi syarat, -1 jika tidak ada
+indeks = -1
+for i in range(len(nilai)):
+    if nilai[i] < 50:
+        indeks = i
+        break
 
 print(banyak_lulus)                                   # 3
 print("ya" if semua_lulus else "tidak")               # tidak
@@ -266,7 +270,9 @@ print("ya" if ada_sempurna else "tidak")              # tidak
 print("Pertama di bawah 50: indeks", indeks)          # 1
 ```
 
-Python jarang memakai lambda untuk tugas ini. Bentuk `x for x in nilai if ...` (_comprehension_ dan _generator expression_) lebih umum. `all` dan `any` adalah fungsi bawaan. Jika tidak ada elemen yang cocok, `find_if` mengembalikan `nilai.end()`, sedangkan `next(...)` di atas melempar `StopIteration`. Beri nilai cadangan dengan `next((...), -1)`.
+Python jarang memakai lambda untuk tugas ini. `[x for x in nilai if x >= 60]` adalah list comprehension dari materi [Matriks](/docs/cpp/matriks), ditambah `if` di belakang: hanya elemen yang memenuhi syarat yang dimasukkan ke list. `all` dan `any` adalah fungsi bawaan, dan isinya `x >= 60 for x in nilai` ditulis seperti comprehension tanpa kurung siku. Bentuk ini disebut generator expression: nilainya dihasilkan satu per satu tanpa membuat list baru.
+
+Jika tidak ada elemen yang cocok, `find_if` mengembalikan `nilai.end()`, dan `indeks` di C++ menjadi banyak elemen, bukan posisi yang sah. Periksa dulu `posisi != nilai.end()` sebelum memakainya. Versi Python di atas memakai `-1` sebagai tanda tidak ketemu.
 
 ## Pembanding untuk `priority_queue`
 
@@ -406,7 +412,7 @@ print("".join(angka))
 934330
 ```
 
-Tidak ada fungsi kunci sederhana untuk aturan ini, karena urutan `a` dan `b` baru bisa ditentukan setelah melihat keduanya. Untuk hampir semua kasus lain, fungsi kunci lebih sederhana dan lebih cepat.
+Fungsi kunci untuk aturan ini tidak langsung terlihat, karena urutan `a` dan `b` baru jelas setelah membandingkan `a + b` dengan `b + a`. Pembanding dua elemen menuliskan aturan itu apa adanya. Untuk hampir semua kasus lain, fungsi kunci lebih sederhana dan lebih cepat.
 
 ## Rangkuman
 

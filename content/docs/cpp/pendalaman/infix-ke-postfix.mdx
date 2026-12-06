@@ -115,7 +115,7 @@ vector<string> kePostfix(const string& teks) {
             s.push(c);
         } else if (c == ')') {
             while (s.top() != '(') {
-                hasil.push_back(string(1, s.top()));
+                hasil.push_back(string(1, s.top()));   // string berisi 1 karakter
                 s.pop();
             }
             s.pop();                            // buang '(' tanpa ditulis
@@ -147,7 +147,7 @@ long long hitungPostfix(const vector<string>& token) {
             else if (t == "-") s.push(kiri - kanan);
             else s.push(kiri * kanan);
         } else {
-            s.push(stoll(t));
+            s.push(stoll(t));                   // seperti stoi, tetapi hasilnya long long
         }
     }
     return s.top();
@@ -231,6 +231,8 @@ print(hitung_postfix(postfix))
 4
 ```
 
+Hasil disimpan sebagai `vector<string>`, karena angka bisa terdiri dari beberapa digit. Karena itu operator `char` diubah dulu menjadi string dengan `string(1, c)`, yaitu string berisi 1 salinan karakter `c`. `stoll` bekerja seperti `stoi` dari [Operasi yang sering dipakai](/docs/cpp/string#operasi-yang-sering-dipakai) di materi String, tetapi hasilnya `long long`, supaya hasil perkalian besar tidak meluap.
+
 Coba ganti input dengan `12*(5-2)+40`. Spasi tidak wajib, dan hasilnya `12 5 2 - * 40 +` dengan nilai 76.
 
 Setiap karakter dibaca sekali, dan setiap operator di-push dan di-pop paling banyak sekali. Jadi untuk ekspresi sepanjang `n` karakter, mengubah ke postfix dan menghitungnya sama-sama butuh waktu O(n).
@@ -248,6 +250,10 @@ while s and prioritas(s[-1]) > prioritas(c):               # ✗ seharusnya >=
 ```
 
 Untuk `8 - 3 - 2`, `-` kedua tidak mengeluarkan `-` pertama, karena prioritasnya sama. Hasilnya `8 3 2 - -`, yang berarti `8 - (3 - 2) = 7`, bukan 3. Program tetap berjalan tanpa error, jadi kesalahan ini hanya terlihat jika kamu mengujinya dengan dua operator berprioritas sama berturut-turut. Pakai `>=` untuk operator asosiatif kiri.
+
+<Callout type="info" title="Operator asosiatif kanan memakai >">
+  Pangkat, yang di kalkulator sering ditulis `^`, biasanya **asosiatif kanan** (_right-associative_): `2^3^2` berarti `2^(3^2) = 512`, bukan `(2^3)^2 = 64`, sama seperti `2 ** 3 ** 2` di Python. Jika kamu menambah operator pangkat dengan prioritas 3, pakai `>` saat operator barunya pangkat, agar pangkat yang menunggu di stack tidak dikeluarkan lebih dulu. Dengan `>=` untuk semua operator, hasilnya `2 3 ^ 2 ^` yang bernilai 64.
+</Callout>
 
 ### Menulis `(` ke hasil
 

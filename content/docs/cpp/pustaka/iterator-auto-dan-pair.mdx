@@ -30,6 +30,12 @@ sumber:
 
 <BackToLesson href="/docs/cpp/map-dan-set" label="Map & Set" />
 
+<Callout title="Bagian iterator butuh Map & Set">
+  Halaman ini memakai `sort` dari [pustaka algorithm](/docs/cpp/pustaka/algorithm), `map` dari materi [Map & Set](/docs/cpp/map-dan-set), dan menyebut [lambda](/docs/cpp/pendalaman/lambda-dan-pembanding). Jika kamu datang dari materi Struct, bagian `pair` dan `auto` sudah bisa diikuti; bagian yang memakai `map` dan iterator lebih jelas setelah kamu membaca Map & Set.
+</Callout>
+
+Halaman ini membahas tiga hal yang sering muncul bersama di kode C++ modern.
+
 <Callout title="Ringkasan">
   `pair` membungkus dua nilai (`.first`, `.second`), padanan tuple Python. `auto` meminta compiler menentukan tipe variabel. **Iterator** adalah penunjuk posisi di dalam wadah: `begin()` di elemen pertama, `end()` **setelah** elemen terakhir, dan `*it` membaca isinya. Ketiganya sering muncul bersama, misalnya `auto it = m.find(k); it->second`.
 </Callout>
@@ -52,7 +58,7 @@ int main() {
 
     // vector berisi pasangan (nilai, nama), diurutkan dari elemen pertama
     vector<pair<int, string>> kelas = {{85, "Budi"}, {92, "Dina"}, {85, "Ani"}};
-    sort(kelas.begin(), kelas.end());
+    sort(kelas.begin(), kelas.end());                // dari <algorithm>
     for (int i = 0; i < (int)kelas.size(); i++) {
         cout << kelas[i].first << " " << kelas[i].second << endl;
     }
@@ -126,7 +132,7 @@ Bentuk `auto [a, b]` wajib memakai `auto`. Tambahkan `&` agar perulangan memakai
 
 ## `auto`: biarkan compiler menentukan tipe
 
-`auto` berarti "tipe variabel ini sama dengan tipe nilai yang diberikan". Compiler menentukannya saat kompilasi, jadi C++ tetap _statically typed_: tipe variabel tidak bisa berubah setelah itu.
+`auto` berarti "tipe variabel ini sama dengan tipe nilai yang diberikan", tetapi tanpa `&` dan tanpa `const` milik nilai itu sendiri (lihat di bawah). Compiler menentukannya saat kompilasi, jadi C++ tetap _statically typed_: tipe variabel tidak bisa berubah setelah itu.
 
 ```cpp
 auto a = 5;            // int
@@ -136,7 +142,7 @@ auto d = string("ok"); // string
 auto it = stok.find("apel");   // map<string, int>::iterator, panjang sekali jika ditulis
 ```
 
-`auto` paling berguna untuk tipe yang panjang, seperti iterator dan lambda. Untuk `int` dan `double`, menulis tipenya langsung biasanya lebih jelas.
+`auto` paling berguna untuk tipe yang panjang, seperti iterator dan [lambda](/docs/cpp/pendalaman/lambda-dan-pembanding). Untuk `int` dan `double`, menulis tipenya langsung biasanya lebih jelas.
 
 <Callout type="warning" title="auto mengikuti tipe aslinya, termasuk yang tidak kamu harapkan">
   `auto n = v.size();` membuat `n` bertipe bilangan tak bertanda, sehingga `n - 1` pada vector kosong menjadi angka raksasa (lihat [pustaka vector](/docs/cpp/pustaka/vector#jebakan-size-unsigned)). `auto c = "teks";` bukan `string`, sehingga `c + "!"` gagal dikompilasi. Jika tipenya penting, tulis tipenya.
@@ -151,6 +157,8 @@ Di perulangan, `auto` punya tiga bentuk yang perlu dibedakan:
 | `for (const auto& x : v)` | elemen asli, tetapi tidak boleh diubah | membaca string, struct, atau pair tanpa menyalin |
 
 Mengubah `x` di bentuk pertama tidak mengubah `v` sama sekali, dan tidak ada error yang memberi tahu. Penjelasannya sama dengan [pass by value dan pass by reference](/docs/cpp/pendalaman/pass-by-value-dan-reference).
+
+Aturan ini berlaku juga di luar perulangan, karena `auto` saja selalu membuang `&` dan `const` milik nilai itu sendiri. Jika `r` bertipe `const string&`, `auto x = r;` membuat salinan `string` biasa yang boleh diubah, dan `auto e = v[0]; e = 5;` tidak mengubah `v`. Tulis `auto&` atau `const auto&` jika ingin memakai yang asli.
 
 ## Iterator: penunjuk posisi di dalam wadah
 
@@ -300,7 +308,7 @@ Pola yang sama berlaku untuk `map` dan `set`: `it = m.erase(it)`. Di Python, men
 
 - `pair<A, B>` menyimpan dua nilai (`.first`, `.second`) dan dibandingkan dari `first` lebih dulu, seperti tuple Python. Untuk banyak nilai, struct biasanya lebih jelas daripada `tuple`.
 - `auto [a, b] = p;` dan `for (const auto& [k, v] : m)` membongkar pasangan, padanan `a, b = p` dan `for k, v in d.items()`.
-- `auto` mengambil tipe dari nilai awalnya. Hati-hati dengan `size()` (tak bertanda) dan literal teks (bukan `string`). `auto x` menyalin, `auto& x` memakai yang asli.
+- `auto` mengambil tipe dari nilai awalnya. Hati-hati dengan `size()` (tak bertanda) dan literal teks (bukan `string`). `auto x = ...` selalu membuat salinan, `auto& x` memakai yang asli.
 - **Iterator** menunjuk posisi di wadah: `begin()` elemen pertama, `end()` setelah terakhir, `*it` isinya, `++it` maju. `find` mengembalikan `end()` jika tidak ditemukan.
 - Mengubah wadah bisa membuat iterator tidak berlaku lagi. Saat menghapus sambil menelusuri, pakai `it = v.erase(it)`. Di Python, buat list baru.
 

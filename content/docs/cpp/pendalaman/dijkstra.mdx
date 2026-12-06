@@ -15,6 +15,10 @@ sumber:
 
 <BackToLesson href="/docs/cpp/bfs" label="BFS" />
 
+<Callout title="Baca Graph, BFS, dan Heap lebih dulu">
+  Halaman ini memakai graph berbobot, array `induk` dari BFS, dan antrean prioritas. Jika belum membacanya, baca dulu [Graph](/docs/cpp/graph), [BFS](/docs/cpp/bfs), dan [Heap & Priority Queue](/docs/cpp/heap-dan-priority-queue), lalu kembali ke sini.
+</Callout>
+
 Di materi [BFS](/docs/cpp/bfs#graph-berbobot-bfs-tidak-lagi-cukup), kita melihat bahwa BFS menghitung **banyak sisi**, bukan total waktu tempuh. Pada graph berbobot, rute dengan sisi lebih banyak bisa lebih cepat. Halaman ini membahas **algoritma Dijkstra**, cara standar mencari jarak terpendek pada graph berbobot yang semua bobotnya **tidak negatif**. Bahannya sudah kamu punya: adjacency list berbobot dari materi [Graph](/docs/cpp/graph#graph-berbobot-di-program) dan antrean prioritas berisi pasangan dari materi [Heap & Priority Queue](/docs/cpp/heap-dan-priority-queue#prioritas-berupa-pasangan).
 
 ## Graph contoh
@@ -56,7 +60,9 @@ Langkah ini disebut **relaksasi** (_relaxation_). Perkiraan `dist[v]` hanya bisa
 
 Pertanyaannya, simpul mana yang diproses lebih dulu? Dijkstra selalu memilih simpul dengan perkiraan `dist` **terkecil** di antara yang belum diproses. Alasannya: jika semua bobot tidak negatif, perkiraan terkecil itu pasti sudah benar.
 
-Misalkan `u` punya perkiraan terkecil `d`. Rute lain mana pun ke `u` harus keluar dari simpul-simpul yang sudah diproses lewat simpul lain yang belum diproses, dan perkiraan simpul itu sudah paling sedikit `d`. Ditambah sisa perjalanan yang tidak negatif, rute itu tidak mungkin lebih pendek dari `d`. Jadi `dist[u]` sudah final.
+Lihat graph desa setelah desa 1 diproses. Perkiraannya: desa 3 = 1 dan desa 2 = 4, sehingga desa 3 yang terkecil. Rute lain ke desa 3 harus meninggalkan desa 1 lewat desa 2, dan sampai di desa 2 saja sudah butuh 4 menit. Sisa perjalanannya tidak negatif, jadi rute itu tidak mungkin lebih cepat dari 1 menit.
+
+Secara umum, misalkan `u` punya perkiraan terkecil `d` di antara simpul yang belum diproses. Ikuti rute lain mana pun ke `u`, dan sebut `x` simpul **belum diproses** pertama yang dilewatinya. Bagian rute sampai `x` hanya melewati simpul yang sudah diproses, jadi panjangnya paling sedikit perkiraan `x`, yang paling sedikit `d`. Sisa perjalanan dari `x` ke `u` tidak negatif, sehingga rute itu tidak lebih pendek dari `d`, dan `dist[u]` sudah final.
 
 Mencari simpul dengan perkiraan terkecil di antara `n` simpul satu per satu butuh O(n) setiap kali. Antrean prioritas melakukannya dalam O(log n): isinya pasangan `(perkiraan jarak, simpul)`, dan yang terkecil keluar lebih dulu.
 
@@ -238,7 +244,7 @@ Sebagai perbandingan, BFS bekerja dalam O(n + m). Faktor log n tambahan adalah h
 
 ## Bobot negatif
 
-Dijkstra mengandalkan satu fakta: perjalanan tambahan tidak pernah membuat total lebih kecil. Bobot negatif melanggarnya. Lihat graph berarah ini:
+Dijkstra mengandalkan satu fakta: perjalanan tambahan tidak pernah membuat total lebih kecil. Bobot negatif melanggarnya. Lihat graph **berarah** ini, yang semua jalannya satu arah:
 
 ```txt
 1 --2--> 2
@@ -248,7 +254,13 @@ v        |
 3 -------+
 ```
 
-Dari 1, rute langsung ke 2 bernilai 2, sedangkan 1 → 3 → 2 bernilai 5 + (−4) = 1. Dijkstra memproses 2 lebih dulu (perkiraannya 2, lebih kecil dari 5) dan menganggapnya final. Versi Dijkstra yang menandai simpul "selesai" lalu tidak pernah memprosesnya lagi akan mencetak 2, padahal jawaban yang benar 1. Versi dengan entri usang seperti di atas kebetulan bisa memperbaiki dirinya pada contoh kecil ini, tetapi pada graph lain bisa memproses simpul yang sama berkali-kali sampai sangat lambat.
+Dari 1, rute langsung ke 2 bernilai 2, sedangkan 1 → 3 → 2 bernilai 5 + (−4) = 1. Dijkstra memproses 2 lebih dulu (perkiraannya 2, lebih kecil dari 5) dan menganggapnya final. Versi Dijkstra yang menandai simpul "selesai" lalu tidak pernah memprosesnya lagi akan mencetak 2, padahal jawaban yang benar 1.
+
+Versi dengan entri usang seperti di atas lebih tahan. Setiap kali `dist[v]` turun, `v` masuk antrean lagi dan diproses ulang, jadi pada graph berarah ini ia tetap mendapat 1. Selama graph tidak punya **siklus negatif** (_negative cycle_), yaitu siklus yang total bobotnya negatif, hasil akhirnya selalu benar. Harganya, simpul yang sama bisa diproses berkali-kali, dan pada graph tertentu program menjadi sangat lambat.
+
+<Callout type="error" title="Jalan dua arah berbobot negatif membuat program tidak berhenti">
+  Program lengkap di atas membaca jalan dua arah, jadi jalan 3 – 2 berbobot −4 bisa dilalui bolak-balik: 2 → 3 → 2 bernilai −8, sebuah siklus negatif. Setiap putaran menurunkan `dist` lagi, sehingga antrean tidak pernah kosong dan program berjalan tanpa akhir. Periksa bobot saat membaca input dan tolak bobot negatif.
+</Callout>
 
 Jadi aturannya tegas: pakai Dijkstra hanya jika **semua bobot tidak negatif**. Untuk bobot negatif ada algoritma lain, misalnya Bellman-Ford, yang tidak dibahas di seri ini.
 

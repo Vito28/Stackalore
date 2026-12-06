@@ -18,7 +18,9 @@ sumber:
 
 <BackToLesson href="/docs/cpp/variabel-dan-tipe-data" label="Variabel & Tipe Data" />
 
-Halaman ini memakai `if` dan operator ternary (`? :`) dari materi [Percabangan](/docs/cpp/percabangan). Jika kamu datang dari materi Variabel dan belum sampai ke sana, baca saja penjelasan dan output-nya, lalu kembali lagi nanti.
+<Callout title="Memakai if dan for dari materi berikutnya">
+  Halaman ini memakai `if` dan operator ternary (`? :`) dari materi [Percabangan](/docs/cpp/percabangan), serta `for` dari materi [Perulangan](/docs/cpp/perulangan). Jika kamu datang dari materi Variabel dan belum sampai ke sana, baca saja penjelasan dan output-nya, lalu kembali lagi nanti.
+</Callout>
 
 ## 0.1 + 0.2 bukan 0.3
 
@@ -48,7 +50,7 @@ print("sama" if total == 0.3 else "beda")
 beda
 ```
 
-Ini bukan _bug_ di C++ atau Python. Hampir semua bahasa pemrograman memberi hasil yang sama, karena semuanya menyimpan `double` dengan cara yang sama. `setprecision(17)` di versi C++ hanya meminta `cout` menampilkan 17 digit, supaya kita bisa melihat apa yang sebenarnya tersimpan.
+Ini bukan bug di C++ atau Python. Hampir semua bahasa pemrograman memberi hasil yang sama, karena semuanya menyimpan `double` dengan cara yang sama. `setprecision(17)` di versi C++ hanya meminta `cout` menampilkan 17 digit, supaya kita bisa melihat apa yang sebenarnya tersimpan.
 
 ## Kenapa bisa begitu?
 
@@ -80,9 +82,9 @@ print(f"{0.5:.20f}")
 0.50000000000000000000
 ```
 
-`0.1` ternyata tersimpan sedikit **lebih besar** dari 0,1. Hal yang sama terjadi pada `0.2` dan `0.3`, masing-masing dengan selisih kecilnya sendiri. Saat dijumlahkan, selisih-selisih kecil itu tidak saling menghapus, sehingga hasil `0.1 + 0.2` jatuh di pendekatan yang berbeda dari `0.3`. Selisih seperti ini disebut **galat pembulatan** (_rounding error_).
+`0.1` ternyata tersimpan sedikit **lebih besar** dari 0,1, dan `0.2` juga sedikit lebih besar dari 0,2. Sebaliknya, `0.3` tersimpan sedikit **lebih kecil** dari 0,3. Saat `0.1` dan `0.2` dijumlahkan, kedua kelebihannya ikut terjumlah, sehingga hasilnya jatuh sedikit di atas 0,3, sedangkan `0.3` ada sedikit di bawahnya. Selisih seperti ini disebut **galat pembulatan** (_rounding error_).
 
-Sebaliknya, `0.5` disimpan **tepat**, karena 1/2 di biner adalah `0.1` yang langsung selesai.
+Berbeda dengan ketiganya, `0.5` disimpan **tepat**, karena 1/2 di biner adalah `0.1` yang langsung selesai.
 
 | Nilai | Tersimpan tepat? | Alasan |
 | --- | --- | --- |
