@@ -58,6 +58,8 @@ Halaman `/docs` memakai tata letak Fumadocs (`src/app/docs/layout.tsx`), bukan `
 
 Mesin eksekusi ada di `engine.ts` dan `public/playground/*.worker.js`. Versi compiler dan Pyodide dikunci di worker; jika diganti, uji ulang di laptop dan HP.
 
+Program C++ dijalankan `cpp-run.worker.js` dengan satu folder berkas di memori yang kosong pada setiap kali Jalankan, sehingga `ofstream` lalu `ifstream` di program yang sama bisa saling membaca (tanpa subfolder). Python memakai sistem berkas di memori milik Pyodide.
+
 ## Tanya AI (`src/components/ai/`)
 
 `AISearch…` dan `Markdown` untuk panel Tanya AI. Route-nya di `src/app/api/chat/route.ts`.

@@ -1,0 +1,9 @@
+{
+  "title": "Membangun Program",
+  "icon": "Hammer",
+  "pages": [
+    "exception",
+    "berkas-dan-csv",
+    "modul-dan-import"
+  ]
+}

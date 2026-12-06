@@ -1,0 +1,1441 @@
+---
+title: Berkas & CSV
+description: Menulis dan membaca berkas teks dengan ofstream, ifstream, dan with open, memproses data CSV dengan getline, stringstream, dan modul csv, serta menangani berkas yang tidak ada.
+sumber:
+  - ref: cppreference
+    judul: std::basic_ifstream
+    url: https://en.cppreference.com/w/cpp/io/basic_ifstream
+  - ref: cppreference
+    judul: std::basic_ofstream
+    url: https://en.cppreference.com/w/cpp/io/basic_ofstream
+  - ref: cppreference
+    judul: std::basic_stringstream
+    url: https://en.cppreference.com/w/cpp/io/basic_stringstream
+  - ref: python-docs
+    judul: Tutorial, Reading and Writing Files
+    url: https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files
+  - ref: python-docs
+    judul: csv, CSV File Reading and Writing
+    url: https://docs.python.org/3/library/csv.html
+  - ref: py4e
+    judul: Chapter 7, Files
+    url: https://www.py4e.com/html3/07-files
+---
+
+## Data yang hilang saat program selesai
+
+Semua program yang kita tulis sejauh ini menyimpan data di variabel. Variabel berada di memori, dan memori itu dibebaskan begitu program selesai. Jika program menghitung nilai akhir 40 mahasiswa, semua hasilnya hilang saat program ditutup, dan besok ke-40 nilai itu harus diketik ulang.
+
+**Berkas** (_file_) menyimpan data di media penyimpanan seperti SSD, sehingga data tetap ada setelah program selesai, bahkan setelah komputer dimatikan. Hampir semua data nyata datang dari berkas: daftar nilai yang diekspor dari spreadsheet, log transaksi, sampai dataset untuk machine learning. Di materi ini kita belajar menulis dan membaca **berkas teks**, lalu satu format teks yang paling sering dipakai untuk data tabel, yaitu **CSV**.
+
+<Callout type="info" title="Berkas di situs ini disimpan di memori browser">
+  Saat kamu menekan **Jalankan**, berkas yang ditulis program disimpan di memori browser, bukan di komputermu, dan folder berkasnya kosong lagi setiap kali program C++ dijalankan. Karena itu setiap contoh di halaman ini **menulis berkasnya dulu**, lalu membacanya di program yang sama. Jika dijalankan di komputermu, berkasnya muncul di folder tempat program dijalankan.
+</Callout>
+
+## Menulis berkas
+
+Menulis ke berkas mirip sekali dengan menampilkan output. Di C++, `ofstream` (_output file stream_) dari header `<fstream>` dipakai persis seperti `cout`. Di Python, `open` dengan mode `"w"` (_write_) membuka berkas untuk ditulis.
+
+```cpp tab="C++"
+#include <iostream>
+#include <fstream>
+using namespace std;
+
+int main() {
+    ofstream berkas("nilai.txt");     // membuat nilai.txt, atau mengosongkannya jika sudah ada
+    berkas << "Budi 80" << endl;
+    berkas << "Ani 92" << endl;
+    berkas << "Citra 75" << endl;
+    berkas.close();
+
+    cout << "nilai.txt selesai ditulis" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+with open("nilai.txt", "w") as berkas:   # membuat nilai.txt, atau mengosongkannya jika sudah ada
+    berkas.write("Budi 80\n")
+    berkas.write("Ani 92\n")
+    berkas.write("Citra 75\n")
+
+print("nilai.txt selesai ditulis")
+```
+
+Isi `nilai.txt` setelah program selesai:
+
+```txt title="nilai.txt"
+Budi 80
+Ani 92
+Citra 75
+```
+
+Beberapa hal yang perlu diperhatikan:
+
+- Nama `berkas` hanyalah nama variabel. Nama berkas sebenarnya adalah teks di dalam kurung, `"nilai.txt"`.
+- `write` di Python **tidak** menambah ganti baris sendiri, tidak seperti `print`. Tulis `"\n"` di akhir setiap baris. Sebagai alternatif, `print("Budi 80", file=berkas)` menulis ke berkas dengan ganti baris otomatis.
+- Membuka berkas untuk ditulis akan **mengosongkan** isinya lebih dulu. Untuk menambah di bagian akhir tanpa menghapus isi lama, pakai mode tambah: `ofstream berkas("nilai.txt", ios::app);` di C++, atau `open("nilai.txt", "a")` di Python.
+
+| Tujuan | C++ | Python |
+| --- | --- | --- |
+| Menulis baru (isi lama hilang) | `ofstream f("nama.txt");` | `open("nama.txt", "w")` |
+| Menambah di akhir | `ofstream f("nama.txt", ios::app);` | `open("nama.txt", "a")` |
+| Membaca | `ifstream f("nama.txt");` | `open("nama.txt")` atau `open("nama.txt", "r")` |
+| Menutup | `f.close();` atau otomatis di akhir blok | Otomatis di akhir blok `with` |
+
+## Membaca berkas baris demi baris
+
+Untuk membaca, C++ memakai `ifstream` (_input file stream_). Cara membacanya sama dengan `cin`: dengan `>>` untuk kata atau angka, atau dengan [`getline`](/docs/cpp/pustaka/getline) untuk satu baris utuh. Di Python, objek berkas bisa langsung dipakai di perulangan `for`, dan setiap putaran menghasilkan satu baris.
+
+```cpp tab="C++"
+#include <iostream>
+#include <fstream>
+#include <string>
+using namespace std;
+
+int main() {
+    // Tulis dulu berkasnya, supaya ada yang bisa dibaca.
+    ofstream keluar("nilai.txt");
+    keluar << "Budi 80\nAni 92\nCitra 75\n";
+    keluar.close();
+
+    ifstream masuk("nilai.txt");
+    string baris;
+    int nomor = 1;
+    while (getline(masuk, baris)) {         // berhenti saat baris habis
+        cout << nomor << ": " << baris << endl;
+        nomor++;
+    }
+    masuk.close();
+    return 0;
+}
+```
+
+```python tab="Python"
+# Tulis dulu berkasnya, supaya ada yang bisa dibaca.
+with open("nilai.txt", "w") as keluar:
+    keluar.write("Budi 80\nAni 92\nCitra 75\n")
+
+with open("nilai.txt") as masuk:
+    nomor = 1
+    for baris in masuk:                     # berhenti saat baris habis
+        baris = baris.rstrip("\n")          # buang ganti baris di ujungnya
+        print(f"{nomor}: {baris}")
+        nomor += 1
+```
+
+```txt title="Output"
+1: Budi 80
+2: Ani 92
+3: Citra 75
+```
+
+`getline(masuk, baris)` bernilai `true` selama masih ada baris yang terbaca, jadi perulangan `while` berhenti sendiri di akhir berkas. Pola ini sama dengan membaca input sampai habis dari `cin`.
+
+Ada satu perbedaan penting. `getline` di C++ **membuang** karakter ganti baris, sedangkan baris dari berkas Python **menyimpannya**: baris pertama berisi `"Budi 80\n"`, bukan `"Budi 80"`. Karena itu versi Python memanggil `rstrip("\n")`. Lupa membuangnya adalah salah satu kesalahan paling sering saat membaca berkas di Python.
+
+### Membaca per kata atau angka
+
+Jika setiap baris berisi data yang dipisah spasi, `>>` di C++ bisa langsung membaca nama dan nilainya. Di Python, setiap baris dipecah dengan `split()`:
+
+```cpp tab="C++"
+#include <iostream>
+#include <fstream>
+#include <string>
+using namespace std;
+
+int main() {
+    ofstream keluar("nilai.txt");
+    keluar << "Budi 80\nAni 92\nCitra 75\n";
+    keluar.close();
+
+    ifstream masuk("nilai.txt");
+    string nama;
+    int nilai;
+    int total = 0, banyak = 0;
+    while (masuk >> nama >> nilai) {
+        total += nilai;
+        banyak++;
+    }
+    cout << "Rata-rata " << banyak << " mahasiswa: " << total / banyak << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+with open("nilai.txt", "w") as keluar:
+    keluar.write("Budi 80\nAni 92\nCitra 75\n")
+
+total = 0
+banyak = 0
+with open("nilai.txt") as masuk:
+    for baris in masuk:
+        nama, nilai = baris.split()
+        total += int(nilai)
+        banyak += 1
+print(f"Rata-rata {banyak} mahasiswa: {total // banyak}")
+```
+
+```txt title="Output"
+Rata-rata 3 mahasiswa: 82
+```
+
+`split()` tanpa argumen sekaligus membuang ganti baris, jadi `rstrip` tidak diperlukan di sini. Rata-ratanya memakai pembagian bulat agar output kedua bahasa sama.
+
+## Menutup berkas
+
+Selama berkas terbuka, program "memegang" berkas itu. Data yang ditulis juga belum tentu langsung masuk ke berkas, karena C++ dan Python mengumpulkannya dulu di [buffer](/docs/cpp/pendalaman/buffer#buffer-output) lalu menulisnya sekaligus. Menutup berkas memastikan isi buffer ditulis seluruhnya dan berkasnya dilepas.
+
+- **C++**: panggil `close()`. Jika lupa, berkas tetap ditutup otomatis saat variabel `ofstream`/`ifstream` keluar dari blok `{ }` tempat ia dibuat, misalnya di akhir `main` atau di akhir fungsi.
+- **Python**: pakai `with open(...) as berkas:`. Berkas otomatis ditutup saat blok `with` selesai, **bahkan jika terjadi [exception](/docs/cpp/exception)** di dalamnya. Tanpa `with`, kamu harus memanggil `berkas.close()` sendiri.
+
+Kapan berkas ditutup menjadi penting saat program menulis lalu membaca berkas yang sama. Membaca sebelum berkas ditutup bisa menghasilkan berkas yang tampak kosong. Contohnya dibahas di [Kesalahan yang sering terjadi](#membaca-sebelum-berkas-ditutup).
+
+## Berkas yang tidak ada
+
+Membuka berkas untuk dibaca bisa gagal: nama berkasnya salah ketik, berkasnya ada di folder lain, atau memang belum pernah dibuat. Kedua bahasa menanganinya dengan cara yang berbeda:
+
+```cpp tab="C++"
+#include <iostream>
+#include <fstream>
+#include <string>
+using namespace std;
+
+int main() {
+    ifstream masuk("absensi-tidak-ada.txt");
+    if (!masuk) {                            // gagal dibuka
+        cout << "Berkas tidak ditemukan" << endl;
+        return 0;
+    }
+    string baris;
+    while (getline(masuk, baris)) {
+        cout << baris << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+try:
+    with open("absensi-tidak-ada.txt") as masuk:
+        for baris in masuk:
+            print(baris.rstrip("\n"))
+except FileNotFoundError:
+    print("Berkas tidak ditemukan")
+```
+
+```txt title="Output"
+Berkas tidak ditemukan
+```
+
+| | C++ `ifstream` | Python `open` |
+| --- | --- | --- |
+| Berkas tidak ada | Tidak ada exception. Objeknya bernilai `false` | Melempar `FileNotFoundError` |
+| Cara memeriksa | `if (!masuk)` atau `if (!masuk.is_open())` | `try`/`except FileNotFoundError` |
+| Jika lupa memeriksa | Perulangan baca tidak berjalan sama sekali, dan program diam-diam lanjut dengan data kosong | Program berhenti dengan traceback |
+
+Perilaku C++ ini berbahaya justru karena diam. Jika pemeriksaan `if (!masuk)` dilupakan, program di atas tidak mencetak apa pun dan selesai dengan normal, seolah-olah berkasnya ada tetapi kosong. Biasakan **selalu** memeriksa hasil membuka berkas di C++.
+
+## CSV: data tabel dalam teks
+
+Spreadsheet seperti Excel atau Google Sheets bisa menyimpan tabel sebagai berkas **CSV** (_comma-separated values_). CSV hanyalah berkas teks biasa: setiap baris adalah satu baris tabel, dan kolom-kolomnya dipisah koma. Baris pertama biasanya berisi nama kolom, disebut **header**.
+
+| nama | tugas | uts | uas |
+| --- | --- | --- | --- |
+| Budi | 80 | 75 | 90 |
+| Ani | 95 | 88 | 92 |
+| Citra | 70 | 65 | 60 |
+
+Tabel di atas, jika disimpan sebagai CSV, menjadi:
+
+```txt title="nilai.csv"
+nama,tugas,uts,uas
+Budi,80,75,90
+Ani,95,88,92
+Citra,70,65,60
+```
+
+Membaca CSV berarti dua langkah: membaca berkas baris demi baris (yang sudah kamu bisa), lalu **memecah** setiap baris berdasarkan koma.
+
+### C++: `getline` dan `stringstream`
+
+`getline` punya parameter ketiga, yaitu karakter pemisah. `getline(sumber, kolom, ',')` membaca sampai bertemu koma, bukan sampai ganti baris. Agar bisa memecah satu baris (yang sudah berupa `string`), baris itu dibungkus dengan `stringstream` dari header `<sstream>`. `stringstream` membuat sebuah string bisa dibaca seperti `cin` atau berkas.
+
+```cpp tab="C++"
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <string>
+using namespace std;
+
+int main() {
+    ofstream keluar("nilai.csv");
+    keluar << "nama,tugas,uts,uas\n";
+    keluar << "Budi,80,75,90\nAni,95,88,92\nCitra,70,65,60\n";
+    keluar.close();
+
+    ifstream masuk("nilai.csv");
+    string baris;
+    getline(masuk, baris);                   // lewati header
+
+    while (getline(masuk, baris)) {
+        stringstream ss(baris);
+        string nama, tugas, uts, uas;
+        getline(ss, nama, ',');
+        getline(ss, tugas, ',');
+        getline(ss, uts, ',');
+        getline(ss, uas, ',');
+
+        double akhir = 0.2 * stoi(tugas) + 0.3 * stoi(uts) + 0.5 * stoi(uas);
+        cout << nama << ": " << akhir << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+import csv
+
+with open("nilai.csv", "w", newline="") as keluar:
+    keluar.write("nama,tugas,uts,uas\n")
+    keluar.write("Budi,80,75,90\nAni,95,88,92\nCitra,70,65,60\n")
+
+with open("nilai.csv", newline="") as masuk:
+    pembaca = csv.reader(masuk)
+    next(pembaca)                            # lewati header
+    for baris in pembaca:                    # baris: ['Budi', '80', '75', '90']
+        nama = baris[0]
+        akhir = 0.2 * int(baris[1]) + 0.3 * int(baris[2]) + 0.5 * int(baris[3])
+        print(f"{nama}: {akhir:g}")
+```
+
+```txt title="Output"
+Budi: 83.5
+Ani: 91.4
+Citra: 63.5
+```
+
+Setiap `getline(ss, ..., ',')` mengambil satu kolom dan berhenti di koma berikutnya. Hasilnya masih berupa `string`, jadi angka diubah dengan `stoi`. Format `:g` di Python menampilkan bilangan pecahan tanpa nol yang tidak perlu, seperti `cout`.
+
+### Python: modul `csv`
+
+Python punya modul `csv` bawaan. `csv.reader` menerima berkas yang sudah dibuka, lalu menghasilkan setiap baris sebagai **list of string**. `next(pembaca)` mengambil satu baris lebih dulu, yaitu header, sehingga perulangan `for` dimulai dari data. Saat membuka berkas untuk `csv`, dokumentasi Python menganjurkan `newline=""` agar modul `csv` sendiri yang mengurus ganti baris.
+
+Jika kolomnya banyak, mengingat bahwa `baris[2]` adalah `uts` cukup merepotkan. `csv.DictReader` memakai header sebagai nama kolom, sehingga setiap baris menjadi `dict`:
+
+```python
+with open("nilai.csv", newline="") as masuk:
+    for baris in csv.DictReader(masuk):      # baris: {'nama': 'Budi', 'tugas': '80', ...}
+        print(baris["nama"], baris["uas"])
+```
+
+Header tidak perlu dilewati sendiri, karena `DictReader` sudah memakainya sebagai kunci. `pd.read_csv` dari pustaka pandas, yang akan sering kamu temui di machine learning, bekerja dengan gagasan yang sama: header menjadi nama kolom.
+
+### Menulis CSV
+
+Menulis CSV juga hanya menulis teks dengan koma. Di Python, `csv.writer` menyusun koma dan tanda kutipnya untukmu:
+
+```cpp tab="C++"
+#include <iostream>
+#include <fstream>
+#include <string>
+using namespace std;
+
+int main() {
+    ofstream keluar("rekap.csv");
+    keluar << "nama,akhir" << endl;
+    keluar << "Budi," << 83.5 << endl;
+    keluar << "Ani," << 91.4 << endl;
+    keluar.close();
+
+    ifstream masuk("rekap.csv");
+    string baris;
+    while (getline(masuk, baris)) {
+        cout << baris << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+import csv
+
+with open("rekap.csv", "w", newline="") as keluar:
+    penulis = csv.writer(keluar, lineterminator="\n")
+    penulis.writerow(["nama", "akhir"])
+    penulis.writerow(["Budi", 83.5])
+    penulis.writerow(["Ani", 91.4])
+
+with open("rekap.csv") as masuk:
+    for baris in masuk:
+        print(baris.rstrip("\n"))
+```
+
+```txt title="Output"
+nama,akhir
+Budi,83.5
+Ani,91.4
+```
+
+`writerow` menerima list dan mengubah setiap isinya menjadi teks. Secara bawaan, `csv.writer` mengakhiri baris dengan `"\r\n"`, gaya ganti baris Windows. `lineterminator="\n"` membuatnya memakai `"\n"` saja, sama seperti `endl` di C++.
+
+<Callout type="warning" title="Koma di dalam data">
+  Nama seperti `Siregar, Budi` mengandung koma. CSV menuliskannya di dalam tanda kutip: `"Siregar, Budi",80`. Modul `csv` Python memahami tanda kutip ini, tetapi `getline(ss, kolom, ',')` di C++ tidak, sehingga nama itu terpecah menjadi dua kolom. Jika datamu mungkin berisi koma, pakai modul `csv` atau tulis pemecah yang memeriksa tanda kutip.
+</Callout>
+
+### Data yang kosong
+
+Data nyata sering tidak lengkap. Baris `Dodi,85,,70` berarti nilai UTS Dodi belum ada. Kedua bahasa menghasilkan string kosong `""` untuk kolom itu, dan string kosong tidak bisa diubah menjadi angka: `int("")` melempar `ValueError`, dan `stoi("")` melempar `invalid_argument`. Periksa dulu apakah kolomnya kosong sebelum mengubahnya menjadi angka.
+
+Satu perbedaan kecil: untuk kolom kosong di **ujung** baris, seperti `Eka,90,85,`, modul `csv` menghasilkan empat kolom dengan kolom terakhir `""`, sedangkan perulangan `while (getline(ss, kolom, ','))` di C++ hanya menghasilkan tiga. Jika kolom terakhir bisa kosong, baca setiap kolom dengan `getline` satu per satu seperti contoh di atas, karena `getline` untuk kolom yang tidak ada akan menghasilkan string kosong.
+
+## Contoh lengkap: rekap nilai dari CSV
+
+Program berikut membaca `nilai.csv`, menghitung nilai akhir setiap mahasiswa, menandai yang belum lengkap, lalu menulis hasilnya ke `rekap.csv`. Agar contohnya bisa dijalankan di sini, `nilai.csv` dibuat dari input lebih dulu. Di dunia nyata, berkas itu biasanya sudah ada, misalnya hasil ekspor dari spreadsheet.
+
+```cpp tab="C++" input="4\nBudi,80,75,90\nAni,95,88,92\nDodi,85,,70\nCitra,70,65,60"
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <string>
+using namespace std;
+
+int main() {
+    // 1. Siapkan nilai.csv dari input (biasanya berkas ini sudah ada).
+    int n;
+    cin >> n;
+    ofstream data("nilai.csv");
+    data << "nama,tugas,uts,uas" << endl;
+    for (int i = 0; i < n; i++) {
+        string baris;
+        cin >> baris;
+        data << baris << endl;
+    }
+    data.close();
+
+    // 2. Baca nilai.csv, tulis rekap.csv.
+    ifstream masuk("nilai.csv");
+    if (!masuk) {
+        cout << "nilai.csv tidak ditemukan" << endl;
+        return 0;
+    }
+    ofstream keluar("rekap.csv");
+    keluar << "nama,akhir" << endl;
+
+    string baris;
+    getline(masuk, baris);                   // lewati header
+    while (getline(masuk, baris)) {
+        stringstream ss(baris);
+        string nama, tugas, uts, uas;
+        getline(ss, nama, ',');
+        getline(ss, tugas, ',');
+        getline(ss, uts, ',');
+        getline(ss, uas, ',');
+
+        if (tugas == "" || uts == "" || uas == "") {
+            keluar << nama << ",belum lengkap" << endl;
+            continue;
+        }
+        double akhir = 0.2 * stoi(tugas) + 0.3 * stoi(uts) + 0.5 * stoi(uas);
+        keluar << nama << "," << fixed << setprecision(1) << akhir << endl;
+    }
+    masuk.close();
+    keluar.close();
+
+    // 3. Tampilkan isi rekap.csv.
+    ifstream hasil("rekap.csv");
+    while (getline(hasil, baris)) {
+        cout << baris << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+import csv
+
+# 1. Siapkan nilai.csv dari input (biasanya berkas ini sudah ada).
+n = int(input())
+with open("nilai.csv", "w", newline="") as data:
+    data.write("nama,tugas,uts,uas\n")
+    for i in range(n):
+        data.write(input() + "\n")
+
+# 2. Baca nilai.csv, tulis rekap.csv.
+try:
+    with open("nilai.csv", newline="") as masuk, open("rekap.csv", "w", newline="") as keluar:
+        penulis = csv.writer(keluar, lineterminator="\n")
+        penulis.writerow(["nama", "akhir"])
+        for baris in csv.DictReader(masuk):
+            if baris["tugas"] == "" or baris["uts"] == "" or baris["uas"] == "":
+                penulis.writerow([baris["nama"], "belum lengkap"])
+                continue
+            akhir = 0.2 * int(baris["tugas"]) + 0.3 * int(baris["uts"]) + 0.5 * int(baris["uas"])
+            penulis.writerow([baris["nama"], f"{akhir:.1f}"])
+except FileNotFoundError:
+    print("nilai.csv tidak ditemukan")
+
+# 3. Tampilkan isi rekap.csv.
+with open("rekap.csv") as hasil:
+    for baris in hasil:
+        print(baris.rstrip("\n"))
+```
+
+```txt title="Output"
+nama,akhir
+Budi,83.5
+Ani,91.4
+Dodi,belum lengkap
+Citra,63.5
+```
+
+Satu pernyataan `with` di versi Python boleh membuka dua berkas sekaligus, dipisah koma. Keduanya ditutup bersama saat blok `with` selesai, sehingga `rekap.csv` sudah lengkap saat dibaca di langkah 3. Versi C++ menutup kedua berkas dengan `close()` untuk alasan yang sama.
+
+## Kesalahan yang sering terjadi
+
+### Membaca sebelum berkas ditutup [#membaca-sebelum-berkas-ditutup]
+
+```cpp
+ofstream keluar("catatan.txt");
+keluar << "Budi 80\n";                 // masih di buffer, belum masuk berkas
+
+ifstream masuk("catatan.txt");         // ✗ keluar belum ditutup
+string baris;
+int banyak = 0;
+while (getline(masuk, baris)) {
+    banyak++;
+}
+cout << banyak << endl;                // 0
+```
+
+Teks `"Budi 80\n"` masih tertahan di buffer milik `keluar`, jadi saat dibaca, berkasnya masih kosong. Tidak ada error apa pun, hanya hasil yang salah. Perbaikannya, panggil `keluar.close();` sebelum membuka berkas untuk dibaca. Di Python, masalah yang sama terjadi jika berkas dibuka tanpa `with` dan lupa ditutup. Dengan `with`, berkas sudah pasti tertutup di akhir bloknya.
+
+### Mode `"w"` menghapus isi lama
+
+```python
+with open("transaksi.txt", "w") as f:  # ✗ isi transaksi sebelumnya hilang
+    f.write("Ani setor 50000\n")
+```
+
+Membuka berkas dengan mode `"w"` (atau `ofstream` tanpa `ios::app`) langsung mengosongkan berkas, bahkan sebelum satu huruf pun ditulis. Untuk catatan yang terus bertambah, seperti log transaksi, pakai mode tambah: `open("transaksi.txt", "a")` atau `ofstream f("transaksi.txt", ios::app);`.
+
+### Ganti baris ikut terbaca di Python
+
+```python
+with open("nama.txt") as f:
+    for baris in f:
+        if baris == "Budi":            # ✗ baris sebenarnya "Budi\n"
+            print("Ketemu")
+```
+
+Program ini tidak pernah mencetak `Ketemu`, karena setiap baris dari berkas masih membawa `"\n"` di ujungnya. Perbaikannya, buang dulu dengan `baris = baris.rstrip("\n")`, atau `baris.strip()` jika spasi di kedua ujung juga ingin dibuang.
+
+## Rangkuman
+
+- **Berkas** menyimpan data setelah program selesai. Berkas teks dibaca dan ditulis dengan cara yang mirip input dan output biasa.
+- C++ memakai `ofstream` untuk menulis dan `ifstream` untuk membaca, dari `<fstream>`. Python memakai `open` dengan mode `"w"`, `"a"`, atau `"r"`.
+- Mode tulis (`"w"`, `ofstream` biasa) **mengosongkan** berkas. Pakai mode tambah (`"a"`, `ios::app`) untuk menambah di akhir.
+- Baca baris demi baris dengan `while (getline(masuk, baris))` atau `for baris in masuk:`. Baris dari berkas Python masih membawa `"\n"`.
+- Tutup berkas dengan `close()` atau pakai `with` di Python, terutama sebelum membaca berkas yang baru ditulis.
+- Berkas yang tidak ada membuat `ifstream` bernilai `false` tanpa error, sedangkan Python melempar `FileNotFoundError`. Selalu periksa.
+- **CSV** adalah tabel dalam teks: satu baris per data, kolom dipisah koma, dan baris pertama biasanya **header**. Pecah barisnya dengan `getline(ss, kolom, ',')` dan `stringstream` di C++, atau `csv.reader`/`csv.DictReader` di Python.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal memakai berkas dan CSV beserta materi sebelumnya. Karena contoh di situs ini dimulai dari folder kosong, setiap soal **menulis berkasnya sendiri dari input** sebelum membacanya, kecuali disebut lain. Soal yang berbentuk "baca CSV dari input" melatih cara memecah baris CSV tanpa membuat berkas.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Kuadrat ke berkas">
+  Baca `n`. Tulis bilangan kuadrat 1², 2², …, n² ke berkas `kuadrat.txt`, satu bilangan per baris. Setelah berkas ditutup, buka lagi `kuadrat.txt`, baca semua bilangannya, lalu tampilkan jumlahnya.
+
+  | Input | Output |
+  | --- | --- |
+  | `4` | `Jumlah: 30` |
+
+  ```txt title="Contoh input"
+  4
+  ```
+
+  ```txt title="Contoh output"
+  Jumlah: 30
+  ```
+
+  <Pembahasan>
+    Programnya terbagi dua bagian yang tidak saling berbagi variabel, kecuali nama berkasnya. Bagian kedua benar-benar membaca dari berkas: 1 + 4 + 9 + 16 = 30.
+
+    ```cpp tab="C++" input="4"
+    #include <iostream>
+    #include <fstream>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+
+        ofstream keluar("kuadrat.txt");
+        for (int i = 1; i <= n; i++) {
+            keluar << i * i << endl;
+        }
+        keluar.close();
+
+        ifstream masuk("kuadrat.txt");
+        long long jumlah = 0;
+        int x;
+        while (masuk >> x) {
+            jumlah += x;
+        }
+        cout << "Jumlah: " << jumlah << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+
+    with open("kuadrat.txt", "w") as keluar:
+        for i in range(1, n + 1):
+            keluar.write(f"{i * i}\n")
+
+    jumlah = 0
+    with open("kuadrat.txt") as masuk:
+        for baris in masuk:
+            jumlah += int(baris)
+    print(f"Jumlah: {jumlah}")
+    ```
+
+    `int(baris)` di Python menerima `"16\n"` karena `int()` mengabaikan spasi dan ganti baris di kedua ujung teks.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Menghitung baris dan kata">
+  Baca `n`, lalu `n` baris teks. Simpan semua baris itu ke berkas `catatan.txt`. Lalu baca `catatan.txt` dan tampilkan banyak baris dan banyak kata di dalamnya. Kata dipisah satu spasi atau lebih.
+
+  | Input | Output |
+  | --- | --- |
+  | `3`, `belajar C++ itu`, `menyenangkan`, `kalau rajin berlatih` | `Baris: 3`, `Kata: 7` |
+
+  ```txt title="Contoh input"
+  3
+  belajar C++ itu
+  menyenangkan
+  kalau rajin berlatih
+  ```
+
+  ```txt title="Contoh output"
+  Baris: 3
+  Kata: 7
+  ```
+
+  <Petunjuk>
+    Untuk menghitung kata di C++, bungkus setiap baris dengan `stringstream`, lalu baca kata demi kata dengan `>>` sampai habis. Di Python, `len(baris.split())`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `stringstream` dengan `>>` memecah baris berdasarkan spasi, sama seperti `cin >>` memecah input. Di C++, `getline` pertama setelah `cin >> n` hanya membuang sisa baris angka `n`, seperti dijelaskan di [Buffer](/docs/cpp/pendalaman/buffer#newline-tertinggal).
+
+    ```cpp tab="C++" input="3\nbelajar C++ itu\nmenyenangkan\nkalau rajin berlatih"
+    #include <iostream>
+    #include <fstream>
+    #include <sstream>
+    #include <string>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        string baris;
+        getline(cin, baris);                 // buang sisa baris setelah n
+
+        ofstream keluar("catatan.txt");
+        for (int i = 0; i < n; i++) {
+            getline(cin, baris);
+            keluar << baris << endl;
+        }
+        keluar.close();
+
+        ifstream masuk("catatan.txt");
+        int banyakBaris = 0, banyakKata = 0;
+        while (getline(masuk, baris)) {
+            banyakBaris++;
+            stringstream ss(baris);
+            string kata;
+            while (ss >> kata) {
+                banyakKata++;
+            }
+        }
+        cout << "Baris: " << banyakBaris << endl;
+        cout << "Kata: " << banyakKata << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+    with open("catatan.txt", "w") as keluar:
+        for i in range(n):
+            keluar.write(input() + "\n")
+
+    banyak_baris = 0
+    banyak_kata = 0
+    with open("catatan.txt") as masuk:
+        for baris in masuk:
+            banyak_baris += 1
+            banyak_kata += len(baris.split())
+    print(f"Baris: {banyak_baris}")
+    print(f"Kata: {banyak_kata}")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Membuka berkas pilihan pengguna">
+  Program sudah menyiapkan berkas `jadwal.txt` berisi tiga baris: `Senin Kalkulus`, `Rabu Pemrograman`, dan `Jumat Fisika`. Lalu program membaca sebuah nama berkas dari input dan mencoba membukanya. Jika berhasil, tampilkan banyak barisnya. Jika gagal, tampilkan `Berkas <nama> tidak ditemukan`.
+
+  | Input | Output |
+  | --- | --- |
+  | `jadwal.txt` | `3 baris` |
+  | `jadwal-lama.txt` | `Berkas jadwal-lama.txt tidak ditemukan` |
+
+  ```txt title="Contoh input"
+  jadwal-lama.txt
+  ```
+
+  ```txt title="Contoh output"
+  Berkas jadwal-lama.txt tidak ditemukan
+  ```
+
+  <Pembahasan>
+    Nama berkas tidak harus ditulis langsung di kode. Ia bisa berasal dari variabel `string`. C++ memeriksa hasil membuka dengan `if (!masuk)`, sedangkan Python menangkap `FileNotFoundError`. Karena versi C++ tidak memakai exception, pasangan ini bisa dijalankan.
+
+    ```cpp tab="C++" input="jadwal-lama.txt"
+    #include <iostream>
+    #include <fstream>
+    #include <string>
+    using namespace std;
+
+    int main() {
+        ofstream keluar("jadwal.txt");
+        keluar << "Senin Kalkulus\nRabu Pemrograman\nJumat Fisika\n";
+        keluar.close();
+
+        string nama;
+        cin >> nama;
+        ifstream masuk(nama);
+        if (!masuk) {
+            cout << "Berkas " << nama << " tidak ditemukan" << endl;
+            return 0;
+        }
+        string baris;
+        int banyak = 0;
+        while (getline(masuk, baris)) {
+            banyak++;
+        }
+        cout << banyak << " baris" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    with open("jadwal.txt", "w") as keluar:
+        keluar.write("Senin Kalkulus\nRabu Pemrograman\nJumat Fisika\n")
+
+    nama = input()
+    try:
+        with open(nama) as masuk:
+            banyak = 0
+            for baris in masuk:
+                banyak += 1
+        print(f"{banyak} baris")
+    except FileNotFoundError:
+        print(f"Berkas {nama} tidak ditemukan")
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Struk belanja dari CSV">
+  Baca `n`, lalu `n` baris CSV berformat `barang,harga,jumlah` **langsung dari input** (tanpa berkas), dengan baris pertama berupa header. Jadi ada `n` baris data setelah header. Untuk setiap barang, tampilkan `barang: subtotal`, lalu `Total: t` di baris terakhir.
+
+  ```txt title="Contoh input"
+  3
+  barang,harga,jumlah
+  Pulpen,3000,4
+  Buku tulis,8000,2
+  Penghapus,2500,1
+  ```
+
+  ```txt title="Contoh output"
+  Pulpen: 12000
+  Buku tulis: 16000
+  Penghapus: 2500
+  Total: 30500
+  ```
+
+  <Petunjuk>
+    Nama barang bisa berisi spasi (`Buku tulis`), jadi baca setiap baris dengan `getline`, bukan `>>`. Di Python, `csv.reader` bisa menerima list berisi baris-baris teks, tidak harus berkas.
+  </Petunjuk>
+
+  <Pembahasan>
+    Memecah baris CSV tidak bergantung pada asal barisnya. Di C++, `stringstream` dan `getline(ss, kolom, ',')` bekerja sama untuk baris dari berkas maupun dari `cin`. Di Python, `csv.reader` menerima apa saja yang menghasilkan baris teks satu per satu, termasuk list.
+
+    ```cpp tab="C++" input="3\nbarang,harga,jumlah\nPulpen,3000,4\nBuku tulis,8000,2\nPenghapus,2500,1"
+    #include <iostream>
+    #include <sstream>
+    #include <string>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        string baris;
+        getline(cin, baris);                 // buang sisa baris setelah n
+        getline(cin, baris);                 // header
+
+        long long total = 0;
+        for (int i = 0; i < n; i++) {
+            getline(cin, baris);
+            stringstream ss(baris);
+            string barang, harga, jumlah;
+            getline(ss, barang, ',');
+            getline(ss, harga, ',');
+            getline(ss, jumlah, ',');
+
+            long long subtotal = stoll(harga) * stoi(jumlah);
+            cout << barang << ": " << subtotal << endl;
+            total += subtotal;
+        }
+        cout << "Total: " << total << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    import csv
+
+    n = int(input())
+    baris_teks = [input() for i in range(n + 1)]   # header + n baris data
+
+    pembaca = csv.reader(baris_teks)
+    next(pembaca)                                   # lewati header
+    total = 0
+    for barang, harga, jumlah in pembaca:
+        subtotal = int(harga) * int(jumlah)
+        print(f"{barang}: {subtotal}")
+        total += subtotal
+    print(f"Total: {total}")
+    ```
+
+    `for barang, harga, jumlah in pembaca:` langsung memecah setiap list tiga elemen ke tiga variabel, seperti `a, b = b, a` yang memecah pasangan nilai.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Log transaksi yang terus bertambah">
+  Program menyimpan log transaksi di `log.txt`. Mula-mula program menulis log hari pertama: `Budi setor 100000` dan `Ani setor 50000`. Lalu program membaca `q` transaksi baru dari input (satu baris per transaksi) dan **menambahkannya** ke `log.txt` tanpa menghapus log lama. Terakhir, baca seluruh `log.txt` dan tampilkan setiap barisnya dengan nomor urut, lalu banyak transaksinya.
+
+  ```txt title="Contoh input"
+  2
+  Citra tarik 20000
+  Budi tarik 30000
+  ```
+
+  ```txt title="Contoh output"
+  1. Budi setor 100000
+  2. Ani setor 50000
+  3. Citra tarik 20000
+  4. Budi tarik 30000
+  Banyak transaksi: 4
+  ```
+
+  <Pembahasan>
+    Berkas dibuka **dua kali** untuk ditulis. Pertama dengan mode biasa untuk log hari pertama, lalu dengan mode tambah (`ios::app` atau `"a"`) untuk transaksi baru. Jika pembukaan kedua memakai mode biasa, log hari pertama hilang dan outputnya hanya berisi dua transaksi.
+
+    ```cpp tab="C++" input="2\nCitra tarik 20000\nBudi tarik 30000"
+    #include <iostream>
+    #include <fstream>
+    #include <string>
+    using namespace std;
+
+    int main() {
+        ofstream awal("log.txt");
+        awal << "Budi setor 100000" << endl;
+        awal << "Ani setor 50000" << endl;
+        awal.close();
+
+        int q;
+        cin >> q;
+        string baris;
+        getline(cin, baris);                 // buang sisa baris setelah q
+
+        ofstream tambah("log.txt", ios::app);
+        for (int i = 0; i < q; i++) {
+            getline(cin, baris);
+            tambah << baris << endl;
+        }
+        tambah.close();
+
+        ifstream masuk("log.txt");
+        int nomor = 0;
+        while (getline(masuk, baris)) {
+            nomor++;
+            cout << nomor << ". " << baris << endl;
+        }
+        cout << "Banyak transaksi: " << nomor << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    with open("log.txt", "w") as awal:
+        awal.write("Budi setor 100000\n")
+        awal.write("Ani setor 50000\n")
+
+    q = int(input())
+    with open("log.txt", "a") as tambah:
+        for i in range(q):
+            tambah.write(input() + "\n")
+
+    nomor = 0
+    with open("log.txt") as masuk:
+        for baris in masuk:
+            nomor += 1
+            print(f"{nomor}. {baris.rstrip()}")
+    print(f"Banyak transaksi: {nomor}")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Rata-rata per kolom dengan data kosong">
+  Baca `n`, lalu header `nama,tugas,uts,uas` dan `n` baris CSV dari input, lalu simpan semuanya ke berkas `kelas.csv`. Sebagian nilai mungkin kosong. Baca `kelas.csv` dan tampilkan rata-rata setiap kolom nilai dengan satu angka di belakang koma, **mengabaikan** nilai yang kosong. Jika satu kolom kosong semua, tampilkan `-` untuk kolom itu. Kolom kosong tidak pernah berada di ujung baris.
+
+  ```txt title="Contoh input"
+  3
+  nama,tugas,uts,uas
+  Budi,80,,90
+  Ani,95,88,92
+  Dodi,,70,60
+  ```
+
+  ```txt title="Contoh output"
+  tugas: 87.5
+  uts: 79.0
+  uas: 80.7
+  ```
+
+  <Petunjuk>
+    Simpan jumlah dan banyak data untuk setiap kolom dalam dua vector berukuran 3. Untuk setiap baris, periksa setiap kolom nilai: jika tidak kosong, tambahkan ke jumlah kolomnya. Nama kolom bisa diambil dari header.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kolom kosong dihasilkan sebagai string kosong di kedua bahasa, jadi cukup diperiksa dengan `== ""` sebelum diubah menjadi angka. Rata-rata `tugas` hanya dari Budi dan Ani: (80 + 95) / 2 = 87,5. Rata-rata `uas`: (90 + 92 + 60) / 3 = 80,67, dibulatkan menjadi 80,7.
+
+    ```cpp tab="C++" input="3\nnama,tugas,uts,uas\nBudi,80,,90\nAni,95,88,92\nDodi,,70,60"
+    #include <iostream>
+    #include <fstream>
+    #include <sstream>
+    #include <iomanip>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        string baris;
+        getline(cin, baris);                 // buang sisa baris setelah n
+
+        ofstream keluar("kelas.csv");
+        for (int i = 0; i < n + 1; i++) {    // header + n baris
+            getline(cin, baris);
+            keluar << baris << endl;
+        }
+        keluar.close();
+
+        ifstream masuk("kelas.csv");
+        getline(masuk, baris);
+        stringstream kepala(baris);
+        vector<string> namaKolom(4);
+        for (int k = 0; k < 4; k++) {
+            getline(kepala, namaKolom[k], ',');
+        }
+
+        vector<int> jumlah(4, 0), banyak(4, 0);
+        while (getline(masuk, baris)) {
+            stringstream ss(baris);
+            string kolom;
+            getline(ss, kolom, ',');         // nama, tidak dipakai
+            for (int k = 1; k < 4; k++) {
+                getline(ss, kolom, ',');
+                if (kolom != "") {
+                    jumlah[k] += stoi(kolom);
+                    banyak[k]++;
+                }
+            }
+        }
+
+        for (int k = 1; k < 4; k++) {
+            cout << namaKolom[k] << ": ";
+            if (banyak[k] == 0) {
+                cout << "-" << endl;
+            } else {
+                cout << fixed << setprecision(1) << (double)jumlah[k] / banyak[k] << endl;
+            }
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    import csv
+
+    n = int(input())
+    with open("kelas.csv", "w", newline="") as keluar:
+        for i in range(n + 1):               # header + n baris
+            keluar.write(input() + "\n")
+
+    with open("kelas.csv", newline="") as masuk:
+        pembaca = csv.reader(masuk)
+        nama_kolom = next(pembaca)
+        jumlah = [0, 0, 0, 0]
+        banyak = [0, 0, 0, 0]
+        for baris in pembaca:
+            for k in range(1, 4):
+                if baris[k] != "":
+                    jumlah[k] += int(baris[k])
+                    banyak[k] += 1
+
+    for k in range(1, 4):
+        if banyak[k] == 0:
+            print(f"{nama_kolom[k]}: -")
+        else:
+            print(f"{nama_kolom[k]}: {jumlah[k] / banyak[k]:.1f}")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Menulis rekap ke CSV">
+  Baca `n`, lalu `n` baris berisi nama (satu kata) dan tiga nilai ujian yang dipisah spasi. Tulis berkas `rekap.csv` dengan header `nama,rata,status`. Kolom `rata` adalah rata-rata ketiga nilai dengan satu angka di belakang koma, dan `status` bernilai `lulus` jika rata-rata minimal 60, atau `ulang` jika tidak. Lalu tampilkan seluruh isi `rekap.csv`.
+
+  ```txt title="Contoh input"
+  3
+  Budi 80 70 90
+  Ani 55 60 50
+  Citra 60 60 61
+  ```
+
+  ```txt title="Contoh output"
+  nama,rata,status
+  Budi,80.0,lulus
+  Ani,55.0,ulang
+  Citra,60.3,lulus
+  ```
+
+  <Pembahasan>
+    Status dihitung dari rata-rata yang asli, bukan dari angka yang sudah dibulatkan untuk ditulis. Di Python, `csv.writer` dengan `lineterminator="\n"` dipakai agar setiap baris diakhiri ganti baris yang sama dengan versi C++.
+
+    ```cpp tab="C++" input="3\nBudi 80 70 90\nAni 55 60 50\nCitra 60 60 61"
+    #include <iostream>
+    #include <fstream>
+    #include <iomanip>
+    #include <string>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+
+        ofstream keluar("rekap.csv");
+        keluar << "nama,rata,status" << endl;
+        for (int i = 0; i < n; i++) {
+            string nama;
+            int a, b, c;
+            cin >> nama >> a >> b >> c;
+            double rata = (a + b + c) / 3.0;
+            string status = (rata >= 60) ? "lulus" : "ulang";
+            keluar << nama << "," << fixed << setprecision(1) << rata << "," << status << endl;
+        }
+        keluar.close();
+
+        ifstream masuk("rekap.csv");
+        string baris;
+        while (getline(masuk, baris)) {
+            cout << baris << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    import csv
+
+    n = int(input())
+    with open("rekap.csv", "w", newline="") as keluar:
+        penulis = csv.writer(keluar, lineterminator="\n")
+        penulis.writerow(["nama", "rata", "status"])
+        for i in range(n):
+            data = input().split()
+            rata = (int(data[1]) + int(data[2]) + int(data[3])) / 3
+            status = "lulus" if rata >= 60 else "ulang"
+            penulis.writerow([data[0], f"{rata:.1f}", status])
+
+    with open("rekap.csv") as masuk:
+        for baris in masuk:
+            print(baris.rstrip("\n"))
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Total transaksi per pelanggan">
+  Baca `n`, lalu `n` baris CSV berformat `tanggal,nama,jumlah` (tanpa header) dan simpan ke `transaksi.csv`. Baca kembali berkas itu, lalu tulis `ringkasan.csv` berisi header `nama,total,kali` dan satu baris per pelanggan, **urut nama** dari A ke Z. `total` adalah jumlah semua transaksinya, dan `kali` adalah banyak transaksinya. Terakhir, tampilkan isi `ringkasan.csv`.
+
+  ```txt title="Contoh input"
+  5
+  2025-03-01,Budi,50000
+  2025-03-01,Ani,20000
+  2025-03-02,Budi,15000
+  2025-03-03,Citra,70000
+  2025-03-03,Ani,5000
+  ```
+
+  ```txt title="Contoh output"
+  nama,total,kali
+  Ani,25000,2
+  Budi,65000,2
+  Citra,70000,1
+  ```
+
+  <Petunjuk>
+    Pakai [`map`](/docs/cpp/map-dan-set) dengan nama sebagai kunci. `map` di C++ sudah terurut berdasarkan kunci. Di Python, pakai `dict`, lalu telusuri `sorted(total)` agar urut nama.
+  </Petunjuk>
+
+  <Pembahasan>
+    Ini pola "kelompokkan lalu jumlahkan" yang sangat umum dalam pengolahan data. Di pandas, hal yang sama ditulis `df.groupby("nama")`. Dua `map` menyimpan total dan banyak transaksi per nama. Karena `map` di C++ urut berdasarkan kunci, perulangan atasnya langsung menghasilkan urutan nama.
+
+    ```cpp tab="C++" input="5\n2025-03-01,Budi,50000\n2025-03-01,Ani,20000\n2025-03-02,Budi,15000\n2025-03-03,Citra,70000\n2025-03-03,Ani,5000"
+    #include <iostream>
+    #include <fstream>
+    #include <sstream>
+    #include <string>
+    #include <map>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        ofstream simpan("transaksi.csv");
+        for (int i = 0; i < n; i++) {
+            string baris;
+            cin >> baris;
+            simpan << baris << endl;
+        }
+        simpan.close();
+
+        map<string, long long> total;
+        map<string, int> kali;
+        ifstream masuk("transaksi.csv");
+        string baris;
+        while (getline(masuk, baris)) {
+            stringstream ss(baris);
+            string tanggal, nama, jumlah;
+            getline(ss, tanggal, ',');
+            getline(ss, nama, ',');
+            getline(ss, jumlah, ',');
+            total[nama] += stoll(jumlah);
+            kali[nama]++;
+        }
+        masuk.close();
+
+        ofstream keluar("ringkasan.csv");
+        keluar << "nama,total,kali" << endl;
+        for (auto& [nama, t] : total) {
+            keluar << nama << "," << t << "," << kali[nama] << endl;
+        }
+        keluar.close();
+
+        ifstream hasil("ringkasan.csv");
+        while (getline(hasil, baris)) {
+            cout << baris << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    import csv
+
+    n = int(input())
+    with open("transaksi.csv", "w", newline="") as simpan:
+        for i in range(n):
+            simpan.write(input() + "\n")
+
+    total = {}
+    kali = {}
+    with open("transaksi.csv", newline="") as masuk:
+        for tanggal, nama, jumlah in csv.reader(masuk):
+            total[nama] = total.get(nama, 0) + int(jumlah)
+            kali[nama] = kali.get(nama, 0) + 1
+
+    with open("ringkasan.csv", "w", newline="") as keluar:
+        penulis = csv.writer(keluar, lineterminator="\n")
+        penulis.writerow(["nama", "total", "kali"])
+        for nama in sorted(total):
+            penulis.writerow([nama, total[nama], kali[nama]])
+
+    with open("ringkasan.csv") as hasil:
+        for baris in hasil:
+            print(baris.rstrip("\n"))
+    ```
+
+    `for (auto& [nama, t] : total)` menelusuri setiap pasangan kunci dan nilai di `map`, seperti yang dibahas di materi [Map & Set](/docs/cpp/map-dan-set).
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="CSV dengan tanda kutip">
+  Baca `n`, lalu `n` baris CSV dari input. Sebuah kolom boleh diapit tanda kutip ganda, dan di dalam tanda kutip itu boleh ada koma, misalnya `"Siregar, Budi",80`. Tanda kutip pembungkusnya tidak termasuk isi kolom. Untuk setiap baris, tampilkan banyak kolomnya, lalu isi setiap kolom dipisah ` | `.
+
+  Tulis sendiri pemecahnya di C++. Di Python, pakai modul `csv`. Kamu boleh menganggap tidak ada tanda kutip di dalam isi kolom.
+
+  ```txt title="Contoh input"
+  3
+  Budi,80,Medan
+  "Siregar, Budi",75,"Jl. Gatot Subroto, Medan"
+  Ani,,Binjai
+  ```
+
+  ```txt title="Contoh output"
+  3: Budi | 80 | Medan
+  3: Siregar, Budi | 75 | Jl. Gatot Subroto, Medan
+  3: Ani |  | Binjai
+  ```
+
+  <Petunjuk>
+    Telusuri baris karakter demi karakter sambil mengingat satu `bool`: apakah kita sedang berada di dalam tanda kutip. Tanda kutip membalik nilai `bool` itu dan tidak ikut disimpan. Koma hanya memisahkan kolom jika kita **tidak** sedang di dalam tanda kutip. Jangan lupa kolom terakhir setelah karakter terakhir.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pemecahnya membaca setiap karakter dan memutuskan berdasarkan dua hal: karakter apa itu, dan apakah kita sedang di dalam tanda kutip.
+
+    | Karakter | Di luar tanda kutip | Di dalam tanda kutip |
+    | --- | --- | --- |
+    | `"` | Masuk tanda kutip | Keluar tanda kutip |
+    | `,` | Akhiri kolom sekarang | Bagian dari isi kolom |
+    | Lainnya | Bagian dari isi kolom | Bagian dari isi kolom |
+
+    Setelah karakter terakhir, kolom yang sedang dikumpulkan ditambahkan sebagai kolom terakhir, termasuk jika kosong. Modul `csv` Python sudah melakukan semua ini, termasuk kasus yang lebih rumit seperti tanda kutip di dalam isi kolom (ditulis `""`).
+
+    ```cpp tab="C++" input='3\nBudi,80,Medan\n"Siregar, Budi",75,"Jl. Gatot Subroto, Medan"\nAni,,Binjai'
+    #include <iostream>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    vector<string> pecahCsv(const string& baris) {
+        vector<string> kolom;
+        string sekarang;
+        bool dalamKutip = false;
+        for (char c : baris) {
+            if (c == '"') {
+                dalamKutip = !dalamKutip;
+            } else if (c == ',' && !dalamKutip) {
+                kolom.push_back(sekarang);
+                sekarang = "";
+            } else {
+                sekarang += c;
+            }
+        }
+        kolom.push_back(sekarang);           // kolom terakhir
+        return kolom;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        string baris;
+        getline(cin, baris);                 // buang sisa baris setelah n
+        for (int i = 0; i < n; i++) {
+            getline(cin, baris);
+            vector<string> kolom = pecahCsv(baris);
+            cout << kolom.size() << ": ";
+            for (int k = 0; k < (int)kolom.size(); k++) {
+                if (k > 0) {
+                    cout << " | ";
+                }
+                cout << kolom[k];
+            }
+            cout << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    import csv
+
+    n = int(input())
+    baris_teks = [input() for i in range(n)]
+    for kolom in csv.reader(baris_teks):
+        print(f"{len(kolom)}: {' | '.join(kolom)}")
+    ```
+
+    `' | '.join(kolom)` menggabungkan isi list dengan ` | ` di antaranya, sama seperti perulangan dengan `if (k > 0)` di versi C++.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Membersihkan data sebelum dipakai">
+  Baca `n`, lalu header `nim,nama,nilai` dan `n` baris CSV, lalu simpan ke `mentah.csv`. Baca `mentah.csv` baris demi baris dan pisahkan data yang bersih dari yang rusak. Sebuah baris rusak jika:
+
+  - banyak kolomnya bukan 3,
+  - `nim` bukan tepat 4 digit angka,
+  - `nilai` kosong, bukan bilangan bulat tidak negatif, atau lebih dari 100.
+
+  Tulis baris yang bersih, termasuk header, ke `bersih.csv`. Untuk setiap baris yang rusak, tampilkan `Baris k rusak` dengan `k` adalah nomor barisnya di berkas (header adalah baris 1). Setelah itu tampilkan isi `bersih.csv`.
+
+  ```txt title="Contoh input"
+  5
+  nim,nama,nilai
+  2301,Budi,80
+  23O2,Ani,90
+  2303,Citra
+  2304,Dodi,101
+  2305,Eka,75
+  ```
+
+  ```txt title="Contoh output"
+  Baris 3 rusak
+  Baris 4 rusak
+  Baris 5 rusak
+  nim,nama,nilai
+  2301,Budi,80
+  2305,Eka,75
+  ```
+
+  <Petunjuk>
+    Tulis fungsi `bool semuaAngka(const string& s)` yang memeriksa bahwa `s` tidak kosong dan semua karakternya angka. Dengan fungsi itu, aturan `nim` menjadi `s.size() == 4 && semuaAngka(s)`, dan aturan `nilai` menjadi `semuaAngka(s)` lalu `stoi(s) <= 100`. Untuk menghitung kolom di C++, pecah barisnya ke dalam vector.
+  </Petunjuk>
+
+  <Pembahasan>
+    Membersihkan data adalah langkah pertama hampir setiap pekerjaan data. Kuncinya: semua aturan diperiksa **sebelum** nilai dipakai, sehingga `stoi` hanya menerima teks yang pasti angka, dan versi C++ tidak butuh exception. `23O2` berisi huruf O, bukan angka nol, sehingga ditolak oleh aturan `nim`.
+
+    Batas 3 digit untuk nilai dicek sebelum `stoi`, supaya teks angka yang sangat panjang tidak membuat `stoi` gagal.
+
+    ```cpp tab="C++" input="5\nnim,nama,nilai\n2301,Budi,80\n23O2,Ani,90\n2303,Citra\n2304,Dodi,101\n2305,Eka,75"
+    #include <iostream>
+    #include <fstream>
+    #include <sstream>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    bool semuaAngka(const string& s) {
+        if (s.empty()) {
+            return false;
+        }
+        for (char c : s) {
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool barisBersih(const string& baris) {
+        vector<string> kolom;
+        stringstream ss(baris);
+        string isi;
+        while (getline(ss, isi, ',')) {
+            kolom.push_back(isi);
+        }
+        if (kolom.size() != 3) {
+            return false;
+        }
+        if (kolom[0].size() != 4 || !semuaAngka(kolom[0])) {
+            return false;
+        }
+        if (!semuaAngka(kolom[2]) || kolom[2].size() > 3 || stoi(kolom[2]) > 100) {
+            return false;
+        }
+        return true;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        ofstream mentah("mentah.csv");
+        for (int i = 0; i < n + 1; i++) {    // header + n baris
+            string baris;
+            cin >> baris;
+            mentah << baris << endl;
+        }
+        mentah.close();
+
+        ifstream masuk("mentah.csv");
+        ofstream bersih("bersih.csv");
+        string baris;
+        getline(masuk, baris);
+        bersih << baris << endl;             // header
+        int nomor = 1;
+        while (getline(masuk, baris)) {
+            nomor++;
+            if (barisBersih(baris)) {
+                bersih << baris << endl;
+            } else {
+                cout << "Baris " << nomor << " rusak" << endl;
+            }
+        }
+        masuk.close();
+        bersih.close();
+
+        ifstream hasil("bersih.csv");
+        while (getline(hasil, baris)) {
+            cout << baris << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    import csv
+
+
+    def semua_angka(s):
+        return len(s) > 0 and all("0" <= c <= "9" for c in s)
+
+
+    def baris_bersih(kolom):
+        if len(kolom) != 3:
+            return False
+        if len(kolom[0]) != 4 or not semua_angka(kolom[0]):
+            return False
+        if not semua_angka(kolom[2]) or len(kolom[2]) > 3 or int(kolom[2]) > 100:
+            return False
+        return True
+
+
+    n = int(input())
+    with open("mentah.csv", "w", newline="") as mentah:
+        for i in range(n + 1):               # header + n baris
+            mentah.write(input() + "\n")
+
+    with open("mentah.csv", newline="") as masuk, open("bersih.csv", "w", newline="") as bersih:
+        pembaca = csv.reader(masuk)
+        penulis = csv.writer(bersih, lineterminator="\n")
+        penulis.writerow(next(pembaca))      # header
+        nomor = 1
+        for kolom in pembaca:
+            nomor += 1
+            if baris_bersih(kolom):
+                penulis.writerow(kolom)
+            else:
+                print(f"Baris {nomor} rusak")
+
+    with open("bersih.csv") as hasil:
+        for baris in hasil:
+            print(baris.rstrip("\n"))
+    ```
+
+    Versi Python memakai `all(...)` untuk memeriksa bahwa semua karakter berada di antara `"0"` dan `"9"`. Python juga punya `s.isdigit()`, tetapi `isdigit` menerima beberapa karakter angka dari aksara lain, seperti `"²"`, yang tidak bisa diubah oleh `int()`. Pemeriksaan per karakter membuat aturannya sama persis dengan versi C++.
+  </Pembahasan>
+</Soal>

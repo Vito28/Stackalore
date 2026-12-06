@@ -147,7 +147,8 @@ async function checkGroup({ rel, source, group, cppBlock, lineOf }, dir) {
   const where = `${rel}:${lineOf(cppBlock.start)}`;
   const rawInput = group.map((block) => attribute(block.meta, 'input')).find((value) => value !== undefined);
   const input = rawInput === undefined ? '' : unescapeInput(rawInput);
-  const readsInput = group.some((block) => /\bcin\b|getline\s*\(|\binput\s*\(/.test(block.body));
+  // getline(cin, …) is caught by \bcin\b; getline on a file stream is not stdin.
+  const readsInput = group.some((block) => /\bcin\b|\binput\s*\(/.test(block.body));
   if (readsInput && rawInput === undefined) report(where, 'membaca input tetapi belum punya atribut input');
 
   writeFileSync(join(dir, 'main.cpp'), cppBlock.body);
@@ -199,7 +200,7 @@ for (const file of listMdx(join(root, 'content')).sort()) {
     for (const group of findGroups(source)) {
       const cppBlock = group.find((block) => runLanguage(block.lang) === 'cpp' && /\bint\s+main\s*\(/.test(block.body));
       if (!cppBlock || group.some((block) => attribute(block.meta, 'input') !== undefined)) continue;
-      if (!group.some((block) => /\bcin\b|getline\s*\(|\binput\s*\(/.test(block.body))) continue;
+      if (!group.some((block) => /\bcin\b|\binput\s*\(/.test(block.body))) continue;
       const soal = enclosingSoal(source, cppBlock.start);
       const sample = soal && soalSample(soal, 'input');
       if (sample === undefined) continue;

@@ -194,6 +194,8 @@ print(2 ** 10)          # 1024
 print(math.sqrt(81))    # 9.0
 ```
 
+Baris `import math` mengambil **modul** `math`, kumpulan fungsi matematika bawaan Python, sehingga `sqrt` bisa dipakai sebagai `math.sqrt`. Perannya mirip `#include <cmath>` di C++. Cara kerja `import` dibahas lengkap di materi [Modul & Import](/docs/cpp/modul-dan-import).
+
 <Callout type="error" title="Jebakan: ^ bukan pangkat">
   Banyak pemula menulis `2 ^ 3` dan berharap hasilnya `8`. Di C++ (dan Python), `^` adalah operator **XOR** (operasi bit), sehingga `2 ^ 3` menghasilkan **`1`**. Compiler tidak menganggapnya error (paling-paling hanya peringatan), jadi kesalahan ini mudah terlewat. Cara kerja XOR dibahas di [Operator Bitwise](/docs/cpp/operator-bitwise).
 </Callout>

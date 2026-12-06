@@ -1,0 +1,1427 @@
+---
+title: Pengujian
+description: Menyusun kasus uji normal, batas, dan salah, menulis fungsi uji sendiri, memakai assert, membandingkan dengan versi brute force, dan menguji kode buatan AI sebelum dipakai.
+sumber:
+  - ref: cppreference
+    judul: assert
+    url: https://en.cppreference.com/w/cpp/error/assert
+  - ref: python-docs
+    judul: The assert statement
+    url: https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement
+  - ref: python-docs
+    judul: "Command line, -O"
+    url: https://docs.python.org/3/using/cmdline.html#cmdoption-O
+  - ref: gcc-docs
+    judul: Preprocessor Options (-D)
+    url: https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html
+---
+
+## Benar untuk satu contoh belum tentu benar
+
+Di [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#3-uji-dengan-kasus-batas), kita mencoba program dengan kasus batas dan menguji setiap fungsi secara terpisah. Selama ini caranya manual: jalankan program, ketik input, lalu periksa output-nya dengan mata. Cara ini melelahkan. Setiap kali kode diubah, semua input harus diketik ulang, dan biasanya kita hanya mencoba satu atau dua contoh lalu menganggap programnya sudah benar.
+
+**Pengujian** (_testing_) adalah kebiasaan menuliskan pemeriksaan itu sebagai kode. Sekali ditulis, pemeriksaan bisa dijalankan ulang kapan saja dalam sekejap: setelah memperbaiki bug, setelah menambah fitur, atau setelah menerima kode dari AI. Di materi ini kita belajar memilih apa yang diuji, menulis uji sendiri, memakai `assert`, dan membandingkan program dengan versi brute force yang pasti benar.
+
+## Kasus uji: input dan hasil yang diharapkan
+
+Sebuah **kasus uji** (_test case_) terdiri dari dua bagian: input, dan **hasil yang diharapkan** (_expected output_). Hasil yang diharapkan ditentukan dari soal atau aturan, dihitung dengan tangan, **sebelum** melihat apa yang dihasilkan program.
+
+Sebagai contoh, kita akan menguji fungsi yang mengubah skor 0 sampai 100 menjadi huruf mutu:
+
+| Skor | Huruf |
+| --- | --- |
+| 85 sampai 100 | `A` |
+| 70 sampai 84 | `B` |
+| 55 sampai 69 | `C` |
+| 40 sampai 54 | `D` |
+| 0 sampai 39 | `E` |
+| di luar 0 sampai 100 | `?` (tidak valid) |
+
+Kasus uji yang baik berasal dari tiga kelompok:
+
+| Kelompok | Isinya | Contoh untuk huruf mutu |
+| --- | --- | --- |
+| **Normal** | Input biasa di tengah setiap rentang | `90` → `A`, `75` → `B`, `20` → `E` |
+| **Batas** | Nilai tepat di perbatasan dan nilai ekstrem | `85` → `A`, `84` → `B`, `0` → `E`, `100` → `A` |
+| **Salah** | Input yang tidak memenuhi aturan | `-5` → `?`, `101` → `?` |
+
+Kelompok **batas** paling sering menemukan bug, karena di sanalah pilihan antara `>` dan `>=`, atau `<` dan `<=`, menentukan hasilnya. Kelompok **salah** memaksa kita memutuskan perilaku program untuk input yang tidak valid. Jika aturannya belum jelas, putuskan dulu, lalu tulis keputusannya sebagai kasus uji.
+
+<Callout type="warning" title="Jangan menyalin hasil yang diharapkan dari program">
+  Jika hasil yang diharapkan diambil dengan menjalankan program yang sedang diuji, ujinya hanya memeriksa bahwa program sama dengan dirinya sendiri, dan bug ikut tersalin sebagai jawaban "benar". Hitung hasil yang diharapkan dari aturan soal, dengan tangan atau dengan cara lain yang sudah pasti benar.
+</Callout>
+
+## Fungsi uji buatan sendiri
+
+Kasus uji bisa ditulis sebagai data, lalu diperiksa satu per satu dengan perulangan. Program berikut menyimpan setiap kasus dalam [`struct`](/docs/cpp/struct) berisi skor dan huruf yang diharapkan, menjalankan `hurufMutu` untuk setiap kasus, dan melaporkan kasus yang gagal:
+
+```cpp tab="C++"
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+string hurufMutu(int skor) {
+    if (skor < 0 || skor > 100) return "?";
+    if (skor > 85) return "A";
+    if (skor >= 70) return "B";
+    if (skor >= 55) return "C";
+    if (skor >= 40) return "D";
+    return "E";
+}
+
+struct KasusUji {
+    int skor;
+    string harapan;
+};
+
+int main() {
+    vector<KasusUji> daftar = {
+        {90, "A"}, {75, "B"}, {20, "E"},                // normal
+        {85, "A"}, {84, "B"}, {0, "E"}, {100, "A"},     // batas
+        {-5, "?"}, {101, "?"},                          // salah
+    };
+
+    int lulus = 0;
+    for (KasusUji k : daftar) {
+        string hasil = hurufMutu(k.skor);
+        if (hasil == k.harapan) {
+            lulus++;
+        } else {
+            cout << "GAGAL: hurufMutu(" << k.skor << ") = " << hasil
+                 << ", seharusnya " << k.harapan << endl;
+        }
+    }
+    cout << lulus << " dari " << daftar.size() << " kasus lulus" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def huruf_mutu(skor):
+    if skor < 0 or skor > 100:
+        return "?"
+    if skor > 85:
+        return "A"
+    if skor >= 70:
+        return "B"
+    if skor >= 55:
+        return "C"
+    if skor >= 40:
+        return "D"
+    return "E"
+
+
+daftar = [
+    (90, "A"), (75, "B"), (20, "E"),               # normal
+    (85, "A"), (84, "B"), (0, "E"), (100, "A"),    # batas
+    (-5, "?"), (101, "?"),                         # salah
+]
+
+lulus = 0
+for skor, harapan in daftar:
+    hasil = huruf_mutu(skor)
+    if hasil == harapan:
+        lulus += 1
+    else:
+        print(f"GAGAL: hurufMutu({skor}) = {hasil}, seharusnya {harapan}")
+print(f"{lulus} dari {len(daftar)} kasus lulus")
+```
+
+```txt title="Output"
+GAGAL: hurufMutu(85) = B, seharusnya A
+8 dari 9 kasus lulus
+```
+
+Ujinya menemukan bug: syarat `skor > 85` seharusnya `skor >= 85`. Perhatikan bahwa ketiga kasus normal lulus. Jika kita hanya mencoba `90`, `75`, dan `20`, bug ini tidak akan pernah terlihat. Setelah `>` diganti `>=`, program yang sama mencetak `9 dari 9 kasus lulus`.
+
+Bentuk seperti ini punya dua kelebihan. Menambah kasus uji cukup dengan menambah satu baris data. Dan semua kasus tetap diperiksa walaupun ada yang gagal, sehingga kita melihat seluruh gambaran sekaligus.
+
+## `assert`: berhenti jika ada yang salah
+
+C++ dan Python menyediakan **`assert`**, perintah untuk menyatakan "kondisi ini pasti benar". Jika kondisinya benar, tidak terjadi apa-apa. Jika salah, program langsung berhenti dengan pesan yang menunjuk baris `assert` itu. Di C++, `assert` tersedia setelah `#include <cassert>`. Di Python, `assert` adalah kata kunci, dan boleh diberi pesan setelah koma.
+
+```cpp tab="C++"
+#include <iostream>
+#include <cassert>
+using namespace std;
+
+int maks3(int a, int b, int c) {
+    int m = a;
+    if (b > m) m = b;
+    if (c > m) m = c;
+    return m;
+}
+
+int main() {
+    assert(maks3(1, 2, 3) == 3);        // terbesar di akhir
+    assert(maks3(3, 2, 1) == 3);        // terbesar di awal
+    assert(maks3(1, 3, 2) == 3);        // terbesar di tengah
+    assert(maks3(5, 5, 5) == 5);        // semua sama
+    assert(maks3(-4, -2, -9) == -2);    // semua negatif
+    cout << "Semua uji lulus" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def maks3(a, b, c):
+    m = a
+    if b > m:
+        m = b
+    if c > m:
+        m = c
+    return m
+
+
+assert maks3(1, 2, 3) == 3, "terbesar di akhir"
+assert maks3(3, 2, 1) == 3, "terbesar di awal"
+assert maks3(1, 3, 2) == 3, "terbesar di tengah"
+assert maks3(5, 5, 5) == 5, "semua sama"
+assert maks3(-4, -2, -9) == -2, "semua negatif"
+print("Semua uji lulus")
+```
+
+Jika satu `assert` gagal, misalnya karena `maks3` keliru memulai dari `int m = 0;`, kasus "semua negatif" menghasilkan 0, dan program berhenti di baris itu:
+
+```cpp tab="C++" check="skip"
+#include <iostream>
+#include <cassert>
+using namespace std;
+
+int maks3(int a, int b, int c) {
+    int m = 0;                          // ✗ nilai awal yang salah
+    if (a > m) m = a;
+    if (b > m) m = b;
+    if (c > m) m = c;
+    return m;
+}
+
+int main() {
+    assert(maks3(1, 2, 3) == 3);
+    assert(maks3(-4, -2, -9) == -2);
+    cout << "Semua uji lulus" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def maks3(a, b, c):
+    m = 0                               # ✗ nilai awal yang salah
+    if a > m:
+        m = a
+    if b > m:
+        m = b
+    if c > m:
+        m = c
+    return m
+
+
+assert maks3(1, 2, 3) == 3, "terbesar di akhir"
+assert maks3(-4, -2, -9) == -2, "semua negatif"
+print("Semua uji lulus")
+```
+
+<Tabs items={['C++ (g++)', 'Python']}>
+  <Tab value="C++ (g++)">
+    ```txt title="Output"
+    main: main.cpp:15: int main(): Assertion `maks3(-4, -2, -9) == -2' failed.
+    Aborted (core dumped)
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```txt title="Output"
+    Traceback (most recent call last):
+      File "main.py", line 13, in <module>
+        assert maks3(-4, -2, -9) == -2, "semua negatif"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+    AssertionError: semua negatif
+    ```
+  </Tab>
+</Tabs>
+
+Pesannya menyebut nama berkas, nomor baris, dan kondisi yang gagal. Di Playground situs ini, bentuk pesan C++-nya sedikit berbeda, misalnya `Assertion failed: maks3(-4, -2, -9) == -2 (main.cpp: main: 15)`, tetapi isinya sama. `Semua uji lulus` tidak pernah tercetak, karena program berhenti di `assert` yang gagal.
+
+| | Fungsi uji sendiri | `assert` |
+| --- | --- | --- |
+| Saat ada kasus gagal | Mencatatnya, lalu lanjut ke kasus berikutnya | Program langsung berhenti |
+| Laporan | Sesuai yang kita tulis: hasil dan harapan | Berkas, baris, dan kondisi yang gagal |
+| Cocok untuk | Banyak kasus berbentuk data | Pemeriksaan singkat, dan syarat yang harus selalu benar di dalam program |
+
+`assert` juga berguna di dalam program, bukan hanya di uji. Misalnya fungsi `rataRata` hanya masuk akal untuk data yang tidak kosong. Menulis `assert(!data.empty());` di awal fungsinya membuat kesalahan pemanggil langsung ketahuan, alih-alih diam-diam membagi dengan nol.
+
+<Callout type="warning" title="assert bisa dimatikan">
+  Program C++ yang dikompilasi dengan `-DNDEBUG` dan program Python yang dijalankan dengan `python -O` melewati **semua** `assert`. Karena itu `assert` hanya untuk menangkap kesalahan programmer. Input dari pengguna tetap diperiksa dengan `if`, seperti di [Kesalahan yang sering terjadi](#assert-untuk-memeriksa-input-pengguna).
+</Callout>
+
+## Membandingkan dengan versi brute force
+
+Beberapa fungsi sulit diuji karena hasil yang diharapkan sulit dihitung dengan tangan, misalnya fungsi yang memakai [pencarian biner](/docs/cpp/algoritma-pencarian). Untuk fungsi seperti itu ada trik yang ampuh: tulis versi kedua yang **lambat tetapi jelas benar**, biasanya dengan brute force, lalu bandingkan hasil keduanya untuk banyak input sekaligus.
+
+Contohnya fungsi `banyakKurang(data, x)` yang menghitung banyaknya elemen yang lebih kecil dari `x` di data terurut. Versi cepat memakai pencarian biner. Versi pembanding cukup menghitung dengan perulangan biasa. Input-nya dibuat otomatis: semua data terurut berisi angka 1 sampai 3 dengan setiap angka muncul 0 sampai 2 kali, dan semua `x` dari 0 sampai 4. Data kosong dan data dengan angka kembar ikut teruji dengan sendirinya.
+
+```cpp tab="C++"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+// versi cepat: pencarian biner
+int banyakKurang(const vector<int>& data, int x) {
+    int kiri = 0, kanan = (int)data.size() - 1;     // ✗ seharusnya data.size()
+    while (kiri < kanan) {
+        int tengah = (kiri + kanan) / 2;
+        if (data[tengah] < x) {
+            kiri = tengah + 1;
+        } else {
+            kanan = tengah;
+        }
+    }
+    return kiri;
+}
+
+// versi pembanding: lambat, tetapi jelas benar
+int banyakKurangLambat(const vector<int>& data, int x) {
+    int hitung = 0;
+    for (int v : data) {
+        if (v < x) hitung++;
+    }
+    return hitung;
+}
+
+void cetak(const vector<int>& data) {
+    cout << "[";
+    for (int i = 0; i < (int)data.size(); i++) {
+        if (i > 0) cout << ", ";
+        cout << data[i];
+    }
+    cout << "]";
+}
+
+int main() {
+    int kasus = 0;
+    for (int satu = 0; satu <= 2; satu++) {
+        for (int dua = 0; dua <= 2; dua++) {
+            for (int tiga = 0; tiga <= 2; tiga++) {
+                // susun data terurut: 'satu' buah 1, 'dua' buah 2, 'tiga' buah 3
+                vector<int> data;
+                for (int i = 0; i < satu; i++) data.push_back(1);
+                for (int i = 0; i < dua; i++) data.push_back(2);
+                for (int i = 0; i < tiga; i++) data.push_back(3);
+
+                for (int x = 0; x <= 4; x++) {
+                    kasus++;
+                    int cepat = banyakKurang(data, x);
+                    int lambat = banyakKurangLambat(data, x);
+                    if (cepat != lambat) {
+                        cout << "Beda pada data ";
+                        cetak(data);
+                        cout << ", x = " << x << ": cepat " << cepat
+                             << ", lambat " << lambat << endl;
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+    cout << "Semua " << kasus << " kasus cocok" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+# versi cepat: pencarian biner
+def banyak_kurang(data, x):
+    kiri, kanan = 0, len(data) - 1    # ✗ seharusnya len(data)
+    while kiri < kanan:
+        tengah = (kiri + kanan) // 2
+        if data[tengah] < x:
+            kiri = tengah + 1
+        else:
+            kanan = tengah
+    return kiri
+
+
+# versi pembanding: lambat, tetapi jelas benar
+def banyak_kurang_lambat(data, x):
+    return sum(1 for v in data if v < x)
+
+
+def cari_beda():
+    kasus = 0
+    for satu in range(3):
+        for dua in range(3):
+            for tiga in range(3):
+                data = [1] * satu + [2] * dua + [3] * tiga
+                for x in range(5):
+                    kasus += 1
+                    cepat = banyak_kurang(data, x)
+                    lambat = banyak_kurang_lambat(data, x)
+                    if cepat != lambat:
+                        print(f"Beda pada data {data}, x = {x}: cepat {cepat}, lambat {lambat}")
+                        return
+    print(f"Semua {kasus} kasus cocok")
+
+
+cari_beda()
+```
+
+```txt title="Output"
+Beda pada data [3], x = 4: cepat 0, lambat 1
+```
+
+Pembanding langsung menemukan **contoh gagal** (_counterexample_) terkecil: data `[3]` dengan `x = 4`. Semua elemen lebih kecil dari `x`, jadi jawabannya 1, tetapi versi cepat tidak pernah bisa menghasilkan nilai lebih dari `n - 1` karena `kanan` dimulai dari `n - 1`. Setelah batas awalnya diganti menjadi `data.size()` (Python: `len(data)`), program yang sama mencetak `Semua 135 kasus cocok`.
+
+Beberapa hal yang membuat cara ini berhasil:
+
+- Versi pembanding harus **sesederhana mungkin**, sehingga kebenarannya bisa dipastikan hanya dengan membacanya. Kecepatannya tidak penting.
+- Input dibuat **kecil tetapi lengkap**. Bug hampir selalu sudah muncul di data berukuran 0 sampai 3, dan contoh gagal yang kecil mudah ditelusuri dengan [tabel trace](/docs/cpp/membaca-error-dan-debugging#tabel-trace).
+- Untuk masalah yang input-nya terlalu banyak untuk dicoba semua, input bisa dibuat acak dalam jumlah besar. Gagasannya tetap sama: bandingkan dengan versi yang jelas benar.
+
+## Menguji kode dari AI
+
+Kode dari AI, forum, atau teman sering terlihat meyakinkan, tetapi belum tentu benar untuk semua kasus. Kasus uji yang kamu susun sendiri adalah cara paling cepat untuk memeriksanya. Misalkan kamu meminta AI membuat fungsi tahun kabisat, dan mendapat kode berikut:
+
+```cpp
+bool kabisat(int tahun) {
+    return tahun % 4 == 0 && tahun % 100 != 0;
+}
+```
+
+Sebelum menjalankannya, susun kasus uji dari aturan kalender: tahun kabisat habis dibagi 4, kecuali tahun yang habis dibagi 100, yang hanya kabisat jika juga habis dibagi 400.
+
+| Kelompok | Tahun | Diharapkan | Alasan |
+| --- | --- | --- | --- |
+| Normal | 2024 | kabisat | Habis dibagi 4 |
+| Normal | 2023 | bukan | Tidak habis dibagi 4 |
+| Batas | 1900 | bukan | Habis dibagi 100, tetapi tidak habis dibagi 400 |
+| Batas | 2000 | kabisat | Habis dibagi 400 |
+
+```cpp tab="C++"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+bool kabisat(int tahun) {
+    return tahun % 4 == 0 && tahun % 100 != 0;      // kode dari AI
+}
+
+struct KasusUji {
+    int tahun;
+    bool harapan;
+};
+
+int main() {
+    vector<KasusUji> daftar = {{2024, true}, {2023, false}, {1900, false}, {2000, true}};
+    int lulus = 0;
+    for (KasusUji k : daftar) {
+        if (kabisat(k.tahun) == k.harapan) {
+            lulus++;
+        } else {
+            cout << "GAGAL: tahun " << k.tahun << endl;
+        }
+    }
+    cout << lulus << " dari " << daftar.size() << " kasus lulus" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def kabisat(tahun):
+    return tahun % 4 == 0 and tahun % 100 != 0     # kode dari AI
+
+
+daftar = [(2024, True), (2023, False), (1900, False), (2000, True)]
+lulus = 0
+for tahun, harapan in daftar:
+    if kabisat(tahun) == harapan:
+        lulus += 1
+    else:
+        print(f"GAGAL: tahun {tahun}")
+print(f"{lulus} dari {len(daftar)} kasus lulus")
+```
+
+```txt title="Output"
+GAGAL: tahun 2000
+3 dari 4 kasus lulus
+```
+
+Kode dari AI lulus untuk 2024, 2023, dan 1900, sehingga terlihat benar jika hanya dicoba sekilas. Kasus batas 2000 membongkar aturan "habis dibagi 400" yang terlupa. Perbaikannya: `tahun % 400 == 0 || (tahun % 4 == 0 && tahun % 100 != 0)`.
+
+Langkah ini melengkapi [daftar periksa kode dari AI](/docs/cpp/membaca-error-dan-debugging#sebelum-memakai-kode-dari-ai):
+
+1. **Susun kasus uji sendiri** dari soal, sebelum membaca atau menjalankan kodenya: normal, batas, dan salah.
+2. **Jalankan kode AI dengan kasus uji itu.** Jika ada yang gagal, cari penyebabnya dengan tabel trace, jangan langsung meminta AI menebak ulang.
+3. **Bandingkan dengan versi brute force** jika kodenya memakai cara yang cerdik, misalnya pencarian biner atau rumus.
+4. **Jangan hanya memakai uji buatan AI.** Jika AI diminta membuat kode dan ujinya sekaligus, kesalahan pemahaman yang sama bisa muncul di keduanya, sehingga semua uji tetap lulus.
+
+## Kesalahan yang sering terjadi
+
+### `assert` untuk memeriksa input pengguna
+
+```cpp tab="C++" input="-3" check="skip"
+#include <iostream>
+#include <cassert>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    assert(n > 0);                 // ✗ hilang jika dikompilasi dengan -DNDEBUG
+    cout << "Jumlah data: " << n << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+n = int(input())
+assert n > 0                       # ✗ hilang jika dijalankan dengan python -O
+print(f"Jumlah data: {n}")
+```
+
+Ada dua masalah. Jika `assert` aktif, pengguna yang salah ketik mendapat pesan teknis dan program berhenti mendadak. Jika `assert` dimatikan, pemeriksaannya hilang dan input `-3` diterima begitu saja. Input pengguna adalah hal yang **wajar** bisa salah, jadi periksa dengan `if` dan beri pesan yang jelas:
+
+```cpp tab="C++" input="-3"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    if (n <= 0) {                  // ✓
+        cout << "Jumlah data harus positif" << endl;
+        return 0;
+    }
+    cout << "Jumlah data: " << n << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+n = int(input())
+if n <= 0:                         # ✓
+    print("Jumlah data harus positif")
+else:
+    print(f"Jumlah data: {n}")
+```
+
+### `assert` dengan tanda kurung di Python
+
+```python
+assert(maks3(-4, -2, -9) == 0, "semua negatif")     # ✗ selalu lulus
+```
+
+Di Python, `assert` bukan fungsi. Tanda kurung di atas membuat sebuah **tuple** berisi dua nilai, dan tuple yang tidak kosong selalu dianggap benar. Akibatnya uji ini tidak pernah gagal, walaupun kondisinya jelas salah. Python hanya memberi peringatan `SyntaxWarning: assertion is always true, perhaps remove parentheses?`. Tulis tanpa kurung: `assert maks3(-4, -2, -9) == -2, "semua negatif"`. Di C++, `assert(kondisi)` memang ditulis dengan kurung.
+
+### Membandingkan bilangan pecahan dengan `==`
+
+```cpp tab="C++" check="skip"
+assert(0.1 + 0.2 == 0.3);                  // ✗ gagal
+```
+
+```python tab="Python"
+assert 0.1 + 0.2 == 0.3                     # ✗ gagal
+```
+
+Bilangan pecahan disimpan dalam bentuk biner sebagai nilai hampiran. Akibatnya `0.1 + 0.2` sedikit berbeda dari `0.3`: Python menampilkannya sebagai `0.30000000000000004`. Uji untuk hasil pecahan harus memakai **toleransi** (_tolerance_): anggap sama jika selisihnya sangat kecil.
+
+```cpp
+assert(abs((0.1 + 0.2) - 0.3) < 1e-9);    // ✓ butuh #include <cmath>
+```
+
+```python
+assert abs((0.1 + 0.2) - 0.3) < 1e-9       # ✓
+```
+
+<Callout type="info" title="Pustaka pengujian">
+  Proyek sungguhan biasanya memakai pustaka pengujian yang mengatur hal-hal di materi ini secara otomatis: mencari semua fungsi uji, menjalankannya, dan membuat laporan. Di Python yang paling populer adalah [pytest](https://docs.pytest.org/), dan di C++ salah satunya adalah [GoogleTest](https://google.github.io/googletest/). Gagasannya sama dengan fungsi uji yang kamu tulis di sini.
+</Callout>
+
+## Rangkuman
+
+- **Pengujian** berarti menuliskan pemeriksaan program sebagai kode, sehingga bisa dijalankan ulang setiap kali kode berubah.
+- **Kasus uji** = input + **hasil yang diharapkan**. Hasil yang diharapkan dihitung dari aturan soal, bukan disalin dari output program.
+- Susun kasus uji dari tiga kelompok: **normal**, **batas**, dan **salah**. Kasus batas paling sering menemukan bug.
+- Fungsi uji buatan sendiri menyimpan kasus sebagai data, memeriksa semuanya, dan melaporkan setiap kasus yang gagal.
+- **`assert`** menghentikan program jika kondisinya salah. Pakai untuk kesalahan programmer, bukan untuk memeriksa input pengguna, karena `assert` bisa dimatikan.
+- Untuk fungsi yang cerdik, **bandingkan dengan versi brute force** yang jelas benar pada banyak input kecil, lalu telusuri contoh gagal terkecilnya.
+- Kode dari AI diuji dengan kasus uji yang kamu susun sendiri sebelum dipakai.
+- Hasil pecahan diuji dengan **toleransi**, bukan `==`.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal memakai pengujian beserta materi sebelumnya, dari percabangan sampai class dan debugging. Untuk soal yang meminta kasus uji, susun hasil yang diharapkan dengan tangan sebelum menjalankan kode apa pun.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Uji untuk nilai mutlak">
+  Fungsi `mutlak(x)` mengembalikan nilai mutlak `x`: `mutlak(-7)` = 7 dan `mutlak(7)` = 7. Tulis fungsinya, lalu tulis program yang mengujinya dengan `assert` untuk kasus normal dan kasus batas. Jika semua uji lulus, program mencetak `Semua uji lulus`.
+
+  <Petunjuk>
+    Kasus normal: bilangan positif dan negatif biasa. Kasus batas: angka di perbatasan antara positif dan negatif.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kasus normalnya bilangan positif dan negatif. Kasus batasnya `0`, tepat di perbatasan, serta `1` dan `-1` di sebelahnya. Fungsi seperti ini sering keliru menulis `x <= 0` atau `x < 1`, dan kasus batas itulah yang menangkapnya.
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <cassert>
+    using namespace std;
+
+    int mutlak(int x) {
+        if (x < 0) {
+            return -x;
+        }
+        return x;
+    }
+
+    int main() {
+        assert(mutlak(7) == 7);       // normal
+        assert(mutlak(-7) == 7);      // normal
+        assert(mutlak(0) == 0);       // batas
+        assert(mutlak(1) == 1);       // batas
+        assert(mutlak(-1) == 1);      // batas
+        cout << "Semua uji lulus" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def mutlak(x):
+        if x < 0:
+            return -x
+        return x
+
+
+    assert mutlak(7) == 7, "normal positif"
+    assert mutlak(-7) == 7, "normal negatif"
+    assert mutlak(0) == 0, "batas nol"
+    assert mutlak(1) == 1, "batas 1"
+    assert mutlak(-1) == 1, "batas -1"
+    print("Semua uji lulus")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Normal, batas, atau salah?">
+  Fungsi `nilaiValid(s)` menerima teks dan bernilai benar jika teks itu bilangan bulat 0 sampai 100 yang ditulis hanya dengan angka. Untuk setiap input berikut, tentukan kelompoknya (normal, batas, atau salah) dan hasil yang diharapkan.
+
+  `"75"`, `"0"`, `"100"`, `"101"`, `"-1"`, `""`, `"8a"`, `"42"`
+
+  <Pembahasan>
+    | Input | Kelompok | Diharapkan | Alasan |
+    | --- | --- | --- | --- |
+    | `"75"` | Normal | benar | Di tengah rentang |
+    | `"42"` | Normal | benar | Di tengah rentang |
+    | `"0"` | Batas | benar | Nilai terkecil yang sah |
+    | `"100"` | Batas | benar | Nilai terbesar yang sah |
+    | `"101"` | Batas | salah | Tepat di luar batas atas |
+    | `"-1"` | Batas | salah | Tepat di luar batas bawah, dan memuat tanda minus |
+    | `""` | Salah | salah | Teks kosong |
+    | `"8a"` | Salah | salah | Memuat huruf |
+
+    `"101"` dan `"-1"` bisa juga digolongkan sebagai input salah. Yang penting, kedua sisi perbatasan, yaitu `0` dan `-1` serta `100` dan `101`, sama-sama diuji. Daftar ini masih bisa ditambah, misalnya `"007"` (apakah angka nol di depan boleh?). Pertanyaan seperti itu harus dijawab oleh aturan soal sebelum fungsinya ditulis.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Uji yang tidak pernah gagal">
+  Seorang mahasiswa menulis uji berikut untuk fungsi `kuadrat` yang sengaja dibuat salah. Ia heran karena programnya mencetak `Semua uji lulus`. Jelaskan kenapa, dan perbaiki ujinya.
+
+  ```python
+  def kuadrat(x):
+      return x * 2        # sengaja salah
+
+
+  assert(kuadrat(3) == 9, "kuadrat 3")
+  assert(kuadrat(2) == 4, "kuadrat 2")
+  print("Semua uji lulus")
+  ```
+
+  <Pembahasan>
+    Tanda kurung membuat setiap `assert` memeriksa sebuah tuple, misalnya `(False, "kuadrat 3")`. Tuple yang tidak kosong selalu dianggap benar, jadi kedua `assert` selalu lulus. Python sebenarnya memberi `SyntaxWarning: assertion is always true`, tetapi peringatan mudah terlewat.
+
+    Setelah tanda kurungnya dihapus, `assert` pertama gagal karena `kuadrat(3)` menghasilkan 6:
+
+    ```python
+    assert kuadrat(3) == 9, "kuadrat 3"     # AssertionError: kuadrat 3
+    assert kuadrat(2) == 4, "kuadrat 2"
+    ```
+
+    Perhatikan juga bahwa uji kedua akan lulus walaupun fungsinya salah, karena 2 × 2 = 2 + 2. Kasus uji yang kebetulan memberi hasil sama untuk kode benar dan kode salah tidak berguna. Itulah alasan uji sebaiknya berisi beberapa kasus yang berbeda-beda.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Menguji pembalik kata">
+  Fungsi `balik(s)` mengembalikan teks `s` dalam urutan terbalik. Tulis fungsinya tanpa fungsi pembalik bawaan, lalu uji dengan fungsi uji buatan sendiri (bukan `assert`) yang mencetak setiap kasus gagal dan ringkasan `x dari y kasus lulus`. Sertakan setidaknya satu kasus normal, teks kosong, teks satu huruf, dan palindrom.
+
+  <Petunjuk>
+    Simpan setiap kasus sebagai pasangan input dan harapan. Teks kosong dibalik tetap teks kosong.
+  </Petunjuk>
+
+  <Pembahasan>
+    Teks kosong dan teks satu huruf adalah kasus batas untuk perulangan: perulangannya berjalan 0 atau 1 kali. Palindrom seperti `"katak"` dibalik menghasilkan dirinya sendiri, sehingga hasil yang diharapkan mudah dipastikan.
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    string balik(const string& s) {
+        string hasil;
+        for (int i = (int)s.size() - 1; i >= 0; i--) {
+            hasil += s[i];
+        }
+        return hasil;
+    }
+
+    struct KasusUji {
+        string input;
+        string harapan;
+    };
+
+    int main() {
+        vector<KasusUji> daftar = {
+            {"budi", "idub"},          // normal
+            {"halo dunia", "ainud olah"},   // normal, dengan spasi
+            {"", ""},                  // batas: kosong
+            {"a", "a"},                // batas: satu huruf
+            {"katak", "katak"},        // palindrom
+        };
+
+        int lulus = 0;
+        for (KasusUji k : daftar) {
+            string hasil = balik(k.input);
+            if (hasil == k.harapan) {
+                lulus++;
+            } else {
+                cout << "GAGAL: balik(\"" << k.input << "\") = \"" << hasil
+                     << "\", seharusnya \"" << k.harapan << "\"" << endl;
+            }
+        }
+        cout << lulus << " dari " << daftar.size() << " kasus lulus" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def balik(s):
+        hasil = ""
+        for i in range(len(s) - 1, -1, -1):
+            hasil += s[i]
+        return hasil
+
+
+    daftar = [
+        ("budi", "idub"),                 # normal
+        ("halo dunia", "ainud olah"),     # normal, dengan spasi
+        ("", ""),                         # batas: kosong
+        ("a", "a"),                       # batas: satu huruf
+        ("katak", "katak"),               # palindrom
+    ]
+
+    lulus = 0
+    for teks, harapan in daftar:
+        hasil = balik(teks)
+        if hasil == harapan:
+            lulus += 1
+        else:
+            print(f'GAGAL: balik("{teks}") = "{hasil}", seharusnya "{harapan}"')
+    print(f"{lulus} dari {len(daftar)} kasus lulus")
+    ```
+
+    Di Python, pembalikan sehari-hari cukup ditulis `s[::-1]`. Fungsi uji yang sama bisa langsung dipakai untuk memeriksa versi itu.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Vokal yang terlewat">
+  Fungsi berikut seharusnya menghitung banyaknya huruf vokal (a, i, u, e, o, besar maupun kecil) di sebuah teks. Susun kasus uji yang membongkar bug-nya, tunjukkan laporan ujinya, lalu perbaiki fungsinya.
+
+  ```cpp
+  int hitungVokal(const string& s) {
+      int jumlah = 0;
+      for (char c : s) {
+          if (c == 'a' || c == 'i' || c == 'u' || c == 'e' || c == 'o') {
+              jumlah++;
+          }
+      }
+      return jumlah;
+  }
+  ```
+
+  <Petunjuk>
+    Uji teks yang semuanya huruf kecil pasti lulus. Coba kelompok yang disebut di soal tetapi belum ditangani kode.
+  </Petunjuk>
+
+  <Pembahasan>
+    Fungsi itu hanya mengenali vokal huruf kecil. Kasus uji yang memuat huruf besar, misalnya `"Andi"` atau `"AIUEO"`, membongkarnya. Program berikut menguji versi yang salah dan versi perbaikan dengan kasus yang sama. Versi perbaikan mengubah setiap huruf menjadi huruf kecil dengan `tolower` sebelum dibandingkan.
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <string>
+    #include <vector>
+    #include <cctype>
+    using namespace std;
+
+    int hitungVokalLama(const string& s) {
+        int jumlah = 0;
+        for (char c : s) {
+            if (c == 'a' || c == 'i' || c == 'u' || c == 'e' || c == 'o') {
+                jumlah++;
+            }
+        }
+        return jumlah;
+    }
+
+    int hitungVokal(const string& s) {
+        int jumlah = 0;
+        for (char c : s) {
+            char k = tolower(c);
+            if (k == 'a' || k == 'i' || k == 'u' || k == 'e' || k == 'o') {
+                jumlah++;
+            }
+        }
+        return jumlah;
+    }
+
+    struct KasusUji {
+        string input;
+        int harapan;
+    };
+
+    vector<KasusUji> daftar = {
+        {"budi", 2},       // normal
+        {"", 0},           // batas: kosong
+        {"xyz", 0},        // tanpa vokal
+        {"Andi", 2},       // huruf besar di awal
+        {"AIUEO", 5},      // semua huruf besar
+    };
+
+    void uji(string nama, int (*fungsi)(const string&)) {
+        int lulus = 0;
+        for (KasusUji k : daftar) {
+            int hasil = fungsi(k.input);
+            if (hasil == k.harapan) {
+                lulus++;
+            } else {
+                cout << "  GAGAL: \"" << k.input << "\" = " << hasil
+                     << ", seharusnya " << k.harapan << endl;
+            }
+        }
+        cout << nama << ": " << lulus << " dari " << daftar.size() << " kasus lulus" << endl;
+    }
+
+    int main() {
+        uji("lama", hitungVokalLama);
+        uji("perbaikan", hitungVokal);
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def hitung_vokal_lama(s):
+        jumlah = 0
+        for c in s:
+            if c in "aiueo":
+                jumlah += 1
+        return jumlah
+
+
+    def hitung_vokal(s):
+        jumlah = 0
+        for c in s:
+            if c.lower() in "aiueo":
+                jumlah += 1
+        return jumlah
+
+
+    daftar = [
+        ("budi", 2),       # normal
+        ("", 0),           # batas: kosong
+        ("xyz", 0),        # tanpa vokal
+        ("Andi", 2),       # huruf besar di awal
+        ("AIUEO", 5),      # semua huruf besar
+    ]
+
+
+    def uji(nama, fungsi):
+        lulus = 0
+        for teks, harapan in daftar:
+            hasil = fungsi(teks)
+            if hasil == harapan:
+                lulus += 1
+            else:
+                print(f'  GAGAL: "{teks}" = {hasil}, seharusnya {harapan}')
+        print(f"{nama}: {lulus} dari {len(daftar)} kasus lulus")
+
+
+    uji("lama", hitung_vokal_lama)
+    uji("perbaikan", hitung_vokal)
+    ```
+
+    Fungsi `uji` menerima fungsi yang mau diuji sebagai parameter. Di Python, fungsi bisa dikirim seperti nilai biasa. Di C++, parameter `int (*fungsi)(const string&)` berarti "pointer ke fungsi yang menerima `const string&` dan mengembalikan `int`". Bentuk ini tidak wajib dihafal. Kamu juga boleh menulis dua perulangan uji yang terpisah.
+
+    Hati-hati dengan versi Python `c.lower() in "aiueo"`: untuk `c = ""` hasilnya benar, karena teks kosong dianggap ada di dalam teks apa pun. Di sini aman, karena perulangan `for c in s` tidak pernah menghasilkan teks kosong.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Jumlah awalan dibandingkan brute force">
+  Baca `n` dan `n` bilangan bulat. Hitung jumlah setiap rentang `data[l..r]` (untuk semua `0 ≤ l ≤ r < n`) dengan dua cara: memakai [jumlah awalan](/docs/cpp/array-dan-vector) `awalan[r + 1] - awalan[l]`, dan dengan menjumlahkan satu per satu. Jika semua rentang cocok, tampilkan `Semua x rentang cocok`. Jika ada yang berbeda, tampilkan rentang pertama yang berbeda.
+
+  ```txt title="Contoh input"
+  5
+  3 -1 4 1 5
+  ```
+
+  ```txt title="Contoh output"
+  Semua 15 rentang cocok
+  ```
+
+  <Petunjuk>
+    Untuk `n` data ada `n × (n + 1) / 2` rentang. Buat `awalan` berukuran `n + 1` dengan `awalan[0] = 0`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `awalan[i]` menyimpan jumlah `i` elemen pertama, sehingga jumlah rentang `l` sampai `r` adalah `awalan[r + 1] - awalan[l]`. Pembandingnya dua perulangan bersarang yang menjumlahkan langsung. Keduanya dijalankan untuk semua pasangan `l` dan `r`, termasuk rentang satu elemen (`l = r`) dan rentang seluruh data.
+
+    ```cpp tab="C++" input="5\n3 -1 4 1 5"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<int> data(n);
+        for (int i = 0; i < n; i++) {
+            cin >> data[i];
+        }
+
+        vector<long long> awalan(n + 1, 0);
+        for (int i = 0; i < n; i++) {
+            awalan[i + 1] = awalan[i] + data[i];
+        }
+
+        int rentang = 0;
+        for (int l = 0; l < n; l++) {
+            for (int r = l; r < n; r++) {
+                rentang++;
+                long long cepat = awalan[r + 1] - awalan[l];
+                long long lambat = 0;
+                for (int i = l; i <= r; i++) {
+                    lambat += data[i];
+                }
+                if (cepat != lambat) {
+                    cout << "Beda pada l = " << l << ", r = " << r << ": cepat " << cepat
+                         << ", lambat " << lambat << endl;
+                    return 0;
+                }
+            }
+        }
+        cout << "Semua " << rentang << " rentang cocok" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def periksa():
+        n = int(input())
+        data = list(map(int, input().split()))
+
+        awalan = [0] * (n + 1)
+        for i in range(n):
+            awalan[i + 1] = awalan[i] + data[i]
+
+        rentang = 0
+        for l in range(n):
+            for r in range(l, n):
+                rentang += 1
+                cepat = awalan[r + 1] - awalan[l]
+                lambat = sum(data[l:r + 1])
+                if cepat != lambat:
+                    print(f"Beda pada l = {l}, r = {r}: cepat {cepat}, lambat {lambat}")
+                    return
+        print(f"Semua {rentang} rentang cocok")
+
+
+    periksa()
+    ```
+
+    Coba ganti rumusnya menjadi `awalan[r] - awalan[l]`, kesalahan geser satu yang sering terjadi. Pembanding langsung melaporkan `Beda pada l = 0, r = 0: cepat 0, lambat 3`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Menguji sebuah class">
+  Class `Termos` menyimpan air dengan kapasitas tertentu (mililiter). Method `isi(ml)` menambah air, tetapi tidak boleh melebihi kapasitas: kelebihannya terbuang. Method `tuang(ml)` mengurangi air dan mengembalikan banyaknya air yang benar-benar dituang (tidak bisa lebih dari isi termos). Method `isiSekarang()` mengembalikan isi saat ini. Termos baru selalu kosong.
+
+  Tulis class-nya, lalu uji dengan `assert` setidaknya untuk: termos baru, mengisi sebagian, mengisi melebihi kapasitas, menuang sebagian, dan menuang lebih banyak dari isinya.
+
+  <Petunjuk>
+    Uji untuk class biasanya berbentuk urutan langkah: buat objek, panggil method, lalu periksa keadaannya dengan `assert`. Buat objek baru untuk setiap skenario agar satu uji tidak memengaruhi uji lain.
+  </Petunjuk>
+
+  <Pembahasan>
+    Setiap skenario memakai termos baru, sehingga kegagalan satu skenario tidak terbawa ke skenario lain. Kasus batasnya adalah mengisi tepat sampai penuh, mengisi melebihi kapasitas, dan menuang lebih banyak dari isinya.
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <cassert>
+    using namespace std;
+
+    class Termos {
+    private:
+        int kapasitas;
+        int isiMl = 0;
+
+    public:
+        Termos(int kapasitasMl) : kapasitas(kapasitasMl) {}
+
+        void isi(int ml) {
+            isiMl += ml;
+            if (isiMl > kapasitas) {
+                isiMl = kapasitas;
+            }
+        }
+
+        int tuang(int ml) {
+            if (ml > isiMl) {
+                ml = isiMl;
+            }
+            isiMl -= ml;
+            return ml;
+        }
+
+        int isiSekarang() const {
+            return isiMl;
+        }
+    };
+
+    int main() {
+        Termos a(500);
+        assert(a.isiSekarang() == 0);           // termos baru kosong
+
+        Termos b(500);
+        b.isi(200);
+        assert(b.isiSekarang() == 200);         // mengisi sebagian
+        b.isi(300);
+        assert(b.isiSekarang() == 500);         // batas: tepat penuh
+
+        Termos c(500);
+        c.isi(800);
+        assert(c.isiSekarang() == 500);         // melebihi kapasitas
+
+        Termos d(500);
+        d.isi(400);
+        assert(d.tuang(150) == 150);            // menuang sebagian
+        assert(d.isiSekarang() == 250);
+        assert(d.tuang(1000) == 250);           // menuang melebihi isi
+        assert(d.isiSekarang() == 0);
+        assert(d.tuang(10) == 0);               // termos sudah kosong
+
+        cout << "Semua uji lulus" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Termos:
+        def __init__(self, kapasitas):
+            self._kapasitas = kapasitas
+            self._isi = 0
+
+        def isi(self, ml):
+            self._isi = min(self._isi + ml, self._kapasitas)
+
+        def tuang(self, ml):
+            ml = min(ml, self._isi)
+            self._isi -= ml
+            return ml
+
+        def isi_sekarang(self):
+            return self._isi
+
+
+    a = Termos(500)
+    assert a.isi_sekarang() == 0, "termos baru kosong"
+
+    b = Termos(500)
+    b.isi(200)
+    assert b.isi_sekarang() == 200, "mengisi sebagian"
+    b.isi(300)
+    assert b.isi_sekarang() == 500, "tepat penuh"
+
+    c = Termos(500)
+    c.isi(800)
+    assert c.isi_sekarang() == 500, "melebihi kapasitas"
+
+    d = Termos(500)
+    d.isi(400)
+    assert d.tuang(150) == 150, "menuang sebagian"
+    assert d.isi_sekarang() == 250, "sisa setelah menuang"
+    assert d.tuang(1000) == 250, "menuang melebihi isi"
+    assert d.isi_sekarang() == 0, "kosong setelah dituang habis"
+    assert d.tuang(10) == 0, "menuang termos kosong"
+
+    print("Semua uji lulus")
+    ```
+
+    Soal ini tidak menyebut apa yang terjadi jika `ml` negatif. Itu tanda aturan yang belum lengkap: sebelum menulis ujinya, putuskan dulu, misalnya `isi(-5)` dan `tuang(-5)` diabaikan, lalu tambahkan kasus ujinya.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Pasangan dengan jumlah tertentu">
+  Sebuah AI menulis fungsi berikut untuk memeriksa apakah data terurut punya **dua elemen berbeda posisi** yang jumlahnya `target`. Cara yang dipakai adalah dua penunjuk dari kedua ujung.
+
+  ```cpp
+  bool adaPasangan(const vector<int>& data, int target) {
+      int kiri = 0, kanan = (int)data.size() - 1;
+      while (kiri <= kanan) {
+          int jumlah = data[kiri] + data[kanan];
+          if (jumlah == target) return true;
+          if (jumlah < target) kiri++;
+          else kanan--;
+      }
+      return false;
+  }
+  ```
+
+  Tulis versi brute force dengan dua perulangan bersarang, lalu bandingkan keduanya pada semua data terurut berisi angka 1 sampai 3 (setiap angka muncul 0 sampai 2 kali) dan semua `target` dari 0 sampai 7. Tampilkan contoh gagal pertama yang ditemukan, jelaskan penyebabnya, dan perbaiki fungsinya.
+
+  <Petunjuk>
+    Susun datanya seperti contoh `banyakKurang` di materi. Pada versi brute force, pastikan kedua indeks berbeda: `j` dimulai dari `i + 1`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Program berikut membandingkan fungsi dari AI dengan versi brute force, lalu berhenti di contoh gagal pertama:
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <vector>
+    using namespace std;
+
+    bool adaPasangan(const vector<int>& data, int target) {
+        int kiri = 0, kanan = (int)data.size() - 1;
+        while (kiri <= kanan) {
+            int jumlah = data[kiri] + data[kanan];
+            if (jumlah == target) return true;
+            if (jumlah < target) kiri++;
+            else kanan--;
+        }
+        return false;
+    }
+
+    bool adaPasanganLambat(const vector<int>& data, int target) {
+        for (int i = 0; i < (int)data.size(); i++) {
+            for (int j = i + 1; j < (int)data.size(); j++) {
+                if (data[i] + data[j] == target) return true;
+            }
+        }
+        return false;
+    }
+
+    int main() {
+        for (int satu = 0; satu <= 2; satu++) {
+            for (int dua = 0; dua <= 2; dua++) {
+                for (int tiga = 0; tiga <= 2; tiga++) {
+                    vector<int> data;
+                    for (int i = 0; i < satu; i++) data.push_back(1);
+                    for (int i = 0; i < dua; i++) data.push_back(2);
+                    for (int i = 0; i < tiga; i++) data.push_back(3);
+
+                    for (int target = 0; target <= 7; target++) {
+                        bool cepat = adaPasangan(data, target);
+                        bool lambat = adaPasanganLambat(data, target);
+                        if (cepat != lambat) {
+                            cout << "Beda pada data [";
+                            for (int i = 0; i < (int)data.size(); i++) {
+                                if (i > 0) cout << ", ";
+                                cout << data[i];
+                            }
+                            cout << "], target = " << target << ": cepat "
+                                 << (cepat ? "ada" : "tidak") << ", lambat "
+                                 << (lambat ? "ada" : "tidak") << endl;
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+        cout << "Semua kasus cocok" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def ada_pasangan(data, target):
+        kiri, kanan = 0, len(data) - 1
+        while kiri <= kanan:
+            jumlah = data[kiri] + data[kanan]
+            if jumlah == target:
+                return True
+            if jumlah < target:
+                kiri += 1
+            else:
+                kanan -= 1
+        return False
+
+
+    def ada_pasangan_lambat(data, target):
+        for i in range(len(data)):
+            for j in range(i + 1, len(data)):
+                if data[i] + data[j] == target:
+                    return True
+        return False
+
+
+    def cari_beda():
+        for satu in range(3):
+            for dua in range(3):
+                for tiga in range(3):
+                    data = [1] * satu + [2] * dua + [3] * tiga
+                    for target in range(8):
+                        cepat = ada_pasangan(data, target)
+                        lambat = ada_pasangan_lambat(data, target)
+                        if cepat != lambat:
+                            print(f"Beda pada data {data}, target = {target}: "
+                                  f"cepat {'ada' if cepat else 'tidak'}, "
+                                  f"lambat {'ada' if lambat else 'tidak'}")
+                            return
+        print("Semua kasus cocok")
+
+
+    cari_beda()
+    ```
+
+    ```txt title="Output"
+    Beda pada data [3], target = 6: cepat ada, lambat tidak
+    ```
+
+    Dengan satu elemen, `kiri` dan `kanan` sama-sama 0, dan syarat `kiri <= kanan` membuat elemen itu dijumlahkan dengan **dirinya sendiri**: 3 + 3 = 6. Padahal soal meminta dua elemen di posisi berbeda. Perbaikannya, ganti syaratnya menjadi `kiri < kanan`. Setelah itu program mencetak `Semua kasus cocok`.
+
+    Bug ini bisa lama tidak ketahuan jika ujinya hanya memakai beberapa data besar, karena kedua penunjuk harus bertemu tepat di elemen yang dua kali nilainya sama dengan target. Data kecil yang dicoba semuanya menemukannya seketika.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Median yang meleset">
+  Fungsi berikut menghitung median dari data terurut. Susun kasus uji yang lengkap, tulis fungsi uji yang membandingkan hasil dengan **toleransi**, tunjukkan kasus yang gagal, lalu perbaiki fungsinya.
+
+  ```cpp
+  double median(const vector<int>& data) {
+      int n = data.size();
+      if (n % 2 == 1) {
+          return data[n / 2];
+      }
+      return (data[n / 2 - 1] + data[n / 2]) / 2;
+  }
+  ```
+
+  <Petunjuk>
+    Kelompokkan kasus menjadi banyak data ganjil dan genap, lalu pilih data genap yang jumlah dua nilai tengahnya ganjil. Data kosong tidak punya median, jadi anggap pemanggil tidak pernah mengirimnya, dan nyatakan dengan `assert` di awal fungsi.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pada data genap, `data[n / 2 - 1] + data[n / 2]` adalah `int`, dan `/ 2` juga membagi `int`, sehingga hasil 7,5 terpotong menjadi 7. Kasus genap yang jumlah nilai tengahnya genap, misalnya `[2, 4]`, tetap lulus, jadi kasus genap-ganjil inilah yang wajib ada. Perbaikannya, bagi dengan `2.0`.
+
+    Program berikut menguji versi lama dan versi perbaikan dengan kasus yang sama. Pembandingnya memakai toleransi, karena hasilnya bilangan pecahan. Di Python, pembagian `/` selalu menghasilkan pecahan, jadi versi lamanya meniru bug C++ dengan memotong hasilnya memakai `int(...)`.
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <vector>
+    #include <cmath>
+    #include <cassert>
+    using namespace std;
+
+    double medianLama(const vector<int>& data) {
+        int n = data.size();
+        if (n % 2 == 1) {
+            return data[n / 2];
+        }
+        return (data[n / 2 - 1] + data[n / 2]) / 2;
+    }
+
+    double median(const vector<int>& data) {
+        assert(!data.empty());
+        int n = data.size();
+        if (n % 2 == 1) {
+            return data[n / 2];
+        }
+        return (data[n / 2 - 1] + data[n / 2]) / 2.0;
+    }
+
+    struct KasusUji {
+        vector<int> data;
+        double harapan;
+    };
+
+    vector<KasusUji> daftar = {
+        {{7}, 7.0},                // batas: satu data
+        {{1, 5, 9}, 5.0},          // ganjil
+        {{2, 4}, 3.0},             // genap, jumlah tengah genap
+        {{7, 8}, 7.5},             // genap, jumlah tengah ganjil
+        {{1, 2, 3, 10}, 2.5},      // genap, lebih panjang
+        {{-3, -2}, -2.5},          // negatif
+    };
+
+    void uji(string nama, double (*fungsi)(const vector<int>&)) {
+        int lulus = 0;
+        for (KasusUji k : daftar) {
+            double hasil = fungsi(k.data);
+            if (abs(hasil - k.harapan) < 1e-9) {
+                lulus++;
+            } else {
+                cout << "  GAGAL: hasil " << hasil << ", seharusnya " << k.harapan << endl;
+            }
+        }
+        cout << nama << ": " << lulus << " dari " << daftar.size() << " kasus lulus" << endl;
+    }
+
+    int main() {
+        uji("lama", medianLama);
+        uji("perbaikan", median);
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def median_lama(data):
+        n = len(data)
+        if n % 2 == 1:
+            return data[n // 2]
+        return int((data[n // 2 - 1] + data[n // 2]) / 2)
+
+
+    def median(data):
+        assert len(data) > 0, "data tidak boleh kosong"
+        n = len(data)
+        if n % 2 == 1:
+            return data[n // 2]
+        return (data[n // 2 - 1] + data[n // 2]) / 2
+
+
+    daftar = [
+        ([7], 7.0),                # batas: satu data
+        ([1, 5, 9], 5.0),          # ganjil
+        ([2, 4], 3.0),             # genap, jumlah tengah genap
+        ([7, 8], 7.5),             # genap, jumlah tengah ganjil
+        ([1, 2, 3, 10], 2.5),      # genap, lebih panjang
+        ([-3, -2], -2.5),          # negatif
+    ]
+
+
+    def uji(nama, fungsi):
+        lulus = 0
+        for data, harapan in daftar:
+            hasil = fungsi(data)
+            if abs(hasil - harapan) < 1e-9:
+                lulus += 1
+            else:
+                print(f"  GAGAL: hasil {hasil:g}, seharusnya {harapan:g}")
+        print(f"{nama}: {lulus} dari {len(daftar)} kasus lulus")
+
+
+    uji("lama", median_lama)
+    uji("perbaikan", median)
+    ```
+
+    ```txt title="Output"
+      GAGAL: hasil 7, seharusnya 7.5
+      GAGAL: hasil 2, seharusnya 2.5
+      GAGAL: hasil -2, seharusnya -2.5
+    lama: 3 dari 6 kasus lulus
+    perbaikan: 6 dari 6 kasus lulus
+    ```
+
+    Kasus negatif memperlihatkan satu jebakan lagi. Pembagian `int` di C++ dan `int(...)` di Python memotong ke arah nol, jadi `-5 / 2` menjadi `-2`. Operator `//` di Python membulatkan ke bawah, jadi `-5 // 2` menjadi `-3`. Jika versi lama Python ditulis dengan `//`, kasus negatifnya tetap gagal, tetapi dengan hasil `-3`. Kasus negatif layak masuk daftar uji justru karena perbedaan seperti ini.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Penguji FPB dari input">
+  Tulis program penguji untuk fungsi `fpb(a, b)` (faktor persekutuan terbesar, dengan `fpb(a, 0) = a`). Program membaca `q`, lalu `q` baris berisi `a b harapan`. Untuk setiap kasus, tampilkan `Kasus i: LULUS` atau `Kasus i: GAGAL (hasil x, harapan y)`, lalu ringkasan `x dari q kasus lulus`.
+
+  Setelah menjalankannya dengan contoh input, salah satu kasus gagal. Tentukan apakah yang salah fungsinya atau kasus ujinya.
+
+  ```txt title="Contoh input"
+  5
+  12 18 6
+  7 13 1
+  10 0 10
+  0 9 9
+  24 36 6
+  ```
+
+  ```txt title="Contoh output"
+  Kasus 1: LULUS
+  Kasus 2: LULUS
+  Kasus 3: LULUS
+  Kasus 4: LULUS
+  Kasus 5: GAGAL (hasil 12, harapan 6)
+  4 dari 5 kasus lulus
+  ```
+
+  <Petunjuk>
+    Pakai algoritma Euclid: selama `b` bukan 0, ganti `(a, b)` menjadi `(b, a % b)`. Untuk kasus yang gagal, hitung FPB-nya dengan tangan dari faktor-faktornya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Fungsi `fpb` memakai algoritma Euclid, dan kasus uji dibaca dari input sehingga daftar uji bisa diganti tanpa mengubah program. Kasus 3 dan 4 adalah kasus batas dengan angka 0.
+
+    ```cpp tab="C++" input="5\n12 18 6\n7 13 1\n10 0 10\n0 9 9\n24 36 6"
+    #include <iostream>
+    using namespace std;
+
+    int fpb(int a, int b) {
+        while (b != 0) {
+            int sisa = a % b;
+            a = b;
+            b = sisa;
+        }
+        return a;
+    }
+
+    int main() {
+        int q;
+        cin >> q;
+        int lulus = 0;
+        for (int i = 1; i <= q; i++) {
+            int a, b, harapan;
+            cin >> a >> b >> harapan;
+            int hasil = fpb(a, b);
+            if (hasil == harapan) {
+                lulus++;
+                cout << "Kasus " << i << ": LULUS" << endl;
+            } else {
+                cout << "Kasus " << i << ": GAGAL (hasil " << hasil << ", harapan " << harapan << ")" << endl;
+            }
+        }
+        cout << lulus << " dari " << q << " kasus lulus" << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def fpb(a, b):
+        while b != 0:
+            a, b = b, a % b
+        return a
+
+
+    q = int(input())
+    lulus = 0
+    for i in range(1, q + 1):
+        a, b, harapan = map(int, input().split())
+        hasil = fpb(a, b)
+        if hasil == harapan:
+            lulus += 1
+            print(f"Kasus {i}: LULUS")
+        else:
+            print(f"Kasus {i}: GAGAL (hasil {hasil}, harapan {harapan})")
+    print(f"{lulus} dari {q} kasus lulus")
+    ```
+
+    Yang salah adalah **kasus ujinya**. 24 = 2 × 12 dan 36 = 3 × 12, jadi FPB-nya 12, bukan 6. Angka 6 memang membagi keduanya, tetapi bukan yang terbesar. Saat sebuah uji gagal, selalu periksa dua kemungkinan: kodenya salah, atau hasil yang diharapkannya salah. Untuk memastikan, hitung ulang dengan cara lain, misalnya mendaftar semua faktor kedua bilangan.
+  </Pembahasan>
+</Soal>

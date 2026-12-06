@@ -77,6 +77,30 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | input habis | end of file (EOF) |
 | nilai kebenaran (dari nilai yang bukan `bool`) | truthiness |
 
+## Class dan membangun program
+
+Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, assert
+
+| Indonesia | Inggris |
+| --- | --- |
+| objek | object |
+| enkapsulasi | encapsulation |
+| pewarisan | inheritance |
+| class induk / class turunan | base class / derived class (subclass) |
+| melempar (exception) | throw / raise |
+| menangkap (exception) | catch |
+| berkas | file |
+| berkas header | header file |
+| modul | module |
+| pustaka standar | standard library |
+| paket (Python) | package |
+| lingkungan virtual | virtual environment |
+| pengujian | testing |
+| kasus uji | test case |
+| hasil yang diharapkan | expected output |
+| contoh gagal | counterexample |
+| toleransi | tolerance |
+
 ## Struktur data dan algoritma
 
 | Indonesia | Inggris |
