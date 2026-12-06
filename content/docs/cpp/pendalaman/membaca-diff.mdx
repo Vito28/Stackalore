@@ -58,10 +58,12 @@ Jika kamu hanya menjalankan program dengan list kosong untuk memeriksa perbaikan
 
 ## Membuat diff sendiri
 
+Jika proyekmu memakai git, perubahan disimpan ke riwayat dalam dua langkah. `git add` menandai perubahan yang akan disimpan, lalu `git commit` menyimpan semua yang sudah ditandai sebagai satu commit di riwayat.
+
 | Perintah | Menampilkan |
 | --- | --- |
 | `diff -u lama.cpp baru.cpp` | Perbedaan dua berkas (Linux, macOS, Git Bash di Windows) |
-| `git diff` | Perubahan yang belum disimpan ke riwayat git |
+| `git diff` | Perubahan yang belum ditandai dengan `git add` |
 | `git diff --staged` | Perubahan yang sudah ditandai dengan `git add` tetapi belum di-commit |
 
 `git diff` menambahkan beberapa baris di atas, seperti `diff --git a/rata.py b/rata.py` dan `index 56644c8..965caa0`, lalu `--- a/rata.py` dan `+++ b/rata.py`. Awalan `a/` berarti versi lama dan `b/` versi baru; sisanya dibaca persis seperti contoh di atas.
@@ -75,6 +77,6 @@ Jika kamu hanya menjalankan program dengan list kosong untuk memeriksa perbaikan
 - **Diff** menampilkan perubahan kode: `-` untuk baris yang dihapus, `+` untuk baris yang ditambahkan, spasi untuk konteks.
 - `@@ -1,8 +1,10 @@` memberi tahu letak dan panjang bagian yang berubah di berkas lama dan baru.
 - Baca **setiap** baris yang berubah, terutama dari AI. Perubahan kecil yang tidak diminta bisa mengubah hasil program.
-- `diff -u` membandingkan dua berkas; `git diff` menampilkan perubahan yang belum disimpan di git.
+- `diff -u` membandingkan dua berkas; `git diff` menampilkan perubahan yang belum ditandai `git add`, dan `git diff --staged` yang sudah ditandai tetapi belum di-commit.
 
 <BackToLesson href="/docs/cpp/membaca-error-dan-debugging" label="Membaca Error & Debugging" />
