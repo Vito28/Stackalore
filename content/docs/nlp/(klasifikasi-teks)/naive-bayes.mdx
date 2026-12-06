@@ -14,7 +14,7 @@ sumber:
 
 Toko daring menerima ribuan ulasan setiap hari. Penjual ingin tahu ulasan mana yang **positif** dan mana yang **negatif**, tanpa membaca semuanya. Layanan pesan ingin memisahkan pesan **penipuan** dari pesan biasa. Portal berita ingin mengelompokkan berita ke **olahraga**, **ekonomi**, atau **politik**.
 
-Ketiganya adalah tugas yang sama: diberi sebuah teks, pilih satu label dari daftar yang sudah ditentukan. Tugas ini disebut **klasifikasi teks**. Menentukan apakah sebuah ulasan positif atau negatif disebut **analisis sentimen** (_sentiment analysis_), salah satu bentuk klasifikasi teks yang paling sering dipakai.
+Ketiganya adalah tugas yang sama: diberi sebuah teks, pilih satu label dari daftar yang sudah ditentukan. Tugas ini disebut **klasifikasi teks** (_text classification_). Menentukan apakah sebuah ulasan positif atau negatif disebut **analisis sentimen** (_sentiment analysis_), salah satu bentuk klasifikasi teks yang paling sering dipakai.
 
 Di soal terakhir materi [Bag of Words](/docs/nlp/bag-of-words#latihan), kita mencari kata-kata yang hanya muncul di ulasan positif atau hanya di ulasan negatif. Materi ini mengubah ide itu menjadi pengklasifikasi sungguhan: **Naive Bayes**. Ia memakai peluang dan hitungan kata, persis seperti model bahasa di modul sebelumnya.
 
@@ -43,7 +43,7 @@ Cara belajar seperti ini disebut **pembelajaran terawasi** (_supervised learning
 | **Data uji** (_test set_) | Contoh berlabel yang **disembunyikan** saat belajar, dipakai untuk memeriksa apakah tebakan model benar |
 | **Model** | Hasil belajar: angka-angka yang disimpan dan dipakai untuk menebak teks baru |
 
-Prosesnya selalu dua tahap. Saat **pelatihan** (_training_), model menghitung angka-angkanya dari data latih. Saat **prediksi**, model memakai angka itu untuk menebak label teks baru:
+Prosesnya selalu dua tahap. Saat pelatihan, model menghitung angka-angkanya dari data latih. Saat **prediksi**, model memakai angka itu untuk menebak label teks baru:
 
 <Pipeline steps={[
   { label: 'Ulasan baru', note: 'belum berlabel' },
@@ -186,6 +186,8 @@ tidak         0.083     0.028
 ## Menebak label ulasan baru
 
 Untuk menebak, jumlahkan log prior dan log likelihood setiap kata, untuk setiap kelas. Kata yang tidak ada di kosakata latih, seperti `dan`, **dilewati**: kita tidak punya informasi apa pun tentangnya, dan ia tidak membedakan kelas.
+
+Cara ini berbeda dari token `<UNK>` di materi [Smoothing dan Perplexity](/docs/nlp/smoothing-dan-perplexity#kata-yang-belum-pernah-dilihat-unk). Model bahasa harus memberi peluang pada **setiap** kata yang ia tebak, termasuk kata asing, sehingga butuh `<UNK>`. Pengklasifikasi hanya perlu membandingkan kelas, dan kata asing tidak memberi bukti bahwa ulasan condong ke kelas mana pun, sehingga cukup dilewati.
 
 Mari telusuri ulasan "barang jelek dan rusak":
 
@@ -832,7 +834,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Akurasinya sama untuk semua `alpha` di data sekecil ini, tetapi keyakinan model berubah besar. `alpha` kecil membuat model sangat yakin pada kata yang ia kenal (P(pos) 0,988 hanya dari kata `pengiriman` dan `cepat`), sedangkan `alpha` besar meratakan semua likelihood sehingga peluangnya mendekati 0,5. Seperti k di add-k, `alpha` adalah hiperparameter yang dipilih dengan mengukur di data validasi.
+    Akurasinya sama untuk semua `alpha` di data sekecil ini, tetapi keyakinan model berubah besar. `alpha` kecil membuat model sangat yakin pada kata yang ia kenal (P(pos) 0,988 hanya dari kata `pengiriman` dan `cepat`), sedangkan `alpha` besar meratakan semua likelihood sehingga peluangnya mendekati 0,5. Seperti k di add-k, `alpha` adalah [hiperparameter](/docs/nlp/smoothing-dan-perplexity#data-latih-dan-data-uji) yang dipilih dengan mengukur di data validasi.
 
     ```python run="python" input="6\npos barang bagus pengiriman cepat\npos harga murah kualitas bagus\npos penjual ramah dan sopan\nneg barang rusak pengiriman lama\nneg kualitas jelek harga mahal\nneg penjual tidak ramah\n4\npos pengiriman cepat sekali\nneg barang jelek dan rusak\nneg tidak bagus\npos harga murah penjual ramah\n0.01 0.1 1 10"
     from sklearn.feature_extraction.text import CountVectorizer
