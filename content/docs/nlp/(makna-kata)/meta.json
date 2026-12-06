@@ -1,5 +1,5 @@
 {
   "title": "Makna Kata",
   "icon": "Waypoints",
-  "pages": ["vektor-kata"]
+  "pages": ["vektor-kata", "embedding"]
 }

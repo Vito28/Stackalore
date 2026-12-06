@@ -230,6 +230,13 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | kata target / kata konteks | target word / context word |
 | peluang gabungan | joint probability |
 | PMI / PPMI (tetap disingkat) | pointwise mutual information / positive PMI |
+| vektor jarang / vektor padat | sparse vector / dense vector |
+| SVD (tetap disingkat) / nilai singular | singular value decomposition / singular value |
+| SVD terpotong | truncated SVD |
+| sampel negatif | negative sample (skip-gram with negative sampling) |
+| sigmoid (tetap Inggris, ditulis biasa) | sigmoid |
+| embedding statis | static embedding |
+| LSA (tetap disingkat) | latent semantic analysis |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
