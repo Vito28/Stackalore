@@ -1,0 +1,933 @@
+---
+title: Normalisasi Teks
+description: Menyeragamkan token dengan case folding, kamus singkatan, penghapusan stopword, dan stemming bahasa Indonesia berbasis aturan, serta memilih langkah yang cocok untuk setiap tugas.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 2: Words and Tokens, §2.2 Morphemes: Parts of Words, §2.8 Rule-based Tokenization"
+    url: https://web.stanford.edu/~jurafsky/slp3/2.pdf
+  - ref: sastrawi
+    judul: "Sastrawi: urutan pelepasan imbuhan (Nazief-Adriani, Enhanced Confix Stripping)"
+    url: https://github.com/sastrawi/sastrawi
+  - ref: python-docs
+    judul: "str.lower, str.casefold, dict.get"
+    url: https://docs.python.org/3/library/stdtypes.html#str.casefold
+---
+
+## Satu makna, banyak bentuk
+
+Setelah [tokenisasi](/docs/nlp/tokenisasi), teks sudah menjadi deretan token. Namun token-token ini masih "berantakan". Lihat ulasan-ulasan berikut:
+
+```python run="python"
+from collections import Counter
+
+ulasan = "Pengiriman cepat. pengirimannya CEPAT bgt. Dikirim cepet, gak lama. kirimannya rapi"
+print(Counter(ulasan.replace(".", "").replace(",", "").split()))
+```
+
+```txt title="Output"
+Counter({'Pengiriman': 1, 'cepat': 1, 'pengirimannya': 1, 'CEPAT': 1, 'bgt': 1, 'Dikirim': 1, 'cepet': 1, 'gak': 1, 'lama': 1, 'kirimannya': 1, 'rapi': 1})
+```
+
+Bagi kita, `cepat`, `CEPAT`, dan `cepet` adalah kata yang sama. `Pengiriman`, `pengirimannya`, `Dikirim`, dan `kirimannya` juga sama-sama tentang "kirim". Namun program menghitung semuanya sebagai kata berbeda, masing-masing sekali.
+
+**Normalisasi teks** (_text normalization_) adalah langkah-langkah untuk mengubah token ke bentuk yang seragam, sehingga kata yang maknanya sama dihitung sebagai satu. Di materi ini kita membahas empat langkah: menyamakan huruf, mengganti singkatan, membuang kata umum, dan mencari kata dasar.
+
+## Case folding
+
+Langkah paling sederhana adalah mengubah semua huruf menjadi huruf kecil, yang disebut **case folding**. Di Python, pakai `lower()` atau `casefold()`.
+
+```python run="python"
+token = ["Cepat", "CEPAT", "cepat", "Rapi"]
+print([t.lower() for t in token])
+print("Straße".lower(), "Straße".casefold())
+```
+
+```txt title="Output"
+['cepat', 'cepat', 'cepat', 'rapi']
+straße strasse
+```
+
+Untuk teks berbahasa Indonesia, `lower()` sudah cukup. `casefold()` lebih agresif dan berguna untuk bahasa lain, misalnya huruf Jerman `ß` yang disamakan dengan `ss`.
+
+Case folding juga membuang informasi. Huruf kapital di tengah kalimat sering menandai nama, seperti `Apel` (merek) dan `apel` (buah), atau `Bank Jago` dan `jago`. Untuk mengenali nama orang dan tempat, kita justru membutuhkan huruf kapitalnya. Karena itu, pertimbangkan tugasnya dulu sebelum menerapkan langkah normalisasi apa pun.
+
+## Kamus singkatan dan bahasa gaul
+
+Teks dari media sosial dan WhatsApp penuh singkatan: `yg`, `dgn`, `bgt`, `gak`, `tdk`. Cara paling praktis menyeragamkannya adalah **kamus normalisasi**: dict yang memetakan bentuk tidak baku ke bentuk bakunya.
+
+```python run="python"
+import re
+
+KAMUS_BAKU = {
+    "yg": "yang", "dgn": "dengan", "bgt": "banget", "utk": "untuk",
+    "gak": "tidak", "ga": "tidak", "nggak": "tidak", "tdk": "tidak",
+    "cepet": "cepat", "udh": "sudah", "udah": "sudah", "blm": "belum",
+}
+
+pesan = "Udh nyampe blm? Paketnya gak dtg2, padahal yg lain udah"
+token = re.findall(r"\w+", pesan.lower())
+baku = [KAMUS_BAKU.get(t, t) for t in token]
+
+print(token)
+print(baku)
+```
+
+```txt title="Output"
+['udh', 'nyampe', 'blm', 'paketnya', 'gak', 'dtg2', 'padahal', 'yg', 'lain', 'udah']
+['sudah', 'nyampe', 'belum', 'paketnya', 'tidak', 'dtg2', 'padahal', 'yang', 'lain', 'sudah']
+```
+
+`KAMUS_BAKU.get(t, t)` mengembalikan bentuk baku jika `t` ada di kamus, dan `t` itu sendiri jika tidak ada. Dengan satu baris ini, setiap token yang dikenal diganti, dan token lain dibiarkan.
+
+Kelemahannya terlihat di `nyampe` dan `dtg2`: kamus hanya mengenal kata yang sudah dimasukkan. Bahasa gaul terus berubah, sehingga kamus seperti ini harus terus diperbarui. Di proyek nyata, kamusnya bisa berisi ribuan entri yang dikumpulkan dari data.
+
+## Stopword
+
+Kata seperti `yang`, `dan`, `di`, `ke`, dan `ini` muncul di hampir setiap kalimat. Kata-kata ini penting untuk tata bahasa, tetapi hampir tidak membedakan satu dokumen dari dokumen lain. Kata yang sering dibuang karena alasan ini disebut **stopword**.
+
+```python run="python"
+import re
+from collections import Counter
+
+STOPWORD = {"yang", "dan", "di", "ke", "dari", "ini", "itu", "dengan", "untuk", "ada", "saya", "nya", "sudah"}
+
+ulasan = [
+    "barang yang saya beli sudah sampai dan sesuai dengan foto",
+    "pengiriman ke kota saya cepat dan barang ini bagus",
+    "barang ada yang rusak di bagian bawah",
+]
+semua = []
+for u in ulasan:
+    semua.extend(re.findall(r"\w+", u))
+
+tanpa_stop = [t for t in semua if t not in STOPWORD]
+print("Sebelum:", len(semua), "token", Counter(semua).most_common(3))
+print("Sesudah:", len(tanpa_stop), "token", Counter(tanpa_stop).most_common(3))
+```
+
+```txt title="Output"
+Sebelum: 26 token [('barang', 3), ('yang', 2), ('saya', 2)]
+Sesudah: 14 token [('barang', 3), ('beli', 1), ('sampai', 1)]
+```
+
+Setelah stopword dibuang, banyak token berkurang dari 26 menjadi 14, dan kata yang tersisa lebih menggambarkan isi ulasan. Untuk tugas seperti pencarian dokumen dan pemodelan topik, ini membuat perhitungan lebih ringan dan hasilnya lebih fokus.
+
+Tidak ada satu daftar stopword yang resmi. Setiap pustaka dan penelitian memakai daftarnya sendiri, dan daftar itu harus disesuaikan dengan tugasnya, seperti yang terlihat di bagian kesalahan di bawah.
+
+## Stemming: mencari kata dasar
+
+Bahasa Indonesia membentuk kata baru dengan **imbuhan** (_affix_): `kirim` menjadi `dikirim`, `mengirim`, `kiriman`, `pengiriman`, `pengirimannya`. Bagi tugas seperti pencarian, semua bentuk itu sebaiknya dianggap sama dengan **kata dasar** (_stem_) `kirim`. Proses melepas imbuhan untuk mendapatkan kata dasar disebut **stemming**.
+
+Imbuhan bahasa Indonesia dilepas dari luar ke dalam. Urutan ini mengikuti algoritma yang dipakai stemmer bahasa Indonesia seperti Sastrawi:
+
+| Lapisan | Contoh | Bentuk |
+| --- | --- | --- |
+| 1. Partikel | `tanyakanlah` → `tanyakan` | `-lah`, `-kah`, `-pun` |
+| 2. Kata ganti kepunyaan | `jawabannya` → `jawaban` | `-ku`, `-mu`, `-nya` |
+| 3. Akhiran turunan | `jawaban` → `jawab` | `-kan`, `-an`, `-i` |
+| 4. Awalan (bisa dua lapis) | `diperbaiki` → `perbaik` → `baik` | `di-`, `ke-`, `se-`, `ter-`, `ber-`, `per-`, `me-`, `pe-` |
+
+Gabungan awalan dan akhiran yang selalu muncul bersama, seperti `ke-an` di `kerusakan` atau `pe-an` di `pengiriman`, disebut **konfiks** (_confix_). Dengan urutan di atas, konfiks otomatis terlepas: akhirannya di langkah 3, awalannya di langkah 4.
+
+### Masalah tanpa kamus
+
+Cara paling naif adalah memotong akhiran dan awalan yang dikenal tanpa memeriksa apa-apa:
+
+```python run="python"
+def stem_naif(kata):
+    for akhiran in ("kan", "an", "i"):
+        if kata.endswith(akhiran):
+            kata = kata[: -len(akhiran)]
+            break
+    for awalan in ("meng", "me", "di", "ber"):
+        if kata.startswith(awalan):
+            kata = kata[len(awalan):]
+            break
+    return kata
+
+for kata in ["dikirimkan", "makanan", "sampai", "bagian", "mengirim", "menulis"]:
+    print(kata, "->", stem_naif(kata))
+```
+
+```txt title="Output"
+dikirimkan -> kirim
+makanan -> makan
+sampai -> sampa
+bagian -> bagi
+mengirim -> irim
+menulis -> nulis
+```
+
+Tiga yang pertama benar, tetapi sisanya salah dengan dua cara berbeda:
+
+- **Terlalu banyak dipotong** (_over-stemming_): `sampai` bukan `sampa` + `-i`, dan `bagian` mungkin dari `bagi` tetapi bisa juga kata dasar sendiri.
+- **Peluluhan**: awalan `me-` dan `pe-` meluluhkan huruf pertama kata dasar. `mengirim` berasal dari `meng-` + `kirim` (huruf `k` hilang), dan `menulis` dari `men-` + `tulis` (huruf `t` hilang). Memotong awalan saja menghasilkan `irim` dan `nulis`.
+
+| Awalan + kata dasar | Hasil | Huruf yang luluh |
+| --- | --- | --- |
+| `me-` + `kirim` | `mengirim` | `k` → `ng` |
+| `me-` + `tulis` | `menulis` | `t` → `n` |
+| `me-` + `pukul` | `memukul` | `p` → `m` |
+| `me-` + `sapu` | `menyapu` | `s` → `ny` |
+| `me-` + `beli` | `membeli` | tidak ada (`mem-` saja) |
+| `me-` + `lihat` | `melihat` | tidak ada (`me-` saja) |
+
+### Stemmer dengan kamus kata dasar
+
+Solusinya, buat **beberapa calon** kata dasar, lalu pilih calon yang ada di **kamus kata dasar**. Untuk `mengirim`, calonnya `irim` dan `kirim`; hanya `kirim` yang ada di kamus. Untuk `sampai`, kata itu sendiri sudah ada di kamus, jadi tidak perlu dipotong.
+
+```python run="python"
+KAMUS = {
+    "kirim", "tulis", "pukul", "sapu", "ajar", "baca", "main", "makan", "beli",
+    "jual", "bagus", "sampai", "kemas", "rusak", "tanya", "jawab", "pakai", "ambil",
+    "dengar", "tani", "baik", "besar", "kenal", "hasil", "lihat", "rasa", "harga",
+}
+PARTIKEL = ("lah", "kah", "pun")
+KEPUNYAAN = ("ku", "mu", "nya")
+AKHIRAN = ("kan", "an", "i")
+
+def lepas_akhiran(kata):
+    """Semua calon setelah akhiran dilepas, dari yang paling sedikit dilepas."""
+    calon = [kata]
+    for daftar in (PARTIKEL, KEPUNYAAN, AKHIRAN):
+        for c in list(calon):
+            for a in daftar:
+                if c.endswith(a) and len(c) - len(a) >= 3:
+                    calon.append(c[: -len(a)])
+    return calon
+
+def lepas_awalan(kata):
+    """Calon setelah satu awalan dilepas, termasuk huruf yang luluh."""
+    calon = []
+    for a in ("di", "ke", "se", "ter", "ber", "per"):
+        if kata.startswith(a):
+            calon.append(kata[len(a):])
+    for a in ("me", "pe"):
+        if not kata.startswith(a):
+            continue
+        sisa = kata[len(a):]
+        if sisa.startswith("ny"):
+            calon.append("s" + sisa[2:])              # menyapu -> sapu
+        elif sisa.startswith("ng"):
+            calon += [sisa[2:], "k" + sisa[2:]]       # mengambil -> ambil, mengirim -> kirim
+        elif sisa.startswith("m"):
+            calon += [sisa[1:], "p" + sisa[1:]]       # membeli -> beli, memukul -> pukul
+        elif sisa.startswith("n"):
+            calon += [sisa[1:], "t" + sisa[1:]]       # mendengar -> dengar, menulis -> tulis
+        else:
+            calon.append(sisa)                        # melihat -> lihat
+    return calon
+
+def stem(kata):
+    for tanpa_akhiran in lepas_akhiran(kata):
+        satu = lepas_awalan(tanpa_akhiran)
+        dua = [c2 for c in satu for c2 in lepas_awalan(c)]
+        for calon in [tanpa_akhiran] + satu + dua:
+            if calon in KAMUS:
+                return calon
+    return kata  # tidak ketemu: biarkan apa adanya
+
+uji = ["pengirimannya", "mengirim", "menulis", "menyapu", "diperbaiki", "keberhasilan",
+       "sampai", "pakaian", "tanyakanlah", "memperkenalkan", "pelajaran"]
+for kata in uji:
+    print(f"{kata:15} -> {stem(kata)}")
+```
+
+```txt title="Output"
+pengirimannya   -> kirim
+mengirim        -> kirim
+menulis         -> tulis
+menyapu         -> sapu
+diperbaiki      -> baik
+keberhasilan    -> hasil
+sampai          -> sampai
+pakaian         -> pakai
+tanyakanlah     -> tanya
+memperkenalkan  -> kenal
+pelajaran       -> pelajaran
+```
+
+Cara kerjanya:
+
+1. `lepas_akhiran` membuat semua calon dengan melepas partikel, lalu kata ganti kepunyaan, lalu akhiran turunan. Syarat `len(c) - len(a) >= 3` mencegah kata dipotong sampai terlalu pendek.
+2. Untuk setiap calon itu, `lepas_awalan` melepas satu awalan, sekaligus mencoba mengembalikan huruf yang luluh. Fungsi ini dipanggil dua kali agar awalan ganda seperti `di-per-` dan `ke-ber-` ikut terlepas.
+3. Calon yang paling sedikit dipotong diperiksa lebih dulu, dan calon pertama yang ada di kamus menjadi jawabannya. Jika tidak ada yang cocok, kata dibiarkan.
+
+`pelajaran` gagal karena berasal dari awalan `pel-` + `ajar`, bentuk yang tidak ada di aturan kita. Stemmer yang dipakai di dunia nyata, seperti Sastrawi, punya puluhan aturan peluluhan dan kamus berisi puluhan ribu kata dasar, tetapi prinsipnya sama dengan fungsi di atas.
+
+<Callout type="info" title="Stemming dan lemmatisasi">
+  Dalam bahasa Inggris, **stemming** hanya memotong akhiran (`studies` → `studi`, bukan kata yang valid), sedangkan **lemmatisasi** (_lemmatization_) mencari bentuk kamus yang benar, disebut **lema** (_lemma_): `studies` → `study`, `better` → `good`. Stemmer bahasa Indonesia yang memakai kamus seperti di atas sebenarnya sudah mendekati lemmatisasi, karena hasilnya selalu kata dasar yang ada di kamus.
+</Callout>
+
+## Menggabungkan semuanya
+
+Sekarang kita punya semua bagian. Fungsi `normalisasi` berikut menjalankannya berurutan: tokenisasi dan case folding, kamus singkatan, stopword, lalu stemming. Kita ukur efeknya dengan menghitung ukuran kosakata.
+
+```python run="python"
+import re
+
+KAMUS_BAKU = {"gak": "tidak", "bgt": "banget", "cepet": "cepat", "yg": "yang", "udh": "sudah"}
+STOPWORD = {"yang", "dan", "di", "ke", "ini", "itu", "sudah", "banget", "nya"}
+KAMUS = {"kirim", "cepat", "rapi", "kemas", "barang", "sampai", "bagus", "rusak", "tidak", "lama"}
+
+def lepas_akhiran(kata):
+    calon = [kata]
+    for daftar in (("lah", "kah", "pun"), ("ku", "mu", "nya"), ("kan", "an", "i")):
+        for c in list(calon):
+            for a in daftar:
+                if c.endswith(a) and len(c) - len(a) >= 3:
+                    calon.append(c[: -len(a)])
+    return calon
+
+def lepas_awalan(kata):
+    calon = []
+    for a in ("di", "ke", "se", "ter", "ber", "per"):
+        if kata.startswith(a):
+            calon.append(kata[len(a):])
+    for a in ("me", "pe"):
+        if kata.startswith(a):
+            sisa = kata[len(a):]
+            if sisa.startswith("ny"):
+                calon.append("s" + sisa[2:])
+            elif sisa.startswith("ng"):
+                calon += [sisa[2:], "k" + sisa[2:]]
+            elif sisa.startswith("m"):
+                calon += [sisa[1:], "p" + sisa[1:]]
+            elif sisa.startswith("n"):
+                calon += [sisa[1:], "t" + sisa[1:]]
+            else:
+                calon.append(sisa)
+    return calon
+
+def stem(kata):
+    for tanpa_akhiran in lepas_akhiran(kata):
+        satu = lepas_awalan(tanpa_akhiran)
+        dua = [c2 for c in satu for c2 in lepas_awalan(c)]
+        for calon in [tanpa_akhiran] + satu + dua:
+            if calon in KAMUS:
+                return calon
+    return kata
+
+def normalisasi(teks):
+    token = re.findall(r"[a-z]+", teks.lower())
+    token = [KAMUS_BAKU.get(t, t) for t in token]
+    token = [t for t in token if t not in STOPWORD]
+    return [stem(t) for t in token]
+
+ulasan = [
+    "Pengiriman cepat. pengirimannya CEPAT bgt",
+    "Dikirim cepet, gak lama. kemasannya rapi",
+    "Barangnya udh sampai, kemasan rapi dan bagus",
+]
+mentah = set()
+bersih = set()
+for u in ulasan:
+    mentah.update(u.split())
+    hasil = normalisasi(u)
+    bersih.update(hasil)
+    print(hasil)
+
+print("Kosakata mentah:", len(mentah))
+print("Kosakata setelah normalisasi:", len(bersih), sorted(bersih))
+```
+
+```txt title="Output"
+['kirim', 'cepat', 'kirim', 'cepat']
+['kirim', 'cepat', 'tidak', 'lama', 'kemas', 'rapi']
+['barang', 'sampai', 'kemas', 'rapi', 'bagus']
+Kosakata mentah: 17
+Kosakata setelah normalisasi: 9 ['bagus', 'barang', 'cepat', 'kemas', 'kirim', 'lama', 'rapi', 'sampai', 'tidak']
+```
+
+Dari 17 bentuk berbeda (jika hanya dipecah dengan `split`), tersisa 9 kata yang benar-benar berbeda maknanya. Kata `tidak` sengaja **tidak** dimasukkan ke stopword, supaya "tidak lama" tetap bermakna seperti aslinya.
+
+## Langkah mana yang dipakai?
+
+Tidak semua langkah cocok untuk semua tugas. Setiap langkah membuang sebagian informasi, jadi pastikan yang dibuang memang tidak dibutuhkan.
+
+| Tugas | Case folding | Kamus singkatan | Stopword | Stemming |
+| --- | --- | --- | --- | --- |
+| Pencarian dokumen | Ya | Ya | Ya | Ya: `pengiriman` harus menemukan `dikirim` |
+| Analisis sentimen | Ya | Ya | Hati-hati: jangan buang negasi | Sering tidak perlu, bisa diuji |
+| Pemodelan topik | Ya | Ya | Ya | Ya |
+| Pengenalan nama orang dan tempat | **Tidak**: huruf kapital adalah petunjuk penting | Ya | Tidak | Tidak |
+| Model bahasa (menebak kata berikutnya) | Tergantung | Ya | **Tidak**: kata fungsi justru harus ditebak | Tidak |
+
+Aturan praktisnya: mulai dari langkah paling sedikit (tokenisasi dan case folding), lalu tambahkan satu langkah setiap kali dan ukur apakah hasil tugasnya membaik. Cara mengukurnya dibahas di modul klasifikasi teks.
+
+## Kesalahan yang sering terjadi
+
+### Membuang negasi sebagai stopword
+
+```python run="python"
+STOPWORD = {"yang", "dan", "di", "tidak", "kurang"}   # ✗ negasi ikut dibuang
+
+ulasan = "barang tidak bagus dan kurang rapi"
+print([t for t in ulasan.split() if t not in STOPWORD])
+```
+
+```txt title="Output"
+['barang', 'bagus', 'rapi']
+```
+
+Ulasan negatif berubah menjadi daftar kata positif. Banyak daftar stopword yang beredar memuat `tidak`, `bukan`, dan `kurang`, karena kata-kata itu memang sangat sering muncul. Untuk analisis sentimen, keluarkan kata negasi dari daftar stopword.
+
+### Normalisasi dengan `replace` pada seluruh teks
+
+```python run="python"
+KAMUS_BAKU = {"yg": "yang", "ga": "tidak"}
+
+teks = "harga yg ga masuk akal juga"
+for singkatan, baku in KAMUS_BAKU.items():
+    print(teks.replace(singkatan, baku))   # ✗ hanya untuk memperlihatkan masalahnya
+    teks = teks.replace(singkatan, baku)
+
+print(" ".join(KAMUS_BAKU.get(t, t) for t in "harga yg ga masuk akal juga".split()))  # ✓
+```
+
+```txt title="Output"
+harga yang ga masuk akal juga
+hartidak yang tidak masuk akal jutidak
+harga yang tidak masuk akal juga
+```
+
+`replace` mengganti potongan string di mana pun, termasuk di dalam `harga` dan `juga`. Kamus normalisasi selalu diterapkan **per token**, setelah teks ditokenisasi.
+
+### Stemming sebelum case folding
+
+```python run="python"
+def stem_sederhana(kata):
+    if kata.startswith("di"):
+        return kata[2:]
+    return kata
+
+print(stem_sederhana("Dikirim"))            # ✗ awalan "Di" tidak dikenali
+print(stem_sederhana("Dikirim".lower()))    # ✓
+```
+
+```txt title="Output"
+Dikirim
+kirim
+```
+
+Aturan stemming ditulis dengan huruf kecil, sehingga kata yang diawali huruf kapital lolos tanpa diproses. Urutan langkah normalisasi penting: case folding dan kamus singkatan dulu, baru stopword dan stemming.
+
+## Rangkuman
+
+- **Normalisasi teks** menyeragamkan token agar kata yang maknanya sama dihitung sebagai satu.
+- **Case folding** (`lower()`) menyamakan huruf, tetapi menghilangkan petunjuk nama.
+- **Kamus normalisasi** mengganti singkatan dan bahasa gaul per token dengan `dict.get(t, t)`. Kamus harus terus diperbarui.
+- **Stopword** adalah kata yang sangat sering muncul dan dibuang untuk tugas tertentu. Jangan membuang kata negasi untuk analisis sentimen.
+- **Stemming** mencari **kata dasar** dengan melepas imbuhan dari luar: partikel, kata ganti kepunyaan, akhiran, lalu awalan (bisa dua lapis). **Konfiks** terlepas otomatis.
+- Awalan `me-` dan `pe-` meluluhkan huruf pertama kata dasar (`mengirim` ← `kirim`). Membuat beberapa calon lalu mencocokkannya dengan **kamus kata dasar** mengatasi peluluhan dan pemotongan berlebih.
+- Setiap langkah membuang informasi. Pilih langkah sesuai tugas, dan ukur efeknya.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai regex, tokenisasi, dan langkah-langkah normalisasi dari materi ini. Setiap input dibaca dengan `input()`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Efek case folding">
+  Baca satu baris teks, tokenisasi dengan `re.findall(r"\w+", ...)`, lalu tampilkan banyak tipe sebelum dan sesudah case folding.
+
+  | Input | Output |
+  | --- | --- |
+  | `Mantap MANTAP mantap Jiwa jiwa` | `Sebelum: 5, sesudah: 2` |
+
+  <Pembahasan>
+    Bandingkan ukuran set token asli dengan ukuran set token yang sudah diubah ke huruf kecil.
+
+    ```python run="python" input="Mantap MANTAP mantap Jiwa jiwa"
+    import re
+
+    token = re.findall(r"\w+", input())
+    sebelum = len(set(token))
+    sesudah = len(set(t.lower() for t in token))
+    print(f"Sebelum: {sebelum}, sesudah: {sesudah}")
+    ```
+
+    ```txt title="Output"
+    Sebelum: 5, sesudah: 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Terapkan kamus singkatan">
+  Pakai kamus `yg` → `yang`, `dgn` → `dengan`, `utk` → `untuk`, `tdk` → `tidak`, `sy` → `saya`. Baca satu pesan (huruf kecil, tanpa tanda baca), ganti setiap singkatan per token, lalu tampilkan pesan hasilnya.
+
+  | Input | Output |
+  | --- | --- |
+  | `sy tdk bisa dtg utk rapat yg besok` | `saya tidak bisa dtg untuk rapat yang besok` |
+
+  <Pembahasan>
+    `dict.get(t, t)` mengganti token yang dikenal dan membiarkan sisanya. `dtg` tidak ada di kamus, jadi tetap.
+
+    ```python run="python" input="sy tdk bisa dtg utk rapat yg besok"
+    KAMUS_BAKU = {"yg": "yang", "dgn": "dengan", "utk": "untuk", "tdk": "tidak", "sy": "saya"}
+
+    token = input().split()
+    print(" ".join(KAMUS_BAKU.get(t, t) for t in token))
+    ```
+
+    ```txt title="Output"
+    saya tidak bisa dtg untuk rapat yang besok
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Buang stopword">
+  Pakai stopword `yang, dan, di, ke, dari, ini, itu, dengan, untuk`. Baca satu kalimat, ubah ke huruf kecil, tokenisasi dengan `\w+`, buang stopword, lalu tampilkan token yang tersisa dipisah spasi dan persentase token yang dibuang (bulat).
+
+  ```txt title="Contoh input"
+  Rapat di ruang dosen dan ini penting untuk semua
+  ```
+
+  ```txt title="Contoh output"
+  rapat ruang dosen penting semua
+  Dibuang: 44%
+  ```
+
+  <Pembahasan>
+    Ada 9 token, 4 di antaranya stopword (`di`, `dan`, `ini`, `untuk`), sehingga yang dibuang 4/9 ≈ 44%. Format `:.0f` membulatkan ke bilangan bulat terdekat.
+
+    ```python run="python" input="Rapat di ruang dosen dan ini penting untuk semua"
+    import re
+
+    STOPWORD = {"yang", "dan", "di", "ke", "dari", "ini", "itu", "dengan", "untuk"}
+
+    token = re.findall(r"\w+", input().lower())
+    sisa = [t for t in token if t not in STOPWORD]
+    print(" ".join(sisa))
+    print(f"Dibuang: {(len(token) - len(sisa)) / len(token) * 100:.0f}%")
+    ```
+
+    ```txt title="Output"
+    rapat ruang dosen penting semua
+    Dibuang: 44%
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Lepas partikel dan kata ganti">
+  Tulis fungsi yang melepas **satu** partikel (`lah`, `kah`, `pun`) lalu **satu** kata ganti kepunyaan (`ku`, `mu`, `nya`) dari akhir kata, masing-masing hanya jika sisa katanya minimal 3 huruf. Baca satu baris kata (huruf kecil) dan tampilkan hasilnya dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `bukunyalah rumahmu apakah ibuku punya` | `buku rumah apa ibu punya` |
+
+  <Petunjuk>
+    `punya` tidak berubah. Periksa: setelah `pun` dilepas, sisanya `ya`, hanya 2 huruf.
+  </Petunjuk>
+
+  <Pembahasan>
+    Partikel dilepas lebih dulu karena posisinya paling luar: `buku-nya-lah`. Setelah satu partikel dilepas, `break` menghentikan pencarian partikel lain, lalu langkah yang sama diulang untuk kata ganti kepunyaan. `ibuku` aman karena sisanya `ibu` tepat 3 huruf.
+
+    ```python run="python" input="bukunyalah rumahmu apakah ibuku punya"
+    def lepas_belakang(kata):
+        for daftar in (("lah", "kah", "pun"), ("ku", "mu", "nya")):
+            for akhiran in daftar:
+                if kata.endswith(akhiran) and len(kata) - len(akhiran) >= 3:
+                    kata = kata[: -len(akhiran)]
+                    break
+        return kata
+
+    print(" ".join(lepas_belakang(k) for k in input().split()))
+    ```
+
+    ```txt title="Output"
+    buku rumah apa ibu punya
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Telusuri stemmer">
+  Tanpa menjalankan kode, tentukan hasil fungsi `stem` di materi ini (dengan `KAMUS` yang sama) untuk kata-kata berikut, dan sebutkan calon mana yang pertama kali ditemukan di kamus: `kemasannya`, `berjualan`, `pembeli`, `mendengarkan`, `penulis`.
+
+  <Pembahasan>
+    | Kata | Calon tanpa akhiran yang dipakai | Awalan yang dilepas | Hasil |
+    | --- | --- | --- | --- |
+    | `kemasannya` | `kemasannya` → `kemasan` → `kemas` | tidak ada | `kemas` |
+    | `berjualan` | `berjual` (lepas `-an`) | `ber-` | `jual` |
+    | `pembeli` | `pembeli` (kata utuh, sebelum `-i` dicoba) | `pe-` + `m` → calon `beli` dan `peli` | `beli` |
+    | `mendengarkan` | `mendengar` (lepas `-kan`) | `me-` + `n` → calon `dengar` dan `tdengar` | `dengar` |
+    | `penulis` | `penulis` | `pe-` + `n` → calon `ulis` dan `tulis` | `tulis` |
+
+    Perhatikan `pembeli`. Calon `pembeli` diperiksa lebih dulu dengan semua awalannya, sebelum akhiran `-i` sempat dicoba. Karena `beli` ditemukan di langkah itu, stemmer tidak pernah mencoba memotong `pembel` + `-i`. Urutan "paling sedikit dipotong dulu" inilah yang mencegah pemotongan berlebih.
+
+    ```python run="python"
+    KAMUS = {
+        "kirim", "tulis", "pukul", "sapu", "ajar", "baca", "main", "makan", "beli",
+        "jual", "bagus", "sampai", "kemas", "rusak", "tanya", "jawab", "pakai", "ambil",
+        "dengar", "tani", "baik", "besar", "kenal", "hasil", "lihat", "rasa", "harga",
+    }
+
+    def lepas_akhiran(kata):
+        calon = [kata]
+        for daftar in (("lah", "kah", "pun"), ("ku", "mu", "nya"), ("kan", "an", "i")):
+            for c in list(calon):
+                for a in daftar:
+                    if c.endswith(a) and len(c) - len(a) >= 3:
+                        calon.append(c[: -len(a)])
+        return calon
+
+    def lepas_awalan(kata):
+        calon = []
+        for a in ("di", "ke", "se", "ter", "ber", "per"):
+            if kata.startswith(a):
+                calon.append(kata[len(a):])
+        for a in ("me", "pe"):
+            if kata.startswith(a):
+                sisa = kata[len(a):]
+                if sisa.startswith("ny"):
+                    calon.append("s" + sisa[2:])
+                elif sisa.startswith("ng"):
+                    calon += [sisa[2:], "k" + sisa[2:]]
+                elif sisa.startswith("m"):
+                    calon += [sisa[1:], "p" + sisa[1:]]
+                elif sisa.startswith("n"):
+                    calon += [sisa[1:], "t" + sisa[1:]]
+                else:
+                    calon.append(sisa)
+        return calon
+
+    def stem(kata):
+        for tanpa_akhiran in lepas_akhiran(kata):
+            satu = lepas_awalan(tanpa_akhiran)
+            dua = [c2 for c in satu for c2 in lepas_awalan(c)]
+            for calon in [tanpa_akhiran] + satu + dua:
+                if calon in KAMUS:
+                    return calon
+        return kata
+
+    for kata in ["kemasannya", "berjualan", "pembeli", "mendengarkan", "penulis"]:
+        print(kata, "->", stem(kata))
+    ```
+
+    ```txt title="Output"
+    kemasannya -> kemas
+    berjualan -> jual
+    pembeli -> beli
+    mendengarkan -> dengar
+    penulis -> tulis
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Calon stopword dari data">
+  Daftar stopword bisa dibuat dari data: kata yang muncul di **hampir semua** dokumen kemungkinan besar adalah stopword. Baris pertama berisi `n`, lalu `n` baris dokumen (huruf kecil, tanpa tanda baca). Tampilkan kata yang muncul di **semua** dokumen, diurutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  4
+  barang yang dikirim sudah sampai dan bagus
+  pengiriman yang cepat dan rapi
+  yang jual ramah dan sabar
+  kemasan yang rapi dan aman sampai
+  ```
+
+  ```txt title="Contoh output"
+  dan yang
+  ```
+
+  <Petunjuk>
+    Ubah setiap dokumen menjadi set kata. Irisan semua set (`&`) adalah kata yang ada di semua dokumen.
+  </Petunjuk>
+
+  <Pembahasan>
+    Mulai dari set kata dokumen pertama, lalu iris dengan set setiap dokumen berikutnya. Yang tersisa hanyalah kata yang ada di semuanya. Ide "kata yang muncul di banyak dokumen kurang informatif" ini nanti menjadi dasar bobot IDF di TF-IDF.
+
+    ```python run="python" input="4\nbarang yang dikirim sudah sampai dan bagus\npengiriman yang cepat dan rapi\nyang jual ramah dan sabar\nkemasan yang rapi dan aman sampai"
+    n = int(input())
+    bersama = set(input().split())
+    for _ in range(n - 1):
+        bersama &= set(input().split())
+    print(" ".join(sorted(bersama)))
+    ```
+
+    ```txt title="Output"
+    dan yang
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Normalisasi kata ulang">
+  Untuk keperluan pencarian, kata ulang utuh seperti `buku-buku` atau `anak-anak` cukup diwakili satu kata dasarnya. Baca satu kalimat huruf kecil, tokenisasi dengan `[a-z]+(?:-[a-z]+)*`, lalu ubah setiap token berbentuk `X-X` (kedua bagian sama persis) menjadi `X`. Token bertanda hubung lain, seperti `sayur-mayur` atau `seller-nya`, dibiarkan.
+
+  | Input | Output |
+  | --- | --- |
+  | `buku-buku dan sayur-mayur dibeli anak-anak` | `buku dan sayur-mayur dibeli anak` |
+
+  <Pembahasan>
+    Pecah token di tanda hubung dengan `split("-")`. Jika hasilnya tepat dua bagian dan keduanya sama, ambil bagian pertama.
+
+    ```python run="python" input="buku-buku dan sayur-mayur dibeli anak-anak"
+    import re
+
+    hasil = []
+    for token in re.findall(r"[a-z]+(?:-[a-z]+)*", input()):
+        bagian = token.split("-")
+        if len(bagian) == 2 and bagian[0] == bagian[1]:
+            hasil.append(bagian[0])
+        else:
+            hasil.append(token)
+    print(" ".join(hasil))
+    ```
+
+    ```txt title="Output"
+    buku dan sayur-mayur dibeli anak
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Membentuk kata dengan me-">
+  Kebalikan dari stemming: diberi kata dasar, bentuk kata kerja dengan awalan `me-` mengikuti aturan peluluhan berikut.
+
+  | Huruf awal kata dasar | Awalan | Contoh |
+  | --- | --- | --- |
+  | `k` (luluh) | `meng-` | `kirim` → `mengirim` |
+  | `t` (luluh) | `men-` | `tulis` → `menulis` |
+  | `p` (luluh) | `mem-` | `pukul` → `memukul` |
+  | `s` (luluh) | `meny-` | `sapu` → `menyapu` |
+  | `b` | `mem-` | `beli` → `membeli` |
+  | `d`, `c`, `j` | `men-` | `dengar` → `mendengar` |
+  | `g`, `h`, vokal | `meng-` | `ambil` → `mengambil` |
+  | lainnya (`l`, `r`, `m`, `n`, `w`, `y`) | `me-` | `lihat` → `melihat` |
+
+  Baca satu baris kata dasar dan tampilkan bentuk `me-`-nya dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `kirim tulis pukul sapu beli dengar ambil lihat` | `mengirim menulis memukul menyapu membeli mendengar mengambil melihat` |
+
+  <Pembahasan>
+    Aturan disimpan sebagai dict dari huruf pertama ke pasangan `(awalan, jumlah huruf yang luluh)`. Huruf yang luluh dibuang dari depan kata dasar dengan slicing. Menulis aturan sebagai data seperti ini lebih mudah diperiksa dan diubah daripada deretan `if`.
+
+    ```python run="python" input="kirim tulis pukul sapu beli dengar ambil lihat"
+    ATURAN = {
+        "k": ("meng", 1), "t": ("men", 1), "p": ("mem", 1), "s": ("meny", 1),
+        "b": ("mem", 0), "d": ("men", 0), "c": ("men", 0), "j": ("men", 0),
+        "g": ("meng", 0), "h": ("meng", 0),
+        "a": ("meng", 0), "i": ("meng", 0), "u": ("meng", 0), "e": ("meng", 0), "o": ("meng", 0),
+    }
+
+    def bentuk_me(dasar):
+        awalan, luluh = ATURAN.get(dasar[0], ("me", 0))
+        return awalan + dasar[luluh:]
+
+    print(" ".join(bentuk_me(k) for k in input().split()))
+    ```
+
+    ```txt title="Output"
+    mengirim menulis memukul menyapu membeli mendengar mengambil melihat
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Indeks kata dasar">
+  Mesin pencari perlu tahu dokumen mana saja yang memuat setiap kata dasar. Baris pertama berisi `n`, lalu `n` baris dokumen. Normalisasi setiap dokumen (huruf kecil, token `[a-z]+`, stemming dengan stemmer dan `KAMUS` di materi ini), lalu tampilkan setiap kata dasar yang **ada di kamus** beserta nomor dokumen yang memuatnya (mulai dari 1), diurutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  3
+  Pengirimannya cepat, kemasan rapi
+  Barang dikirim hari ini, dikemas dengan baik
+  Tanyakan dulu sebelum membeli
+  ```
+
+  ```txt title="Contoh output"
+  baik: 2
+  beli: 3
+  kemas: 1 2
+  kirim: 1 2
+  tanya: 3
+  ```
+
+  <Petunjuk>
+    Pakai dict dari kata dasar ke set nomor dokumen. Struktur seperti ini disebut _inverted index_, dan merupakan inti dari mesin pencari.
+  </Petunjuk>
+
+  <Pembahasan>
+    Setiap token di-_stem_, lalu nomor dokumennya dimasukkan ke set milik kata dasar itu. Set dipakai supaya dokumen yang memuat kata yang sama dua kali hanya dicatat sekali. Kata yang tidak ada di kamus (`cepat`, `rapi`, `barang`, dan lainnya) dilewati, sesuai soal.
+
+    Dengan indeks ini, mencari "pengiriman" cukup dengan meng-_stem_ kata kuncinya menjadi `kirim`, lalu membaca `indeks["kirim"]`, tanpa membaca ulang semua dokumen.
+
+    ```python run="python" input="3\nPengirimannya cepat, kemasan rapi\nBarang dikirim hari ini, dikemas dengan baik\nTanyakan dulu sebelum membeli"
+    import re
+
+    KAMUS = {
+        "kirim", "tulis", "pukul", "sapu", "ajar", "baca", "main", "makan", "beli",
+        "jual", "bagus", "sampai", "kemas", "rusak", "tanya", "jawab", "pakai", "ambil",
+        "dengar", "tani", "baik", "besar", "kenal", "hasil", "lihat", "rasa", "harga",
+    }
+
+    def lepas_akhiran(kata):
+        calon = [kata]
+        for daftar in (("lah", "kah", "pun"), ("ku", "mu", "nya"), ("kan", "an", "i")):
+            for c in list(calon):
+                for a in daftar:
+                    if c.endswith(a) and len(c) - len(a) >= 3:
+                        calon.append(c[: -len(a)])
+        return calon
+
+    def lepas_awalan(kata):
+        calon = []
+        for a in ("di", "ke", "se", "ter", "ber", "per"):
+            if kata.startswith(a):
+                calon.append(kata[len(a):])
+        for a in ("me", "pe"):
+            if kata.startswith(a):
+                sisa = kata[len(a):]
+                if sisa.startswith("ny"):
+                    calon.append("s" + sisa[2:])
+                elif sisa.startswith("ng"):
+                    calon += [sisa[2:], "k" + sisa[2:]]
+                elif sisa.startswith("m"):
+                    calon += [sisa[1:], "p" + sisa[1:]]
+                elif sisa.startswith("n"):
+                    calon += [sisa[1:], "t" + sisa[1:]]
+                else:
+                    calon.append(sisa)
+        return calon
+
+    def stem(kata):
+        for tanpa_akhiran in lepas_akhiran(kata):
+            satu = lepas_awalan(tanpa_akhiran)
+            dua = [c2 for c in satu for c2 in lepas_awalan(c)]
+            for calon in [tanpa_akhiran] + satu + dua:
+                if calon in KAMUS:
+                    return calon
+        return kata
+
+    n = int(input())
+    indeks = {}
+    for nomor in range(1, n + 1):
+        for token in re.findall(r"[a-z]+", input().lower()):
+            dasar = stem(token)
+            if dasar in KAMUS:
+                indeks.setdefault(dasar, set()).add(nomor)
+
+    for dasar in sorted(indeks):
+        print(f"{dasar}:", " ".join(str(d) for d in sorted(indeks[dasar])))
+    ```
+
+    ```txt title="Output"
+    baik: 2
+    beli: 3
+    kemas: 1 2
+    kirim: 1 2
+    tanya: 3
+    ```
+
+    `indeks.setdefault(dasar, set())` mengembalikan set milik `dasar`, dan membuat set kosong lebih dulu jika kata itu belum ada di dict.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Mengukur akurasi stemmer">
+  Kita ingin membandingkan `stem_naif` dan `stem` (dengan kamus) di materi ini secara adil. Baris pertama berisi `n`, lalu `n` baris berisi pasangan `kata kata_dasar_benar`. Tampilkan akurasi kedua stemmer (persentase jawaban benar, satu angka di belakang koma), lalu daftar kata yang dijawab salah oleh stemmer dengan kamus beserta jawabannya.
+
+  ```txt title="Contoh input"
+  6
+  pengiriman kirim
+  menulis tulis
+  sampai sampai
+  dibaca baca
+  pelajaran ajar
+  bermain main
+  ```
+
+  ```txt title="Contoh output"
+  Naif: 33.3%
+  Kamus: 83.3%
+  Salah: pelajaran->pelajaran
+  ```
+
+  <Pembahasan>
+    Data uji berisi jawaban yang benar, dan setiap stemmer dinilai dengan membandingkan hasilnya. Stemmer naif hanya benar untuk `dibaca` dan `bermain`: `pengiriman` menjadi `pengirim` (awalan `pe-` tidak dikenalnya), `menulis` menjadi `nulis`, dan `sampai` menjadi `sampa`. Stemmer dengan kamus hanya gagal pada `pelajaran`, kasus `pel-` yang sudah kita ketahui.
+
+    Cara mengukur seperti ini, yaitu menjalankan sistem pada data yang jawabannya sudah diketahui, dipakai di seluruh NLP. Modul klasifikasi teks membahasnya lebih jauh.
+
+    ```python run="python" input="6\npengiriman kirim\nmenulis tulis\nsampai sampai\ndibaca baca\npelajaran ajar\nbermain main"
+    KAMUS = {
+        "kirim", "tulis", "pukul", "sapu", "ajar", "baca", "main", "makan", "beli",
+        "jual", "bagus", "sampai", "kemas", "rusak", "tanya", "jawab", "pakai", "ambil",
+        "dengar", "tani", "baik", "besar", "kenal", "hasil", "lihat", "rasa", "harga",
+    }
+
+    def stem_naif(kata):
+        for akhiran in ("kan", "an", "i"):
+            if kata.endswith(akhiran):
+                kata = kata[: -len(akhiran)]
+                break
+        for awalan in ("meng", "me", "di", "ber"):
+            if kata.startswith(awalan):
+                kata = kata[len(awalan):]
+                break
+        return kata
+
+    def lepas_akhiran(kata):
+        calon = [kata]
+        for daftar in (("lah", "kah", "pun"), ("ku", "mu", "nya"), ("kan", "an", "i")):
+            for c in list(calon):
+                for a in daftar:
+                    if c.endswith(a) and len(c) - len(a) >= 3:
+                        calon.append(c[: -len(a)])
+        return calon
+
+    def lepas_awalan(kata):
+        calon = []
+        for a in ("di", "ke", "se", "ter", "ber", "per"):
+            if kata.startswith(a):
+                calon.append(kata[len(a):])
+        for a in ("me", "pe"):
+            if kata.startswith(a):
+                sisa = kata[len(a):]
+                if sisa.startswith("ny"):
+                    calon.append("s" + sisa[2:])
+                elif sisa.startswith("ng"):
+                    calon += [sisa[2:], "k" + sisa[2:]]
+                elif sisa.startswith("m"):
+                    calon += [sisa[1:], "p" + sisa[1:]]
+                elif sisa.startswith("n"):
+                    calon += [sisa[1:], "t" + sisa[1:]]
+                else:
+                    calon.append(sisa)
+        return calon
+
+    def stem(kata):
+        for tanpa_akhiran in lepas_akhiran(kata):
+            satu = lepas_awalan(tanpa_akhiran)
+            dua = [c2 for c in satu for c2 in lepas_awalan(c)]
+            for calon in [tanpa_akhiran] + satu + dua:
+                if calon in KAMUS:
+                    return calon
+        return kata
+
+    n = int(input())
+    benar_naif = 0
+    benar_kamus = 0
+    salah = []
+    for _ in range(n):
+        kata, dasar = input().split()
+        if stem_naif(kata) == dasar:
+            benar_naif += 1
+        hasil = stem(kata)
+        if hasil == dasar:
+            benar_kamus += 1
+        else:
+            salah.append(f"{kata}->{hasil}")
+
+    print(f"Naif: {benar_naif / n * 100:.1f}%")
+    print(f"Kamus: {benar_kamus / n * 100:.1f}%")
+    print("Salah:", " ".join(salah))
+    ```
+
+    ```txt title="Output"
+    Naif: 33.3%
+    Kamus: 83.3%
+    Salah: pelajaran->pelajaran
+    ```
+  </Pembahasan>
+</Soal>
