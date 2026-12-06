@@ -219,6 +219,53 @@ kata[0] = "R"                # ✗ TypeError: 'str' object does not support item
 kata = "R" + kata[1:]        # ✓ buat string baru: "Ratu"
 ```
 
+Selain mengganti satu karakter, `string` C++ punya fungsi untuk menyisipkan, menghapus, dan mengganti **sebagian** isinya. Di Python, hasil yang sama dibuat dengan slicing lalu disambung menjadi string baru.
+
+| Operasi | C++ (mengubah `s`) | Python (membuat string baru) |
+| --- | --- | --- |
+| Sisipkan `t` di indeks `i` | `s.insert(i, t)` | `s = s[:i] + t + s[i:]` |
+| Hapus `n` karakter mulai indeks `i` | `s.erase(i, n)` | `s = s[:i] + s[i + n:]` |
+| Ganti `n` karakter mulai indeks `i` dengan `t` | `s.replace(i, n, t)` | `s = s[:i] + t + s[i + n:]` |
+| Balik urutan | `reverse(s.begin(), s.end())` dari `<algorithm>` | `s = s[::-1]` |
+
+```cpp tab="C++"
+#include <algorithm>
+#include <iostream>
+#include <string>
+using namespace std;
+
+int main() {
+    string s = "kopi susu";
+    s.insert(4, " hitam");          // sisipkan di indeks 4
+    cout << s << endl;              // kopi hitam susu
+    s.erase(4, 6);                  // hapus 6 karakter mulai indeks 4
+    cout << s << endl;              // kopi susu
+    s.replace(0, 4, "teh");         // 4 karakter pertama diganti "teh"
+    cout << s << endl;              // teh susu
+    reverse(s.begin(), s.end());
+    cout << s << endl;              // usus het
+    return 0;
+}
+```
+
+```python tab="Python"
+s = "kopi susu"
+s = s[:4] + " hitam" + s[4:]        # sisipkan di indeks 4
+print(s)                            # kopi hitam susu
+s = s[:4] + s[4 + 6:]               # hapus 6 karakter mulai indeks 4
+print(s)                            # kopi susu
+s = s[:0] + "teh" + s[0 + 4:]       # 4 karakter pertama diganti "teh"
+print(s)                            # teh susu
+s = s[::-1]                         # slicing dengan langkah -1: dari belakang ke depan
+print(s)                            # usus het
+```
+
+Teks pengganti di `replace` boleh lebih pendek atau lebih panjang dari bagian yang diganti; sisa string bergeser menyesuaikan. Pergeseran itu juga berarti `insert`, `erase`, dan `replace` di awal atau tengah string yang panjang butuh waktu sebanding dengan panjang sisanya, sama seperti menyisipkan di tengah [vector](/docs/cpp/array-dan-vector).
+
+<Callout type="warning" title="replace di C++ dan Python berbeda arti">
+  `s.replace(i, n, t)` di C++ mengganti berdasarkan **posisi**, sedangkan `s.replace("kopi", "teh")` di Python mengganti berdasarkan **isi teks**, dan langsung mengganti **semua** kemunculannya. Untuk meniru versi Python di C++, cari dulu posisinya dengan `find`, lalu `replace` di posisi itu, dan ulangi selama `find` tidak menghasilkan `string::npos`.
+</Callout>
+
 ## Karakter adalah angka
 
 Di balik layar, setiap karakter disimpan sebagai angka menurut tabel **ASCII**. Contohnya `'A'` = 65, `'B'` = 66, dan `'a'` = 97. Karena itu karakter bisa dihitung:
