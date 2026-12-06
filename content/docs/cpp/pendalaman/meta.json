@@ -22,6 +22,7 @@
     "lambda-dan-pembanding",
     "infix-ke-postfix",
     "node-bayangan",
-    "pohon-ekspresi"
+    "pohon-ekspresi",
+    "trie-array-dan-pointer"
   ]
 }

@@ -822,6 +822,12 @@ Trie menghemat huruf hanya jika banyak kata berbagi awalan. Pada contoh lima kat
   Jika hurufnya pasti `a` sampai `z`, `map` bisa diganti array berukuran 26: `anak[c - 'a']` berisi indeks anak untuk huruf `c`, atau -1 jika tidak ada. Mencari anak menjadi satu akses array, lebih cepat dari map. Harganya, setiap node selalu menyimpan 26 tempat, walaupun kebanyakan node hanya punya satu atau dua anak. Trik `c - 'a'` berasal dari sifat karakter sebagai angka di materi [String](/docs/cpp/string#karakter-adalah-angka).
 </Callout>
 
+Variasi array 26 ini, dan bentuk trie yang memakai pointer seperti binary tree, adalah bentuk yang paling sering kamu temui di buku dan kode buatan AI.
+
+<DeepDive href="/docs/cpp/pendalaman/trie-array-dan-pointer" title="Trie dengan array 26 dan pointer">
+  Kode lengkap kedua bentuk itu, hitungan memori per node, dan jebakan node baru yang berisi sampah.
+</DeepDive>
+
 ## Kesalahan yang sering terjadi
 
 ### Lupa memeriksa tanda akhir kata

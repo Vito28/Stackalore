@@ -1,0 +1,277 @@
+---
+title: Trie dengan Array 26 dan Pointer
+description: Dua bentuk trie yang paling sering ditemui di luar materi, yaitu node dengan array 26 anak dan node yang saling menunjuk lewat pointer, beserta hitungan memori dan jebakan nilai awalnya.
+sumber:
+  - ref: cppreference
+    judul: Value-initialization
+    url: https://en.cppreference.com/w/cpp/language/value_initialization
+  - ref: cppreference
+    judul: Default-initialization
+    url: https://en.cppreference.com/w/cpp/language/default_initialization
+  - ref: cppreference
+    judul: new expression
+    url: https://en.cppreference.com/w/cpp/language/new
+---
+
+<BackToLesson href="/docs/cpp/trie" label="Trie" />
+
+Di materi [Trie](/docs/cpp/trie#menyimpan-trie-di-vector), setiap node menyimpan anak-anaknya di sebuah `map`, dan semua node tinggal di satu vector. Bentuk itu mudah dibaca dan menerima karakter apa pun. Namun jika kamu mencari contoh trie di internet, atau meminta AI menuliskannya, hampir selalu yang muncul adalah salah satu dari dua bentuk lain: node dengan **array 26 anak**, dan node yang saling menunjuk lewat **pointer**. Halaman ini membahas keduanya, supaya kamu bisa membaca kode seperti itu dan tahu harganya.
+
+## Array 26 anak
+
+Jika kata hanya berisi huruf kecil `a` sampai `z`, setiap node paling banyak punya 26 anak. Daripada `map`, simpan anak di array berukuran 26. Huruf `c` ditaruh di indeks `c - 'a'`: `a` di indeks 0, `b` di indeks 1, sampai `z` di indeks 25. Isinya indeks node anak di vector, atau -1 jika anak itu belum ada.
+
+```cpp tab="C++"
+struct Node {
+    int anak[26];              // anak[c - 'a'] = indeks anak untuk huruf c, -1 jika tidak ada
+    bool akhirKata = false;
+    Node() {
+        for (int i = 0; i < 26; i++) {
+            anak[i] = -1;
+        }
+    }
+};
+
+// mencari anak untuk huruf c: satu akses array
+int berikut = trie[p].anak[c - 'a'];
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self):
+        self.anak = [-1] * 26      # anak[ord(c) - ord("a")], -1 jika tidak ada
+        self.akhir_kata = False
+
+
+# mencari anak untuk huruf c: satu akses list
+berikut = trie[p].anak[ord(c) - ord("a")]
+```
+
+Constructor `Node()` mengisi ke-26 tempat dengan -1, karena array `int` di dalam struct tidak otomatis berisi -1. Cara menulis constructor dibahas di [Class & Objek](/docs/cpp/class-dan-objek).
+
+Kelebihannya kecepatan: mencari anak hanya satu akses array, tanpa perbandingan seperti di `map`. Kekurangannya memori. Setiap node selalu membawa 26 tempat, walaupun kebanyakan hanya dipakai satu atau dua. Satu node berisi 26 `int` (4 byte) dan satu `bool`, dan pada g++ di komputer 64-bit ukurannya 108 byte. Hitung untuk trie contoh lima kata (`kata katak kita buku bus`):
+
+| | Banyak |
+| --- | --- |
+| Node | 14 |
+| Tempat anak yang tersedia | 14 × 26 = 364 |
+| Tempat anak yang terpakai | 13, satu per node selain root |
+| Memori node | 14 × 108 = 1.512 byte |
+
+Lebih dari 96% tempat anak berisi -1. Untuk kumpulan kata yang besar dan jarang berbagi awalan, pemborosan ini menjadi alasan utama memilih `map`. Sebaliknya, pada soal kompetisi dengan huruf `a` sampai `z` dan batas waktu ketat, array 26 hampir selalu dipilih.
+
+## Node yang saling menunjuk
+
+Bentuk kedua meniru [binary tree](/docs/cpp/tree#node-untuk-binary-tree): setiap node dibuat dengan `new`, dan anak dicatat lewat **pointer**, bukan indeks. Ini bentuk yang paling sering ditulis di buku dan kode buatan AI.
+
+```cpp tab="C++"
+struct Node {
+    Node* anak[26] = {};       // semua nullptr
+    bool akhirKata = false;
+};
+
+Node* root = new Node;
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self):
+        self.anak = [None] * 26    # setiap variabel Python adalah referensi
+        self.akhir_kata = False
+
+
+root = Node()
+```
+
+Tidak ada vector. Root adalah sebuah pointer, dan menelusuri trie berarti mengikuti pointer dari node ke node, persis seperti `p = p->next` di linked list. Di Python, versi ini dan versi indeks hampir sama, karena setiap variabel Python memang menyimpan referensi ke objek.
+
+`= {}` setelah `anak[26]` penting. Tanpa itu, isinya tidak dijamin `nullptr` (lihat bagian [kesalahan](#node-baru-berisi-sampah)).
+
+## Program lengkap
+
+Program berikut punya input dan output yang sama dengan program lengkap di materi Trie, tetapi memakai node berpointer. Karena tidak ada vector, banyak node dihitung dengan variabel tersendiri. Di akhir, semua node dibebaskan dengan rekursi berpola postorder: anak-anak dulu, baru node itu sendiri.
+
+```cpp tab="C++" input="5\nkata katak kita buku bus\n4\ncari kita\ncari kat\nawalan kat\ncari bukit"
+#include <iostream>
+#include <string>
+using namespace std;
+
+struct Node {
+    Node* anak[26] = {};       // semua nullptr
+    bool akhirKata = false;
+};
+
+int banyakNode = 1;            // root
+
+void sisipkan(Node* root, const string& kata) {
+    Node* p = root;
+    for (char c : kata) {
+        int i = c - 'a';
+        if (p->anak[i] == nullptr) {
+            p->anak[i] = new Node;
+            banyakNode++;
+        }
+        p = p->anak[i];
+    }
+    p->akhirKata = true;
+}
+
+Node* telusuri(Node* root, const string& s) {
+    Node* p = root;
+    for (char c : s) {
+        p = p->anak[c - 'a'];
+        if (p == nullptr) {
+            return nullptr;    // jalurnya putus
+        }
+    }
+    return p;
+}
+
+void hapusTrie(Node* p) {
+    if (p == nullptr) {
+        return;
+    }
+    for (int i = 0; i < 26; i++) {
+        hapusTrie(p->anak[i]); // anak-anak dulu
+    }
+    delete p;                  // baru node ini
+}
+
+int main() {
+    int n;
+    cin >> n;
+    Node* root = new Node;
+    for (int i = 0; i < n; i++) {
+        string kata;
+        cin >> kata;
+        sisipkan(root, kata);
+    }
+    cout << "Banyak node: " << banyakNode << endl;
+
+    int q;
+    cin >> q;
+    for (int i = 0; i < q; i++) {
+        string perintah, s;
+        cin >> perintah >> s;
+        Node* p = telusuri(root, s);
+        bool hasil;
+        if (perintah == "cari") {
+            hasil = p != nullptr && p->akhirKata;
+        } else {
+            hasil = p != nullptr;
+        }
+        string jawaban = hasil ? "ada" : "tidak ada";
+        cout << perintah << "(\"" << s << "\"): " << jawaban << endl;
+    }
+
+    hapusTrie(root);
+    return 0;
+}
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self):
+        self.anak = [None] * 26
+        self.akhir_kata = False
+
+
+banyak_node = 1                                  # root
+
+
+def sisipkan(root, kata):
+    global banyak_node
+    p = root
+    for c in kata:
+        i = ord(c) - ord("a")
+        if p.anak[i] is None:
+            p.anak[i] = Node()
+            banyak_node += 1
+        p = p.anak[i]
+    p.akhir_kata = True
+
+
+def telusuri(root, s):
+    p = root
+    for c in s:
+        p = p.anak[ord(c) - ord("a")]
+        if p is None:
+            return None                          # jalurnya putus
+    return p
+
+
+n = int(input())
+root = Node()
+for kata in input().split():
+    sisipkan(root, kata)
+print("Banyak node:", banyak_node)
+
+q = int(input())
+for _ in range(q):
+    perintah, s = input().split()
+    p = telusuri(root, s)
+    if perintah == "cari":
+        hasil = p is not None and p.akhir_kata
+    else:
+        hasil = p is not None
+    jawaban = "ada" if hasil else "tidak ada"
+    print(f'{perintah}("{s}"): {jawaban}')
+```
+
+```txt title="Output"
+Banyak node: 14
+cari("kita"): ada
+cari("kat"): tidak ada
+awalan("kat"): ada
+cari("bukit"): tidak ada
+```
+
+`global banyak_node` di Python diperlukan karena fungsi mengubah variabel di luar fungsi, seperti dijelaskan di [Mengubah variabel global di Python](/docs/cpp/fungsi#mengubah-variabel-global-di-python). Versi C++ memakai variabel global biasa. Dalam program yang lebih besar, penghitung ini lebih rapi disimpan di dalam class trie.
+
+Pointer di komputer 64-bit berukuran 8 byte, jadi satu node di sini berukuran 216 byte, dua kali lipat versi indeks. Itu salah satu alasan versi vector berindeks sering dipilih saat memori terbatas.
+
+## Memilih bentuk trie
+
+| | `map` di vector (materi Trie) | Array 26 di vector | Pointer dan `new` |
+| --- | --- | --- | --- |
+| Karakter yang diterima | apa saja | hanya `a`–`z` | hanya `a`–`z` (jika memakai array 26) |
+| Mencari anak | beberapa perbandingan | satu akses array | satu akses array |
+| Memori per node | kecil jika anaknya sedikit | 26 tempat, selalu | 26 pointer, selalu |
+| Membebaskan memori | otomatis oleh vector | otomatis oleh vector | harus `delete` setiap node |
+| Anak urut abjad saat ditelusuri | ya (`map` terurut) | ya (indeks 0–25) | ya (indeks 0–25) |
+
+Ketiganya sama-sama O(L) untuk menyisipkan, mencari, dan mengecek awalan sepanjang `L` huruf. Perbedaannya ada di memori dan seberapa mudah kodenya ditulis dengan benar.
+
+## Kesalahan yang sering terjadi
+
+### Node baru berisi sampah
+
+```cpp tab="C++"
+struct Node {
+    Node* anak[26];            // ✗ tanpa = {}
+    bool akhirKata;            // ✗ tanpa nilai awal
+};
+
+Node* baru = new Node;         // isi anak[] dan akhirKata tidak dijamin
+```
+
+`new Node` tanpa tanda kurung tidak memberi nilai awal pada anggota yang tidak punya nilai bawaan. Isinya sisa memori, seperti `int a[5];` lokal di materi [Array & Vector](/docs/cpp/array-dan-vector). `anak[i]` bisa berisi alamat sembarang yang bukan `nullptr`, sehingga program mengira anak itu ada lalu membaca memori acak. Ini _undefined behavior_, dan sering tidak terlihat saat diuji karena memori baru kebetulan berisi nol. Tulis nilai bawaan di struct (`= {}` dan `= false`), atau buat node dengan `new Node()` yang memakai tanda kurung, sehingga semuanya diisi nol.
+
+### Lupa membebaskan node
+
+Setiap `new Node` harus punya pasangan `delete`. Trie dengan 100.000 kata bisa berisi ratusan ribu node. Jika trie dibuat ulang berkali-kali, misalnya sekali untuk setiap kasus uji, tanpa `hapusTrie`, memorinya terus bocor. Urutan `delete` harus anak dulu, baru induknya, karena alamat anak tersimpan di dalam induk, seperti di [Membebaskan memori tree](/docs/cpp/tree#membebaskan-memori-tree).
+
+### Karakter di luar `a` sampai `z`
+
+Kedua bentuk di halaman ini memakai `c - 'a'` sebagai indeks. Huruf kapital, angka, atau spasi menghasilkan indeks di luar 0–25, dan program membaca di luar batas array. Jebakan ini sama dengan yang dibahas di [Trie](/docs/cpp/trie#huruf-kapital-dan-karakter-lain). Ubah semua huruf ke huruf kecil dulu, atau pakai versi `map` jika karakternya beragam.
+
+## Rangkuman
+
+- **Array 26 anak** mengganti `map` dengan `anak[c - 'a']`. Mencari anak menjadi satu akses array, tetapi setiap node selalu membawa 26 tempat, dan sebagian besar kosong.
+- Node berisi 26 `int` berukuran 108 byte pada g++ 64-bit. Pada trie lima kata contoh, lebih dari 96% tempat anak tidak terpakai.
+- **Trie berpointer** membuat setiap node dengan `new` dan menelusuri dengan mengikuti pointer, seperti linked list dan binary tree.
+- Beri nilai awal setiap anggota: `Node* anak[26] = {};` dan `bool akhirKata = false;`. Tanpa itu, `new Node` berisi sampah.
+- Trie berpointer harus dibebaskan dengan `delete`, anak dulu baru induk.
+- Ketiga bentuk sama-sama O(L) per operasi. Pilih berdasarkan jenis karakter, memori, dan kemudahan menulisnya dengan benar.
+
+<BackToLesson href="/docs/cpp/trie" label="Trie" />
