@@ -1,0 +1,1929 @@
+---
+title: Class & Objek
+description: Menggabungkan data dan fungsi yang mengolahnya menjadi class, membuat objek dengan constructor, menjaga data dengan public dan private, serta mewariskan class.
+sumber:
+  - ref: cppreference
+    judul: Classes
+    url: https://en.cppreference.com/w/cpp/language/classes
+  - ref: cppreference
+    judul: Constructors and member initializer lists
+    url: https://en.cppreference.com/w/cpp/language/constructor
+  - ref: cppreference
+    judul: Access specifiers
+    url: https://en.cppreference.com/w/cpp/language/access
+  - ref: cppreference
+    judul: The this pointer
+    url: https://en.cppreference.com/w/cpp/language/this
+  - ref: cppreference
+    judul: Derived classes
+    url: https://en.cppreference.com/w/cpp/language/derived_class
+  - ref: python-docs
+    judul: Tutorial, Classes
+    url: https://docs.python.org/3/tutorial/classes.html
+  - ref: py4e
+    judul: Chapter 14, Object-oriented programming
+    url: https://www.py4e.com/html3/14-objects
+---
+
+## Masalah: aturan yang bisa dilanggar dari mana saja
+
+Di materi [Struct](/docs/cpp/struct), kita mengumpulkan data yang saling berkaitan menjadi satu tipe. Sekarang coba pakai struct untuk rekening bank. Rekening punya satu aturan penting: **saldo tidak boleh negatif**. Kita menjaganya dengan fungsi `tarik` yang menolak penarikan melebihi saldo:
+
+```cpp tab="C++"
+#include <iostream>
+#include <string>
+using namespace std;
+
+struct Rekening {
+    string pemilik;
+    long long saldo = 0;
+};
+
+bool tarik(Rekening& r, long long jumlah) {
+    if (jumlah > r.saldo) {
+        return false;          // aturan dijaga di sini
+    }
+    r.saldo -= jumlah;
+    return true;
+}
+
+int main() {
+    Rekening budi = {"Budi", 100000};
+    tarik(budi, 250000);           // ditolak, saldo tetap 100000
+    budi.saldo -= 250000;          // tidak ada yang mencegah baris ini
+    cout << budi.saldo << endl;    // -150000
+    return 0;
+}
+```
+
+```python tab="Python"
+class Rekening:
+    def __init__(self, pemilik, saldo):
+        self.pemilik = pemilik
+        self.saldo = saldo
+
+
+def tarik(r, jumlah):
+    if jumlah > r.saldo:
+        return False           # aturan dijaga di sini
+    r.saldo -= jumlah
+    return True
+
+
+budi = Rekening("Budi", 100000)
+tarik(budi, 250000)            # ditolak, saldo tetap 100000
+budi.saldo -= 250000           # tidak ada yang mencegah baris ini
+print(budi.saldo)              # -150000
+```
+
+Fungsi `tarik` sudah benar, tetapi tidak ada yang **memaksa** orang memakainya. Di program yang panjang, cukup satu baris seperti `budi.saldo -= 250000` untuk merusak aturan tadi, dan program tidak memberi error apa pun. Data dan aturan yang menjaganya juga terpisah: struct di satu tempat, fungsinya di tempat lain.
+
+Yang kita butuhkan adalah wadah yang berisi data **beserta** fungsi-fungsi yang boleh mengubahnya, dan yang menolak perubahan dari jalur lain. Wadah seperti ini disebut **class**.
+
+## Class, objek, dan method
+
+**Class** adalah cetakan yang berisi data (anggota) dan fungsi yang bekerja pada data itu. Variabel yang dibuat dari sebuah class disebut **objek** (_object_). Fungsi yang menjadi milik class disebut **method**.
+
+Sebenarnya kamu sudah sering memakai method. `nilai.push_back(90)` dan `nama.size()` adalah method milik `vector` dan `string`. Di Python, `daftar.append(90)` dan `teks.split()` juga method. Polanya selalu sama: `objek.method(argumen)`. Sekarang kita belajar membuat method sendiri.
+
+```cpp tab="C++"
+#include <iostream>
+#include <string>
+using namespace std;
+
+class Rekening {
+public:
+    string pemilik;
+    long long saldo = 0;
+
+    void setor(long long jumlah) {
+        saldo += jumlah;           // saldo milik objek yang memanggil
+    }
+
+    bool tarik(long long jumlah) {
+        if (jumlah > saldo) {
+            return false;
+        }
+        saldo -= jumlah;
+        return true;
+    }
+};
+
+int main() {
+    Rekening budi;
+    budi.pemilik = "Budi";
+    budi.setor(100000);
+
+    Rekening ani;
+    ani.pemilik = "Ani";
+    ani.setor(50000);
+
+    budi.tarik(30000);
+    ani.tarik(80000);              // ditolak, saldo Ani hanya 50000
+
+    cout << budi.pemilik << ": " << budi.saldo << endl;   // Budi: 70000
+    cout << ani.pemilik << ": " << ani.saldo << endl;     // Ani: 50000
+    return 0;
+}
+```
+
+```python tab="Python"
+class Rekening:
+    def __init__(self, pemilik):
+        self.pemilik = pemilik
+        self.saldo = 0
+
+    def setor(self, jumlah):
+        self.saldo += jumlah       # saldo milik objek yang memanggil
+
+    def tarik(self, jumlah):
+        if jumlah > self.saldo:
+            return False
+        self.saldo -= jumlah
+        return True
+
+
+budi = Rekening("Budi")
+budi.setor(100000)
+
+ani = Rekening("Ani")
+ani.setor(50000)
+
+budi.tarik(30000)
+ani.tarik(80000)                   # ditolak, saldo Ani hanya 50000
+
+print(f"{budi.pemilik}: {budi.saldo}")   # Budi: 70000
+print(f"{ani.pemilik}: {ani.saldo}")     # Ani: 50000
+```
+
+Kata `public:` di versi C++ akan dijelaskan di bagian [`public` dan `private`](#public-dan-private). Untuk sekarang, artinya semua anggota boleh diakses dari luar class, persis seperti struct.
+
+Yang penting diperhatikan adalah isi method. `setor` menulis `saldo += jumlah` tanpa menyebut objek mana pun. Saat dipanggil sebagai `budi.setor(100000)`, `saldo` berarti saldo milik `budi`. Saat dipanggil sebagai `ani.setor(50000)`, `saldo` berarti saldo milik `ani`. Satu method dipakai bersama oleh semua objek, tetapi setiap pemanggilan bekerja pada objek yang ada di depan titik.
+
+| | Fungsi biasa | Method |
+| --- | --- | --- |
+| Ditulis di | Luar struct atau class | Di dalam class |
+| Dipanggil dengan | `tarik(budi, 30000)` | `budi.tarik(30000)` |
+| Objek yang diolah | Dikirim sebagai parameter | Objek di depan titik |
+
+### Python: `self` ditulis terang-terangan
+
+Di Python, setiap method menerima objek pemanggilnya sebagai **parameter pertama**, yang menurut kebiasaan diberi nama `self`. Python mengisinya sendiri: `budi.setor(100000)` sebenarnya dijalankan sebagai `Rekening.setor(budi, 100000)`. Karena itu `self` ditulis di definisi method, tetapi **tidak** ditulis saat memanggil.
+
+Di dalam method, anggota objek selalu diakses lewat `self.`, misalnya `self.saldo`. Tanpa `self.`, Python menganggap `saldo` sebagai variabel lokal biasa. C++ tidak butuh awalan ini karena compiler sudah tahu bahwa `saldo` adalah anggota class.
+
+## Constructor: objek yang langsung siap dipakai
+
+Versi C++ di atas masih punya celah: `Rekening budi;` membuat rekening tanpa pemilik, dan kita harus ingat mengisi `budi.pemilik` sendiri. Versi Python tidak punya celah ini karena `__init__` yang sudah kamu kenal di materi [Struct](/docs/cpp/struct#padanannya-di-python-class) **mewajibkan** nama pemilik saat objek dibuat.
+
+Padanan `__init__` di C++ disebut **constructor**: method khusus yang dijalankan otomatis tepat saat objek dibuat. Namanya sama dengan nama class, dan ia tidak punya tipe kembalian, bahkan `void` pun tidak.
+
+```cpp tab="C++"
+#include <iostream>
+#include <string>
+using namespace std;
+
+class Rekening {
+public:
+    string pemilik;
+    long long saldo;
+
+    Rekening(string namaPemilik) {     // constructor
+        pemilik = namaPemilik;
+        saldo = 0;
+    }
+};
+
+int main() {
+    Rekening budi("Budi");             // constructor dijalankan di sini
+    Rekening ani = Rekening("Ani");    // cara lain, hasilnya sama
+
+    cout << budi.pemilik << " " << budi.saldo << endl;   // Budi 0
+    cout << ani.pemilik << " " << ani.saldo << endl;     // Ani 0
+    return 0;
+}
+```
+
+```python tab="Python"
+class Rekening:
+    def __init__(self, nama_pemilik):  # constructor
+        self.pemilik = nama_pemilik
+        self.saldo = 0
+
+
+budi = Rekening("Budi")                # __init__ dijalankan di sini
+ani = Rekening("Ani")
+
+print(budi.pemilik, budi.saldo)        # Budi 0
+print(ani.pemilik, ani.saldo)          # Ani 0
+```
+
+| | C++ | Python |
+| --- | --- | --- |
+| Nama constructor | Sama dengan nama class: `Rekening(...)` | Selalu `__init__` |
+| Parameter objek | Tidak ditulis | `self` sebagai parameter pertama |
+| Membuat objek | `Rekening budi("Budi");` | `budi = Rekening("Budi")` |
+
+Begitu sebuah class punya constructor yang meminta argumen, `Rekening budi;` tanpa argumen **ditolak** compiler dengan pesan `no matching function for call to 'Rekening::Rekening()'`. Ini justru yang kita mau: tidak ada lagi rekening tanpa pemilik. Python juga menolak `Rekening()` dengan `TypeError` karena argumen `nama_pemilik` hilang.
+
+<Callout type="info" title="Daftar inisialisasi di constructor C++">
+  Kode C++ yang ditulis orang lain atau AI sering memakai bentuk `Rekening(string namaPemilik) : pemilik(namaPemilik), saldo(0) {}`. Bagian setelah titik dua disebut _member initializer list_. Artinya sama dengan mengisi anggota di dalam badan constructor, hanya ditulis lebih ringkas.
+</Callout>
+
+## `this` dan `self` [#this-dan-self]
+
+Bagaimana jika parameter constructor diberi nama yang sama dengan anggotanya? Di Python ini biasa dan tidak bermasalah, karena `self.pemilik` dan `pemilik` jelas berbeda:
+
+```python
+def __init__(self, pemilik):
+    self.pemilik = pemilik     # anggota objek = parameter
+```
+
+Di C++, nama parameter **menutupi** nama anggota di dalam method itu. Untuk menyebut anggota objeknya, pakai `this->`:
+
+```cpp
+Rekening(string pemilik) {
+    this->pemilik = pemilik;   // anggota objek = parameter
+    saldo = 0;                 // tidak ada parameter bernama saldo, jadi aman
+}
+```
+
+`this` adalah <Term href="/docs/cpp/pendalaman/pointer">pointer</Term> ke objek yang sedang menjalankan method, dan tanda `->` berarti "anggota milik objek yang ditunjuk". Jadi `this` di C++ berperan sama seperti `self` di Python. Bedanya, `this` tidak perlu ditulis sebagai parameter, dan hanya wajib dipakai saat ada nama yang bertabrakan.
+
+| | C++ `this` | Python `self` |
+| --- | --- | --- |
+| Ditulis di parameter? | Tidak, tersedia otomatis | Ya, parameter pertama setiap method |
+| Wajib saat mengakses anggota? | Hanya jika nama anggota tertutup parameter | Selalu: `self.saldo` |
+| Cara menulis | `this->saldo` | `self.saldo` |
+
+Jika `this->` lupa ditulis, baris `pemilik = pemilik;` hanya mengisi parameter dengan dirinya sendiri, dan anggota objeknya tetap kosong. Kesalahan ini dibahas di [Kesalahan yang sering terjadi](#nama-parameter-sama-dengan-nama-anggota).
+
+## `public` dan `private` [#public-dan-private]
+
+Sekarang kita tutup celah dari awal materi. Anggota class bisa dibagi menjadi dua bagian:
+
+- **`public`**: boleh diakses dari mana saja, termasuk dari `main`.
+- **`private`**: hanya boleh diakses oleh method di dalam class itu sendiri.
+
+```cpp tab="C++"
+#include <iostream>
+#include <string>
+using namespace std;
+
+class Rekening {
+private:
+    string pemilik;
+    long long saldo;
+
+public:
+    Rekening(string pemilik) {
+        this->pemilik = pemilik;
+        saldo = 0;
+    }
+
+    bool setor(long long jumlah) {
+        if (jumlah <= 0) {
+            return false;
+        }
+        saldo += jumlah;
+        return true;
+    }
+
+    bool tarik(long long jumlah) {
+        if (jumlah <= 0 || jumlah > saldo) {
+            return false;
+        }
+        saldo -= jumlah;
+        return true;
+    }
+
+    long long lihatSaldo() const {
+        return saldo;
+    }
+};
+
+int main() {
+    Rekening budi("Budi");
+    budi.setor(100000);
+    budi.tarik(250000);                     // ditolak
+    cout << budi.lihatSaldo() << endl;      // 100000
+    return 0;
+}
+```
+
+```python tab="Python"
+class Rekening:
+    def __init__(self, pemilik):
+        self._pemilik = pemilik
+        self._saldo = 0
+
+    def setor(self, jumlah):
+        if jumlah <= 0:
+            return False
+        self._saldo += jumlah
+        return True
+
+    def tarik(self, jumlah):
+        if jumlah <= 0 or jumlah > self._saldo:
+            return False
+        self._saldo -= jumlah
+        return True
+
+    def lihat_saldo(self):
+        return self._saldo
+
+
+budi = Rekening("Budi")
+budi.setor(100000)
+budi.tarik(250000)                      # ditolak
+print(budi.lihat_saldo())               # 100000
+```
+
+Sekarang baris `budi.saldo -= 250000;` di `main` ditolak saat kompilasi:
+
+```txt title="Output g++"
+error: 'long long int Rekening::saldo' is private within this context
+```
+
+Satu-satunya cara mengubah saldo adalah lewat `setor` dan `tarik`, dan keduanya memeriksa aturannya. Jika kelak ditemukan bug pada saldo, kita cukup memeriksa method di dalam class, bukan seluruh program. Prinsip menyembunyikan data dan hanya membuka method yang menjaga aturannya ini disebut **enkapsulasi** (_encapsulation_).
+
+Karena `saldo` sekarang `private`, kita menyediakan method `lihatSaldo()` untuk membacanya. Method kecil yang hanya mengembalikan isi anggota seperti ini sering disebut _getter_.
+
+### `const` pada method yang hanya membaca
+
+Perhatikan kata `const` setelah `lihatSaldo()`. Artinya method ini **berjanji tidak mengubah** objeknya. Janji ini penting saat objek dikirim ke fungsi sebagai `const Rekening&`, cara yang dianjurkan di materi [Struct](/docs/cpp/struct#struct-sebagai-parameter-fungsi). Lewat const reference, compiler hanya mengizinkan method yang bertanda `const`. Pegangannya: setiap method yang hanya membaca anggota diberi `const`.
+
+### Python: berdasarkan kesepakatan
+
+Python **tidak punya** `private`. Sebagai gantinya ada kesepakatan antarprogrammer: nama anggota yang diawali satu garis bawah, seperti `_saldo`, berarti "urusan dalam class, jangan disentuh dari luar". Python tetap mengizinkan `budi._saldo = -1`, tetapi programmer yang membaca kode langsung tahu bahwa baris itu melanggar aturan.
+
+| | C++ | Python |
+| --- | --- | --- |
+| Menandai anggota tertutup | Di bawah `private:` | Nama diawali `_`, misalnya `_saldo` |
+| Akses dari luar ke anggota tertutup | Ditolak compiler | Tetap bisa, tetapi melanggar kesepakatan |
+
+<Callout type="info" title="struct dan class di C++ hanya beda bawaan">
+  Satu-satunya perbedaan `struct` dan `class` di C++ adalah hak akses bawaannya: anggota `struct` bersifat `public` jika tidak ditulis apa-apa, sedangkan anggota `class` bersifat `private`. Kebiasaan umumnya, `struct` untuk kumpulan data sederhana dan `class` untuk objek yang punya aturan sendiri.
+</Callout>
+
+## Objek di dalam vector
+
+Seperti struct, objek bisa disimpan di vector dan diolah dalam perulangan. Contoh berikut membaca beberapa rekening, menjalankan serangkaian transaksi, lalu mencetak saldo akhir. Transaksi yang melanggar aturan tidak perlu diperiksa di `main`, karena method `setor` dan `tarik` sudah menolaknya.
+
+Format input: banyak rekening `n`, nama-nama pemiliknya, banyak transaksi `q`, lalu `q` baris berisi nomor rekening (mulai dari 0), jenis transaksi, dan jumlahnya.
+
+```cpp tab="C++" input="3\nBudi Ani Citra\n5\n0 setor 100000\n1 setor 50000\n0 tarik 30000\n2 tarik 10000\n1 tarik 70000"
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+class Rekening {
+private:
+    string pemilik;
+    long long saldo;
+
+public:
+    Rekening(string pemilik) {
+        this->pemilik = pemilik;
+        saldo = 0;
+    }
+
+    bool setor(long long jumlah) {
+        if (jumlah <= 0) {
+            return false;
+        }
+        saldo += jumlah;
+        return true;
+    }
+
+    bool tarik(long long jumlah) {
+        if (jumlah <= 0 || jumlah > saldo) {
+            return false;
+        }
+        saldo -= jumlah;
+        return true;
+    }
+
+    string namaPemilik() const {
+        return pemilik;
+    }
+
+    long long lihatSaldo() const {
+        return saldo;
+    }
+};
+
+int main() {
+    int n;
+    cin >> n;
+    vector<Rekening> daftar;
+    for (int i = 0; i < n; i++) {
+        string nama;
+        cin >> nama;
+        daftar.push_back(Rekening(nama));
+    }
+
+    int q;
+    cin >> q;
+    for (int t = 1; t <= q; t++) {
+        int nomor;
+        string jenis;
+        long long jumlah;
+        cin >> nomor >> jenis >> jumlah;
+
+        bool berhasil;
+        if (jenis == "setor") {
+            berhasil = daftar[nomor].setor(jumlah);
+        } else {
+            berhasil = daftar[nomor].tarik(jumlah);
+        }
+        if (!berhasil) {
+            cout << "Transaksi " << t << " ditolak: " << jenis << " " << jumlah
+                 << " untuk " << daftar[nomor].namaPemilik() << endl;
+        }
+    }
+
+    for (const Rekening& r : daftar) {
+        cout << r.namaPemilik() << ": " << r.lihatSaldo() << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+class Rekening:
+    def __init__(self, pemilik):
+        self._pemilik = pemilik
+        self._saldo = 0
+
+    def setor(self, jumlah):
+        if jumlah <= 0:
+            return False
+        self._saldo += jumlah
+        return True
+
+    def tarik(self, jumlah):
+        if jumlah <= 0 or jumlah > self._saldo:
+            return False
+        self._saldo -= jumlah
+        return True
+
+    def nama_pemilik(self):
+        return self._pemilik
+
+    def lihat_saldo(self):
+        return self._saldo
+
+
+n = int(input())
+daftar = []
+for nama in input().split():
+    daftar.append(Rekening(nama))
+
+q = int(input())
+for t in range(1, q + 1):
+    data = input().split()
+    nomor = int(data[0])
+    jenis = data[1]
+    jumlah = int(data[2])
+
+    if jenis == "setor":
+        berhasil = daftar[nomor].setor(jumlah)
+    else:
+        berhasil = daftar[nomor].tarik(jumlah)
+    if not berhasil:
+        print(f"Transaksi {t} ditolak: {jenis} {jumlah} untuk {daftar[nomor].nama_pemilik()}")
+
+for r in daftar:
+    print(f"{r.nama_pemilik()}: {r.lihat_saldo()}")
+```
+
+```txt title="Output"
+Transaksi 4 ditolak: tarik 10000 untuk Citra
+Transaksi 5 ditolak: tarik 70000 untuk Ani
+Budi: 70000
+Ani: 50000
+Citra: 0
+```
+
+`daftar[nomor].tarik(jumlah)` dibaca dari kiri: ambil objek ke-`nomor` dari `daftar`, lalu jalankan method `tarik` milik objek itu. Perulangan terakhir di C++ memakai `const Rekening& r` agar objek tidak disalin. Ini hanya bisa karena `namaPemilik()` dan `lihatSaldo()` sudah bertanda `const`.
+
+## Pewarisan: class baru dari class yang sudah ada
+
+Bank juga punya rekening tabungan. Tabungan bisa disetor dan ditarik seperti rekening biasa, ditambah satu kemampuan: menambahkan bunga. Menyalin seluruh isi class `Rekening` lalu menambah satu method akan membuat dua salinan kode yang harus dijaga bersamaan. Jika kelak aturan `tarik` berubah, kita harus ingat mengubah keduanya.
+
+**Pewarisan** (_inheritance_) menyelesaikan masalah ini. Class baru, disebut **class turunan** (_derived class_ atau _subclass_), mewarisi semua anggota dan method dari **class induk** (_base class_), lalu menambah atau mengganti bagian yang berbeda.
+
+```cpp tab="C++"
+#include <iostream>
+#include <string>
+using namespace std;
+
+class Rekening {
+private:
+    string pemilik;
+    long long saldo;
+
+public:
+    Rekening(string pemilik) {
+        this->pemilik = pemilik;
+        saldo = 0;
+    }
+
+    bool setor(long long jumlah) {
+        if (jumlah <= 0) {
+            return false;
+        }
+        saldo += jumlah;
+        return true;
+    }
+
+    long long lihatSaldo() const {
+        return saldo;
+    }
+
+    string keterangan() const {
+        return pemilik + ", saldo " + to_string(saldo);
+    }
+};
+
+class Tabungan : public Rekening {          // Tabungan mewarisi Rekening
+private:
+    int bungaPersen;
+
+public:
+    Tabungan(string pemilik, int bungaPersen) : Rekening(pemilik) {
+        this->bungaPersen = bungaPersen;
+    }
+
+    void tambahBunga() {                     // method baru
+        setor(lihatSaldo() * bungaPersen / 100);
+    }
+
+    string keterangan() const {              // mengganti method induk
+        return Rekening::keterangan() + " (tabungan " + to_string(bungaPersen) + "%)";
+    }
+};
+
+int main() {
+    Rekening budi("Budi");
+    budi.setor(200000);
+
+    Tabungan ani("Ani", 2);
+    ani.setor(200000);                       // diwarisi dari Rekening
+    ani.tambahBunga();
+
+    cout << budi.keterangan() << endl;       // Budi, saldo 200000
+    cout << ani.keterangan() << endl;        // Ani, saldo 204000 (tabungan 2%)
+    return 0;
+}
+```
+
+```python tab="Python"
+class Rekening:
+    def __init__(self, pemilik):
+        self._pemilik = pemilik
+        self._saldo = 0
+
+    def setor(self, jumlah):
+        if jumlah <= 0:
+            return False
+        self._saldo += jumlah
+        return True
+
+    def lihat_saldo(self):
+        return self._saldo
+
+    def keterangan(self):
+        return f"{self._pemilik}, saldo {self._saldo}"
+
+
+class Tabungan(Rekening):                    # Tabungan mewarisi Rekening
+    def __init__(self, pemilik, bunga_persen):
+        super().__init__(pemilik)
+        self._bunga_persen = bunga_persen
+
+    def tambah_bunga(self):                  # method baru
+        self.setor(self.lihat_saldo() * self._bunga_persen // 100)
+
+    def keterangan(self):                    # mengganti method induk
+        return super().keterangan() + f" (tabungan {self._bunga_persen}%)"
+
+
+budi = Rekening("Budi")
+budi.setor(200000)
+
+ani = Tabungan("Ani", 2)
+ani.setor(200000)                            # diwarisi dari Rekening
+ani.tambah_bunga()
+
+print(budi.keterangan())                     # Budi, saldo 200000
+print(ani.keterangan())                      # Ani, saldo 204000 (tabungan 2%)
+```
+
+Ada empat hal baru di sini:
+
+1. **Menyatakan induknya.** C++ menulis `class Tabungan : public Rekening`, Python menulis `class Tabungan(Rekening)`. Objek `Tabungan` langsung punya `setor` dan `lihatSaldo` tanpa menulisnya ulang.
+2. **Menjalankan constructor induk lebih dulu.** Bagian `Rekening` di dalam tabungan juga harus diisi. C++ menulisnya setelah titik dua: `: Rekening(pemilik)`. Python memanggil `super().__init__(pemilik)` di baris pertama `__init__`. `super()` berarti "bagian induk dari objek ini".
+3. **Menambah method.** `tambahBunga` hanya dimiliki `Tabungan`. Memanggil `budi.tambahBunga()` ditolak, karena `budi` hanya `Rekening`.
+4. **Mengganti method induk.** `Tabungan` menulis ulang `keterangan`. Versi induknya masih bisa dipanggil lewat `Rekening::keterangan()` di C++ atau `super().keterangan()` di Python.
+
+Perhatikan juga bahwa `tambahBunga` tidak menulis `saldo += ...`. Anggota `private` milik induk tetap tertutup, bahkan untuk class turunannya sendiri. Tabungan harus lewat `setor`, sehingga aturan "jumlah harus positif" tetap berlaku.
+
+<Callout type="info" title="Pola ini akan kamu temui lagi">
+  Banyak pustaka Python dipakai dengan cara mewarisi class yang sudah disediakan. Contohnya di PyTorch, model jaringan saraf ditulis sebagai `class Model(nn.Module):` dengan `super().__init__()` di baris pertama `__init__`. Bentuknya persis seperti `Tabungan` di atas.
+</Callout>
+
+<Callout type="info" title="Objek turunan di vector induk">
+  Jika objek `Tabungan` dimasukkan ke `vector<Rekening>`, C++ hanya menyimpan bagian `Rekening`-nya, sehingga `keterangan()` yang terpanggil adalah versi induk. Agar versi turunan yang terpanggil, C++ butuh fitur `virtual` dan pointer yang berada di luar materi ini. List Python tidak punya masalah ini, karena list menyimpan objek aslinya.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Lupa `self` di parameter method
+
+```python
+class Rekening:
+    def __init__(self, pemilik):
+        self.pemilik = pemilik
+        self.saldo = 0
+
+    def setor(jumlah):            # ✗ self tidak ditulis
+        self.saldo += jumlah
+
+
+budi = Rekening("Budi")
+budi.setor(50000)
+```
+
+```txt title="Output"
+TypeError: Rekening.setor() takes 1 positional argument but 2 were given
+```
+
+Pesannya membingungkan karena kita hanya mengirim satu argumen. Ingat bahwa `budi.setor(50000)` dijalankan sebagai `Rekening.setor(budi, 50000)`, jadi sebenarnya ada dua argumen. Perbaikannya, tulis `self` sebagai parameter pertama: `def setor(self, jumlah):`.
+
+### Lupa `self.` saat memakai anggota
+
+```python
+def setor(self, jumlah):
+    saldo += jumlah               # ✗ seharusnya self.saldo
+```
+
+```txt title="Output"
+UnboundLocalError: cannot access local variable 'saldo' where it is not associated with a value
+```
+
+Tanpa `self.`, Python mencari variabel lokal bernama `saldo` di dalam method, dan tidak menemukannya. Kesalahan ini lebih berbahaya jika barisnya berupa pengisian biasa, misalnya `saldo = 0` di dalam method `reset`. Tidak ada error, tetapi yang berubah hanya variabel lokal dan saldo objeknya tetap. Perbaikannya, selalu tulis `self.saldo`.
+
+### Nama parameter sama dengan nama anggota
+
+```cpp
+class Rekening {
+private:
+    string pemilik;
+    long long saldo;
+
+public:
+    Rekening(string pemilik) {
+        pemilik = pemilik;        // ✗ parameter diisi dengan dirinya sendiri
+        saldo = 0;
+    }
+};
+```
+
+Program ini dikompilasi tanpa error, tetapi anggota `pemilik` setiap objek tetap berupa string kosong. Di dalam constructor, nama `pemilik` merujuk ke parameter, bukan ke anggota. Perbaikannya, tulis `this->pemilik = pemilik;`, atau beri parameter nama lain seperti `namaPemilik`.
+
+### Lupa `public:` di class C++
+
+```cpp check="skip"
+class Rekening {
+    string pemilik;               // ✗ semuanya private secara bawaan
+    long long saldo;
+
+    Rekening(string pemilik) {
+        this->pemilik = pemilik;
+        saldo = 0;
+    }
+};
+
+int main() {
+    Rekening budi("Budi");        // error: constructor-nya private
+    return 0;
+}
+```
+
+```txt title="Output g++"
+error: 'Rekening::Rekening(std::string)' is private within this context
+```
+
+Tanpa `public:`, constructor dan semua method ikut menjadi `private`, sehingga `main` bahkan tidak bisa membuat objek. Perbaikannya, tulis `public:` sebelum constructor dan method yang boleh dipakai dari luar.
+
+### Method tanpa `const` dipanggil lewat const reference
+
+```cpp
+class Rekening {
+    // ...
+public:
+    long long lihatSaldo() {      // ✗ tidak bertanda const
+        return saldo;
+    }
+};
+
+void cetak(const Rekening& r) {
+    cout << r.lihatSaldo() << endl;
+}
+```
+
+```txt title="Output g++"
+error: passing 'const Rekening' as 'this' argument discards qualifiers
+```
+
+Pesannya berarti: objek `r` dijanjikan tidak berubah (`const`), tetapi method `lihatSaldo` tidak berjanji apa-apa, jadi compiler menolaknya. Perbaikannya, tambahkan `const` setelah tanda kurung method yang hanya membaca: `long long lihatSaldo() const`.
+
+## Rangkuman
+
+- **Class** menggabungkan data dan fungsi yang mengolahnya. Variabel dari sebuah class disebut **objek**, dan fungsi di dalam class disebut **method**. Method dipanggil dengan `objek.method(argumen)`.
+- **Constructor** dijalankan otomatis saat objek dibuat. Di C++ namanya sama dengan nama class, di Python selalu `__init__`.
+- Python menulis objek pemanggil sebagai parameter pertama, **`self`**, dan selalu mengakses anggota lewat `self.`. Di C++, objek pemanggil tersedia sebagai **`this`**, yang wajib dipakai hanya jika nama parameter menutupi nama anggota.
+- **`private`** menutup anggota dari luar class, **`public`** membukanya. Dengan **enkapsulasi**, aturan seperti "saldo tidak boleh negatif" cukup dijaga di dalam method. Python memakai kesepakatan nama berawalan `_`.
+- Method C++ yang hanya membaca diberi `const`, agar bisa dipanggil lewat `const Rekening&`.
+- **Pewarisan** membuat class turunan dari class induk: `class Tabungan : public Rekening` di C++, `class Tabungan(Rekening)` di Python. Constructor induk dijalankan lebih dulu, di Python dengan `super().__init__(...)`.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal hanya memakai class beserta materi sebelumnya: struct, vector, string, perulangan, dan fungsi. Tulis setiap jawaban sebagai class, walaupun soalnya bisa diselesaikan tanpa class.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Persegi panjang">
+  Buat class `PersegiPanjang` dengan constructor yang menerima panjang dan lebar (bilangan bulat), serta method `luas()` dan `keliling()`. Baca panjang dan lebar, lalu tampilkan luas dan kelilingnya.
+
+  | Input | Output |
+  | --- | --- |
+  | `5 3` | `Luas: 15`, lalu `Keliling: 16` |
+
+  ```txt title="Contoh input"
+  5 3
+  ```
+
+  ```txt title="Contoh output"
+  Luas: 15
+  Keliling: 16
+  ```
+
+  <Pembahasan>
+    Panjang dan lebar disimpan sebagai anggota oleh constructor. Kedua method cukup membaca anggota itu, jadi di C++ keduanya diberi `const`.
+
+    ```cpp tab="C++" input="5 3"
+    #include <iostream>
+    using namespace std;
+
+    class PersegiPanjang {
+    private:
+        int panjang;
+        int lebar;
+
+    public:
+        PersegiPanjang(int panjang, int lebar) {
+            this->panjang = panjang;
+            this->lebar = lebar;
+        }
+
+        int luas() const {
+            return panjang * lebar;
+        }
+
+        int keliling() const {
+            return 2 * (panjang + lebar);
+        }
+    };
+
+    int main() {
+        int p, l;
+        cin >> p >> l;
+        PersegiPanjang kotak(p, l);
+        cout << "Luas: " << kotak.luas() << endl;
+        cout << "Keliling: " << kotak.keliling() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class PersegiPanjang:
+        def __init__(self, panjang, lebar):
+            self._panjang = panjang
+            self._lebar = lebar
+
+        def luas(self):
+            return self._panjang * self._lebar
+
+        def keliling(self):
+            return 2 * (self._panjang + self._lebar)
+
+
+    p, l = map(int, input().split())
+    kotak = PersegiPanjang(p, l)
+    print(f"Luas: {kotak.luas()}")
+    print(f"Keliling: {kotak.keliling()}")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Perbaiki class Penghitung">
+  Class berikut seharusnya menghitung berapa kali method `tambah` dipanggil. Versi C++ gagal dikompilasi, sedangkan versi Python berhenti dengan error. Temukan kesalahan di masing-masing versi, lalu perbaiki.
+
+  ```cpp check="skip"
+  #include <iostream>
+  using namespace std;
+
+  class Penghitung {
+      int jumlah = 0;
+
+      void tambah() {
+          jumlah++;
+      }
+
+      int nilai() const {
+          return jumlah;
+      }
+  };
+
+  int main() {
+      Penghitung klik;
+      klik.tambah();
+      klik.tambah();
+      klik.tambah();
+      cout << klik.nilai() << endl;
+      return 0;
+  }
+  ```
+
+  ```python
+  class Penghitung:
+      def __init__(self):
+          self.jumlah = 0
+
+      def tambah():
+          self.jumlah += 1
+
+      def nilai(self):
+          return jumlah
+
+
+  klik = Penghitung()
+  klik.tambah()
+  klik.tambah()
+  klik.tambah()
+  print(klik.nilai())
+  ```
+
+  Setelah diperbaiki, kedua program menampilkan `3`.
+
+  <Petunjuk>
+    Di C++, apa hak akses bawaan anggota `class`? Di Python, ada dua kesalahan yang berhubungan dengan `self`.
+  </Petunjuk>
+
+  <Pembahasan>
+    - **C++**: anggota `class` bersifat `private` secara bawaan, jadi `main` tidak boleh memanggil `tambah` dan `nilai`. Tambahkan `public:` sebelum kedua method itu. `jumlah` tetap `private`.
+    - **Python**: `def tambah():` tidak punya parameter `self`, sehingga `klik.tambah()` menghasilkan `TypeError`. Lalu `return jumlah` lupa `self.`, sehingga menghasilkan `NameError`.
+
+    ```cpp tab="C++"
+    #include <iostream>
+    using namespace std;
+
+    class Penghitung {
+    private:
+        int jumlah = 0;
+
+    public:
+        void tambah() {
+            jumlah++;
+        }
+
+        int nilai() const {
+            return jumlah;
+        }
+    };
+
+    int main() {
+        Penghitung klik;
+        klik.tambah();
+        klik.tambah();
+        klik.tambah();
+        cout << klik.nilai() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Penghitung:
+        def __init__(self):
+            self._jumlah = 0
+
+        def tambah(self):
+            self._jumlah += 1
+
+        def nilai(self):
+            return self._jumlah
+
+
+    klik = Penghitung()
+    klik.tambah()
+    klik.tambah()
+    klik.tambah()
+    print(klik.nilai())
+    ```
+
+    Class C++ ini tidak punya constructor, dan itu tidak masalah. Jika tidak ada constructor yang ditulis, C++ membuatkan constructor kosong, dan `jumlah` mendapat nilai bawaannya, yaitu 0.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Lampu dengan saklar">
+  Buat class `Lampu` yang menyimpan apakah lampu sedang menyala. Lampu baru selalu mati. Sediakan method `tekan()` yang membalik keadaannya, serta method `status()` yang mengembalikan `Nyala` atau `Mati`.
+
+  Baca bilangan `n`, yaitu berapa kali saklar ditekan. Tekan saklar sebanyak itu, lalu tampilkan status lampu.
+
+  | Input | Output |
+  | --- | --- |
+  | `3` | `Nyala` |
+  | `4` | `Mati` |
+  | `0` | `Mati` |
+
+  ```txt title="Contoh input"
+  3
+  ```
+
+  ```txt title="Contoh output"
+  Nyala
+  ```
+
+  <Pembahasan>
+    Keadaan lampu cukup disimpan dalam satu anggota `bool`. Constructor mengisinya dengan `false`, dan `tekan` membaliknya dengan operator `!` (Python: `not`).
+
+    ```cpp tab="C++" input="3"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    class Lampu {
+    private:
+        bool menyala;
+
+    public:
+        Lampu() {
+            menyala = false;
+        }
+
+        void tekan() {
+            menyala = !menyala;
+        }
+
+        string status() const {
+            if (menyala) {
+                return "Nyala";
+            }
+            return "Mati";
+        }
+    };
+
+    int main() {
+        int n;
+        cin >> n;
+        Lampu lampu;
+        for (int i = 0; i < n; i++) {
+            lampu.tekan();
+        }
+        cout << lampu.status() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Lampu:
+        def __init__(self):
+            self._menyala = False
+
+        def tekan(self):
+            self._menyala = not self._menyala
+
+        def status(self):
+            if self._menyala:
+                return "Nyala"
+            return "Mati"
+
+
+    n = int(input())
+    lampu = Lampu()
+    for i in range(n):
+        lampu.tekan()
+    print(lampu.status())
+    ```
+
+    Constructor C++ `Lampu()` tidak menerima argumen, jadi objeknya dibuat dengan `Lampu lampu;` tanpa tanda kurung. Jika ditulis `Lampu lampu();`, C++ justru menganggapnya deklarasi fungsi bernama `lampu`.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Jam digital">
+  Buat class `Jam` yang menyimpan jam, menit, dan detik. Sediakan method `tambahDetik(n)` yang memajukan jam sebanyak `n` detik, serta method `tampilkan()` yang mengembalikan teks berformat `hh:mm:ss` dengan dua digit untuk setiap bagian. Setelah `23:59:59`, jam kembali ke `00:00:00`.
+
+  Baris pertama input berisi jam, menit, dan detik awal. Baris kedua berisi `n` (0 ≤ `n` ≤ 1.000.000).
+
+  | Input | Output |
+  | --- | --- |
+  | `23 59 30` lalu `45` | `00:00:15` |
+  | `7 5 0` lalu `3600` | `08:05:00` |
+
+  ```txt title="Contoh input"
+  23 59 30
+  45
+  ```
+
+  ```txt title="Contoh output"
+  00:00:15
+  ```
+
+  <Petunjuk>
+    Simpan waktu sebagai satu bilangan: total detik sejak `00:00:00`. Menambah detik menjadi satu penjumlahan dan satu `%` dengan 86400. Jam, menit, dan detik baru dihitung ulang saat ditampilkan.
+  </Petunjuk>
+
+  <Pembahasan>
+    Satu hari punya 24 × 60 × 60 = 86.400 detik. Dengan menyimpan total detik, `tambahDetik` cukup menjumlahkan lalu mengambil sisa bagi 86.400. Inilah keuntungan anggota `private`: cara penyimpanan di dalam class bebas dipilih, sedangkan pemakai class hanya melihat method `tambahDetik` dan `tampilkan`.
+
+    Untuk dua digit, C++ menambahkan `"0"` jika angkanya di bawah 10. Python memakai format `:02d`.
+
+    ```cpp tab="C++" input="23 59 30\n45"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    class Jam {
+    private:
+        int totalDetik;
+
+        static string duaDigit(int x) {
+            if (x < 10) {
+                return "0" + to_string(x);
+            }
+            return to_string(x);
+        }
+
+    public:
+        Jam(int jam, int menit, int detik) {
+            totalDetik = jam * 3600 + menit * 60 + detik;
+        }
+
+        void tambahDetik(int n) {
+            totalDetik = (totalDetik + n) % 86400;
+        }
+
+        string tampilkan() const {
+            int jam = totalDetik / 3600;
+            int menit = totalDetik % 3600 / 60;
+            int detik = totalDetik % 60;
+            return duaDigit(jam) + ":" + duaDigit(menit) + ":" + duaDigit(detik);
+        }
+    };
+
+    int main() {
+        int h, m, s, n;
+        cin >> h >> m >> s >> n;
+        Jam jam(h, m, s);
+        jam.tambahDetik(n);
+        cout << jam.tampilkan() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Jam:
+        def __init__(self, jam, menit, detik):
+            self._total_detik = jam * 3600 + menit * 60 + detik
+
+        def tambah_detik(self, n):
+            self._total_detik = (self._total_detik + n) % 86400
+
+        def tampilkan(self):
+            jam = self._total_detik // 3600
+            menit = self._total_detik % 3600 // 60
+            detik = self._total_detik % 60
+            return f"{jam:02d}:{menit:02d}:{detik:02d}"
+
+
+    h, m, s = map(int, input().split())
+    n = int(input())
+    jam = Jam(h, m, s)
+    jam.tambah_detik(n)
+    print(jam.tampilkan())
+    ```
+
+    `duaDigit` ditandai `static` karena tidak memakai anggota objek mana pun. Ia hanya fungsi bantu yang kebetulan disimpan di dalam class, dan diletakkan di bagian `private` karena tidak perlu dipakai dari luar.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Daftar nilai kelas">
+  Buat class `DaftarNilai` yang menyimpan nilai-nilai ujian di dalam vector `private`. Sediakan method `tambah(nilai)`, `rataRata()`, `tertinggi()`, dan `banyakLulus()` (nilai ≥ 60).
+
+  Baca `n` (minimal 1), lalu `n` nilai. Tampilkan rata-rata dengan dua angka di belakang koma, nilai tertinggi, dan banyak yang lulus, masing-masing di satu baris.
+
+  | Input | Output |
+  | --- | --- |
+  | `5` lalu `80 55 90 60 45` | `66.00`, `90`, `3` |
+
+  ```txt title="Contoh input"
+  5
+  80 55 90 60 45
+  ```
+
+  ```txt title="Contoh output"
+  66.00
+  90
+  3
+  ```
+
+  <Pembahasan>
+    Vector berada di dalam objek sebagai anggota `private`. Bagian lain program tidak bisa menyentuhnya secara langsung, dan hanya bisa menambah nilai lewat `tambah`. Setiap method lain cukup menelusuri vector itu.
+
+    ```cpp tab="C++" input="5\n80 55 90 60 45"
+    #include <iostream>
+    #include <iomanip>
+    #include <vector>
+    using namespace std;
+
+    class DaftarNilai {
+    private:
+        vector<int> nilai;
+
+    public:
+        void tambah(int x) {
+            nilai.push_back(x);
+        }
+
+        double rataRata() const {
+            double total = 0;
+            for (int x : nilai) {
+                total += x;
+            }
+            return total / nilai.size();
+        }
+
+        int tertinggi() const {
+            int maks = nilai[0];
+            for (int x : nilai) {
+                if (x > maks) {
+                    maks = x;
+                }
+            }
+            return maks;
+        }
+
+        int banyakLulus() const {
+            int hitung = 0;
+            for (int x : nilai) {
+                if (x >= 60) {
+                    hitung++;
+                }
+            }
+            return hitung;
+        }
+    };
+
+    int main() {
+        int n;
+        cin >> n;
+        DaftarNilai kelas;
+        for (int i = 0; i < n; i++) {
+            int x;
+            cin >> x;
+            kelas.tambah(x);
+        }
+        cout << fixed << setprecision(2) << kelas.rataRata() << endl;
+        cout << kelas.tertinggi() << endl;
+        cout << kelas.banyakLulus() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class DaftarNilai:
+        def __init__(self):
+            self._nilai = []
+
+        def tambah(self, x):
+            self._nilai.append(x)
+
+        def rata_rata(self):
+            return sum(self._nilai) / len(self._nilai)
+
+        def tertinggi(self):
+            return max(self._nilai)
+
+        def banyak_lulus(self):
+            hitung = 0
+            for x in self._nilai:
+                if x >= 60:
+                    hitung += 1
+            return hitung
+
+
+    n = int(input())
+    kelas = DaftarNilai()
+    for x in input().split():
+        kelas.tambah(int(x))
+    print(f"{kelas.rata_rata():.2f}")
+    print(kelas.tertinggi())
+    print(kelas.banyak_lulus())
+    ```
+
+    Di Python, list `self._nilai` harus dibuat di dalam `__init__`, bukan ditulis langsung di badan class. List yang ditulis di badan class dipakai bersama oleh **semua** objek, sehingga nilai kelas yang satu ikut masuk ke kelas yang lain.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Nilai stok toko">
+  Buat class `Barang` dengan nama, harga, dan stok, serta method `nilaiStok()` yang mengembalikan harga × stok. Baca `n` barang, masing-masing satu baris berisi nama (satu kata), harga, dan stok. Tampilkan total nilai stok semua barang, lalu nama barang dengan nilai stok terbesar. Jika ada yang sama besar, pilih yang muncul lebih dulu.
+
+  | Input | Output |
+  | --- | --- |
+  | `3`, `Pulpen 3000 120`, `Buku 8000 40`, `Penggaris 5000 30` | `Total: 830000`, `Terbesar: Pulpen` |
+
+  ```txt title="Contoh input"
+  3
+  Pulpen 3000 120
+  Buku 8000 40
+  Penggaris 5000 30
+  ```
+
+  ```txt title="Contoh output"
+  Total: 830000
+  Terbesar: Pulpen
+  ```
+
+  <Pembahasan>
+    Setiap baris input menjadi satu objek `Barang` di dalam vector. Perhitungan harga × stok ada di method `nilaiStok`, jadi `main` tidak perlu tahu cara menghitungnya. Pulpen bernilai 360.000, Buku 320.000, dan Penggaris 150.000.
+
+    ```cpp tab="C++" input="3\nPulpen 3000 120\nBuku 8000 40\nPenggaris 5000 30"
+    #include <iostream>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    class Barang {
+    private:
+        string nama;
+        long long harga;
+        int stok;
+
+    public:
+        Barang(string nama, long long harga, int stok) {
+            this->nama = nama;
+            this->harga = harga;
+            this->stok = stok;
+        }
+
+        string namaBarang() const {
+            return nama;
+        }
+
+        long long nilaiStok() const {
+            return harga * stok;
+        }
+    };
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<Barang> gudang;
+        for (int i = 0; i < n; i++) {
+            string nama;
+            long long harga;
+            int stok;
+            cin >> nama >> harga >> stok;
+            gudang.push_back(Barang(nama, harga, stok));
+        }
+
+        long long total = 0;
+        int terbesar = 0;
+        for (int i = 0; i < n; i++) {
+            total += gudang[i].nilaiStok();
+            if (gudang[i].nilaiStok() > gudang[terbesar].nilaiStok()) {
+                terbesar = i;
+            }
+        }
+        cout << "Total: " << total << endl;
+        cout << "Terbesar: " << gudang[terbesar].namaBarang() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Barang:
+        def __init__(self, nama, harga, stok):
+            self.nama = nama
+            self._harga = harga
+            self._stok = stok
+
+        def nilai_stok(self):
+            return self._harga * self._stok
+
+
+    n = int(input())
+    gudang = []
+    for i in range(n):
+        data = input().split()
+        gudang.append(Barang(data[0], int(data[1]), int(data[2])))
+
+    total = 0
+    terbesar = 0
+    for i in range(n):
+        total += gudang[i].nilai_stok()
+        if gudang[i].nilai_stok() > gudang[terbesar].nilai_stok():
+            terbesar = i
+    print(f"Total: {total}")
+    print(f"Terbesar: {gudang[terbesar].nama}")
+    ```
+
+    Versi Python membiarkan `nama` tanpa garis bawah karena boleh dibaca dari luar, jadi tidak perlu method seperti `namaBarang()`. Ini kebiasaan yang umum di Python: getter hanya ditulis jika memang ada aturan yang dijaga.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Pecahan yang selalu sederhana">
+  Buat class `Pecahan` dengan pembilang dan penyebut positif. Constructor-nya langsung menyederhanakan pecahan, sehingga `Pecahan(6, 8)` tersimpan sebagai 3/4. Sediakan method `tambah(lain)` yang mengembalikan `Pecahan` baru berisi hasil penjumlahan, serta method `teks()` yang mengembalikan bentuk `a/b`.
+
+  Baca empat bilangan bulat positif `a b c d`, lalu tampilkan hasil a/b + c/d dalam bentuk paling sederhana.
+
+  | Input | Output |
+  | --- | --- |
+  | `1 2 1 3` | `5/6` |
+  | `1 4 1 4` | `1/2` |
+  | `3 4 1 4` | `1/1` |
+
+  ```txt title="Contoh input"
+  1 2 1 3
+  ```
+
+  ```txt title="Contoh output"
+  5/6
+  ```
+
+  <Petunjuk>
+    Sederhanakan dengan membagi pembilang dan penyebut dengan FPB keduanya. FPB bisa dihitung dengan algoritma Euclid dari materi [Perulangan](/docs/cpp/perulangan). Rumus penjumlahan pecahan: a/b + c/d = (a×d + c×b) / (b×d).
+  </Petunjuk>
+
+  <Pembahasan>
+    Karena penyederhanaan dikerjakan di constructor, **setiap** objek `Pecahan` pasti sudah sederhana, termasuk hasil `tambah`. Method lain tidak perlu memikirkannya lagi. Ini contoh aturan yang dijaga oleh class: "pecahan selalu dalam bentuk paling sederhana".
+
+    ```cpp tab="C++" input="1 2 1 3"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    int fpb(int a, int b) {
+        while (b != 0) {
+            int sisa = a % b;
+            a = b;
+            b = sisa;
+        }
+        return a;
+    }
+
+    class Pecahan {
+    private:
+        int pembilang;
+        int penyebut;
+
+    public:
+        Pecahan(int pembilang, int penyebut) {
+            int f = fpb(pembilang, penyebut);
+            this->pembilang = pembilang / f;
+            this->penyebut = penyebut / f;
+        }
+
+        Pecahan tambah(const Pecahan& lain) const {
+            int atas = pembilang * lain.penyebut + lain.pembilang * penyebut;
+            int bawah = penyebut * lain.penyebut;
+            return Pecahan(atas, bawah);
+        }
+
+        string teks() const {
+            return to_string(pembilang) + "/" + to_string(penyebut);
+        }
+    };
+
+    int main() {
+        int a, b, c, d;
+        cin >> a >> b >> c >> d;
+        Pecahan x(a, b);
+        Pecahan y(c, d);
+        cout << x.tambah(y).teks() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def fpb(a, b):
+        while b != 0:
+            a, b = b, a % b
+        return a
+
+
+    class Pecahan:
+        def __init__(self, pembilang, penyebut):
+            f = fpb(pembilang, penyebut)
+            self._pembilang = pembilang // f
+            self._penyebut = penyebut // f
+
+        def tambah(self, lain):
+            atas = self._pembilang * lain._penyebut + lain._pembilang * self._penyebut
+            bawah = self._penyebut * lain._penyebut
+            return Pecahan(atas, bawah)
+
+        def teks(self):
+            return f"{self._pembilang}/{self._penyebut}"
+
+
+    a, b, c, d = map(int, input().split())
+    x = Pecahan(a, b)
+    y = Pecahan(c, d)
+    print(x.tambah(y).teks())
+    ```
+
+    Method `tambah` membaca `lain.penyebut`, padahal `penyebut` bersifat `private`. Ini diizinkan karena `private` di C++ membatasi per **class**, bukan per objek: method `Pecahan` boleh membaca anggota `private` milik objek `Pecahan` mana pun. Python juga menganggap wajar `lain._penyebut` di dalam class yang sama.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Gaji karyawan dan manajer">
+  Perusahaan punya dua jenis pegawai. Gaji karyawan biasa sama dengan gaji pokoknya. Manajer mendapat gaji pokok ditambah tunjangan. Buat class `Karyawan` (nama, gaji pokok, method `gaji()` dan `nama()`), lalu class `Manajer` yang **mewarisi** `Karyawan`, menambah tunjangan, dan mengganti method `gaji()`.
+
+  Baca `n`, lalu `n` baris. Baris karyawan berbentuk `K nama gajiPokok`, dan baris manajer berbentuk `M nama gajiPokok tunjangan`. Untuk setiap pegawai, tampilkan `nama: gaji`, lalu di baris terakhir tampilkan total gaji semua pegawai.
+
+  | Input | Output |
+  | --- | --- |
+  | `3`, `K Budi 5000000`, `M Ani 8000000 2500000`, `K Citra 5500000` | `Budi: 5000000`, `Ani: 10500000`, `Citra: 5500000`, `Total: 21000000` |
+
+  ```txt title="Contoh input"
+  3
+  K Budi 5000000
+  M Ani 8000000 2500000
+  K Citra 5500000
+  ```
+
+  ```txt title="Contoh output"
+  Budi: 5000000
+  Ani: 10500000
+  Citra: 5500000
+  Total: 21000000
+  ```
+
+  <Petunjuk>
+    Constructor `Manajer` menjalankan constructor `Karyawan` lebih dulu. Di method `gaji()` milik `Manajer`, panggil versi induknya (`Karyawan::gaji()` atau `super().gaji()`) lalu tambahkan tunjangan. Buat objeknya di dalam perulangan, tepat setelah satu baris dibaca, sehingga tidak perlu menyimpan dua jenis objek di satu vector.
+  </Petunjuk>
+
+  <Pembahasan>
+    `Manajer` tidak menulis ulang penyimpanan nama dan gaji pokok, karena semuanya diwarisi dari `Karyawan`. Ia hanya menambah anggota `tunjangan` dan mengganti `gaji()`. Versi barunya memakai `Karyawan::gaji()` sehingga rumus gaji pokok tetap ditulis di satu tempat.
+
+    Setiap objek dibuat dan dipakai di dalam cabang `if` yang sesuai. Cara ini menghindari masalah objek turunan di `vector<Karyawan>` yang disebut di bagian [Pewarisan](#pewarisan-class-baru-dari-class-yang-sudah-ada).
+
+    ```cpp tab="C++" input="3\nK Budi 5000000\nM Ani 8000000 2500000\nK Citra 5500000"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    class Karyawan {
+    private:
+        string namaPegawai;
+        long long gajiPokok;
+
+    public:
+        Karyawan(string nama, long long gajiPokok) {
+            namaPegawai = nama;
+            this->gajiPokok = gajiPokok;
+        }
+
+        string nama() const {
+            return namaPegawai;
+        }
+
+        long long gaji() const {
+            return gajiPokok;
+        }
+    };
+
+    class Manajer : public Karyawan {
+    private:
+        long long tunjangan;
+
+    public:
+        Manajer(string nama, long long gajiPokok, long long tunjangan) : Karyawan(nama, gajiPokok) {
+            this->tunjangan = tunjangan;
+        }
+
+        long long gaji() const {
+            return Karyawan::gaji() + tunjangan;
+        }
+    };
+
+    int main() {
+        int n;
+        cin >> n;
+        long long total = 0;
+        for (int i = 0; i < n; i++) {
+            string jenis, nama;
+            long long gajiPokok;
+            cin >> jenis >> nama >> gajiPokok;
+            if (jenis == "M") {
+                long long tunjangan;
+                cin >> tunjangan;
+                Manajer m(nama, gajiPokok, tunjangan);
+                cout << m.nama() << ": " << m.gaji() << endl;
+                total += m.gaji();
+            } else {
+                Karyawan k(nama, gajiPokok);
+                cout << k.nama() << ": " << k.gaji() << endl;
+                total += k.gaji();
+            }
+        }
+        cout << "Total: " << total << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Karyawan:
+        def __init__(self, nama, gaji_pokok):
+            self.nama = nama
+            self._gaji_pokok = gaji_pokok
+
+        def gaji(self):
+            return self._gaji_pokok
+
+
+    class Manajer(Karyawan):
+        def __init__(self, nama, gaji_pokok, tunjangan):
+            super().__init__(nama, gaji_pokok)
+            self._tunjangan = tunjangan
+
+        def gaji(self):
+            return super().gaji() + self._tunjangan
+
+
+    n = int(input())
+    pegawai = []
+    for i in range(n):
+        data = input().split()
+        if data[0] == "M":
+            pegawai.append(Manajer(data[1], int(data[2]), int(data[3])))
+        else:
+            pegawai.append(Karyawan(data[1], int(data[2])))
+
+    total = 0
+    for p in pegawai:
+        print(f"{p.nama}: {p.gaji()}")
+        total += p.gaji()
+    print(f"Total: {total}")
+    ```
+
+    Versi Python boleh menyimpan semua pegawai di satu list. Saat `p.gaji()` dipanggil, Python melihat jenis objek `p` yang sebenarnya, jadi manajer otomatis memakai `gaji()` milik `Manajer`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Perpustakaan mini">
+  Buat class `Perpustakaan` yang menyimpan daftar buku di vector `private`. Setiap buku punya judul (satu kata) dan status dipinjam atau tidak. Sediakan method:
+
+  - `tambah(judul)`: menambah buku baru yang belum dipinjam.
+  - `pinjam(judul)`: mengembalikan `Berhasil` jika buku ada dan belum dipinjam, `Sedang dipinjam` jika sudah dipinjam, atau `Tidak ada` jika judulnya tidak ditemukan.
+  - `kembalikan(judul)`: mengembalikan `Berhasil` jika buku sedang dipinjam, `Tidak sedang dipinjam` jika belum dipinjam, atau `Tidak ada`.
+  - `tersedia()`: banyak buku yang belum dipinjam.
+
+  Baca `q` perintah, masing-masing berbentuk `tambah judul`, `pinjam judul`, atau `kembali judul`. Untuk `pinjam` dan `kembali`, tampilkan hasilnya. Di akhir, tampilkan `Tersedia: x`.
+
+  ```txt title="Contoh input"
+  7
+  tambah Laskar
+  tambah Bumi
+  pinjam Laskar
+  pinjam Laskar
+  kembali Bumi
+  pinjam Dilan
+  kembali Laskar
+  ```
+
+  ```txt title="Contoh output"
+  Berhasil
+  Sedang dipinjam
+  Tidak sedang dipinjam
+  Tidak ada
+  Berhasil
+  Tersedia: 2
+  ```
+
+  <Petunjuk>
+    Simpan setiap buku sebagai struct kecil berisi `judul` dan `dipinjam`, lalu simpan vector struct itu sebagai anggota `private` class. Buat method `private` yang mencari indeks buku berdasarkan judul dan mengembalikan -1 jika tidak ada. `pinjam` dan `kembalikan` sama-sama memakainya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Struct `Buku` hanya pembungkus data, sedangkan class `Perpustakaan` menjaga aturannya: buku yang sedang dipinjam tidak bisa dipinjam lagi, dan buku yang tidak dipinjam tidak bisa dikembalikan. Method `cari` diletakkan di bagian `private` karena hanya dipakai di dalam class.
+
+    ```cpp tab="C++" input="7\ntambah Laskar\ntambah Bumi\npinjam Laskar\npinjam Laskar\nkembali Bumi\npinjam Dilan\nkembali Laskar"
+    #include <iostream>
+    #include <string>
+    #include <vector>
+    using namespace std;
+
+    struct Buku {
+        string judul;
+        bool dipinjam = false;
+    };
+
+    class Perpustakaan {
+    private:
+        vector<Buku> koleksi;
+
+        int cari(const string& judul) const {
+            for (int i = 0; i < (int)koleksi.size(); i++) {
+                if (koleksi[i].judul == judul) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+    public:
+        void tambah(const string& judul) {
+            koleksi.push_back({judul, false});
+        }
+
+        string pinjam(const string& judul) {
+            int i = cari(judul);
+            if (i == -1) {
+                return "Tidak ada";
+            }
+            if (koleksi[i].dipinjam) {
+                return "Sedang dipinjam";
+            }
+            koleksi[i].dipinjam = true;
+            return "Berhasil";
+        }
+
+        string kembalikan(const string& judul) {
+            int i = cari(judul);
+            if (i == -1) {
+                return "Tidak ada";
+            }
+            if (!koleksi[i].dipinjam) {
+                return "Tidak sedang dipinjam";
+            }
+            koleksi[i].dipinjam = false;
+            return "Berhasil";
+        }
+
+        int tersedia() const {
+            int hitung = 0;
+            for (const Buku& b : koleksi) {
+                if (!b.dipinjam) {
+                    hitung++;
+                }
+            }
+            return hitung;
+        }
+    };
+
+    int main() {
+        int q;
+        cin >> q;
+        Perpustakaan perpus;
+        for (int i = 0; i < q; i++) {
+            string perintah, judul;
+            cin >> perintah >> judul;
+            if (perintah == "tambah") {
+                perpus.tambah(judul);
+            } else if (perintah == "pinjam") {
+                cout << perpus.pinjam(judul) << endl;
+            } else {
+                cout << perpus.kembalikan(judul) << endl;
+            }
+        }
+        cout << "Tersedia: " << perpus.tersedia() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Buku:
+        def __init__(self, judul):
+            self.judul = judul
+            self.dipinjam = False
+
+
+    class Perpustakaan:
+        def __init__(self):
+            self._koleksi = []
+
+        def _cari(self, judul):
+            for i in range(len(self._koleksi)):
+                if self._koleksi[i].judul == judul:
+                    return i
+            return -1
+
+        def tambah(self, judul):
+            self._koleksi.append(Buku(judul))
+
+        def pinjam(self, judul):
+            i = self._cari(judul)
+            if i == -1:
+                return "Tidak ada"
+            if self._koleksi[i].dipinjam:
+                return "Sedang dipinjam"
+            self._koleksi[i].dipinjam = True
+            return "Berhasil"
+
+        def kembalikan(self, judul):
+            i = self._cari(judul)
+            if i == -1:
+                return "Tidak ada"
+            if not self._koleksi[i].dipinjam:
+                return "Tidak sedang dipinjam"
+            self._koleksi[i].dipinjam = False
+            return "Berhasil"
+
+        def tersedia(self):
+            hitung = 0
+            for b in self._koleksi:
+                if not b.dipinjam:
+                    hitung += 1
+            return hitung
+
+
+    q = int(input())
+    perpus = Perpustakaan()
+    for i in range(q):
+        perintah, judul = input().split()
+        if perintah == "tambah":
+            perpus.tambah(judul)
+        elif perintah == "pinjam":
+            print(perpus.pinjam(judul))
+        else:
+            print(perpus.kembalikan(judul))
+    print(f"Tersedia: {perpus.tersedia()}")
+    ```
+
+    Method `_cari` di Python juga diawali garis bawah, mengikuti kesepakatan yang sama dengan anggota: "hanya untuk dipakai di dalam class".
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Memeriksa class buatan AI">
+  Seorang mahasiswa meminta AI membuat class `Keranjang` untuk toko daring. Keranjang menyimpan total belanja dan banyak barang. Method `tambah(harga, jumlah)` menambah barang, dan method `bayar()` mengembalikan total setelah diskon 10% jika total belanja minimal Rp100.000. Ini kode C++ yang diberikan AI:
+
+  ```cpp check="skip"
+  #include <iostream>
+  using namespace std;
+
+  class Keranjang {
+  private:
+      long long total;
+      int banyak;
+
+  public:
+      Keranjang(long long total) {
+          total = total;
+          banyak = 0;
+      }
+
+      void tambah(long long harga, int jumlah) {
+          total += harga;
+          banyak += jumlah;
+      }
+
+      long long bayar() const {
+          if (total > 100000) {
+              return total * 90 / 100;
+          }
+          return total;
+      }
+
+      int banyakBarang() const {
+          return banyak;
+      }
+  };
+
+  int main() {
+      int n;
+      cin >> n;
+      Keranjang k(0);
+      for (int i = 0; i < n; i++) {
+          long long harga;
+          int jumlah;
+          cin >> harga >> jumlah;
+          k.tambah(harga, jumlah);
+      }
+      cout << "Barang: " << k.banyakBarang() << endl;
+      cout << "Bayar: " << k.bayar() << endl;
+      return 0;
+  }
+  ```
+
+  Untuk input di bawah, total belanjanya 2 × 25.000 + 3 × 15.000 + 1 × 5.000 = 100.000, sehingga seharusnya mendapat diskon. Program ini bisa saja tampak benar untuk input lain, tetapi berisi **tiga** kesalahan. Temukan semuanya, lalu tulis versi yang benar dalam C++ dan Python.
+
+  ```txt title="Contoh input"
+  3
+  25000 2
+  15000 3
+  5000 1
+  ```
+
+  ```txt title="Contoh output"
+  Barang: 6
+  Bayar: 90000
+  ```
+
+  <Petunjuk>
+    Telusuri constructor dengan teliti: anggota mana yang sebenarnya diisi oleh `total = total;`? Lalu periksa rumus di `tambah` dan kondisi di `bayar` terhadap kalimat soal, terutama kata "minimal".
+  </Petunjuk>
+
+  <Pembahasan>
+    1. **Constructor**: parameter `total` menutupi anggota `total`, jadi `total = total;` hanya mengisi parameter dengan dirinya sendiri. Anggota `total` tidak pernah diberi nilai awal, sehingga isinya sisa memori dan program mengalami [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior). Perbaikannya `this->total = total;`.
+    2. **`tambah`**: total seharusnya bertambah `harga * jumlah`, bukan `harga`. Kesalahan ini tidak terlihat jika setiap barang hanya dibeli satu.
+    3. **`bayar`**: "minimal Rp100.000" berarti `>=`, bukan `>`. Total tepat 100.000 seharusnya mendapat diskon.
+
+    Kesalahan pertama mungkin tidak tampak saat dicoba, karena sisa memori itu sering kebetulan bernilai 0. Itulah sebabnya kode dari AI perlu dibaca baris demi baris, bukan hanya dicoba sekali. Versi Python tidak bisa mengalami kesalahan pertama, karena anggota selalu ditulis dengan `self.`.
+
+    ```cpp tab="C++" input="3\n25000 2\n15000 3\n5000 1"
+    #include <iostream>
+    using namespace std;
+
+    class Keranjang {
+    private:
+        long long total;
+        int banyak;
+
+    public:
+        Keranjang(long long total) {
+            this->total = total;
+            banyak = 0;
+        }
+
+        void tambah(long long harga, int jumlah) {
+            total += harga * jumlah;
+            banyak += jumlah;
+        }
+
+        long long bayar() const {
+            if (total >= 100000) {
+                return total * 90 / 100;
+            }
+            return total;
+        }
+
+        int banyakBarang() const {
+            return banyak;
+        }
+    };
+
+    int main() {
+        int n;
+        cin >> n;
+        Keranjang k(0);
+        for (int i = 0; i < n; i++) {
+            long long harga;
+            int jumlah;
+            cin >> harga >> jumlah;
+            k.tambah(harga, jumlah);
+        }
+        cout << "Barang: " << k.banyakBarang() << endl;
+        cout << "Bayar: " << k.bayar() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class Keranjang:
+        def __init__(self, total):
+            self._total = total
+            self._banyak = 0
+
+        def tambah(self, harga, jumlah):
+            self._total += harga * jumlah
+            self._banyak += jumlah
+
+        def bayar(self):
+            if self._total >= 100000:
+                return self._total * 90 // 100
+            return self._total
+
+        def banyak_barang(self):
+            return self._banyak
+
+
+    n = int(input())
+    k = Keranjang(0)
+    for i in range(n):
+        harga, jumlah = map(int, input().split())
+        k.tambah(harga, jumlah)
+    print(f"Barang: {k.banyak_barang()}")
+    print(f"Bayar: {k.bayar()}")
+    ```
+  </Pembahasan>
+</Soal>

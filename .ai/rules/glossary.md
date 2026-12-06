@@ -66,6 +66,17 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | memori bocor | memory leak |
 | _undefined behavior_ (tetap Inggris, ditulis miring) | undefined behavior |
 
+## Class dan membangun program
+
+Tetap Inggris: class, method, constructor, getter
+
+| Indonesia | Inggris |
+| --- | --- |
+| objek | object |
+| enkapsulasi | encapsulation |
+| pewarisan | inheritance |
+| class induk / class turunan | base class / derived class (subclass) |
+
 ## Struktur data dan algoritma
 
 | Indonesia | Inggris |
