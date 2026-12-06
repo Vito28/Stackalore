@@ -246,6 +246,14 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | skor linear | linear score |
 | sigmoid, softmax (tetap Inggris, ditulis biasa) | sigmoid, softmax |
 | _cross-entropy loss_ (tetap Inggris, ditulis miring) | cross-entropy loss |
+| positif benar / positif palsu / negatif palsu / negatif benar (TP, FP, FN, TN) | true positive / false positive / false negative / true negative |
+| F1 (tetap disingkat) | F1 score / F-measure |
+| ambang (keputusan) | (decision) threshold |
+| rata-rata makro / rata-rata mikro | macro average / micro average |
+| kebocoran data | data leakage |
+| teks kembar | duplicate text |
+| analisis error | error analysis |
+| penandaan negasi | negation marking |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
