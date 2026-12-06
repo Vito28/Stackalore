@@ -162,7 +162,7 @@ print(not 7)                         # False
 | Angka nol | `0`, `0.0` | `0`, `0.0` |
 | Lainnya | – | Teks kosong `""`, `None` (nilai "tidak ada apa-apa" di Python), dan wadah kosong seperti list kosong |
 
-Semua nilai lain dianggap `true`. Aturan ini menjelaskan [jebakan `=`](#jebakan-sama-dengan) tadi: `(x = 5)` menghasilkan `5`, dan `5` dianggap `true`. Di Python, sifat sebuah nilai yang dianggap benar atau salah ini disebut _truthiness_.
+Semua nilai lain dianggap `true`. Aturan ini menjelaskan [jebakan `=`](#jebakan-sama-dengan) tadi: `(x = 5)` menghasilkan `5`, dan `5` dianggap `true`. **Nilai kebenaran** dari nilai yang bukan `bool` ini disebut _truthiness_ dalam bahasa Inggris, istilah yang sering muncul di dokumentasi Python.
 
 <Callout type="info" title="and dan or di Python mengembalikan salah satu operand">
   Di C++, `&&` dan `||` selalu menghasilkan `bool`. Di Python, `and` dan `or` mengembalikan **operand terakhir yang diperiksa**: `0 or 5` bernilai `5`, dan `3 and 0` bernilai `0`. Karena itu kode Python sering memakai pola `nama = masukan or "Anonim"`, yang berarti "pakai `masukan`, kecuali teksnya kosong".

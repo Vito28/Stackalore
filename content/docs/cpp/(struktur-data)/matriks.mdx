@@ -713,7 +713,7 @@ for i in range(r):
 
 Pemeriksaan batas tetap wajib, dan sekarang lebih sering terpakai: sel di pojok hanya punya 3 tetangga di dalam grid, dan sel di pinggir 5.
 
-Kedelapan arah juga bisa dibuat tanpa tabel, dengan dua perulangan `for (int di = -1; di <= 1; di++)` dan `for (int dj = -1; dj <= 1; dj++)`. Ingat untuk melewati `di == 0 && dj == 0`, karena itu sel itu sendiri, bukan tetangganya. Jika lupa, setiap bom ikut menghitung dirinya.
+Kedelapan arah juga bisa dibuat tanpa tabel, dengan dua perulangan `for (int di = -1; di <= 1; di++)` dan `for (int dj = -1; dj <= 1; dj++)`. Ingat untuk melewati `di == 0 && dj == 0`, karena itu sel itu sendiri, bukan tetangganya. Di program ini lupa melewatinya kebetulan tidak berpengaruh, karena sel bom sudah dilewati lebih dulu. Tetapi jika yang dihitung untuk **setiap** sel, termasuk sel bom, sel itu akan ikut menghitung dirinya.
 
 <Callout title="Grid adalah graph">
   Bayangkan setiap sel terbuka sebagai titik, dan dua sel terbuka yang bertetangga sebagai titik yang terhubung. Pertanyaan seperti "apakah ada jalan dari pintu masuk ke pintu keluar?" atau "berapa langkah paling sedikit untuk sampai?" akan kamu jawab di [DFS](/docs/cpp/dfs) dan [BFS](/docs/cpp/bfs), dengan pola empat arah yang sama persis.

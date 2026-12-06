@@ -400,6 +400,8 @@ def terkecil_minimal(root, x):
     return jawaban
 ```
 
+Kedua versi melapor "tidak ada" dengan cara berbeda. Fungsi C++ harus mengembalikan `int`, jadi dipakai `-1` sebagai tanda, dan tanda itu hanya aman jika isi tree tidak pernah negatif. Python bisa mengembalikan `None`, yang tidak mungkin tertukar dengan isi tree.
+
 Jejaknya pada tree contoh:
 
 | `x` | Jalur | Kandidat yang tersimpan | Hasil |

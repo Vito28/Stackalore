@@ -284,8 +284,8 @@ print(total)          # 0.30000000000000004
 
 `double` menyimpan bilangan pecahan dalam biner, dan bilangan seperti 0,1 tidak bisa ditulis tepat dalam biner, sama seperti 1/3 tidak bisa ditulis tepat dalam desimal (`0.3333…`). Yang tersimpan adalah pendekatan yang sangat dekat, dan selisih kecilnya ikut terbawa saat dihitung. Akibatnya, `0.1 + 0.2` tidak **persis** sama dengan `0.3`.
 
-<Callout type="warning" title="Jangan bandingkan hasil hitungan pecahan dengan ==">
-  Hasil hitungan `double` bisa meleset sedikit di digit ke-16 atau ke-17, sehingga `==` bernilai salah padahal secara matematika benar. Bandingkan selisihnya dengan batas kecil, misalnya `fabs(a - b) < 1e-9`, atau hitung dengan bilangan bulat jika bisa (misalnya uang dalam rupiah sebagai `long long`).
+<Callout type="warning" title="Hasil hitungan pecahan jangan diuji sama persis">
+  Hasil hitungan `double` bisa meleset sedikit di digit ke-16 atau ke-17, sehingga uji "apakah sama persis" bisa gagal padahal secara matematika benar. Cara membandingkan yang aman dibahas di [Operator Perbandingan & Logika](/docs/cpp/operator-perbandingan-dan-logika#membandingkan-bilangan-pecahan). Jika bisa, hitung dengan bilangan bulat, misalnya uang dalam rupiah sebagai `long long`.
 </Callout>
 
 <DeepDive href="/docs/cpp/pendalaman/bilangan-pecahan" title="Ketelitian bilangan pecahan">

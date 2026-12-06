@@ -605,7 +605,7 @@ Lapis 2: 3 5 7
 Lapis 3: 6 8
 ```
 
-Nilai `ukuran` harus disimpan **sebelum** perulangan `for`. Jika ditulis `for (int i = 0; i < q.size(); i++)`, batasnya ikut bertambah setiap kali tetangga masuk, sehingga lapis berikutnya ikut tercetak di baris yang sama. Dengan pola ini, array `dist` tidak diperlukan, karena nomor lapis sudah tercatat di variabel `lapis`.
+Nilai `ukuran` harus disimpan **sebelum** perulangan `for`. Jika ditulis `for (int i = 0; i < q.size(); i++)`, batasnya berubah terus: bertambah setiap kali tetangga masuk, dan berkurang setiap kali simpul keluar. Pada contoh di atas, hasilnya menjadi `1 2 4`, `3 5`, `7 6`, `8`, yaitu lapis yang tercampur dan terpotong di tempat yang salah. Dengan pola ini, array `dist` tidak diperlukan, karena nomor lapis sudah tercatat di variabel `lapis`.
 
 ## Level-order pada tree adalah BFS
 

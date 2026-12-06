@@ -84,7 +84,9 @@ Yang kita butuhkan adalah wadah yang berisi data **beserta** fungsi-fungsi yang 
 
 **Class** adalah cetakan yang berisi data (anggota) dan fungsi yang bekerja pada data itu. Variabel yang dibuat dari sebuah class disebut **objek** (_object_). Fungsi yang menjadi milik class disebut **method**.
 
-Sebenarnya kamu sudah sering memakai method. `nilai.push_back(90)` dan `nama.size()` adalah method milik `vector` dan `string`. Di Python, `daftar.append(90)` dan `teks.split()` juga method. Polanya selalu sama: `objek.method(argumen)`. Sekarang kita belajar membuat method sendiri.
+Sebenarnya kamu sudah sering memakai method. `nilai.push_back(90)` dan `nama.size()` adalah method milik `vector` dan `string`. Di Python, `daftar.append(90)` dan `teks.split()` juga method. Polanya selalu sama: `objek.method(argumen)`.
+
+Sekarang kita belajar membuat method sendiri.
 
 ```cpp tab="C++"
 #include <iostream>
@@ -158,7 +160,9 @@ print(f"{ani.pemilik}: {ani.saldo}")     # Ani: 50000
 
 Kata `public:` di versi C++ akan dijelaskan di bagian [`public` dan `private`](#public-dan-private). Untuk sekarang, artinya semua anggota boleh diakses dari luar class, persis seperti struct.
 
-Yang penting diperhatikan adalah isi method. `setor` menulis `saldo += jumlah` tanpa menyebut objek mana pun. Saat dipanggil sebagai `budi.setor(100000)`, `saldo` berarti saldo milik `budi`. Saat dipanggil sebagai `ani.setor(50000)`, `saldo` berarti saldo milik `ani`. Satu method dipakai bersama oleh semua objek, tetapi setiap pemanggilan bekerja pada objek yang ada di depan titik.
+Yang penting diperhatikan adalah isi method. `setor` menulis `saldo += jumlah` tanpa menyebut objek mana pun. Saat dipanggil sebagai `budi.setor(100000)`, `saldo` berarti saldo milik `budi`. Saat dipanggil sebagai `ani.setor(50000)`, `saldo` berarti saldo milik `ani`.
+
+Satu method dipakai bersama oleh semua objek, tetapi setiap pemanggilan bekerja pada objek yang ada di depan titik.
 
 | | Fungsi biasa | Method |
 | --- | --- | --- |
@@ -227,7 +231,7 @@ print(ani.pemilik, ani.saldo)          # Ani 0
 Begitu sebuah class punya constructor yang meminta argumen, `Rekening budi;` tanpa argumen **ditolak** compiler dengan pesan `no matching function for call to 'Rekening::Rekening()'`. Ini justru yang kita mau: tidak ada lagi rekening tanpa pemilik. Python juga menolak `Rekening()` dengan `TypeError` karena argumen `nama_pemilik` hilang.
 
 <Callout type="info" title="Daftar inisialisasi di constructor C++">
-  Kode C++ yang ditulis orang lain atau AI sering memakai bentuk `Rekening(string namaPemilik) : pemilik(namaPemilik), saldo(0) {}`. Bagian setelah titik dua disebut _member initializer list_. Artinya sama dengan mengisi anggota di dalam badan constructor, hanya ditulis lebih ringkas.
+  Kode C++ yang ditulis orang lain atau AI sering memakai bentuk `Rekening(string namaPemilik) : pemilik(namaPemilik), saldo(0) {}`. Bagian setelah titik dua disebut _member initializer list_. Untuk anggota biasa, hasilnya sama dengan mengisi anggota di dalam badan constructor, tetapi bentuk ini **wajib** untuk memanggil constructor class induk, seperti `: Rekening(pemilik)` di bagian [Pewarisan](#pewarisan-class-baru-dari-class-yang-sudah-ada).
 </Callout>
 
 ## `this` dan `self` [#this-dan-self]
@@ -347,11 +351,13 @@ error: 'long long int Rekening::saldo' is private within this context
 
 Satu-satunya cara mengubah saldo adalah lewat `setor` dan `tarik`, dan keduanya memeriksa aturannya. Jika kelak ditemukan bug pada saldo, kita cukup memeriksa method di dalam class, bukan seluruh program. Prinsip menyembunyikan data dan hanya membuka method yang menjaga aturannya ini disebut **enkapsulasi** (_encapsulation_).
 
-Karena `saldo` sekarang `private`, kita menyediakan method `lihatSaldo()` untuk membacanya. Method kecil yang hanya mengembalikan isi anggota seperti ini sering disebut _getter_.
+Karena `saldo` sekarang `private`, kita menyediakan method `lihatSaldo()` untuk membacanya. Method kecil yang hanya mengembalikan isi anggota seperti ini sering disebut getter.
 
 ### `const` pada method yang hanya membaca
 
-Perhatikan kata `const` setelah `lihatSaldo()`. Artinya method ini **berjanji tidak mengubah** objeknya. Janji ini penting saat objek dikirim ke fungsi sebagai `const Rekening&`, cara yang dianjurkan di materi [Struct](/docs/cpp/struct#struct-sebagai-parameter-fungsi). Lewat const reference, compiler hanya mengizinkan method yang bertanda `const`. Pegangannya: setiap method yang hanya membaca anggota diberi `const`.
+Perhatikan kata `const` setelah `lihatSaldo()`. Artinya method ini **berjanji tidak mengubah** objeknya. Janji ini penting saat objek dikirim ke fungsi sebagai `const Rekening&`, cara yang dianjurkan di materi [Struct](/docs/cpp/struct#struct-sebagai-parameter-fungsi).
+
+Lewat const reference, compiler hanya mengizinkan method yang bertanda `const`. Pegangannya: setiap method yang hanya membaca anggota diberi `const`.
 
 ### Python: berdasarkan kesepakatan
 
@@ -511,7 +517,7 @@ Citra: 0
 
 ## Pewarisan: class baru dari class yang sudah ada
 
-Bank juga punya rekening tabungan. Tabungan bisa disetor dan ditarik seperti rekening biasa, ditambah satu kemampuan: menambahkan bunga. Menyalin seluruh isi class `Rekening` lalu menambah satu method akan membuat dua salinan kode yang harus dijaga bersamaan. Jika kelak aturan `tarik` berubah, kita harus ingat mengubah keduanya.
+Bank juga punya rekening tabungan. Tabungan bisa disetor dan dilihat saldonya seperti rekening biasa, ditambah satu kemampuan: menambahkan bunga. Menyalin seluruh isi class `Rekening` lalu menambah satu method akan membuat dua salinan kode yang harus dijaga bersamaan. Jika kelak aturan `setor` berubah, kita harus ingat mengubah keduanya.
 
 **Pewarisan** (_inheritance_) menyelesaikan masalah ini. Class baru, disebut **class turunan** (_derived class_ atau _subclass_), mewarisi semua anggota dan method dari **class induk** (_base class_), lalu menambah atau mengganti bagian yang berbeda.
 
@@ -1351,7 +1357,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 <Soal no={7} level="menengah" judul="Pecahan yang selalu sederhana">
   Buat class `Pecahan` dengan pembilang dan penyebut positif. Constructor-nya langsung menyederhanakan pecahan, sehingga `Pecahan(6, 8)` tersimpan sebagai 3/4. Sediakan method `tambah(lain)` yang mengembalikan `Pecahan` baru berisi hasil penjumlahan, serta method `teks()` yang mengembalikan bentuk `a/b`.
 
-  Baca empat bilangan bulat positif `a b c d`, lalu tampilkan hasil a/b + c/d dalam bentuk paling sederhana.
+  Baca empat bilangan bulat `a b c d` (masing-masing 1 sampai 1000), lalu tampilkan hasil a/b + c/d dalam bentuk paling sederhana.
 
   | Input | Output |
   | --- | --- |
@@ -1368,7 +1374,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Petunjuk>
-    Sederhanakan dengan membagi pembilang dan penyebut dengan FPB keduanya. FPB bisa dihitung dengan algoritma Euclid dari materi [Perulangan](/docs/cpp/perulangan). Rumus penjumlahan pecahan: a/b + c/d = (a×d + c×b) / (b×d).
+    Sederhanakan dengan membagi pembilang dan penyebut dengan FPB keduanya. FPB bisa dihitung dengan algoritma Euclid dari [Soal 9 materi Perulangan](/docs/cpp/perulangan#soal-9): selama `b` tidak nol, ganti `(a, b)` menjadi `(b, a % b)`, lalu `a` adalah FPB-nya. Rumus penjumlahan pecahan: a/b + c/d = (a×d + c×b) / (b×d).
   </Petunjuk>
 
   <Pembahasan>
@@ -1456,7 +1462,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 ### Sulit
 
 <Soal no={8} level="sulit" judul="Gaji karyawan dan manajer">
-  Perusahaan punya dua jenis pegawai. Gaji karyawan biasa sama dengan gaji pokoknya. Manajer mendapat gaji pokok ditambah tunjangan. Buat class `Karyawan` (nama, gaji pokok, method `gaji()` dan `nama()`), lalu class `Manajer` yang **mewarisi** `Karyawan`, menambah tunjangan, dan mengganti method `gaji()`.
+  Perusahaan punya dua jenis pegawai. Gaji karyawan biasa sama dengan gaji pokoknya. Manajer mendapat gaji pokok ditambah tunjangan. Buat class `Karyawan` (nama, gaji pokok, dan method `gaji()`, ditambah method `nama()` di C++; di Python nama cukup dibaca sebagai atribut seperti di Soal 6), lalu class `Manajer` yang **mewarisi** `Karyawan`, menambah tunjangan, dan mengganti method `gaji()`.
 
   Baca `n`, lalu `n` baris. Baris karyawan berbentuk `K nama gajiPokok`, dan baris manajer berbentuk `M nama gajiPokok tunjangan`. Untuk setiap pegawai, tampilkan `nama: gaji`, lalu di baris terakhir tampilkan total gaji semua pegawai.
 

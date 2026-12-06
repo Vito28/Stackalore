@@ -178,6 +178,7 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | asosiatif kanan | right-associative |
 | mesin (bilangan acak C++) | engine |
 | distribusi (bilangan acak C++) | distribution |
+| substruktur optimal | optimal substructure |
 
 ## Machine Learning
 

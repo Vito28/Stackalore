@@ -162,7 +162,7 @@ ZeroDivisionError: division by zero
 | `KeyError: 'budi'` | Kunci `'budi'` tidak ada di dict. Periksa dengan `in` atau pakai `.get()` |
 | `TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'` | Memakai hasil fungsi yang lupa `return`, sehingga hasilnya `None` |
 | `AttributeError: 'NoneType' object has no attribute 'append'` | Variabelnya berisi `None`, sering karena menyimpan hasil fungsi yang tidak mengembalikan apa pun |
-| `UnboundLocalError: cannot access local variable 'skor' ...` | Mengisi variabel global dari dalam fungsi (lihat [Fungsi](/docs/cpp/fungsi#mengubah-variabel-global-di-python)) |
+| `UnboundLocalError: cannot access local variable 'skor' ...` | Mengubah variabel global dari dalam fungsi, misalnya `skor += 1`. Fungsi yang mengisi `skor` menganggapnya lokal, sehingga `skor` dibaca sebelum punya nilai (lihat [Fungsi](/docs/cpp/fungsi#mengubah-variabel-global-di-python)) |
 | `RecursionError: maximum recursion depth exceeded` | Rekursi tanpa kasus dasar yang tercapai |
 
 ## Runtime error di C++

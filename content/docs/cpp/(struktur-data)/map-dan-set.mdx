@@ -488,7 +488,7 @@ Tiba 21: tidak ada kereta lagi
 | `s.lower_bound(x)` | kunci pertama **≥ x** (batas bawah) | `bisect_left(a, x)` |
 | `s.upper_bound(x)` | kunci pertama **> x** (batas atas) | `bisect_right(a, x)` |
 
-`lower_bound` dan `upper_bound` mengembalikan iterator. Jika tidak ada kunci yang memenuhi, hasilnya `end()`, jadi selalu bandingkan dulu dengan `end()` sebelum membaca `*it`. Keduanya bekerja dalam O(log n), sama dengan `find`. Istilah batas bawah dan batas atas ini sama dengan yang dipakai di [Algoritma Pencarian](/docs/cpp/algoritma-pencarian).
+`lower_bound` dan `upper_bound` mengembalikan iterator. Jika tidak ada kunci yang memenuhi, hasilnya `end()`, jadi selalu bandingkan dulu dengan `end()` sebelum membaca `*it`. Keduanya bekerja dalam O(log n), sama dengan `find`. Istilah batas bawah dan batas atas ini akan dipakai lagi di [Algoritma Pencarian](/docs/cpp/algoritma-pencarian).
 
 Python tidak punya set atau dict yang terurut menurut kunci. Padanan terdekatnya adalah list terurut ditambah modul `bisect`, yang cepat untuk dicari tetapi lambat untuk disisipi (O(n) per sisip). `set` C++ tetap O(log n) untuk keduanya.
 

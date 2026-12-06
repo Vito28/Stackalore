@@ -682,7 +682,7 @@ Perhatikan Citra dan Bayu. Keduanya berprioritas 2, dan Citra datang lebih dulu.
 
 Kondisi pasien bisa memburuk saat ia masih menunggu. Citra datang dengan prioritas 4, lalu sesak napas dan prioritasnya menjadi 1. Di heap buatan sendiri, kita bisa mencari Citra lalu menjalankan sift up. Namun `priority_queue` dan `heapq` **tidak bisa** mengubah atau menghapus elemen di tengah, dan mencarinya saja sudah O(n).
 
-Caranya: jangan ubah entri lama. Push saja entri baru `(1, Citra)`, lalu catat prioritas **terkini** setiap pasien di sebuah [map](/docs/cpp/map-dan-set). Entri lama `(4, Citra)` tetap tertinggal di antrean, tetapi sudah **usang**. Saat sebuah entri keluar, bandingkan dengan catatan. Jika tidak cocok, atau pasiennya sudah dipanggil, buang entri itu dan ambil berikutnya. Teknik ini disebut **penghapusan malas** (_lazy deletion_).
+Caranya: jangan ubah entri lama. Push saja entri baru `(1, Citra)`, lalu catat prioritas **terkini** setiap pasien di sebuah [map](/docs/cpp/map-dan-set). Entri lama `(4, Citra)` tetap tertinggal di antrean, tetapi sudah menjadi **entri usang** (_stale entry_). Saat sebuah entri keluar, bandingkan dengan catatan. Jika tidak cocok, atau pasiennya sudah dipanggil, buang entri itu dan ambil berikutnya. Teknik ini disebut **penghapusan malas** (_lazy deletion_).
 
 ```cpp tab="C++" input="8\nDATANG Ani 3\nDATANG Budi 2\nDATANG Citra 4\nUBAH Citra 1\nPANGGIL\nPANGGIL\nPANGGIL\nPANGGIL"
 #include <functional>
@@ -766,10 +766,12 @@ Memanggil Ani (prioritas 3)
 Tidak ada pasien
 ```
 
-Pada `PANGGIL` terakhir, antrean masih berisi `(4, Citra)`. Entri itu keluar, ternyata Citra sudah tidak ada di `terkini`, jadi dibuang, dan antrean menjadi kosong. Setiap entri tetap hanya di-push dan di-pop sekali, jadi biayanya tetap O(log n) per operasi. Harganya hanya memori untuk entri usang. Teknik yang sama dipakai di algoritma jarak terpendek pada graph berbobot.
+Pada `PANGGIL` terakhir, antrean masih berisi `(4, Citra)`. Entri itu keluar, ternyata Citra sudah tidak ada di `terkini`, jadi dibuang, dan antrean menjadi kosong.
+
+Satu `PANGGIL` bisa membuang beberapa entri usang sekaligus, tetapi setiap entri hanya di-push dan di-pop sekali. Jadi biayanya **rata-rata** O(log n) per operasi, dengan n termasuk entri usang yang masih tertinggal. Harganya hanya memori untuk entri usang. Teknik yang sama dipakai di algoritma jarak terpendek pada graph berbobot.
 
 <DeepDive href="/docs/cpp/pendalaman/dijkstra" title="Algoritma Dijkstra">
-  Antrean prioritas berisi (jarak, simpul) dengan entri usang, untuk mencari rute tercepat pada graph berbobot.
+  Antrean prioritas berisi (jarak, simpul) dengan entri usang, untuk mencari rute tercepat pada graph berbobot (paling mudah dipahami setelah materi BFS).
 </DeepDive>
 
 Prioritas tidak harus berupa `pair`. Jika isinya struct, misalnya `Pasien` dengan prioritas dan nomor kedatangan, antrean prioritas butuh aturan pembanding sendiri.
@@ -1548,7 +1550,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     | root | 1 | 3 level | 1 × 3 = 3 |
     | **jumlah** | 15 | | **11** |
 
-    Node yang bisa turun jauh hanya sedikit, sedangkan node yang banyak hanya bisa turun sedikit. Jika dijumlahkan untuk `n` berapa pun, n/4 × 1 + n/8 × 2 + n/16 × 3 + … tidak pernah melebihi `n`. Push satu per satu justru kebalikannya: separuh node yang masuk terakhir berada di level paling bawah, dan masing-masing bisa naik sampai root, sekitar log₂ n level. Python menyediakannya sebagai `heapq.heapify(a)`, dan C++ sebagai `make_heap(a.begin(), a.end(), greater<int>())` dari `<algorithm>`. Untuk kedua contoh di atas, keduanya menghasilkan susunan yang sama dengan solusi ini.
+    Node yang bisa turun jauh hanya sedikit, sedangkan node yang banyak hanya bisa turun sedikit. Jika dijumlahkan untuk `n` berapa pun, n/4 × 1 + n/8 × 2 + n/16 × 3 + … tidak pernah melebihi `n`. Push satu per satu justru kebalikannya: separuh node yang masuk terakhir berada di level paling bawah, dan masing-masing bisa naik sampai root, sekitar log₂ n level.
+
+    Cara membangun sekaligus ini tersedia di Python sebagai `heapq.heapify(a)`, dan di C++ sebagai `make_heap(a.begin(), a.end(), greater<int>())` dari `<algorithm>`. Untuk kedua contoh di atas, keduanya menghasilkan susunan yang sama dengan solusi ini.
 
     ```cpp tab="C++" input="7\n35 20 50 10 40 5 30"
     #include <iostream>

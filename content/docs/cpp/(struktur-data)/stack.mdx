@@ -288,12 +288,14 @@ Ketiga cara membuat stack di atas sama cepatnya, karena semua operasinya hanya m
 
 | Operasi | `vector` / list Python | `std::stack` | array berukuran tetap |
 | --- | --- | --- | --- |
-| push | O(1) rata-rata | O(1) rata-rata | O(1) |
+| push | O(1) rata-rata | O(1) | O(1) |
 | pop | O(1) | O(1) | O(1) |
 | top, empty, size | O(1) | O(1) | O(1) |
 | Batas ukuran | tidak ada | tidak ada | kapasitas tetap |
 
-O(1) berarti waktunya tidak bergantung pada banyak elemen. "Rata-rata" pada push mengingatkan bahwa sesekali `push_back` memindahkan seluruh isi ke tempat yang lebih besar, seperti dijelaskan di bagian [Stack dengan vector](#stack-dengan-vector). Sebagai pembanding, menyisipkan di **depan** vector butuh O(n), karena semua elemen lain harus digeser. `std::stack` sendiri sebenarnya hanya pembungkus: secara bawaan isinya disimpan di sebuah `deque`, yang dibahas di materi [Queue](/docs/cpp/queue).
+O(1) berarti waktunya tidak bergantung pada banyak elemen. "Rata-rata" pada push vector mengingatkan bahwa sesekali `push_back` memindahkan seluruh isi ke tempat yang lebih besar, seperti dijelaskan di bagian [Stack dengan vector](#stack-dengan-vector). Sebagai pembanding, menyisipkan di **depan** vector butuh O(n), karena semua elemen lain harus digeser.
+
+`std::stack` sendiri sebenarnya hanya pembungkus: secara bawaan isinya disimpan di sebuah `deque`, yang dibahas di materi [Queue](/docs/cpp/queue). `deque` menambah elemen tanpa memindahkan isi lamanya, sehingga push pada `std::stack` selalu O(1).
 
 ## Penerapan: tombol undo
 

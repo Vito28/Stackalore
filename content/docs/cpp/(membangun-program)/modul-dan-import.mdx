@@ -27,9 +27,13 @@ sumber:
 
 ## Program yang terus membesar
 
-Sejak materi pertama, setiap program kita muat di satu berkas. Itu wajar untuk latihan. Program sungguhan jauh lebih besar: ratusan fungsi, puluhan class, dan ribuan baris. Menaruh semuanya di satu berkas membuat kode sulit dicari, sulit dikerjakan bersama teman, dan sulit dipakai ulang. Jika fungsi `rataRata` yang sudah teruji ingin dipakai di program lain, satu-satunya cara adalah menyalinnya, dan setiap salinan harus diperbaiki sendiri-sendiri jika ternyata ada bug.
+Sejak materi pertama, setiap program kita muat di satu berkas. Itu wajar untuk latihan. Program sungguhan jauh lebih besar: ratusan fungsi, puluhan class, dan ribuan baris. Menaruh semuanya di satu berkas membuat kode sulit dicari, sulit dikerjakan bersama teman, dan sulit dipakai ulang.
 
-Solusinya adalah memecah program menjadi beberapa berkas yang masing-masing berisi kode yang saling berkaitan. Di Python, setiap berkas seperti itu disebut **modul** (_module_). Kamu sebenarnya sudah memakai modul sejak lama: `import math` di [Operator Aritmatika](/docs/cpp/operator-aritmatika#pangkat-dan-akar), `from collections import deque` di [Queue](/docs/cpp/queue), dan `import csv` di [Berkas & CSV](/docs/cpp/berkas-dan-csv). Di materi ini kita lihat cara kerjanya, cara membuat modul sendiri, dan cara memasang pustaka buatan orang lain. Di bagian akhir, kita lihat padanannya di C++.
+Jika fungsi `rataRata` yang sudah teruji ingin dipakai di program lain, satu-satunya cara adalah menyalinnya, dan setiap salinan harus diperbaiki sendiri-sendiri jika ternyata ada bug.
+
+Solusinya adalah memecah program menjadi beberapa berkas yang masing-masing berisi kode yang saling berkaitan. Di Python, setiap berkas seperti itu disebut **modul** (_module_). Kamu sebenarnya sudah memakai modul sejak lama: `import math` di [Operator Aritmatika](/docs/cpp/operator-aritmatika#pangkat-dan-akar), `from collections import deque` di [Queue](/docs/cpp/queue), dan `import csv` di [Berkas & CSV](/docs/cpp/berkas-dan-csv).
+
+Di materi ini kita lihat cara kerjanya, cara membuat modul sendiri, dan cara memasang pustaka buatan orang lain. Di bagian akhir, kita lihat padanannya di C++.
 
 ## `import`: memakai modul
 
@@ -182,10 +186,12 @@ python main.py
 Rata-rata 77.0, mutu B
 ```
 
-Sekarang `nilai.py` bisa dipakai oleh program mana pun di folder itu, dan perbaikan bug cukup dilakukan di satu tempat. Contoh multi-berkas seperti ini tidak bisa dijalankan dengan tombol **Jalankan**, karena setiap contoh di situs ini hanya satu berkas. Coba di komputermu: buat folder baru, simpan kedua berkas di dalamnya, lalu jalankan perintah di atas dari folder itu.
+Sekarang `nilai.py` bisa dipakai oleh program mana pun di folder itu, dan perbaikan bug cukup dilakukan di satu tempat. Setelah dijalankan, mungkin muncul folder `__pycache__` di sebelahnya. Isinya hasil terjemahan `nilai.py` yang disimpan Python agar impor berikutnya lebih cepat, dan folder itu boleh dihapus kapan saja.
+
+Contoh multi-berkas seperti ini tidak bisa dijalankan dengan tombol **Jalankan**, karena setiap contoh di situs ini hanya satu berkas. Coba di komputermu: buat folder baru, simpan kedua berkas di dalamnya, lalu jalankan perintah di atas dari folder itu.
 
 <Callout type="error" title="Jangan menamai berkasmu seperti modul bawaan">
-  Jika kamu menyimpan latihan dengan nama `csv.py` atau `math.py`, `import csv` akan mengimpor **berkasmu sendiri**, bukan modul bawaan Python. Hasilnya error membingungkan seperti `AttributeError: partially initialized module 'csv' has no attribute 'reader'`. Beri nama yang tidak bertabrakan, misalnya `latihan_csv.py`.
+  Jika latihanmu disimpan sebagai `csv.py` atau `random.py`, `import csv` di folder itu mengimpor **berkasmu sendiri**, bukan modul pustaka standar. Hasilnya error membingungkan seperti `AttributeError: partially initialized module 'csv' has no attribute 'reader'` (jika berkas itu sendiri berisi `import csv`) atau `AttributeError: module 'csv' has no attribute 'reader'` (jika yang mengimpor berkas lain). Beri nama yang tidak bertabrakan, misalnya `latihan_csv.py`.
 </Callout>
 
 ## `if __name__ == "__main__"`
@@ -275,6 +281,8 @@ Sebelum dipakai, lingkungan itu harus **diaktifkan**. Perintahnya berbeda di set
   </Tab>
 </Tabs>
 
+Di PowerShell, perintah aktivasi bisa ditolak dengan pesan bahwa menjalankan skrip dinonaktifkan (_execution policy_). Jalankan sekali `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` di PowerShell, atau pakai Command Prompt.
+
 Setelah aktif, nama lingkungannya muncul di awal baris terminal, misalnya `(.venv)`. Mulai saat itu, `python` dan `pip` memakai lingkungan tersebut:
 
 ```bash title="Terminal"
@@ -295,7 +303,7 @@ Google Colab dan Jupyter yang sering dipakai di kuliah machine learning sudah me
 
 C++ juga bisa memecah program ke beberapa berkas, dengan pembagian tugas yang berbeda:
 
-- **Berkas header** (`.h`) berisi **deklarasi**: daftar fungsi dan class yang tersedia, tanpa isinya. Ingat [deklarasi fungsi](/docs/cpp/fungsi#urutan-penulisan-fungsi-di-c) seperti `int kuadrat(int x);` yang mengumumkan bahwa sebuah fungsi ada.
+- **Berkas header** (_header file_, `.h`) berisi **deklarasi**: daftar fungsi dan class yang tersedia, tanpa isinya. Ingat [deklarasi fungsi](/docs/cpp/fungsi#urutan-penulisan-fungsi-di-c) seperti `int kuadrat(int x);` yang mengumumkan bahwa sebuah fungsi ada.
 - **Berkas sumber** (`.cpp`) berisi **definisi**: isi fungsi yang sebenarnya.
 
 Contohnya, fungsi pengolah nilai yang tadi dibuat di Python:
@@ -311,9 +319,13 @@ std::string hurufMutu(double skor);
 
 ```cpp title="nilai.cpp"
 #include "nilai.h"
+#include <stdexcept>
 using namespace std;
 
 double rataRata(const vector<int>& data) {
+    if (data.empty()) {
+        throw invalid_argument("data kosong");
+    }
     double total = 0;
     for (int x : data) {
         total += x;
@@ -355,8 +367,8 @@ Rata-rata 77.0, mutu B
 
 Beberapa hal baru di sini:
 
-- `#include "nilai.h"` memakai **tanda kutip**, bukan `< >`. Tanda kutip berarti "cari di folder proyek dulu", sedangkan `< >` untuk pustaka standar. Seperti `#include <cmath>`, baris ini menyalin isi `nilai.h` ke tempat itu sebelum dikompilasi, sehingga `main.cpp` tahu bahwa `rataRata` dan `hurufMutu` ada.
-- `#pragma once` mencegah isi header disalin dua kali jika di-include lebih dari sekali dalam satu berkas. Tulis di baris pertama setiap header.
+- `#include "nilai.h"` memakai **tanda kutip**, bukan `< >`. Tanda kutip berarti "cari dulu di folder tempat berkas yang meng-include berada" (di sini folder `main.cpp`), sedangkan `< >` untuk pustaka standar. Seperti `#include <cmath>`, baris ini menyalin isi `nilai.h` ke tempat itu sebelum dikompilasi, sehingga `main.cpp` tahu bahwa `rataRata` dan `hurufMutu` ada.
+- `#pragma once` mencegah isi header disalin dua kali jika di-include lebih dari sekali dalam satu berkas. Tulis di baris pertama setiap header. `#pragma once` didukung semua compiler populer meskipun bukan bagian resmi standar C++. Di kode lain kamu mungkin melihat cara resminya, _include guard_: `#ifndef NILAI_H`, `#define NILAI_H`, lalu `#endif` di baris terakhir.
 - Header sengaja tidak memakai `using namespace std;` dan menulis `std::vector` dan `std::string` lengkap. Header disalin ke berkas lain, jadi `using namespace std;` di header ikut memengaruhi semua berkas yang meng-include-nya.
 - **Semua** berkas `.cpp` disebutkan saat kompilasi: `g++ main.cpp nilai.cpp`. Berkas `.h` tidak disebutkan, karena isinya sudah ikut lewat `#include`.
 
@@ -419,7 +431,7 @@ Jika `util.h` di-include oleh dua berkas `.cpp`, misalnya `a.cpp` dan `b.cpp`, k
 b.cpp:(.text+0x0): multiple definition of `kuadrat(int)'; a.cpp:(.text+0x0): first defined here
 ```
 
-Perbaikannya, header hanya berisi deklarasi `int kuadrat(int x);`, dan isinya dipindah ke `util.cpp`.
+Perbaikannya, header hanya berisi deklarasi `int kuadrat(int x);`, dan isinya dipindah ke `util.cpp`. Cara lain untuk fungsi yang sangat pendek adalah menandainya `inline` (`inline int kuadrat(int x) { ... }`), yang mengizinkan definisi yang sama muncul di beberapa berkas.
 
 ## Rangkuman
 
@@ -519,7 +531,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     | C | `m` | Berjalan, mencetak `4.0` |
     | D | `akar` | Berjalan, mencetak `4.0`. `as` juga bisa dipakai untuk mengganti nama fungsi |
 
-    Di C++, `#include <cmath>` tanpa `using namespace std;` mirip potongan A: fungsinya harus ditulis lengkap sebagai `std::sqrt(16)`.
+    Di C++, `#include <iostream>` tanpa `using namespace std;` mirip potongan A: `cout` saja ditolak compiler (`'cout' was not declared in this scope`), dan harus ditulis lengkap sebagai `std::cout`.
   </Pembahasan>
 </Soal>
 
@@ -1007,7 +1019,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={9} level="sulit" judul="Program yang rusak saat dipecah">
-  Seorang mahasiswa memecah programnya menjadi tiga berkas, lalu mengompilasinya dengan `g++ main.cpp laporan.cpp -o program`. Compiler menolaknya dengan error `multiple definition of 'formatRupiah[abi:cxx11](long long)'`.
+  Seorang mahasiswa memecah programnya menjadi tiga berkas, lalu mengompilasinya dengan `g++ main.cpp laporan.cpp -o program`. Linker (`ld`) menolaknya dengan error `multiple definition of 'formatRupiah[abi:cxx11](long long)'`.
 
   ```cpp title="uang.h"
   #pragma once
@@ -1057,7 +1069,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    `uang.h` berisi **definisi** lengkap `formatRupiah`. Header ini di-include oleh `main.cpp` dan `laporan.cpp`, dan setiap berkas `.cpp` dikompilasi terpisah. `#pragma once` hanya mencegah salinan ganda di dalam **satu** berkas, jadi kedua berkas tetap mendapat satu salinan masing-masing. Saat linker menyatukan keduanya, ada dua fungsi `formatRupiah`, dan linker menolaknya. Tulisan `[abi:cxx11]` di pesan error hanyalah tanda tambahan compiler untuk fungsi yang mengembalikan `std::string`.
+    `uang.h` berisi **definisi** lengkap `formatRupiah`. Header ini di-include oleh `main.cpp` dan `laporan.cpp`, dan setiap berkas `.cpp` dikompilasi terpisah. `#pragma once` hanya mencegah salinan ganda di dalam **satu** berkas, jadi kedua berkas tetap mendapat satu salinan masing-masing. Saat linker menyatukan keduanya, ada dua fungsi `formatRupiah`, dan linker menolaknya.
+
+    Tulisan `[abi:cxx11]` di pesan error hanyalah tanda tambahan compiler untuk fungsi yang mengembalikan `std::string`.
 
     Perbaikannya, header hanya berisi deklarasi, dan definisinya dipindah ke `uang.cpp`. Hal kedua: `main.cpp` menulis sendiri deklarasi `cetakTotal`. Itu berjalan, tetapi rapuh, karena jika parameter `cetakTotal` diubah di `laporan.cpp`, deklarasi di `main.cpp` tidak ikut berubah. Lebih rapi jika `laporan.cpp` juga punya header, `laporan.h`.
 
@@ -1144,7 +1158,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     Total: Rp1.250.000
     ```
 
-    Python tidak punya masalah ini: setiap modul hanya dimuat sekali, dan fungsi di dalamnya selalu dipanggil lewat modulnya, misalnya `uang.format_rupiah(...)`.
+    Python tidak punya masalah ini. Setiap modul hanya dimuat sekali, dan definisi `format_rupiah` hanya ada di satu tempat, yaitu `uang.py`. Berkas yang mengimpornya, baik dengan `import uang` maupun `from uang import format_rupiah`, hanya mendapat nama yang menunjuk ke fungsi itu, bukan salinannya.
   </Pembahasan>
 </Soal>
 
@@ -1210,7 +1224,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     print(f"Saldo: {d.saldo()}")
     ```
 
-    Di C++, header berisi **bentuk** class: anggota dan deklarasi method. Isi method ditulis di `dompet.cpp` dengan awalan `Dompet::`, yang menandakan bahwa fungsi itu milik class `Dompet`.
+    Di C++, header berisi **bentuk** class: anggota dan deklarasi method. Isi method ditulis di `dompet.cpp` dengan awalan `Dompet::`, yang menandakan bahwa fungsi itu milik class `Dompet`. Definisi class boleh ditulis di header dan di-include banyak berkas, tidak seperti isi fungsi biasa. Method yang isinya ditulis langsung di dalam badan class juga aman di header, karena otomatis dianggap `inline`.
 
     ```cpp title="dompet.h"
     #pragma once
