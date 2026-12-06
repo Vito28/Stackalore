@@ -158,6 +158,9 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | perfect binary tree, full binary tree (tetap Inggris, ditulis biasa) | perfect / full binary tree |
 | C-string (tetap Inggris, ditulis biasa) | C-string |
 | stack overflow / stack underflow (tetap Inggris, ditulis biasa) | stack overflow / underflow |
+| notasi infix / notasi postfix (infix, postfix tetap Inggris) | infix / postfix notation |
+| prioritas (operator) | precedence |
+| asosiatif kiri | left-associative |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

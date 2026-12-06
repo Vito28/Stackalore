@@ -282,6 +282,19 @@ Underflow: stack kosong
 
 Pop tidak perlu menghapus apa pun dari array. Cukup kurangi `banyak`, dan sel lama akan ditimpa oleh push berikutnya. Nama "stack overflow" yang mungkin pernah kamu lihat di pesan error berasal dari sini: [call stack](/docs/cpp/pendalaman/call-stack) juga berkapasitas tetap, dan rekursi yang terlalu dalam membuatnya meluap.
 
+## Seberapa cepat?
+
+Ketiga cara membuat stack di atas sama cepatnya, karena semua operasinya hanya menyentuh elemen paling atas:
+
+| Operasi | `vector` / list Python | `std::stack` | array berukuran tetap |
+| --- | --- | --- | --- |
+| push | O(1) rata-rata | O(1) rata-rata | O(1) |
+| pop | O(1) | O(1) | O(1) |
+| top, empty, size | O(1) | O(1) | O(1) |
+| Batas ukuran | tidak ada | tidak ada | kapasitas tetap |
+
+O(1) berarti waktunya tidak bergantung pada banyak elemen. "Rata-rata" pada push mengingatkan bahwa sesekali `push_back` memindahkan seluruh isi ke tempat yang lebih besar, seperti dijelaskan di bagian [Stack dengan vector](#stack-dengan-vector). Sebagai pembanding, menyisipkan di **depan** vector butuh O(n), karena semua elemen lain harus digeser. `std::stack` sendiri sebenarnya hanya pembungkus: secara bawaan isinya disimpan di sebuah `deque`, yang dibahas di materi [Queue](/docs/cpp/queue).
+
 ## Penerapan: tombol undo
 
 Text editor menyimpan setiap aksimu di sebuah stack riwayat. Setiap aksi baru di-push. Saat kamu menekan Ctrl+Z, aksi teratas di-pop lalu dibatalkan. Karena puncak stack selalu aksi terbaru, undo selalu membatalkan aksi yang **terakhir** kamu lakukan.
@@ -892,6 +905,10 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     | `-` | `23` |
 
     Kesalahan yang paling sering adalah tertukar operand: `4 7 -` menjadi 7 − 4 = 3, padahal seharusnya 4 − 7 = −3. Untuk `+` dan `*` urutannya tidak berpengaruh, jadi kesalahan ini hanya terlihat pada `-`. Kalkulator dan compiler pun sering mengubah ekspresi biasa ke bentuk postfix dulu sebelum menghitungnya.
+
+    <DeepDive href="/docs/cpp/pendalaman/infix-ke-postfix" title="Infix ke Postfix">
+      Cara mengubah ekspresi biasa seperti `2 * (3 + 4) - 10` menjadi postfix dengan stack operator.
+    </DeepDive>
 
     ```cpp tab="C++" input="7\n10 2 8 * + 3 -"
     #include <iostream>

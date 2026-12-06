@@ -19,6 +19,7 @@
     "stress-test",
     "membaca-diff",
     "dijkstra",
-    "lambda-dan-pembanding"
+    "lambda-dan-pembanding",
+    "infix-ke-postfix"
   ]
 }

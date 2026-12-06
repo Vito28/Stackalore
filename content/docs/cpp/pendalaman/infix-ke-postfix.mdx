@@ -1,0 +1,268 @@
+---
+title: Infix ke Postfix
+description: Mengubah ekspresi biasa seperti 2 * (3 + 4) - 10 menjadi notasi postfix dengan stack operator, lalu menghitung hasilnya.
+sumber:
+  - ref: cppreference
+    judul: C++ Operator Precedence
+    url: https://en.cppreference.com/w/cpp/language/operator_precedence
+  - ref: python-docs
+    judul: "6.17 Operator precedence"
+    url: https://docs.python.org/3/reference/expressions.html#operator-precedence
+---
+
+<BackToLesson href="/docs/cpp/stack" label="Stack" />
+
+Di soal "Menghitung ekspresi postfix" pada materi [Stack](/docs/cpp/stack), ekspresi sudah diberikan dalam bentuk postfix, misalnya `3 4 + 2 *`. Manusia tidak menulis seperti itu. Kita menulis `(3 + 4) * 2`, lengkap dengan kurung dan aturan "kali dulu, baru tambah". Halaman ini menunjukkan cara mengubah tulisan biasa itu menjadi postfix, juga dengan stack.
+
+## Dua cara menulis ekspresi
+
+Cara yang biasa kita pakai disebut **notasi infix** (_infix notation_): operator berada **di antara** kedua operandnya, seperti `3 + 4`. Pada **notasi postfix** (_postfix notation_), operator ditulis **setelah** kedua operandnya, seperti `3 4 +`.
+
+| Infix | Postfix | Nilai |
+| --- | --- | --- |
+| `3 + 4` | `3 4 +` | 7 |
+| `3 + 4 * 2` | `3 4 2 * +` | 11 |
+| `(3 + 4) * 2` | `3 4 + 2 *` | 14 |
+| `8 - 3 - 2` | `8 3 - 2 -` | 3 |
+| `2 * (3 + 4) - 10` | `2 3 4 + * 10 -` | 4 |
+
+Perhatikan tiga hal dari tabel ini:
+
+1. **Urutan angka tidak berubah.** Hanya operator yang berpindah tempat.
+2. **Postfix tidak butuh kurung.** Baris kedua dan ketiga punya angka dan operator yang sama, tetapi urutan operatornya berbeda, dan itu sudah cukup membedakan artinya.
+3. **Operator ditulis tepat saat kedua operandnya sudah lengkap.** Pada `3 + 4 * 2`, operator `+` harus menunggu, karena operand kanannya adalah hasil `4 * 2` yang belum dihitung.
+
+Poin ketiga adalah kuncinya. Operator yang belum boleh ditulis kita simpan dulu, dan yang terakhir disimpan sering kali yang pertama boleh ditulis. Tempat menyimpannya adalah stack.
+
+## Aturan prioritas
+
+Dua operator bersaing menurut dua aturan yang sudah kamu kenal dari matematika, dan juga dipakai C++ maupun Python:
+
+- **Prioritas** (_precedence_): `*` dikerjakan sebelum `+` dan `-`. Prioritas `*` kita beri nilai 2, sedangkan `+` dan `-` bernilai 1.
+- **Asosiatif kiri** (_left-associative_): operator berprioritas sama dikerjakan dari kiri. `8 - 3 - 2` berarti `(8 - 3) - 2 = 3`, bukan `8 - (3 - 2) = 7`.
+
+Kurung mengalahkan keduanya: isi kurung selalu selesai lebih dulu.
+
+## Algoritma: operator menunggu di stack
+
+Baca ekspresi dari kiri ke kanan. Siapkan stack kosong untuk operator, dan daftar kosong untuk hasil.
+
+1. **Angka**: langsung tulis ke hasil.
+2. **`(`**: push ke stack.
+3. **`)`**: pop dan tulis operator ke hasil sampai bertemu `(`. Buang `(` itu tanpa ditulis.
+4. **Operator `op`**: selama puncak stack adalah operator dengan prioritas **lebih besar atau sama dengan** `op`, pop dan tulis ke hasil. Setelah itu push `op`.
+5. **Setelah semua karakter dibaca**: pop dan tulis semua operator yang tersisa.
+
+Langkah 4 adalah inti algoritmanya. Operator di puncak stack yang prioritasnya lebih besar atau sama berarti operandnya sudah lengkap, jadi ia boleh ditulis sekarang. `(` diberi prioritas 0, sehingga operator di dalam kurung tidak pernah mengeluarkan operator di luar kurung.
+
+Algoritma ini dikenal dengan nama _shunting-yard_ ("halaman langsir kereta"), karena operator seperti gerbong yang dibelokkan dulu ke jalur samping sebelum disambung ke rangkaian.
+
+## Jejak langkah demi langkah
+
+Ekspresi: `2 * (3 + 4) - 10`.
+
+| Dibaca | Tindakan | Stack operator (bawah → atas) | Hasil |
+| --- | --- | --- | --- |
+| `2` | tulis | kosong | `2` |
+| `*` | stack kosong, push | `*` | `2` |
+| `(` | push | `* (` | `2` |
+| `3` | tulis | `* (` | `2 3` |
+| `+` | puncak `(` berprioritas 0, push | `* ( +` | `2 3` |
+| `4` | tulis | `* ( +` | `2 3 4` |
+| `)` | pop `+` dan tulis, buang `(` | `*` | `2 3 4 +` |
+| `-` | puncak `*` berprioritas 2 ≥ 1, pop dan tulis, lalu push `-` | `-` | `2 3 4 + *` |
+| `10` | tulis | `-` | `2 3 4 + * 10` |
+| selesai | pop semua | kosong | `2 3 4 + * 10 -` |
+
+Saat `-` datang, `*` sudah punya kedua operandnya, yaitu `2` dan hasil `(3 + 4)`. Karena itu `*` keluar lebih dulu. Hasil akhirnya `2 3 4 + * 10 -`, yang bernilai 2 × 7 − 10 = 4.
+
+## Program lengkap
+
+Program berikut membaca satu baris ekspresi berisi bilangan bulat tak negatif, `+`, `-`, `*`, kurung, dan spasi. Ekspresinya dianggap valid. Program mencetak bentuk postfix-nya, lalu menghitung nilainya dengan cara yang sama seperti soal postfix di materi Stack.
+
+Bilangan bisa lebih dari satu digit, misalnya `10`. Karena itu, begitu bertemu digit, program terus membaca selama karakter berikutnya juga digit.
+
+```cpp tab="C++" input="2 * (3 + 4) - 10"
+#include <cctype>
+#include <iostream>
+#include <stack>
+#include <string>
+#include <vector>
+using namespace std;
+
+int prioritas(char op) {
+    if (op == '*') return 2;
+    if (op == '+' || op == '-') return 1;
+    return 0;                                   // '(' tidak pernah dikeluarkan oleh operator
+}
+
+vector<string> kePostfix(const string& teks) {
+    vector<string> hasil;
+    stack<char> s;                              // operator yang masih menunggu
+    int i = 0;
+    while (i < (int)teks.size()) {
+        char c = teks[i];
+        if (isdigit(c)) {
+            string angka;
+            while (i < (int)teks.size() && isdigit(teks[i])) {
+                angka += teks[i];               // kumpulkan semua digit bilangan ini
+                i++;
+            }
+            hasil.push_back(angka);
+            continue;
+        }
+        if (c == '(') {
+            s.push(c);
+        } else if (c == ')') {
+            while (s.top() != '(') {
+                hasil.push_back(string(1, s.top()));
+                s.pop();
+            }
+            s.pop();                            // buang '(' tanpa ditulis
+        } else if (c == '+' || c == '-' || c == '*') {
+            while (!s.empty() && prioritas(s.top()) >= prioritas(c)) {
+                hasil.push_back(string(1, s.top()));
+                s.pop();
+            }
+            s.push(c);
+        }
+        i++;                                    // spasi dilewati begitu saja
+    }
+    while (!s.empty()) {
+        hasil.push_back(string(1, s.top()));
+        s.pop();
+    }
+    return hasil;
+}
+
+long long hitungPostfix(const vector<string>& token) {
+    stack<long long> s;
+    for (const string& t : token) {
+        if (t == "+" || t == "-" || t == "*") {
+            long long kanan = s.top();          // keluar pertama = operand kanan
+            s.pop();
+            long long kiri = s.top();
+            s.pop();
+            if (t == "+") s.push(kiri + kanan);
+            else if (t == "-") s.push(kiri - kanan);
+            else s.push(kiri * kanan);
+        } else {
+            s.push(stoll(t));
+        }
+    }
+    return s.top();
+}
+
+int main() {
+    string teks;
+    getline(cin, teks);
+    vector<string> postfix = kePostfix(teks);
+    for (int i = 0; i < (int)postfix.size(); i++) {
+        cout << postfix[i] << (i + 1 < (int)postfix.size() ? " " : "\n");
+    }
+    cout << hitungPostfix(postfix) << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def prioritas(op):
+    if op == "*":
+        return 2
+    if op == "+" or op == "-":
+        return 1
+    return 0                                    # "(" tidak pernah dikeluarkan oleh operator
+
+
+def ke_postfix(teks):
+    hasil = []
+    s = []                                      # operator yang masih menunggu
+    i = 0
+    while i < len(teks):
+        c = teks[i]
+        if c.isdigit():
+            angka = ""
+            while i < len(teks) and teks[i].isdigit():
+                angka += teks[i]                # kumpulkan semua digit bilangan ini
+                i += 1
+            hasil.append(angka)
+            continue
+        if c == "(":
+            s.append(c)
+        elif c == ")":
+            while s[-1] != "(":
+                hasil.append(s.pop())
+            s.pop()                             # buang "(" tanpa ditulis
+        elif c in "+-*":
+            while s and prioritas(s[-1]) >= prioritas(c):
+                hasil.append(s.pop())
+            s.append(c)
+        i += 1                                  # spasi dilewati begitu saja
+    while s:
+        hasil.append(s.pop())
+    return hasil
+
+
+def hitung_postfix(token):
+    s = []
+    for t in token:
+        if t in ("+", "-", "*"):
+            kanan = s.pop()                     # keluar pertama = operand kanan
+            kiri = s.pop()
+            if t == "+":
+                s.append(kiri + kanan)
+            elif t == "-":
+                s.append(kiri - kanan)
+            else:
+                s.append(kiri * kanan)
+        else:
+            s.append(int(t))
+    return s[-1]
+
+
+teks = input()
+postfix = ke_postfix(teks)
+print(" ".join(postfix))
+print(hitung_postfix(postfix))
+```
+
+```txt title="Output"
+2 3 4 + * 10 -
+4
+```
+
+Coba ganti input dengan `12*(5-2)+40`. Spasi tidak wajib, dan hasilnya `12 5 2 - * 40 +` dengan nilai 76.
+
+Setiap karakter dibaca sekali, dan setiap operator di-push dan di-pop paling banyak sekali. Jadi untuk ekspresi sepanjang `n` karakter, mengubah ke postfix dan menghitungnya sama-sama butuh waktu O(n).
+
+## Kesalahan yang sering terjadi
+
+### Memakai "lebih besar" alih-alih "lebih besar atau sama"
+
+```cpp tab="C++"
+while (!s.empty() && prioritas(s.top()) > prioritas(c)) {   // ✗ seharusnya >=
+```
+
+```python tab="Python"
+while s and prioritas(s[-1]) > prioritas(c):               # ✗ seharusnya >=
+```
+
+Untuk `8 - 3 - 2`, `-` kedua tidak mengeluarkan `-` pertama, karena prioritasnya sama. Hasilnya `8 3 2 - -`, yang berarti `8 - (3 - 2) = 7`, bukan 3. Program tetap berjalan tanpa error, jadi kesalahan ini hanya terlihat jika kamu mengujinya dengan dua operator berprioritas sama berturut-turut. Pakai `>=` untuk operator asosiatif kiri.
+
+### Menulis `(` ke hasil
+
+Jika langkah 3 lupa membuang `(` setelah pop, `(` tertinggal di stack dan akhirnya ikut tertulis di langkah 5, misalnya `2 3 4 + ( *`. Postfix tidak pernah berisi kurung. Setelah perulangan `while (s.top() != '(')` selesai, panggil `pop` sekali lagi untuk membuangnya.
+
+### Ekspresi yang kurungnya tidak seimbang
+
+Program di atas menganggap ekspresinya valid. Untuk input `(3 + 4))`, langkah 3 terus mem-pop sampai stack kosong tanpa pernah bertemu `(`, lalu memanggil `top()` pada stack kosong. Di C++ ini _undefined behavior_, di Python menjadi `IndexError`. Jika input bisa salah, periksa dulu kurungnya dengan cara di bagian [memeriksa tanda kurung](/docs/cpp/stack#penerapan-memeriksa-tanda-kurung), atau periksa `empty()` sebelum `top()` di langkah 3.
+
+## Rangkuman
+
+- **Notasi infix** menaruh operator di antara operand (`3 + 4`); **notasi postfix** menaruhnya sesudah kedua operand (`3 4 +`) dan tidak butuh kurung.
+- Saat mengubah infix ke postfix, urutan angka tetap. Operator disimpan di stack sampai kedua operandnya lengkap.
+- Angka langsung ditulis. `(` di-push. `)` mengeluarkan operator sampai `(`. Operator baru mengeluarkan dulu operator di puncak yang **prioritasnya lebih besar atau sama**, lalu di-push.
+- Pakai `>=` agar operator berprioritas sama dikerjakan dari kiri (**asosiatif kiri**).
+- Mengubah ke postfix dan menghitung postfix sama-sama O(n).
+
+<BackToLesson href="/docs/cpp/stack" label="Stack" />
