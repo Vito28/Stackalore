@@ -1,0 +1,195 @@
+---
+title: "P dan NP: Mudah Diperiksa, Sulit Dicari"
+description: Kenapa ada masalah yang jawabannya bisa diperiksa dalam sekejap tetapi belum ada yang tahu cara mencarinya dengan cepat, lewat contoh subset sum, tanpa pembuktian.
+sumber:
+  - ref: erickson
+    judul: "Chapter 12: NP-Hardness (12.2 P versus NP, 12.3 NP-hard, NP-easy, and NP-complete, 12.12 Subset Sum)"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/book/12-nphard.pdf
+  - ref: erickson
+    judul: "Chapter 2: Backtracking"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/book/02-backtracking.pdf
+---
+
+<BackToLesson href="/docs/cpp/pendalaman/kompleksitas-waktu" label="Kompleksitas Waktu" />
+
+Di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>, O(2ⁿ) muncul setiap kali program mencoba semua kemungkinan, misalnya semua cara memilih sebagian dari `n` barang. Untuk banyak masalah, kita kemudian menemukan cara yang jauh lebih cepat: pengurutan, pencarian biner, DP, greedy. Namun ada sekelompok masalah yang sampai hari ini belum ada yang tahu cara menyelesaikannya dengan cepat, padahal sudah dicoba ilmuwan komputer selama puluhan tahun. Halaman ini menjelaskan apa yang membuat masalah-masalah itu istimewa, tanpa pembuktian.
+
+## Mencari jauh lebih sulit dari memeriksa
+
+Dina punya voucher belanja Rp53.000 yang harus habis tepat, tanpa kembalian. Ada delapan barang di keranjang, dengan harga dalam ribu rupiah:
+
+| Barang | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Harga | 15 | 22 | 14 | 26 | 32 | 9 | 16 | 8 |
+
+Adakah sebagian barang yang harganya berjumlah **tepat** 53? Masalah ini disebut **subset sum**.
+
+Sekarang bandingkan dua pekerjaan:
+
+- **Mencari** jawabannya. Tanpa ide cerdas, kita harus mencoba himpunan bagian satu per satu. Delapan barang punya 2⁸ = 256 himpunan bagian.
+- **Memeriksa** jawaban yang diberikan orang lain. Jika Budi berkata "ambil barang 1, 2, dan 7", kita cukup menjumlahkan 15 + 22 + 16 = 53. Tiga penjumlahan, selesai.
+
+Program berikut melakukan keduanya. Pencariannya memakai pola "ambil atau lewati" dari [Rekursi](/docs/cpp/rekursi#semua-himpunan-bagian-pilih-coba-batalkan), yang juga disebut runut-balik.
+
+```cpp tab="C++" input="8 53\n15 22 14 26 32 9 16 8\n3\n1 2 7"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+bool periksa(const vector<int>& harga, const vector<int>& usulan, int k) {
+    int total = 0;
+    for (int i : usulan) {
+        total += harga[i - 1];                 // nomor barang dimulai dari 1
+    }
+    return total == k;
+}
+
+void cari(int i, int sisa, const vector<int>& harga, long long& diperiksa, long long& cocok) {
+    if (i == (int)harga.size()) {
+        diperiksa++;                           // satu himpunan bagian selesai diperiksa
+        if (sisa == 0) {
+            cocok++;
+        }
+        return;
+    }
+    cari(i + 1, sisa - harga[i], harga, diperiksa, cocok);   // ambil barang i
+    cari(i + 1, sisa, harga, diperiksa, cocok);              // lewati barang i
+}
+
+int main() {
+    int n, k;
+    cin >> n >> k;
+    vector<int> harga(n);
+    for (int i = 0; i < n; i++) {
+        cin >> harga[i];
+    }
+    int m;
+    cin >> m;
+    vector<int> usulan(m);
+    for (int i = 0; i < m; i++) {
+        cin >> usulan[i];
+    }
+
+    cout << "Usulan " << (periksa(harga, usulan, k) ? "benar" : "salah") << endl;
+
+    long long diperiksa = 0, cocok = 0;
+    cari(0, k, harga, diperiksa, cocok);
+    cout << "Diperiksa: " << diperiksa << " himpunan bagian" << endl;
+    cout << "Yang cocok: " << cocok << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def periksa(harga, usulan, k):
+    total = 0
+    for i in usulan:
+        total += harga[i - 1]                  # nomor barang dimulai dari 1
+    return total == k
+
+
+def cari(i, sisa, harga, hitungan):
+    if i == len(harga):
+        hitungan["diperiksa"] += 1             # satu himpunan bagian selesai diperiksa
+        if sisa == 0:
+            hitungan["cocok"] += 1
+        return
+    cari(i + 1, sisa - harga[i], harga, hitungan)   # ambil barang i
+    cari(i + 1, sisa, harga, hitungan)              # lewati barang i
+
+
+n, k = map(int, input().split())
+harga = list(map(int, input().split()))
+m = int(input())
+usulan = list(map(int, input().split()))
+
+print("Usulan", "benar" if periksa(harga, usulan, k) else "salah")
+
+hitungan = {"diperiksa": 0, "cocok": 0}
+cari(0, k, harga, hitungan)
+print("Diperiksa:", hitungan["diperiksa"], "himpunan bagian")
+print("Yang cocok:", hitungan["cocok"])
+```
+
+```txt title="Output"
+Usulan benar
+Diperiksa: 256 himpunan bagian
+Yang cocok: 3
+```
+
+Memeriksa usulan butuh O(n). Mencari dengan mencoba semuanya butuh O(2ⁿ). Pada 8 barang bedanya belum terasa, tetapi setiap barang tambahan melipatgandakan pekerjaan mencari, sedangkan pekerjaan memeriksa hanya bertambah satu penjumlahan. Misalkan komputer bisa memeriksa 100 juta himpunan bagian per detik:
+
+| Banyak barang `n` | Himpunan bagian 2ⁿ | Waktu mencari semuanya |
+| --- | --- | --- |
+| 20 | sekitar 1 juta | 0,01 detik |
+| 30 | sekitar 1 miliar | 11 detik |
+| 40 | sekitar 1,1 triliun | 3 jam |
+| 50 | sekitar 1,1 × 10¹⁵ | 4 bulan |
+| 60 | sekitar 1,2 × 10¹⁸ | 366 tahun |
+
+Memeriksa satu usulan untuk 60 barang tetap hanya 60 penjumlahan.
+
+## Masalah ya atau tidak
+
+Untuk membicarakan masalah seperti ini dengan rapi, ilmuwan komputer memakai **masalah keputusan** (_decision problem_): masalah yang jawabannya hanya **ya** atau **tidak**. "Adakah sebagian barang yang berjumlah tepat 53?" adalah masalah keputusan.
+
+Lalu masalah-masalah itu dikelompokkan:
+
+- **P**: masalah keputusan yang bisa **diselesaikan** dalam **waktu polinomial** (_polynomial time_), yaitu O(nᶜ) untuk suatu konstanta `c`, seperti O(n), O(n log n), atau O(n³). Ini kelompok masalah yang dianggap "cepat". Mengurutkan, mencari jalur terpendek dengan BFS atau Dijkstra, dan memeriksa apakah graph terhubung termasuk di sini.
+- **NP**: masalah keputusan yang jawaban **ya**-nya bisa **diperiksa** dalam waktu polinomial, asalkan diberi bukti. Untuk subset sum, buktinya adalah daftar barang yang dipilih, dan memeriksanya cukup O(n).
+
+Setiap masalah di P juga ada di NP. Jika sebuah masalah bisa diselesaikan dengan cepat, jawaban "ya"-nya juga bisa diperiksa dengan cepat: selesaikan saja ulang dari awal.
+
+<Callout type="info" title='NP bukan singkatan dari "not polynomial"'>
+  NP adalah singkatan dari _nondeterministic polynomial time_, istilah dari model mesin teoretis. Untuk keperluan kita, cukup ingat artinya: jawaban "ya" mudah **diperiksa**. Banyak masalah di NP justru juga ada di P.
+</Callout>
+
+## Pertanyaan P = NP
+
+Pertanyaan besarnya: apakah setiap masalah yang jawabannya mudah diperiksa juga mudah dicari? Dengan kata lain, apakah **P = NP**?
+
+Hampir semua ilmuwan komputer percaya jawabannya **tidak**. Rasanya jelas bahwa menemukan jawaban dari nol lebih sulit dari memeriksa jawaban yang sudah ada, seperti mengerjakan soal ujian dibandingkan mencocokkan dengan kunci jawaban. Namun belum ada yang bisa **membuktikannya**. Pertanyaan ini termasuk tujuh Masalah Hadiah Milenium dari Clay Mathematics Institute, dengan hadiah satu juta dolar AS untuk penyelesaiannya.
+
+## Masalah NP-complete
+
+Di antara masalah NP, ada kelompok yang paling sulit, disebut **NP-complete**. Semuanya saling terkait: jika satu saja di antaranya bisa diselesaikan dalam waktu polinomial, **semua** masalah di NP juga bisa, dan P = NP. Sebaliknya, jika P ≠ NP, tidak ada satu pun yang bisa diselesaikan dengan cepat.
+
+Subset sum adalah salah satunya. Beberapa yang lain:
+
+| Masalah | Pertanyaannya |
+| --- | --- |
+| Pewarnaan graph dengan 3 warna | Bisakah setiap simpul diberi satu dari 3 warna, sehingga dua simpul bertetangga tidak pernah sewarna? Contohnya menyusun jadwal ujian ke 3 sesi tanpa ada mahasiswa yang bentrok |
+| Siklus Hamilton | Adakah siklus yang melewati **setiap** simpul tepat sekali? |
+| Clique | Adakah `k` simpul yang semuanya saling bertetangga, misalnya `k` orang yang semuanya saling berteman? |
+
+Untuk ketiganya, memeriksa usulan jawaban mudah: periksa warna setiap sisi, periksa urutan simpul siklusnya, atau periksa setiap pasangan di antara `k` simpul. Mencarinya, sejauh yang diketahui, tetap butuh waktu eksponensial pada kasus terburuk.
+
+Bandingkan dengan masalah yang mirip tetapi mudah. Pewarnaan graph dengan **2** warna adalah pemeriksaan [bipartit](/docs/cpp/bfs) dengan BFS, cukup O(n + m). Mencari jalur yang melewati setiap **sisi** tepat sekali (bukan setiap simpul) juga bisa diselesaikan dengan cepat. Perbedaan kecil di soal bisa mengubah segalanya.
+
+## Bagaimana dengan DP?
+
+Mungkin kamu ingat bahwa soal seperti subset sum dan ransel bisa diselesaikan dengan [pemrograman dinamis](/docs/cpp/pemrograman-dinamis) dalam O(n × K), dengan `K` jumlah targetnya. Bukankah itu polinomial?
+
+Ternyata tidak, karena "ukuran input" diukur dari **banyak digit** yang dibutuhkan untuk menuliskannya, bukan dari besarnya angka. Target `K = 10¹⁸` hanya butuh 19 digit, tetapi tabel DP-nya butuh 10¹⁸ kolom. Setiap digit tambahan pada `K` membuat tabelnya sepuluh kali lebih besar, jadi waktunya eksponensial terhadap panjang input. DP ini sangat berguna jika angkanya kecil, misalnya harga dalam ribu rupiah dan voucher di bawah satu juta, tetapi tidak menyelesaikan pertanyaan P = NP.
+
+## Apa artinya bagi programmer?
+
+Jika masalah yang sedang kamu kerjakan ternyata NP-complete, jangan menghabiskan waktu mencari algoritma yang cepat dan selalu tepat untuk semua input. Pilihan yang realistis:
+
+- **`n` kecil**: coba semua kemungkinan dengan runut-balik dan pemangkasan. Untuk `n` sekitar 20–25, ini sering cukup.
+- **Angkanya kecil**: pakai DP seperti di atas.
+- **Cukup jawaban yang bagus**: pakai [greedy](/docs/cpp/algoritma-greedy) atau heuristik lain yang cepat, walaupun hasilnya tidak selalu yang terbaik.
+
+Sifat "mudah diperiksa, sulit dicari" juga dimanfaatkan di kriptografi. Keamanan banyak sistem bergantung pada masalah yang dipercaya sulit dipecahkan tanpa kunci, tetapi mudah diperiksa jika kuncinya diketahui.
+
+## Rangkuman
+
+- Pada banyak masalah, **memeriksa** sebuah jawaban jauh lebih mudah dari **mencarinya**. Subset sum bisa diperiksa dalam O(n), tetapi pencarian langsung butuh O(2ⁿ).
+- **Masalah keputusan** hanya punya jawaban ya atau tidak.
+- **P**: masalah keputusan yang bisa diselesaikan dalam waktu polinomial. **NP**: masalah keputusan yang jawaban "ya"-nya bisa diperiksa dalam waktu polinomial jika diberi bukti. Setiap masalah di P juga ada di NP.
+- Apakah **P = NP** adalah pertanyaan terbuka. Hampir semua orang percaya P ≠ NP, tetapi belum ada buktinya.
+- **NP-complete** adalah masalah tersulit di NP, misalnya subset sum, pewarnaan graph dengan 3 warna, dan siklus Hamilton. Algoritma cepat untuk salah satunya berarti P = NP.
+- DP O(n × K) untuk subset sum tidak polinomial, karena `K` bisa sangat besar dibanding banyak digitnya.
+- Untuk masalah NP-complete, pakai runut-balik untuk `n` kecil, DP untuk angka kecil, atau greedy untuk jawaban yang cukup bagus.
+
+<BackToLesson href="/docs/cpp/pendalaman/kompleksitas-waktu" label="Kompleksitas Waktu" />

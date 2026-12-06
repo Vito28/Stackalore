@@ -169,6 +169,9 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | gabung berdasarkan ukuran / peringkat | union by size / rank |
 | kompresi jalur | path compression |
 | pohon merentang / pohon merentang minimum | spanning tree / minimum spanning tree (MST) |
+| masalah keputusan | decision problem |
+| waktu polinomial | polynomial time |
+| P, NP, NP-complete, subset sum (tetap Inggris, ditulis biasa) | P, NP, NP-complete, subset sum |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

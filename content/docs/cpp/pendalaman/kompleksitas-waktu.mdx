@@ -154,6 +154,12 @@ Jumlah langkahnya **berlipat dua** setiap kali `n` bertambah satu. Pola ini munc
 
 Fungsi Fibonacci rekursif yang ditulis apa adanya juga tumbuh eksponensial, karena nilai yang sama dihitung berulang-ulang. Untuk `n = 50`, fungsi itu memanggil dirinya sendiri puluhan miliar kali. Teknik [memoisasi](/docs/cpp/pendalaman/memoisasi) memangkasnya menjadi O(n) dengan menyimpan hasil yang sudah pernah dihitung.
 
+Tidak semua masalah eksponensial bisa dipangkas seperti Fibonacci. Untuk sebagian masalah, misalnya memilih barang yang harganya berjumlah tepat sekian, sampai sekarang belum ada yang tahu cara yang jauh lebih cepat dari mencoba semua kemungkinan, padahal jawabannya mudah diperiksa.
+
+<DeepDive href="/docs/cpp/pendalaman/p-dan-np" title="P dan NP: mudah diperiksa, sulit dicari">
+  Kenapa memeriksa jawaban bisa jauh lebih mudah dari mencarinya, dan apa arti pertanyaan P = NP.
+</DeepDive>
+
 ## Seberapa besar bedanya?
 
 Tabel ini menunjukkan perkiraan jumlah langkah. Kolom O(n log n) ditambahkan karena itulah kompleksitas pengurutan yang baik, seperti `sort` di C++ dan `sorted()` di Python.

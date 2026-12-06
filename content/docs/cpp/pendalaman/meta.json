@@ -25,6 +25,7 @@
     "pohon-ekspresi",
     "trie-array-dan-pointer",
     "union-find",
-    "mst"
+    "mst",
+    "p-dan-np"
   ]
 }
