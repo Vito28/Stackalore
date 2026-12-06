@@ -25,7 +25,7 @@ sumber:
 <BackToLesson href="/docs/cpp/algoritma-greedy#mencari-contoh-tandingan" label="Algoritma Greedy" />
 
 <Callout title="Ringkasan">
-  Bilangan acak di C++ modern dibuat dari dua bagian: **mesin** (`mt19937`) yang menghasilkan bit acak, dan **distribusi** (`uniform_int_distribution`) yang mengubahnya menjadi angka di rentang yang kamu mau. Tambahkan `#include <random>`. Python cukup `import random` lalu `random.randint(a, b)`. Hindari `rand() % n` di kode baru.
+  Bilangan acak di C++ modern dibuat dari dua bagian: **mesin** (_engine_, `mt19937`) yang menghasilkan bit acak, dan **distribusi** (_distribution_, `uniform_int_distribution`) yang mengubahnya menjadi angka di rentang yang kamu mau. Tambahkan `#include <random>`. Python cukup `import random` lalu `random.randint(a, b)`. Hindari `rand() % n` di kode baru.
 </Callout>
 
 ## Untuk apa bilangan acak?
@@ -97,7 +97,7 @@ using namespace std;
 
 int main() {
     random_device sumber;                               // sumber acak dari sistem operasi
-    mt19937 rng(sumber());                              // seed berbeda setiap dijalankan
+    mt19937 rng(sumber());                              // biasanya seed berbeda setiap dijalankan
     uniform_int_distribution<int> dadu(1, 6);
     cout << dadu(rng) << endl;
     return 0;
@@ -110,6 +110,10 @@ import random
 # tanpa random.seed(...), Python memakai seed dari sistem operasi
 print(random.randint(1, 6))
 ```
+
+<Callout type="warning" title="random_device tidak selalu berbeda setiap kali">
+  Standar mengizinkan `random_device` memakai rumus tetap jika komputer tidak punya sumber acak, dan MinGW-w64 lama (sebelum GCC 9.2, misalnya yang ikut terpasang di Dev-C++ versi lama) memberi seed yang sama setiap kali dijalankan. Jika hasilmu selalu sama, ambil seed dari jam: tambahkan `#include <chrono>`, lalu tulis `mt19937 rng(chrono::system_clock::now().time_since_epoch().count());`.
+</Callout>
 
 Barisan mentah `mt19937` dijamin sama di semua compiler: dengan seed bawaan, bilangan ke-10.000 yang dihasilkannya selalu 4123659995. Namun cara `uniform_int_distribution` mengubah bilangan itu menjadi `1..6` diserahkan ke masing-masing pustaka standar. Program yang sama bisa melempar dadu dengan hasil berbeda jika dikompilasi dengan g++ dan dengan compiler lain.
 
@@ -210,7 +214,7 @@ Kelima lemparan selalu menghasilkan angka yang **sama**, karena setiap panggilan
 
 - Bilangan acak di komputer adalah **acak semu**: seluruh barisannya ditentukan oleh **seed**. Seed tetap membuat hasil bisa diulang, seperti `random_state` di machine learning.
 - C++: buat `mt19937 rng(seed)` sekali, lalu pakai distribusi seperti `uniform_int_distribution<int>(a, b)` (kedua ujung ikut). Python: `random.seed`, `randint`, `random`, `shuffle`, `choice`.
-- `random_device` memberi seed yang berbeda setiap kali dijalankan. Python tanpa `seed` melakukan hal yang sama secara otomatis.
+- `random_device` biasanya memberi seed yang berbeda setiap kali dijalankan, dan Python tanpa `seed` melakukan hal yang sama secara otomatis. Di MinGW lama, ambil seed dari jam `<chrono>`.
 - `rand() % n` punya rentang yang bisa kecil dan hasil yang tidak adil. Pakai `<random>` untuk kode baru.
 - Jangan membuat mesin atau memanggil `seed` di setiap panggilan fungsi.
 

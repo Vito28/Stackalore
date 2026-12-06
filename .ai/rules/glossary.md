@@ -176,6 +176,8 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | NP-hard (tetap Inggris, ditulis biasa) | NP-hard |
 | generator expression (tetap Inggris, ditulis biasa) | generator expression |
 | asosiatif kanan | right-associative |
+| mesin (bilangan acak C++) | engine |
+| distribusi (bilangan acak C++) | distribution |
 
 ## Machine Learning
 
