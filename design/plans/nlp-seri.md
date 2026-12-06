@@ -34,7 +34,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | 12 | | `evaluasi-dan-sentimen` | Evaluasi dan Analisis Sentimen | Matriks kebingungan, presisi/recall/F1, kebocoran data teks, analisis error, negasi | rencana |
 | 13 | Makna Kata `(makna-kata)` | `vektor-kata` | Vektor Kata dan PPMI | Hipotesis distribusional, matriks ko-okurensi, PMI/PPMI, kemiripan kata | selesai |
 | 14 | | `embedding` | SVD dan Word Embedding | SVD terpotong (`TruncatedSVD`), vektor padat, intuisi word2vec (skip-gram, negative sampling), analogi | selesai |
-| 15 | Pelabelan Urutan `(pelabelan-urutan)` | `pos-tagging-dan-ner` | POS Tagging dan NER | Kelas kata, tag set, ambiguitas, label BIO, entitas di teks Indonesia, baseline kamus | rencana |
+| 15 | Pelabelan Urutan `(pelabelan-urutan)` | `pos-tagging-dan-ner` | POS Tagging dan NER | Kelas kata, tag set, ambiguitas, label BIO, entitas di teks Indonesia, baseline kamus | selesai |
 | 16 | | `hmm-dan-viterbi` | HMM dan Viterbi | Peluang transisi dan emisi, tabel Viterbi, backpointer (kandidat visualisasi) | rencana |
 | 17 | Topik dan Lanjutan `(topik-dan-lanjutan)` | `topic-modeling` | Topic Modeling | Klasterisasi dokumen, LDA dengan scikit-learn, membaca topik, NMF sebagai pembanding | rencana |
 | 18 | | `menuju-transformer` | Menuju Transformer | Keterbatasan BoW dan n-gram, embedding kontekstual, intuisi attention, tokenisasi subkata (BPE) | rencana |

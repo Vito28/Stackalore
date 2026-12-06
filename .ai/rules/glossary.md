@@ -237,6 +237,14 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | sigmoid (tetap Inggris, ditulis biasa) | sigmoid |
 | embedding statis | static embedding |
 | LSA (tetap disingkat) | latent semantic analysis |
+| POS tagging, tag set (tetap Inggris, ditulis biasa) | POS tagging, tag set |
+| entitas bernama | named entity |
+| label BIO | BIO tagging (begin, inside, outside) |
+| rentang (token) | span |
+| kamus entitas | gazetteer |
+| baseline (tetap Inggris, ditulis biasa) | baseline |
+| label emas | gold label |
+| F1 (tetap disingkat) | F1 score |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
