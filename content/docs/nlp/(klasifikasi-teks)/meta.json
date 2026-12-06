@@ -1,5 +1,5 @@
 {
   "title": "Klasifikasi Teks",
   "icon": "Tags",
-  "pages": ["naive-bayes"]
+  "pages": ["naive-bayes", "regresi-logistik-teks"]
 }

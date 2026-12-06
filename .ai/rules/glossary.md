@@ -241,6 +241,11 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | aturan Bayes | Bayes' rule |
 | peluang prior / likelihood (tetap Inggris) / peluang posterior | prior / likelihood / posterior probability |
 | Naive Bayes / Naive Bayes biner (tetap Inggris, ditulis biasa) | (binary) naive Bayes |
+| regresi logistik (biner / multinomial) | (binary / multinomial) logistic regression |
+| bobot / bias (model linear) | weight / bias |
+| skor linear | linear score |
+| sigmoid, softmax (tetap Inggris, ditulis biasa) | sigmoid, softmax |
+| _cross-entropy loss_ (tetap Inggris, ditulis miring) | cross-entropy loss |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

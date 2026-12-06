@@ -1,0 +1,963 @@
+---
+title: Regresi Logistik untuk Teks
+description: Memberi setiap kata sebuah bobot, mengubah skor menjadi peluang dengan sigmoid dan softmax, melatih bobot dengan penurunan gradien, lalu memakai LogisticRegression di dalam Pipeline scikit-learn.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 4: Logistic Regression and Text Classification, §4.2 The sigmoid function, §4.3 Classification with Logistic Regression, §4.5 The cross-entropy loss function, §4.6 Gradient Descent, §4.7 Multinomial logistic regression, §4.13 Interpreting models"
+    url: https://web.stanford.edu/~jurafsky/slp3/4.pdf
+  - ref: sklearn-docs
+    judul: "1.1.11 Logistic regression dan 6.1.1 Pipeline: chaining estimators"
+    url: https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
+---
+
+## Bobot untuk setiap kata
+
+[Naive Bayes](/docs/nlp/naive-bayes) menghitung likelihood setiap kata untuk setiap kelas secara terpisah, lalu menggabungkannya. Ia tidak pernah bertanya "bobot berapa yang membuat tebakan di data latih **paling benar**?". Akibatnya, di materi itu ulasan "pengiriman tidak cepat" salah ditebak positif.
+
+Regresi logistik mengambil jalan yang lebih langsung. Setiap kata diberi satu **bobot** (_weight_): positif jika kata itu menunjuk ke ulasan positif, negatif jika sebaliknya. Bobot-bobot ini **dicari** dengan mencoba memperbaiki tebakan di data latih sedikit demi sedikit.
+
+Mulai dari bobot yang kita tulis sendiri:
+
+```python run="python"
+bobot = {"bagus": 2.0, "cepat": 1.0, "murah": 1.0, "rusak": -2.0, "lambat": -1.0, "tidak": -1.5}
+bias = 0.0
+
+def skor(teks):
+    return bias + sum(bobot.get(w, 0.0) for w in teks.split())
+
+for teks in ["barang bagus pengiriman cepat", "barang rusak", "pengiriman tidak cepat", "kualitas biasa saja"]:
+    z = skor(teks)
+    print(f"{z:5.1f}  {'pos' if z > 0 else 'neg'}  | {teks}")
+```
+
+```txt title="Output"
+  3.0  pos  | barang bagus pengiriman cepat
+ -2.0  neg  | barang rusak
+ -0.5  neg  | pengiriman tidak cepat
+  0.0  neg  | kualitas biasa saja
+```
+
+Skor sebuah ulasan adalah jumlah bobot kata-katanya. Kata yang tidak punya bobot, seperti `barang` atau `pengiriman`, menyumbang 0. Jika skornya positif, tebakannya `pos`; jika tidak, `neg`. Kali ini "pengiriman tidak cepat" benar, karena bobot `tidak` cukup besar untuk mengalahkan `cepat`.
+
+## Skor linear
+
+Jika sebuah kata muncul dua kali, bobotnya dihitung dua kali. Dengan x sebagai vektor hitungan kata (fitur bag of words) dan w sebagai vektor bobot, skornya adalah:
+
+```txt
+z = w1×x1 + w2×x2 + ... + wn×xn + b
+```
+
+Bagian w1×x1 + ... + wn×xn adalah [hasil kali titik](/docs/nlp/kemiripan-kosinus#hasil-kali-titik) antara vektor bobot dan vektor fitur. Angka b disebut **bias** (_bias_): skor awal sebelum melihat kata apa pun. Bias positif berarti model condong menebak `pos` jika tidak ada petunjuk.
+
+Skor seperti ini disebut **skor linear**, karena hanya berisi penjumlahan dan perkalian dengan bobot tetap. Ia bisa bernilai berapa saja, dari sangat negatif sampai sangat positif.
+
+## Sigmoid: dari skor ke peluang
+
+Skor 3,0 dan skor 0,5 sama-sama menghasilkan tebakan `pos`, tetapi jelas yang pertama lebih yakin. Kita ingin mengubah skor menjadi peluang antara 0 dan 1. Fungsi yang dipakai regresi logistik untuk itu adalah **sigmoid**:
+
+```txt
+sigmoid(z) = 1 / (1 + e^(−z))
+```
+
+`e^(−z)` adalah bilangan e ≈ 2,718 dipangkatkan −z, yang di Python ditulis `math.exp(-z)`.
+
+```python run="python"
+import math
+
+def sigmoid(z):
+    return 1 / (1 + math.exp(-z))
+
+for z in [-6, -3, -1, 0, 1, 3, 6]:
+    print(f"z = {z:2}  ->  sigmoid = {sigmoid(z):.3f}")
+```
+
+```txt title="Output"
+z = -6  ->  sigmoid = 0.002
+z = -3  ->  sigmoid = 0.047
+z = -1  ->  sigmoid = 0.269
+z =  0  ->  sigmoid = 0.500
+z =  1  ->  sigmoid = 0.731
+z =  3  ->  sigmoid = 0.953
+z =  6  ->  sigmoid = 0.998
+```
+
+Beberapa sifat penting sigmoid:
+
+- Hasilnya selalu di antara 0 dan 1, berapa pun z-nya. Skor yang sangat besar mendekati 1, skor yang sangat negatif mendekati 0.
+- sigmoid(0) = 0,5. Jadi tebakan "pos jika z > 0" sama dengan "pos jika P(pos) > 0,5".
+- sigmoid(−z) = 1 − sigmoid(z). Karena itu P(neg) = 1 − P(pos) = sigmoid(−z).
+
+Gabungan skor linear dan sigmoid inilah **regresi logistik** (_logistic regression_). Walaupun namanya "regresi", ia dipakai untuk klasifikasi.
+
+<Callout title="Regresi logistik biner">
+  P(pos | teks) = sigmoid(w · x + b), dengan x hitungan kata dan w bobot setiap kata. Tebak `pos` jika peluangnya lebih dari 0,5, yaitu jika w · x + b > 0.
+</Callout>
+
+## Belajar bobot dari data
+
+Menulis bobot sendiri tidak mungkin untuk kosakata ribuan kata. Kita ingin bobot dipelajari dari data latih. Untuk itu kita butuh dua hal: ukuran seberapa **buruk** tebakan saat ini, dan cara memperbaikinya.
+
+Ukuran keburukan itu disebut **fungsi kerugian** (_loss function_), atau singkatnya loss. Untuk regresi logistik, loss satu contoh adalah **minus log peluang yang diberikan model kepada label yang benar**:
+
+```txt
+loss = −log P(label benar)
+```
+
+Jika model memberi label benar peluang 0,99, loss-nya −log(0,99) ≈ 0,01, hampir nol. Jika model memberi peluang 0,01, loss-nya −log(0,01) ≈ 4,6, besar sekali. Loss ini disebut _cross-entropy loss_.
+
+Cara memperbaikinya adalah **penurunan gradien** (_gradient descent_): untuk setiap contoh latih, geser setiap bobot sedikit ke arah yang mengurangi loss. Untuk regresi logistik, aturan geserannya ternyata sederhana:
+
+```txt
+selisih = P(pos) − y           (y = 1 jika labelnya pos, 0 jika neg)
+w_kata  = w_kata − laju × selisih × hitungan(kata)
+b       = b − laju × selisih
+```
+
+Jika labelnya `pos` (y = 1) tetapi model hanya memberi P(pos) = 0,3, selisihnya −0,7, sehingga bobot setiap kata di ulasan itu **naik**. Jika labelnya `neg` tetapi P(pos) = 0,8, bobotnya **turun**. Kata yang tidak muncul di ulasan itu tidak berubah. **Laju belajar** (_learning rate_) menentukan seberapa besar setiap geseran.
+
+```python run="python"
+import math
+from collections import Counter
+
+latih = [
+    ("barang bagus pengiriman cepat", 1),
+    ("kualitas bagus harga murah", 1),
+    ("penjual ramah barang sesuai pesanan", 1),
+    ("mantap pengiriman cepat sekali", 1),
+    ("barang rusak pengiriman lambat", 0),
+    ("kualitas jelek harga mahal", 0),
+    ("penjual tidak ramah barang tidak sesuai", 0),
+    ("kecewa barang rusak", 0),
+]
+
+def sigmoid(z):
+    return 1 / (1 + math.exp(-z))
+
+bobot = Counter()
+bias = 0.0
+laju = 0.5
+
+for putaran in range(1, 31):
+    total_loss = 0.0
+    for teks, y in latih:
+        x = Counter(teks.split())
+        p = sigmoid(bias + sum(bobot[w] * n for w, n in x.items()))
+        total_loss += -math.log(p if y == 1 else 1 - p)
+        selisih = p - y
+        for w, n in x.items():
+            bobot[w] -= laju * selisih * n
+        bias -= laju * selisih
+    if putaran in (1, 5, 10, 30):
+        print(f"putaran {putaran:2}: loss rata-rata {total_loss / len(latih):.3f}")
+
+for w in ["bagus", "cepat", "rusak", "tidak", "barang", "harga"]:
+    print(f"{w:7} {bobot[w]:6.2f}")
+```
+
+```txt title="Output"
+putaran  1: loss rata-rata 0.744
+putaran  5: loss rata-rata 0.158
+putaran 10: loss rata-rata 0.073
+putaran 30: loss rata-rata 0.024
+bagus     2.54
+cepat     1.96
+rusak    -2.41
+tidak    -2.59
+barang   -0.63
+harga    -0.19
+```
+
+- Satu **epoch** (di kode disebut `putaran`) berarti setiap contoh latih dipakai sekali. Kita mengulang 30 epoch.
+- `Counter()` kosong memberi bobot 0 untuk kata yang belum pernah dilihat, sehingga semua bobot mulai dari 0.
+- Loss turun dari 0,744 menjadi 0,024: tebakan di data latih makin benar dan makin yakin.
+- Bobot yang dipelajari masuk akal: `bagus` dan `cepat` positif, `rusak` dan `tidak` negatif. `barang` sedikit negatif karena muncul lebih sering di ulasan negatif (3 kali) daripada positif (2 kali).
+
+Model yang sama sekarang menebak "pengiriman tidak cepat" sebagai negatif, berbeda dari Naive Bayes. Bobot `tidak` dipelajari cukup besar untuk mengalahkan `cepat`, karena penurunan gradien terus menggeser bobot sampai ulasan "penjual tidak ramah barang tidak sesuai" ditebak benar dengan yakin.
+
+<Callout type="info" title="Penurunan gradien di luar teks">
+  Aturan "geser bobot sedikit ke arah yang mengurangi loss" adalah inti pelatihan hampir semua model pembelajaran mesin, termasuk jaringan saraf. Rumus geserannya berasal dari turunan loss terhadap setiap bobot; untuk regresi logistik, turunan itu kebetulan berbentuk (P(pos) − y) × hitungan(kata).
+</Callout>
+
+## `LogisticRegression` dan `Pipeline`
+
+Di praktik, kita memakai `LogisticRegression` dari scikit-learn. Ia memakai cara pencarian bobot yang lebih cepat dan stabil daripada versi kita, tetapi tujuannya sama: mengurangi loss di data latih.
+
+Karena model selalu didahului `CountVectorizer` atau `TfidfVectorizer`, scikit-learn menyediakan `Pipeline` untuk merangkai keduanya menjadi satu objek. `Pipeline` menerima list pasangan `(nama, langkah)`, dan menjalankannya berurutan:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+uji = ["pengiriman cepat barang bagus sekali", "barang jelek dan rusak", "pengiriman tidak cepat"]
+
+pipa = Pipeline([
+    ("vektor", CountVectorizer()),
+    ("model", LogisticRegression()),
+])
+pipa.fit([teks for teks, _ in latih], [label for _, label in latih])
+
+print("kelas:", list(pipa.classes_))
+for teks, label, p in zip(uji, pipa.predict(uji), pipa.predict_proba(uji)):
+    print(f"{label}  P(pos) = {p[1]:.3f}  | {teks}")
+```
+
+```txt title="Output"
+kelas: ['neg', 'pos']
+pos  P(pos) = 0.786  | pengiriman cepat barang bagus sekali
+neg  P(pos) = 0.254  | barang jelek dan rusak
+pos  P(pos) = 0.540  | pengiriman tidak cepat
+```
+
+- `pipa.fit(teks, label)` menjalankan `fit_transform` di `CountVectorizer`, lalu `fit` di `LogisticRegression` dengan hasilnya.
+- `pipa.predict(uji)` menjalankan `transform` (bukan `fit_transform`) lalu `predict`. Kesalahan memanggil `fit_transform` pada data uji, yang dibahas di materi [Bag of Words](/docs/nlp/bag-of-words#memanggil-fit_transform-pada-data-baru), tidak mungkin terjadi lagi.
+- Pipeline bisa langsung menerima teks mentah, sehingga kode untuk melatih dan menebak menjadi sangat pendek.
+
+Hasilnya berbeda dari versi kita: "pengiriman tidak cepat" kini ditebak `pos` dengan peluang tipis, dan semua peluangnya lebih dekat ke 0,5. Penyebabnya adalah regularisasi, yang dipakai `LogisticRegression` secara bawaan.
+
+## Regularisasi: menahan bobot agar tidak terlalu besar
+
+Di data latih yang kecil, penurunan gradien bisa terus membesarkan bobot sampai setiap contoh latih ditebak dengan peluang hampir 1. Bobot `pesanan` atau `sekali`, yang masing-masing hanya muncul di satu ulasan, ikut membesar walaupun kata itu sebenarnya tidak bermakna positif. Model seperti ini menghafal data latih.
+
+**Regularisasi** (_regularization_) menambahkan hukuman pada loss untuk bobot yang besar, sehingga model hanya memberi bobot besar pada kata yang benar-benar didukung banyak contoh. Di `LogisticRegression`, kekuatannya diatur dengan parameter `C`: **semakin kecil `C`, semakin kuat regularisasinya**. Nilai bawaannya `C=1.0`.
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+teks = [t for t, _ in latih]
+label = [c for _, c in latih]
+uji = ["pengiriman cepat barang bagus sekali", "barang jelek dan rusak"]
+
+for C in [0.1, 1, 10, 100]:
+    pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression(C=C))])
+    pipa.fit(teks, label)
+    bobot = pipa.named_steps["model"].coef_[0]
+    p = pipa.predict_proba(uji)[:, 1]
+    print(f"C={C:<5} bobot terbesar {abs(bobot).max():.2f}   P(pos): {p[0]:.3f}, {p[1]:.3f}")
+```
+
+```txt title="Output"
+C=0.1   bobot terbesar 0.09   P(pos): 0.558, 0.457
+C=1     bobot terbesar 0.56   P(pos): 0.786, 0.254
+C=10    bobot terbesar 1.61   P(pos): 0.964, 0.049
+C=100   bobot terbesar 2.90   P(pos): 0.996, 0.006
+```
+
+- `pipa.named_steps["model"]` mengambil langkah bernama `"model"` dari pipeline. `coef_[0]` berisi bobot setiap kata, dengan urutan yang sama seperti `get_feature_names_out()` di vektorizer.
+- `predict_proba(uji)[:, 1]` mengambil kolom kedua (P(pos)) dari semua baris. Penulisan `[:, 1]` berlaku untuk array NumPy: `:` berarti "semua baris".
+- `C` kecil membuat semua bobot kecil dan semua peluang dekat 0,5. `C` besar membuat model sangat yakin, mirip versi kita yang tanpa regularisasi.
+
+`C` adalah hiperparameter, seperti k di add-k smoothing dan `alpha` di Naive Bayes. Nilai terbaiknya dipilih dengan mengukur di data validasi, bukan di data latih.
+
+## Membaca bobot kata
+
+Bobot regresi logistik mudah dibaca: bobot positif mendorong ke `pos`, bobot negatif ke `neg`, dan besarnya menunjukkan seberapa kuat.
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression(C=10))])
+pipa.fit([t for t, _ in latih], [c for _, c in latih])
+
+kata = pipa.named_steps["vektor"].get_feature_names_out()
+bobot = pipa.named_steps["model"].coef_[0]
+urut = sorted(zip(bobot, kata))
+
+print("Paling negatif:", ", ".join(f"{k} {b:.2f}" for b, k in urut[:3]))
+print("Paling positif:", ", ".join(f"{k} {b:.2f}" for b, k in urut[::-1][:3]))
+```
+
+```txt title="Output"
+Paling negatif: tidak -1.61, rusak -1.51, jelek -1.01
+Paling positif: bagus 1.54, cepat 1.21, pesanan 1.21
+```
+
+`tidak`, `rusak`, `bagus`, dan `cepat` masuk akal. Namun `pesanan` mendapat bobot sebesar `cepat`, padahal hanya muncul di satu ulasan. Dengan `C=10`, regularisasinya lemah, sehingga model memakai kata kebetulan seperti ini untuk menebak data latih dengan benar.
+
+Bandingkan juga dengan daftar kata dari Naive Bayes. Di Naive Bayes, setiap kata dinilai sendiri-sendiri. Di regresi logistik, bobot dicari **bersama-sama**: jika dua kata selalu muncul bersamaan, bobotnya bisa terbagi di antara keduanya, sehingga satu bobot tidak selalu bisa dibaca terpisah dari bobot lain.
+
+## Lebih dari dua kelas: softmax
+
+Untuk kategori berita `ekonomi`, `olahraga`, dan `teknologi`, satu skor tidak cukup. Regresi logistik **multinomial** memberi setiap kelas vektor bobotnya sendiri, sehingga setiap kelas punya skor z sendiri. Skor-skor itu diubah menjadi peluang dengan **softmax**:
+
+```txt
+softmax(z)_i = e^(z_i) / (e^(z_1) + e^(z_2) + ... + e^(z_k))
+```
+
+Setiap skor dipangkatkan dulu (sehingga semuanya positif), lalu dibagi totalnya (sehingga semuanya berjumlah 1). Kelas dengan skor terbesar mendapat peluang terbesar.
+
+```python run="python"
+import math
+
+def softmax(skor):
+    terbesar = max(skor)
+    e = [math.exp(z - terbesar) for z in skor]
+    total = sum(e)
+    return [x / total for x in e]
+
+kelas = ["ekonomi", "olahraga", "teknologi"]
+skor = [2.0, 0.5, -1.0]
+for c, p in zip(kelas, softmax(skor)):
+    print(f"{c:10} {p:.3f}")
+print(f"jumlah     {sum(softmax(skor)):.3f}")
+```
+
+```txt title="Output"
+ekonomi    0.786
+olahraga   0.175
+teknologi  0.039
+jumlah     1.000
+```
+
+Setiap skor dikurangi skor terbesar dulu. Hasil pembagiannya tidak berubah, tetapi `math.exp` tidak akan menerima bilangan yang terlalu besar. Untuk dua kelas, softmax sama dengan sigmoid dari selisih kedua skor.
+
+`LogisticRegression` otomatis memakai softmax jika labelnya lebih dari dua:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+latih = [
+    ("timnas menang di laga perdana", "olahraga"),
+    ("pelatih timnas umumkan pemain", "olahraga"),
+    ("harga beras naik di pasar", "ekonomi"),
+    ("rupiah menguat terhadap dolar", "ekonomi"),
+    ("ponsel baru dirilis bulan depan", "teknologi"),
+    ("aplikasi pembayaran digital populer", "teknologi"),
+]
+uji = ["harga ponsel naik", "timnas kalah di laga tandang"]
+
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression(C=10))])
+pipa.fit([t for t, _ in latih], [c for _, c in latih])
+
+print("kelas:", list(pipa.classes_))
+for teks, p in zip(uji, pipa.predict_proba(uji)):
+    print(" ".join(f"{x:.3f}" for x in p), "|", teks)
+```
+
+```txt title="Output"
+kelas: ['ekonomi', 'olahraga', 'teknologi']
+0.615 0.095 0.290 | harga ponsel naik
+0.112 0.819 0.069 | timnas kalah di laga tandang
+```
+
+Setiap baris berisi tiga peluang yang berjumlah 1, dengan urutan kolom mengikuti `pipa.classes_`.
+
+## Naive Bayes atau regresi logistik?
+
+| | Naive Bayes | Regresi logistik |
+| --- | --- | --- |
+| Cara belajar | Menghitung likelihood setiap kata, sekali jalan | Mencari bobot yang mengurangi loss, berulang kali |
+| Kecepatan melatih | Sangat cepat | Lebih lambat, tetapi tetap cepat untuk teks |
+| Data latih sedikit | Sering lebih baik | Mudah menghafal; butuh regularisasi |
+| Fitur yang saling terkait | Dianggap bebas, buktinya dihitung berulang | Bobot dicari bersama, lebih tahan |
+| Peluang yang dihasilkan | Cenderung terlalu yakin | Biasanya lebih bisa dipercaya |
+| Membaca model | Rasio likelihood setiap kata | Bobot setiap kata |
+
+Di praktik, keduanya adalah titik awal yang baik untuk klasifikasi teks. Coba keduanya, lalu ukur dengan data uji. Cara mengukur yang teliti dibahas di materi berikutnya.
+
+## Kesalahan yang sering terjadi
+
+### `math.exp` meluap untuk skor yang sangat negatif
+
+```python run="python"
+import math
+
+def sigmoid(z):
+    return 1 / (1 + math.exp(-z))                 # ✗ meluap jika z sangat negatif
+
+def sigmoid_aman(z):
+    if z >= 0:
+        return 1 / (1 + math.exp(-z))
+    e = math.exp(z)                                # ✓ z < 0, jadi e kecil
+    return e / (1 + e)
+
+try:
+    print(sigmoid(-1000))
+except OverflowError as e:
+    print("OverflowError:", e)
+print(sigmoid_aman(-1000), sigmoid_aman(1000))
+```
+
+```txt title="Output"
+OverflowError: math range error
+0.0 1.0
+```
+
+Untuk z = −1000, `math.exp(1000)` terlalu besar untuk bilangan pecahan dan menghasilkan `OverflowError`. Skor seperti ini bisa muncul untuk dokumen panjang dengan bobot besar. Hitung `exp` dari bilangan yang **tidak positif** saja, seperti `sigmoid_aman`, atau kurangi skor terbesar dulu seperti di `softmax`.
+
+### Menebak urutan kolom `predict_proba`
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+teks = ["bagus mantap", "bagus cepat", "rusak lambat", "rusak kecewa"]
+label = ["positif", "positif", "negatif", "negatif"]
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression())]).fit(teks, label)
+
+p = pipa.predict_proba(["bagus sekali"])[0]
+print(f"P(positif) = {p[0]:.3f}")                                          # ✗ kolom 0 adalah 'negatif'
+print(f"P(positif) = {p[list(pipa.classes_).index('positif')]:.3f}")       # ✓
+```
+
+```txt title="Output"
+P(positif) = 0.357
+P(positif) = 0.643
+```
+
+Kolom `predict_proba` mengikuti `classes_`, yang **diurutkan** menurut abjad, bukan menurut urutan label pertama kali muncul. Karena `negatif` lebih dulu daripada `positif` di abjad, kolom 0 adalah `negatif`. Selalu cari nomor kolom dari `classes_`.
+
+### Mengambil bobot langsung dari pipeline
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+teks = ["bagus mantap", "bagus cepat", "rusak lambat", "rusak kecewa"]
+label = ["pos", "pos", "neg", "neg"]
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression())]).fit(teks, label)
+
+try:
+    print(pipa.coef_)                                         # ✗ pipeline tidak punya coef_
+except AttributeError:
+    print("AttributeError: 'Pipeline' object has no attribute 'coef_'")
+print(pipa.named_steps["model"].coef_.round(3))               # ✓ ambil dari langkahnya
+```
+
+```txt title="Output"
+AttributeError: 'Pipeline' object has no attribute 'coef_'
+[[ 0.586  0.293 -0.293 -0.293  0.293 -0.586]]
+```
+
+`Pipeline` hanyalah pembungkus; bobotnya disimpan di objek `LogisticRegression` di dalamnya. Ambil langkahnya dengan `named_steps["model"]`, dan pasangkan bobotnya dengan nama kata dari `named_steps["vektor"].get_feature_names_out()`, yang urutannya sama.
+
+## Rangkuman
+
+- Regresi logistik memberi setiap kata sebuah **bobot**. **Skor linear** z = w · x + b adalah jumlah bobot × hitungan kata, ditambah **bias**.
+- **Sigmoid** 1 / (1 + e^(−z)) mengubah skor menjadi P(pos) antara 0 dan 1. Tebak `pos` jika z > 0.
+- Bobot dipelajari dengan **penurunan gradien**: kurangi **loss** −log P(label benar) dengan menggeser setiap bobot sebesar laju × (P(pos) − y) × hitungan(kata).
+- `Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression())])` merangkai fitur dan model; `fit` dan `predict` langsung menerima teks.
+- **Regularisasi** menahan bobot agar tidak terlalu besar. Di `LogisticRegression`, `C` kecil berarti regularisasi kuat.
+- **Softmax** mengubah skor beberapa kelas menjadi peluang yang berjumlah 1; `LogisticRegression` memakainya otomatis untuk lebih dari dua kelas.
+- Hitung `exp` dengan aman, cari kolom `predict_proba` dari `classes_`, dan ambil bobot dari `named_steps`.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini, [Naive Bayes](/docs/nlp/naive-bayes), dan modul-modul sebelumnya. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca, setiap baris data berformat `label teks`, dan `log` berarti logaritma natural.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Hitung sigmoid">
+  Baris pertama berisi `n`, baris kedua berisi `n` skor. Tampilkan sigmoid setiap skor dengan tiga angka di belakang koma, dipisah spasi.
+
+  ```txt title="Contoh input"
+  4
+  -2 0 0.5 4
+  ```
+
+  ```txt title="Contoh output"
+  0.119 0.500 0.622 0.982
+  ```
+
+  <Pembahasan>
+    Langsung pakai rumus 1 / (1 + e^(−z)).
+
+    ```python run="python" input="4\n-2 0 0.5 4"
+    import math
+
+    n = int(input())
+    skor = [float(x) for x in input().split()]
+    print(" ".join(f"{1 / (1 + math.exp(-z)):.3f}" for z in skor))
+    ```
+
+    ```txt title="Output"
+    0.119 0.500 0.622 0.982
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Skor dengan tangan">
+  Sebuah model sentimen punya bias −0,5 dan bobot berikut. Kata lain berbobot 0. Tanpa program, hitung skor z, P(pos), dan tebakan untuk ulasan "enak enak tapi mahal" dan "tidak enak".
+
+  | Kata | Bobot |
+  | --- | --- |
+  | `enak` | 1,5 |
+  | `mahal` | −1,0 |
+  | `tidak` | −2,0 |
+  | `tapi` | −0,2 |
+
+  <Pembahasan>
+    | Ulasan | z | P(pos) = sigmoid(z) | Tebakan |
+    | --- | --- | --- | --- |
+    | enak enak tapi mahal | −0,5 + 1,5 + 1,5 − 0,2 − 1,0 = 1,3 | ≈ 0,786 | pos |
+    | tidak enak | −0,5 − 2,0 + 1,5 = −1,0 | ≈ 0,269 | neg |
+
+    `enak` dihitung dua kali karena muncul dua kali. Bias −0,5 membuat model sedikit condong ke `neg` sebelum melihat kata apa pun.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Skor dari tabel bobot">
+  Baris pertama berisi `n`, lalu `n` baris `kata bobot`, lalu bias, lalu satu ulasan. Tampilkan z dan P(pos) (tiga angka di belakang koma) dan tebakannya.
+
+  ```txt title="Contoh input"
+  3
+  enak 1.5
+  mahal -1.0
+  tidak -2.0
+  -0.5
+  enak tapi mahal
+  ```
+
+  ```txt title="Contoh output"
+  z=0.000 P(pos)=0.500 neg
+  ```
+
+  <Pembahasan>
+    `bobot.get(w, 0.0)` memberi 0 untuk kata yang tidak ada di tabel, seperti `tapi`. Skor tepat 0 menghasilkan P(pos) = 0,5, dan aturan "pos jika z > 0" memilih `neg`.
+
+    ```python run="python" input="3\nenak 1.5\nmahal -1.0\ntidak -2.0\n-0.5\nenak tapi mahal"
+    import math
+
+    n = int(input())
+    bobot = {}
+    for _ in range(n):
+        kata, nilai = input().split()
+        bobot[kata] = float(nilai)
+    bias = float(input())
+
+    z = bias + sum(bobot.get(w, 0.0) for w in input().split())
+    p = 1 / (1 + math.exp(-z))
+    print(f"z={z:.3f} P(pos)={p:.3f} {'pos' if z > 0 else 'neg'}")
+    ```
+
+    ```txt title="Output"
+    z=0.000 P(pos)=0.500 neg
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Satu langkah penurunan gradien">
+  Semua bobot dan bias mulai dari 0. Baca laju belajar, lalu satu baris `label teks` (label `1` atau `0`). Lakukan **satu** langkah penurunan gradien untuk contoh itu, lalu tampilkan bobot setiap kata di teks (urut abjad) dan bias, tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  0.5
+  0 tidak enak tidak
+  ```
+
+  ```txt title="Contoh output"
+  enak -0.250
+  tidak -0.500
+  bias -0.250
+  ```
+
+  <Pembahasan>
+    Semua bobot 0, jadi z = 0 dan P(pos) = 0,5. Labelnya 0, sehingga selisih = 0,5 − 0 = 0,5. Bobot `tidak` berkurang 0,5 × 0,5 × 2 = 0,5 karena muncul dua kali, `enak` berkurang 0,5 × 0,5 × 1 = 0,25, dan bias berkurang 0,25.
+
+    ```python run="python" input="0.5\n0 tidak enak tidak"
+    import math
+    from collections import Counter
+
+    laju = float(input())
+    label, *kata = input().split()
+    y = int(label)
+
+    bobot = Counter()
+    bias = 0.0
+    x = Counter(kata)
+    p = 1 / (1 + math.exp(-(bias + sum(bobot[w] * n for w, n in x.items()))))
+    selisih = p - y
+    for w, n in x.items():
+        bobot[w] -= laju * selisih * n
+    bias -= laju * selisih
+
+    for w in sorted(x):
+        print(w, f"{bobot[w]:.3f}")
+    print("bias", f"{bias:.3f}")
+    ```
+
+    ```txt title="Output"
+    enak -0.250
+    tidak -0.500
+    bias -0.250
+    ```
+
+    Perhatikan bahwa `enak` ikut turun, padahal kata itu biasanya positif. Satu contoh saja tidak cukup; setelah banyak contoh, ulasan positif yang memuat `enak` akan menaikkan bobotnya kembali.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Softmax">
+  Baris pertama berisi nama-nama kelas, baris kedua berisi skor setiap kelas. Tampilkan peluang softmax setiap kelas (tiga angka di belakang koma), lalu kelas tebakan.
+
+  ```txt title="Contoh input"
+  ekonomi olahraga politik teknologi
+  1.0 3.0 1.0 0.0
+  ```
+
+  ```txt title="Contoh output"
+  ekonomi 0.102
+  olahraga 0.757
+  politik 0.102
+  teknologi 0.038
+  Tebakan: olahraga
+  ```
+
+  <Pembahasan>
+    Kurangi skor terbesar dulu, lalu `exp`, lalu bagi dengan total. Selisih skor 2 antara `olahraga` dan `ekonomi` menjadi perbandingan peluang e² ≈ 7,4 kali.
+
+    ```python run="python" input="ekonomi olahraga politik teknologi\n1.0 3.0 1.0 0.0"
+    import math
+
+    kelas = input().split()
+    skor = [float(x) for x in input().split()]
+    terbesar = max(skor)
+    e = [math.exp(z - terbesar) for z in skor]
+    total = sum(e)
+
+    for c, x in zip(kelas, e):
+        print(c, f"{x / total:.3f}")
+    print("Tebakan:", kelas[skor.index(terbesar)])
+    ```
+
+    ```txt title="Output"
+    ekonomi 0.102
+    olahraga 0.757
+    politik 0.102
+    teknologi 0.038
+    Tebakan: olahraga
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Pipeline sentimen">
+  Baris pertama berisi `n`, lalu `n` baris data latih, lalu `m`, lalu `m` ulasan uji. Latih `Pipeline` berisi `CountVectorizer` dan `LogisticRegression(C=10)`, lalu tampilkan tebakan dan P(pos) (tiga angka di belakang koma) untuk setiap ulasan uji.
+
+  ```txt title="Contoh input"
+  6
+  pos makanan enak dan murah
+  pos pelayanan ramah tempat bersih
+  pos enak banget porsi besar
+  neg makanan dingin dan hambar
+  neg pelayanan lama tempat kotor
+  neg mahal tapi porsi kecil
+  3
+  enak dan bersih
+  porsi kecil pelayanan lama
+  tempat ramah tapi mahal
+  ```
+
+  ```txt title="Contoh output"
+  pos 0.919
+  neg 0.117
+  neg 0.363
+  ```
+
+  <Pembahasan>
+    Kolom P(pos) dicari dari `classes_`, bukan ditebak. Ulasan ketiga punya bukti campuran: `ramah` positif, `mahal` dan `tapi` negatif.
+
+    ```python run="python" input="6\npos makanan enak dan murah\npos pelayanan ramah tempat bersih\npos enak banget porsi besar\nneg makanan dingin dan hambar\nneg pelayanan lama tempat kotor\nneg mahal tapi porsi kecil\n3\nenak dan bersih\nporsi kecil pelayanan lama\ntempat ramah tapi mahal"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+
+    n = int(input())
+    data = [input().split(maxsplit=1) for _ in range(n)]
+    m = int(input())
+    uji = [input() for _ in range(m)]
+
+    pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression(C=10))])
+    pipa.fit([t for _, t in data], [c for c, _ in data])
+    kolom_pos = list(pipa.classes_).index("pos")
+
+    for tebakan, p in zip(pipa.predict(uji), pipa.predict_proba(uji)):
+        print(tebakan, f"{p[kolom_pos]:.3f}")
+    ```
+
+    ```txt title="Output"
+    pos 0.919
+    neg 0.117
+    neg 0.363
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Bobot teratas">
+  Pakai format input data latih seperti soal 6 (tanpa data uji). Latih `CountVectorizer` + `LogisticRegression(C=10)`, lalu tampilkan dua kata dengan bobot paling positif dan dua kata dengan bobot paling negatif, beserta bobotnya (dua angka di belakang koma). Jika bobotnya sama, urutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  6
+  pos makanan enak dan murah
+  pos pelayanan ramah tempat bersih
+  pos enak banget porsi besar
+  neg makanan dingin dan hambar
+  neg pelayanan lama tempat kotor
+  neg mahal tapi porsi kecil
+  ```
+
+  ```txt title="Contoh output"
+  Positif: enak 1.62, bersih 1.10
+  Negatif: kotor -1.03, lama -1.03
+  ```
+
+  <Pembahasan>
+    Bobot dan nama kata diambil dari langkah-langkah pipeline. Bobot dibulatkan sebelum diurutkan supaya selisih yang sangat kecil tidak mengacak urutan kata yang bobotnya sama.
+
+    ```python run="python" input="6\npos makanan enak dan murah\npos pelayanan ramah tempat bersih\npos enak banget porsi besar\nneg makanan dingin dan hambar\nneg pelayanan lama tempat kotor\nneg mahal tapi porsi kecil"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+
+    n = int(input())
+    data = [input().split(maxsplit=1) for _ in range(n)]
+
+    pipa = Pipeline([("vektor", CountVectorizer()), ("model", LogisticRegression(C=10))])
+    pipa.fit([t for _, t in data], [c for c, _ in data])
+
+    kata = pipa.named_steps["vektor"].get_feature_names_out()
+    bobot = pipa.named_steps["model"].coef_[0]
+    pasangan = [(round(float(b), 3), k) for b, k in zip(bobot, kata)]
+    positif = sorted(pasangan, key=lambda p: (-p[0], p[1]))[:2]
+    negatif = sorted(pasangan, key=lambda p: (p[0], p[1]))[:2]
+
+    print("Positif:", ", ".join(f"{k} {b:.2f}" for b, k in positif))
+    print("Negatif:", ", ".join(f"{k} {b:.2f}" for b, k in negatif))
+    ```
+
+    ```txt title="Output"
+    Positif: enak 1.62, bersih 1.10
+    Negatif: kotor -1.03, lama -1.03
+    ```
+
+    Untuk dua kelas, `coef_` hanya berisi satu baris bobot, dan bobot positif berarti condong ke kelas **kedua** di `classes_` (di sini `pos`).
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Melatih regresi logistik sendiri">
+  Baris pertama berisi `n`, lalu `n` baris data latih berlabel `1`/`0`, lalu laju belajar dan banyak putaran, lalu satu ulasan uji. Latih regresi logistik dengan penurunan gradien seperti di materi (bobot dan bias mulai dari 0, contoh dipakai sesuai urutan input). Tampilkan loss rata-rata setelah setiap putaran, lalu P(pos) ulasan uji, semuanya tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  4
+  1 enak murah
+  1 enak sekali
+  0 mahal hambar
+  0 tidak enak
+  0.5 3
+  enak murah sekali
+  ```
+
+  ```txt title="Contoh output"
+  putaran 1: 0.781
+  putaran 2: 0.596
+  putaran 3: 0.471
+  P(pos) = 0.780
+  ```
+
+  <Pembahasan>
+    Loss setiap contoh dihitung **sebelum** bobot digeser untuk contoh itu, sama seperti di materi. Loss terus turun dari putaran ke putaran.
+
+    ```python run="python" input="4\n1 enak murah\n1 enak sekali\n0 mahal hambar\n0 tidak enak\n0.5 3\nenak murah sekali"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    latih = []
+    for _ in range(n):
+        label, *kata = input().split()
+        latih.append((Counter(kata), int(label)))
+    laju, putaran = input().split()
+    laju, putaran = float(laju), int(putaran)
+
+    def sigmoid(z):
+        return 1 / (1 + math.exp(-z))
+
+    bobot = Counter()
+    bias = 0.0
+    for nomor in range(1, putaran + 1):
+        total_loss = 0.0
+        for x, y in latih:
+            p = sigmoid(bias + sum(bobot[w] * c for w, c in x.items()))
+            total_loss += -math.log(p if y == 1 else 1 - p)
+            for w, c in x.items():
+                bobot[w] -= laju * (p - y) * c
+            bias -= laju * (p - y)
+        print(f"putaran {nomor}: {total_loss / n:.3f}")
+
+    x = Counter(input().split())
+    print(f"P(pos) = {sigmoid(bias + sum(bobot[w] * c for w, c in x.items())):.3f}")
+    ```
+
+    ```txt title="Output"
+    putaran 1: 0.781
+    putaran 2: 0.596
+    putaran 3: 0.471
+    P(pos) = 0.780
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Naive Bayes melawan regresi logistik">
+  Baris pertama berisi `n`, lalu `n` baris data latih, lalu `m`, lalu `m` baris data uji berlabel. Latih dua pipeline dengan `CountVectorizer`: satu dengan `MultinomialNB()`, satu dengan `LogisticRegression(C=10)`. Tampilkan tebakan keduanya untuk setiap ulasan uji, lalu akurasi keduanya (persen, satu angka di belakang koma).
+
+  ```txt title="Contoh input"
+  6
+  pos barang bagus pengiriman cepat
+  pos harga murah kualitas bagus
+  pos penjual ramah dan sopan
+  neg barang rusak pengiriman lama
+  neg kualitas jelek harga mahal
+  neg barang tidak sampai
+  4
+  pos pengiriman cepat sekali
+  neg barang jelek dan rusak
+  neg pengiriman tidak cepat
+  pos harga murah penjual ramah
+  ```
+
+  ```txt title="Contoh output"
+  pos pos | pengiriman cepat sekali
+  neg neg | barang jelek dan rusak
+  neg pos | pengiriman tidak cepat
+  pos pos | harga murah penjual ramah
+  NB 100.0%, LR 75.0%
+  ```
+
+  <Pembahasan>
+    `Pipeline` bekerja sama untuk model apa pun, sehingga cukup mengganti langkah `"model"`. Di data ini, Naive Bayes justru lebih baik: regresi logistik menebak "pengiriman tidak cepat" sebagai `pos`, karena `tidak` hanya muncul di satu ulasan latih dan bobotnya kalah dari `pengiriman` dan `cepat`. Dengan data latih sekecil ini, Naive Bayes sering lebih tahan, seperti di tabel perbandingan di materi. Tidak ada model yang selalu menang; ukur keduanya di data uji.
+
+    ```python run="python" input="6\npos barang bagus pengiriman cepat\npos harga murah kualitas bagus\npos penjual ramah dan sopan\nneg barang rusak pengiriman lama\nneg kualitas jelek harga mahal\nneg barang tidak sampai\n4\npos pengiriman cepat sekali\nneg barang jelek dan rusak\nneg pengiriman tidak cepat\npos harga murah penjual ramah"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.naive_bayes import MultinomialNB
+    from sklearn.pipeline import Pipeline
+
+    def baca(banyak):
+        data = [input().split(maxsplit=1) for _ in range(banyak)]
+        return [t for _, t in data], [c for c, _ in data]
+
+    teks_latih, y_latih = baca(int(input()))
+    teks_uji, y_uji = baca(int(input()))
+
+    hasil = {}
+    for nama, model in [("NB", MultinomialNB()), ("LR", LogisticRegression(C=10))]:
+        pipa = Pipeline([("vektor", CountVectorizer()), ("model", model)])
+        hasil[nama] = pipa.fit(teks_latih, y_latih).predict(teks_uji)
+
+    for nb, lr, teks in zip(hasil["NB"], hasil["LR"], teks_uji):
+        print(nb, lr, "|", teks)
+    akurasi = {nama: sum(t == y for t, y in zip(tebakan, y_uji)) / len(y_uji) * 100 for nama, tebakan in hasil.items()}
+    print(f"NB {akurasi['NB']:.1f}%, LR {akurasi['LR']:.1f}%")
+    ```
+
+    ```txt title="Output"
+    pos pos | pengiriman cepat sekali
+    neg neg | barang jelek dan rusak
+    neg pos | pengiriman tidak cepat
+    pos pos | harga murah penjual ramah
+    NB 100.0%, LR 75.0%
+    ```
+
+    `pipa.fit(...)` mengembalikan pipeline itu sendiri, sehingga `.predict(...)` bisa langsung disambung.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Bigram untuk negasi">
+  Ulasan "tidak bagus" dan "bagus" berbagi kata `bagus`. Dengan fitur bigram, `tidak bagus` menjadi kolom tersendiri. Baris pertama berisi `n`, lalu `n` baris data latih, lalu `m`, lalu `m` ulasan uji. Latih dua pipeline `CountVectorizer` + `LogisticRegression(C=10)`: satu dengan unigram saja, satu dengan `ngram_range=(1, 2)`. Tampilkan P(pos) keduanya (tiga angka di belakang koma) untuk setiap ulasan uji.
+
+  ```txt title="Contoh input"
+  6
+  pos barang bagus
+  pos kualitas bagus sekali
+  pos tidak mengecewakan
+  neg barang tidak bagus
+  neg kualitas tidak bagus
+  neg mengecewakan sekali
+  2
+  tidak bagus
+  bagus tidak mengecewakan
+  ```
+
+  ```txt title="Contoh output"
+  unigram 0.380 bigram 0.202 | tidak bagus
+  unigram 0.404 bigram 0.868 | bagus tidak mengecewakan
+  ```
+
+  <Petunjuk>
+    `CountVectorizer(ngram_range=(1, 2))` membuat kolom untuk setiap kata dan setiap pasangan kata berdampingan, seperti di materi Bag of Words.
+  </Petunjuk>
+
+  <Pembahasan>
+    Bigram memberi model kolom tersendiri untuk `tidak bagus` dan `tidak mengecewakan`, sehingga ia bisa membedakan "tidak" yang membalik kata positif dari "tidak" yang membalik kata negatif.
+
+    ```python run="python" input="6\npos barang bagus\npos kualitas bagus sekali\npos tidak mengecewakan\nneg barang tidak bagus\nneg kualitas tidak bagus\nneg mengecewakan sekali\n2\ntidak bagus\nbagus tidak mengecewakan"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+
+    n = int(input())
+    data = [input().split(maxsplit=1) for _ in range(n)]
+    m = int(input())
+    uji = [input() for _ in range(m)]
+
+    peluang = {}
+    for nama, rentang in [("unigram", (1, 1)), ("bigram", (1, 2))]:
+        pipa = Pipeline([
+            ("vektor", CountVectorizer(ngram_range=rentang)),
+            ("model", LogisticRegression(C=10)),
+        ])
+        pipa.fit([t for _, t in data], [c for c, _ in data])
+        kolom = list(pipa.classes_).index("pos")
+        peluang[nama] = pipa.predict_proba(uji)[:, kolom]
+
+    for i, teks in enumerate(uji):
+        print(f"unigram {peluang['unigram'][i]:.3f} bigram {peluang['bigram'][i]:.3f} | {teks}")
+    ```
+
+    ```txt title="Output"
+    unigram 0.380 bigram 0.202 | tidak bagus
+    unigram 0.404 bigram 0.868 | bagus tidak mengecewakan
+    ```
+
+    Cara lain menangani negasi, tanpa memperbesar kosakata sebanyak bigram, dibahas di materi berikutnya.
+  </Pembahasan>
+</Soal>
