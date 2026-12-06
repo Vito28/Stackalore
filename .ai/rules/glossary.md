@@ -71,6 +71,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | hukum De Morgan | De Morgan's laws |
 | tabel trace | trace table |
 | kasus tepi | edge case |
+| ruang lingkup | scope |
 | nilai kebenaran (dari nilai yang bukan `bool`) | truthiness |
 
 ## Struktur data dan algoritma

@@ -49,6 +49,35 @@ print("Program selesai")
 
 Jika `nilai` bernilai 75, output-nya "Lulus" lalu "Program selesai". Jika 40, hanya "Program selesai".
 
+### Kondisi yang bukan perbandingan
+
+Kondisi `if` tidak harus berupa perbandingan. Seperti dibahas di [Operator Perbandingan & Logika](/docs/cpp/operator-perbandingan-dan-logika#angka-sebagai-nilai-kebenaran), angka 0 dianggap `false` dan angka lain dianggap `true`. Di Python, teks kosong juga dianggap `false`.
+
+```cpp tab="C++"
+int stok = 3;
+
+if (stok) {                  // sama dengan if (stok != 0)
+    cout << "Tersedia" << endl;
+}
+```
+
+```python tab="Python"
+stok = 3
+
+if stok:                     # sama dengan if stok != 0:
+    print("Tersedia")
+
+nama = input()
+if not nama:                 # teks kosong dianggap salah
+    print("Nama belum diisi")
+```
+
+Bentuk singkat ini sering ditemui di kode orang lain dan kode buatan AI, jadi kamu perlu bisa membacanya. Saat menulis sendiri, `if (stok != 0)` lebih jelas maksudnya.
+
+<Callout type="warning" title="Hati-hati dengan == pada bilangan pecahan">
+  `if (0.1 + 0.2 == 0.3)` bernilai salah, karena `double` menyimpan pendekatan yang sedikit meleset. Untuk hasil hitungan pecahan, bandingkan selisihnya: `if (fabs(a - b) < 1e-9)`. Penjelasan dan contohnya ada di [Ketelitian Bilangan Pecahan](/docs/cpp/pendalaman/bilangan-pecahan).
+</Callout>
+
 ## `if` dan `else`
 
 `else` menangani jalur sebaliknya, yaitu saat kondisi bernilai `false`. Tepat **satu** dari dua blok pasti dijalankan.
@@ -162,6 +191,46 @@ else:
 
 Jika cukup satu pesan "Lulus"/"Tidak lulus", gabungkan saja kondisinya dengan `&&` (`and`): `if (nilai >= 60 && kehadiran >= 75)`. Percabangan bersarang yang terlalu dalam membuat kode sulit dibaca.
 
+## Variabel di dalam blok
+
+Di contoh huruf mutu, `char mutu;` sengaja dibuat **sebelum** `if`. Kenapa tidak langsung dibuat di dalam setiap cabang?
+
+```cpp tab="C++"
+if (nilai >= 60) {
+    string status = "Lulus";
+} else {
+    string status = "Tidak lulus";
+}
+cout << status << endl;      // ✗ error: 'status' was not declared in this scope
+```
+
+```python tab="Python"
+if nilai >= 60:
+    status = "Lulus"
+else:
+    status = "Tidak lulus"
+print(status)                # boleh di Python
+```
+
+Di C++, variabel yang dibuat di dalam kurung kurawal `{ }` hanya hidup sampai `}` penutupnya. Wilayah tempat sebuah variabel bisa dipakai disebut **ruang lingkup** (_scope_). Kedua `status` di atas adalah dua variabel berbeda, dan keduanya sudah hilang saat `cout` dijalankan. Perbaikannya, buat variabelnya **sebelum** `if`, lalu isi di dalam cabang:
+
+```cpp
+string status;               // dibuat di luar, jadi tetap hidup setelah if
+if (nilai >= 60) {
+    status = "Lulus";
+} else {
+    status = "Tidak lulus";
+}
+cout << status << endl;      // ✓
+```
+
+Python tidak membuat ruang lingkup baru untuk `if`, jadi variabel yang dibuat di dalam cabang tetap bisa dipakai sesudahnya. Namun jika **tidak ada** cabang yang mengisinya, misalnya `else` tidak ditulis dan nilainya 40, Python baru protes saat `print(status)` dijalankan, dengan `NameError`.
+
+| | C++ | Python |
+| --- | --- | --- |
+| Variabel dibuat di dalam blok `if` | Hilang setelah `}` | Tetap ada setelah blok |
+| Cara aman | Buat variabel sebelum `if` | Pastikan setiap cabang mengisinya |
+
 ## `switch`: memilih berdasarkan nilai yang pasti
 
 Jika pilihannya berupa **nilai-nilai tertentu** (bukan rentang), C++ menyediakan `switch`. Cocok untuk menu:
@@ -203,6 +272,7 @@ match pilihan:          # match tersedia sejak Python 3.10
 - `case` menandai setiap nilai yang mungkin. `default` (Python: `case _`) menangani nilai lainnya.
 - `switch` di C++ hanya bisa memeriksa tipe bilangan bulat seperti `int`, `long long`, dan `char`. Untuk `string`, `double`, atau rentang seperti `nilai >= 85`, gunakan `if`.
 - Nilai setiap `case` harus **konstanta** yang sudah pasti saat kompilasi, misalnya `1` atau `'a'`. Jika `batas` adalah variabel `int` biasa, `case batas:` ditolak compiler.
+- Jika sebuah `case` membuat variabel baru, bungkus isinya dengan kurung kurawal: `case 1: { int bonus = 10; ... break; }`. Tanpa kurung, variabel itu masih "terlihat" di `case` berikutnya tanpa pernah diberi nilai, dan compiler menolaknya dengan pesan `jump to case label`.
 
 <Callout type="warning" title="Nama variabel setelah case di match tidak membandingkan">
   Di Python, `case batas:` tidak membandingkan `pilihan` dengan isi variabel `batas`. Nama biasa setelah `case` menangkap nilai apa pun dan menyimpannya ke `batas`, jadi Python menolaknya dengan `SyntaxError` jika masih ada `case` lain di bawahnya. Untuk membandingkan dengan isi variabel, pakai `if pilihan == batas:`.
@@ -331,6 +401,26 @@ Selamat!
 
 Biasakan **selalu** memakai kurung kurawal, bahkan untuk satu baris. Di Python masalah ini tidak terjadi karena indentasi memang menentukan blok.
 
+### `else` menempel ke `if` terdekat
+
+Tanpa kurung kurawal, percabangan bersarang bisa menipu mata. Programmer ini ingin `else` menangani nilai yang kurang:
+
+```cpp
+int nilai = 70, kehadiran = 50;
+
+if (nilai >= 60)
+    if (kehadiran >= 75)
+        cout << "Lulus" << endl;
+else                                          // ✗ milik if (kehadiran >= 75)
+    cout << "Tidak lulus: nilai kurang" << endl;
+```
+
+```txt title="Output"
+Tidak lulus: nilai kurang
+```
+
+Nilainya 70, tetapi pesannya "nilai kurang". Compiler selalu memasangkan `else` dengan `if` **terdekat** yang belum punya `else`, yaitu `if (kehadiran >= 75)`, tidak peduli indentasinya. Masalah ini dikenal sebagai _dangling else_. Perbaikannya, beri kurung kurawal sehingga pasangannya jelas, seperti contoh di [percabangan bersarang](#percabangan-bersarang). Dengan `-Wall`, g++ memperingatkan `suggest explicit braces to avoid ambiguous 'else'`.
+
 ### Titik koma setelah kondisi
 
 ```cpp
@@ -367,7 +457,7 @@ x sama dengan 5
 Perbaikannya, pakai `==` untuk membandingkan: `if (x == 5)`. Di Python, `if x = 5:` langsung ditolak sebagai syntax error. Pembahasan lengkapnya ada di [Operator Perbandingan](/docs/cpp/operator-perbandingan-dan-logika#jebakan-sama-dengan).
 
 <Callout title="Biarkan compiler membantu">
-  Ketiga kesalahan di atas bisa dideteksi otomatis jika program dikompilasi dengan opsi peringatan `-Wall -Wextra`. Caranya dibahas di materi [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#peringatan-compiler).
+  Keempat kesalahan di atas bisa dideteksi otomatis jika program dikompilasi dengan opsi peringatan `-Wall -Wextra`. Caranya dibahas di materi [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#peringatan-compiler).
 </Callout>
 
 ## Rangkuman
@@ -375,7 +465,8 @@ Perbaikannya, pakai `==` untuk membandingkan: `if (x == 5)`. Di Python, `if x = 
 - `if` menjalankan blok hanya jika kondisinya `true`. `else` menangani kebalikannya.
 - `else if` (Python: `elif`) memeriksa kondisi dari atas ke bawah dan berhenti di kondisi pertama yang benar. **Urutan penting.**
 - `switch` (Python: `match`) cocok untuk memilih berdasarkan nilai pasti. Di C++, setiap `case` perlu `break`.
-- Selalu pakai kurung kurawal, jangan beri titik koma setelah `if (...)`, dan bedakan `=` dengan `==`.
+- Di C++, variabel yang dibuat di dalam blok `{ }` hilang setelah `}`. Buat variabel sebelum `if` jika nilainya dipakai sesudahnya.
+- Selalu pakai kurung kurawal, jangan beri titik koma setelah `if (...)`, dan bedakan `=` dengan `==`. Tanpa kurung kurawal, `else` menempel ke `if` terdekat.
 - Operator ternary memilih antara dua nilai secara ringkas.
 
 ## Latihan
