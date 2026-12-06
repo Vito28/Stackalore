@@ -163,6 +163,12 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | asosiatif kiri | left-associative |
 | node bayangan | dummy head |
 | pohon ekspresi | expression tree |
+| union-find (tetap Inggris, ditulis biasa) | union-find / disjoint set union |
+| himpunan saling lepas | disjoint sets |
+| wakil (union-find) | representative |
+| gabung berdasarkan ukuran / peringkat | union by size / rank |
+| kompresi jalur | path compression |
+| pohon merentang / pohon merentang minimum | spanning tree / minimum spanning tree (MST) |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

@@ -439,6 +439,12 @@ print(komponen)
 
 Simpul 1 memulai komponen pertama dan DFS-nya menandai 1 sampai 5. Simpul 2 sampai 5 dilewati karena sudah ditandai. Simpul 6 belum ditandai, jadi ia memulai komponen kedua.
 
+DFS ini menghitung komponen untuk graph yang sudah lengkap. Jika sisi terus ditambahkan dan pertanyaan "apakah a dan b terhubung?" datang di sela-selanya, menjalankan DFS ulang setiap kali terlalu lambat. Untuk keadaan itu ada struktur data khusus.
+
+<DeepDive href="/docs/cpp/pendalaman/union-find" title="Union-find">
+  Menggabung grup dan memeriksa "satu grup atau bukan" hampir seketika, dengan gabung berdasarkan ukuran dan kompresi jalur.
+</DeepDive>
+
 ### Mencatat jalannya dengan array induk
 
 `visited` hanya menjawab "bisa atau tidak". Untuk mengetahui **jalannya**, catat dari simpul mana setiap simpul pertama kali ditemukan. Catatan ini disebut **induk** (_parent_). Di sinilah variasi "periksa sebelum memanggil" berguna, karena di titik itu kita tahu `v` ditemukan dari `u`.

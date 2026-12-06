@@ -1,0 +1,270 @@
+---
+title: Union-Find
+description: Struktur data untuk mengelompokkan elemen yang terus digabung, dengan gabung berdasarkan ukuran dan kompresi jalur, untuk menjawab "apakah a dan b satu grup?" hampir seketika.
+sumber:
+  - ref: erickson-notes
+    judul: "Lecture 11: Disjoint Sets (11.1 Reversed Trees, 11.3 Path Compression, 11.6 The Ackermann Function and its Inverse)"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/notes/11-unionfind.pdf
+  - ref: erickson
+    judul: "Chapter 7: Minimum Spanning Trees (7.5 Kruskal's Algorithm)"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/book/07-mst.pdf
+---
+
+<BackToLesson href="/docs/cpp/dfs" label="DFS" />
+
+Di materi [DFS](/docs/cpp/dfs#menghitung-komponen-terhubung), komponen terhubung dihitung sekali untuk graph yang sudah lengkap. Sekarang bayangkan graph-nya terus bertambah. Sebuah grup obrolan kelas dimulai dengan setiap mahasiswa sendirian. Lalu datang perintah satu per satu: "budi dan dina sekarang berteman", lalu "apakah citra dan eko satu lingkaran pertemanan?", lalu pertemanan baru lagi, dan seterusnya.
+
+Menjalankan DFS ulang untuk setiap pertanyaan butuh O(n + m) setiap kali. Dengan 100.000 mahasiswa dan 100.000 perintah, itu sekitar 10¹⁰ langkah. Struktur data di halaman ini menjawab setiap perintah hampir seketika.
+
+## Dua operasi
+
+Kita menyimpan kumpulan **himpunan saling lepas** (_disjoint sets_): setiap elemen berada di tepat satu grup, dan tidak ada dua grup yang berbagi elemen. Hanya dua operasi yang dibutuhkan:
+
+| Operasi | Arti |
+| --- | --- |
+| `cari(x)` | Kembalikan **wakil** (_representative_) grup tempat `x` berada |
+| `gabung(a, b)` | Leburkan grup `a` dan grup `b` menjadi satu |
+
+Setiap grup punya tepat satu wakil. Jadi `a` dan `b` satu grup **jika dan hanya jika** `cari(a) == cari(b)`. Karena kedua operasi itu, struktur ini biasa disebut **union-find**.
+
+## Setiap grup adalah sebuah tree
+
+Simpan setiap grup sebagai [tree](/docs/cpp/tree) yang panahnya mengarah **ke atas**: setiap elemen hanya mencatat induknya di array `induk`. Root tree adalah wakil grupnya, dan root menunjuk ke dirinya sendiri.
+
+```txt
+induk:  1 → 1   2 → 1   3 → 1   4 → 3   5 → 5   6 → 6
+
+   1          5     6
+  / \
+ 2   3
+     |
+     4
+```
+
+Di sini ada tiga grup: `{1, 2, 3, 4}` dengan wakil 1, `{5}`, dan `{6}`.
+
+- **`cari(x)`**: ikuti `induk` dari `x` sampai bertemu elemen yang induknya dirinya sendiri. `cari(4)` berjalan 4 → 3 → 1.
+- **`gabung(a, b)`**: cari wakil kedua grup, lalu jadikan salah satu wakil sebagai induk wakil yang lain. Hanya **satu** isi array yang berubah.
+
+Awalnya setiap elemen adalah grupnya sendiri: `induk[i] = i`.
+
+## Gabung berdasarkan ukuran
+
+Jika wakil mana pun dipasang di bawah wakil mana pun, tree bisa menjadi rantai panjang. Menggabungkan `1` dengan `2`, lalu `2` dengan `3`, dan seterusnya sambil selalu memasang grup lama di bawah elemen baru menghasilkan rantai setinggi `n - 1`, dan `cari` menjadi O(n). Masalahnya sama dengan [BST miring](/docs/cpp/binary-search-tree#bentuk-tree-bergantung-pada-urutan-sisip).
+
+Perbaikannya: catat ukuran setiap grup, dan selalu pasang grup yang **lebih kecil** di bawah wakil grup yang **lebih besar**. Cara ini disebut **gabung berdasarkan ukuran** (_union by size_).
+
+Kenapa ini menjaga tree tetap pendek? Sebuah elemen hanya bertambah dalam satu level saat grupnya dipasang di bawah grup lain yang paling sedikit sama besar. Setiap kali itu terjadi, ukuran grupnya paling sedikit **dua kali lipat**. Ukuran grup tidak bisa melebihi `n`, jadi hal itu terjadi paling banyak log₂ n kali. Tinggi setiap tree paling banyak log₂ n, dan `cari` menjadi O(log n).
+
+Variasi yang sering kamu temui adalah **gabung berdasarkan peringkat** (_union by rank_): yang dicatat bukan ukuran, melainkan perkiraan tinggi tree. Hasilnya sama baiknya.
+
+## Kompresi jalur
+
+Ada satu perbaikan lagi yang sangat murah. Saat `cari(x)` berjalan ke atas sampai root, kita sudah tahu wakilnya. Jadi sekalian ubah `induk` setiap elemen yang dilewati agar langsung menunjuk ke root. Lain kali, elemen-elemen itu hanya butuh satu langkah. Teknik ini disebut **kompresi jalur** (_path compression_).
+
+```txt
+sebelum cari(4):        sesudah cari(4):
+
+     1                       1
+    / \                    / | \
+   2   3                  2  3  4
+       |
+       4
+```
+
+Ditulis secara rekursif, kompresi jalur hanya satu baris tambahan:
+
+```cpp tab="C++"
+int cari(int x) {
+    if (induk[x] == x) {
+        return x;                              // x adalah wakil grupnya
+    }
+    induk[x] = cari(induk[x]);                 // kompresi jalur
+    return induk[x];
+}
+```
+
+```python tab="Python"
+def cari(x):
+    if induk[x] == x:
+        return x                               # x adalah wakil grupnya
+    induk[x] = cari(induk[x])                  # kompresi jalur
+    return induk[x]
+```
+
+Dengan gabung berdasarkan ukuran **dan** kompresi jalur, rata-rata biaya setiap operasi tumbuh jauh lebih lambat dari log n. Biayanya sebanding dengan sebuah fungsi yang nilainya tidak lebih dari 4 untuk `n` berapa pun yang bisa muat di komputer, jadi dalam praktik setiap operasi bisa dianggap konstan. Buktinya cukup rumit dan ada di catatan kuliah Erickson tentang _disjoint sets_.
+
+Karena gabung berdasarkan ukuran menjaga tinggi tree paling banyak log₂ n, rekursi di `cari` paling dalam sekitar 17 pemanggilan untuk 100.000 elemen. Aman, bahkan di Python.
+
+## Program lengkap
+
+Input: `n` mahasiswa bernomor 1 sampai `n` dan `q` perintah. Perintah `GABUNG a b` berarti `a` dan `b` sekarang berteman. Perintah `CEK a b` bertanya apakah keduanya berada di lingkaran pertemanan yang sama. Di akhir, program mencetak banyak lingkaran pertemanan.
+
+```cpp tab="C++" input="6 7\nGABUNG 1 2\nGABUNG 3 4\nCEK 1 3\nGABUNG 2 4\nCEK 1 3\nGABUNG 1 4\nCEK 5 6"
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+vector<int> induk, ukuran;
+
+int cari(int x) {
+    if (induk[x] == x) {
+        return x;                              // x adalah wakil grupnya
+    }
+    induk[x] = cari(induk[x]);                 // kompresi jalur
+    return induk[x];
+}
+
+bool gabung(int a, int b) {
+    int ra = cari(a);
+    int rb = cari(b);
+    if (ra == rb) {
+        return false;                          // sudah satu grup
+    }
+    if (ukuran[ra] < ukuran[rb]) {
+        swap(ra, rb);                          // ra selalu grup yang lebih besar
+    }
+    induk[rb] = ra;                            // grup kecil bergabung ke grup besar
+    ukuran[ra] += ukuran[rb];
+    return true;
+}
+
+int main() {
+    int n, q;
+    cin >> n >> q;
+    induk.resize(n + 1);
+    ukuran.assign(n + 1, 1);
+    for (int i = 1; i <= n; i++) {
+        induk[i] = i;                          // awalnya setiap orang grup sendiri
+    }
+
+    int banyakGrup = n;
+    for (int i = 0; i < q; i++) {
+        string perintah;
+        int a, b;
+        cin >> perintah >> a >> b;
+        if (perintah == "GABUNG") {
+            if (gabung(a, b)) {
+                banyakGrup--;                  // dua grup menjadi satu
+            }
+        } else {
+            cout << (cari(a) == cari(b) ? "ya" : "tidak") << endl;
+        }
+    }
+    cout << "Banyak grup: " << banyakGrup << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def cari(x):
+    if induk[x] == x:
+        return x                               # x adalah wakil grupnya
+    induk[x] = cari(induk[x])                  # kompresi jalur
+    return induk[x]
+
+
+def gabung(a, b):
+    ra = cari(a)
+    rb = cari(b)
+    if ra == rb:
+        return False                           # sudah satu grup
+    if ukuran[ra] < ukuran[rb]:
+        ra, rb = rb, ra                        # ra selalu grup yang lebih besar
+    induk[rb] = ra                             # grup kecil bergabung ke grup besar
+    ukuran[ra] += ukuran[rb]
+    return True
+
+
+n, q = map(int, input().split())
+induk = list(range(n + 1))                     # awalnya setiap orang grup sendiri
+ukuran = [1] * (n + 1)
+
+banyak_grup = n
+for _ in range(q):
+    perintah, a, b = input().split()
+    a, b = int(a), int(b)
+    if perintah == "GABUNG":
+        if gabung(a, b):
+            banyak_grup -= 1                   # dua grup menjadi satu
+    else:
+        print("ya" if cari(a) == cari(b) else "tidak")
+print("Banyak grup:", banyak_grup)
+```
+
+```txt title="Output"
+tidak
+ya
+tidak
+Banyak grup: 3
+```
+
+`induk` dan `ukuran` dibuat global agar kedua fungsi bisa memakainya tanpa parameter tambahan. Isi `induk[0]` dan `ukuran[0]` tidak dipakai, karena mahasiswa bernomor mulai dari 1.
+
+## Jejak langkah demi langkah
+
+| Perintah | Yang terjadi | `induk[1..6]` | Grup |
+| --- | --- | --- | --- |
+| awal | | 1 2 3 4 5 6 | {1} {2} {3} {4} {5} {6} |
+| GABUNG 1 2 | ukuran sama, 2 dipasang di bawah 1 | 1 **1** 3 4 5 6 | {1, 2} {3} {4} {5} {6} |
+| GABUNG 3 4 | 4 dipasang di bawah 3 | 1 1 3 **3** 5 6 | {1, 2} {3, 4} {5} {6} |
+| CEK 1 3 | `cari(1) = 1`, `cari(3) = 3`, berbeda: **tidak** | 1 1 3 3 5 6 | |
+| GABUNG 2 4 | `cari(2) = 1`, `cari(4) = 3`; ukuran sama-sama 2, wakil 3 dipasang di bawah 1 | 1 1 **1** 3 5 6 | {1, 2, 3, 4} {5} {6} |
+| CEK 1 3 | `cari(3)`: 3 → 1, sama: **ya** | 1 1 1 3 5 6 | |
+| GABUNG 1 4 | `cari(4)`: 4 → 3 → 1, dan kompresi jalur membuat `induk[4] = 1`. Wakilnya sama, tidak ada yang digabung | 1 1 1 **1** 5 6 | |
+| CEK 5 6 | `cari(5) = 5`, `cari(6) = 6`: **tidak** | 1 1 1 1 5 6 | |
+
+Perhatikan baris `GABUNG 1 4`. Gabungnya tidak terjadi, tetapi kompresi jalur tetap memendekkan tree: setelah itu, setiap elemen grup pertama menunjuk langsung ke wakilnya.
+
+## Mendeteksi siklus saat menambah sisi
+
+`gabung` mengembalikan `false` jika `a` dan `b` sudah satu grup. Pada graph tak berarah, itu berarti sisi `a – b` **menutup siklus**: sudah ada jalur dari `a` ke `b`, dan sisi baru ini membuat jalan kedua. Pemeriksaan ini hampir seketika, tanpa DFS.
+
+Sifat ini adalah inti algoritma Kruskal untuk mencari jaringan termurah yang menghubungkan semua simpul.
+
+<DeepDive href="/docs/cpp/pendalaman/mst" title="Minimum spanning tree">
+  Memilih sisi-sisi termurah yang menghubungkan semua simpul tanpa siklus, dengan Kruskal dan union-find.
+</DeepDive>
+
+## Kesalahan yang sering terjadi
+
+### Menggabung elemennya, bukan wakilnya
+
+```cpp tab="C++"
+induk[b] = a;                                  // ✗ b mungkin bukan root
+```
+
+```python tab="Python"
+induk[b] = a                                   # ✗ b mungkin bukan root
+```
+
+Jika `b` bukan wakil, `induk[b]` menunjuk ke anggota lain di grupnya. Menimpanya memutus `b` (beserta elemen di bawahnya) dari grup lamanya, sedangkan elemen lain di grup lama tidak ikut bergabung. Grup terbelah diam-diam. Selalu gabungkan **wakil**: `induk[cari(b)] = cari(a)`.
+
+### Membandingkan `induk`, bukan wakil
+
+```cpp tab="C++"
+if (induk[a] == induk[b])                      // ✗ induk langsung belum tentu wakil
+```
+
+```python tab="Python"
+if induk[a] == induk[b]:                       # ✗ induk langsung belum tentu wakil
+```
+
+Pada jejak di atas, sebelum kompresi jalur, `induk[4] = 3` dan `induk[2] = 1`, padahal 2 dan 4 satu grup. Bandingkan `cari(a) == cari(b)`.
+
+### Lupa mengisi `induk[i] = i`
+
+Jika `induk` diisi 0 semua, setiap elemen menunjuk ke 0, dan `cari` mengembalikan 0 untuk semua orang. Semua mahasiswa dianggap satu grup sejak awal. Isi `induk[i] = i` untuk setiap `i` sebelum perintah pertama dibaca.
+
+## Rangkuman
+
+- **Union-find** menyimpan **himpunan saling lepas** dan menyediakan dua operasi: `cari(x)` mengembalikan **wakil** grup `x`, dan `gabung(a, b)` meleburkan dua grup.
+- Setiap grup adalah tree dengan panah ke atas di array `induk`. Wakil adalah root, yang menunjuk ke dirinya sendiri.
+- **Gabung berdasarkan ukuran**: pasang grup kecil di bawah wakil grup besar. Tinggi tree paling banyak log₂ n.
+- **Kompresi jalur**: saat `cari`, arahkan setiap elemen yang dilewati langsung ke root.
+- Dengan kedua perbaikan, setiap operasi praktis konstan.
+- `gabung` yang gagal karena wakilnya sama berarti sisi itu menutup siklus. Ini dipakai oleh algoritma Kruskal.
+
+<BackToLesson href="/docs/cpp/dfs" label="DFS" />

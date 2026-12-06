@@ -23,6 +23,8 @@
     "infix-ke-postfix",
     "node-bayangan",
     "pohon-ekspresi",
-    "trie-array-dan-pointer"
+    "trie-array-dan-pointer",
+    "union-find",
+    "mst"
   ]
 }

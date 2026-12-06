@@ -127,6 +127,12 @@ export const references = {
     url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/',
     license: 'CC BY 4.0',
   },
+  'erickson-notes': {
+    title: 'Algorithms: Lecture Notes',
+    author: 'Jeff Erickson',
+    url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/',
+    license: 'CC BY-NC-SA 4.0',
+  },
 } satisfies Record<string, Reference>;
 
 export type ReferenceKey = keyof typeof references;

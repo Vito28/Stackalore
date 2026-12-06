@@ -1,0 +1,330 @@
+---
+title: Pohon Merentang Minimum
+description: Memilih sisi-sisi termurah yang menghubungkan semua simpul graph berbobot tanpa siklus, dengan algoritma Kruskal yang memakai union-find, dan algoritma Prim secara singkat.
+sumber:
+  - ref: erickson
+    judul: "Chapter 7: Minimum Spanning Trees (7.4 Jarník's (\"Prim's\") Algorithm, 7.5 Kruskal's Algorithm)"
+    url: https://jeffe.cs.illinois.edu/teaching/algorithms/book/07-mst.pdf
+  - ref: cppreference
+    judul: "std::sort"
+    url: https://en.cppreference.com/w/cpp/algorithm/sort
+---
+
+<BackToLesson href="/docs/cpp/graph" label="Graph" />
+
+Lima desa akan dihubungkan dengan kabel internet. Tidak setiap pasang desa bisa disambung langsung, dan setiap jalur kabel punya biaya pemasangan yang berbeda, dalam juta rupiah:
+
+| Jalur kabel | Biaya |
+| --- | --- |
+| 1 – 2 | 4 |
+| 1 – 3 | 1 |
+| 2 – 3 | 2 |
+| 2 – 4 | 5 |
+| 3 – 4 | 8 |
+| 4 – 5 | 3 |
+| 3 – 5 | 6 |
+
+Semua desa harus bisa saling berkirim data, langsung atau lewat desa lain. Jalur mana saja yang dipasang agar total biayanya **paling murah**? Ini graph berbobot dari materi [Graph](/docs/cpp/graph#graph-berbobot), dan pertanyaannya punya nama sendiri.
+
+## Pohon merentang
+
+Kumpulan sisi yang dipilih harus menghubungkan semua simpul. Selain itu, kumpulan itu tidak perlu, dan tidak boleh, berisi siklus. Jika ada siklus, salah satu sisinya bisa dibuang: semua simpul tetap terhubung lewat sisa siklusnya, dan biayanya turun.
+
+Jadi yang kita cari adalah graph bagian yang **terhubung dan tanpa siklus**, yang memuat semua simpul. Bentuk seperti itu adalah tree, dan disebut **pohon merentang** (_spanning tree_). Pohon merentang dari `n` simpul selalu punya tepat `n - 1` sisi. Di antara semua pohon merentang, yang total bobotnya terkecil disebut **pohon merentang minimum** (_minimum spanning tree_, MST).
+
+## Algoritma Kruskal
+
+Idenya greedy, seperti di materi [Algoritma Greedy](/docs/cpp/algoritma-greedy):
+
+1. Urutkan semua sisi dari yang **termurah**.
+2. Periksa sisi satu per satu. Ambil sebuah sisi jika ia **tidak menutup siklus** dengan sisi-sisi yang sudah diambil. Lewati jika menutup siklus.
+3. Berhenti setelah `n - 1` sisi terambil.
+
+Pertanyaan "apakah sisi `u – v` menutup siklus?" sama dengan "apakah `u` dan `v` sudah tersambung?". Itu persis pekerjaan <Term href="/docs/cpp/pendalaman/union-find">union-find</Term>: `gabung(u, v)` mengembalikan `false` jika keduanya sudah satu grup. Awalnya setiap desa adalah grupnya sendiri, dan setiap sisi yang diambil meleburkan dua grup.
+
+Sisi disimpan sebagai **edge list**, bentuk ketiga penyimpanan graph di materi Graph. Kruskal adalah contoh algoritma yang memang paling cocok dengan bentuk itu, karena ia butuh semua sisi dalam urutan bobot, bukan tetangga setiap simpul.
+
+### Jejak langkah demi langkah
+
+| Sisi (urut bobot) | Sudah tersambung? | Tindakan | Grup sesudahnya |
+| --- | --- | --- | --- |
+| 1 – 3 (1) | belum | ambil | {1, 3} {2} {4} {5} |
+| 2 – 3 (2) | belum | ambil | {1, 2, 3} {4} {5} |
+| 4 – 5 (3) | belum | ambil | {1, 2, 3} {4, 5} |
+| 1 – 2 (4) | sudah, lewat 3 | lewati | sama |
+| 2 – 4 (5) | belum | ambil | {1, 2, 3, 4, 5} |
+
+Setelah sisi kelima diperiksa, sudah ada 4 = `n - 1` sisi, dan semua desa satu grup. Sisi 3 – 5 dan 3 – 4 tidak perlu diperiksa lagi, karena keduanya pasti menutup siklus. Total biayanya 1 + 2 + 3 + 5 = 11 juta rupiah.
+
+Kenapa greedy ini benar? Ambil sisi termurah yang menyambungkan dua grup yang berbeda. Misalkan sebuah jaringan termurah tidak memakainya. Jaringan itu tetap harus menyambungkan kedua grup lewat sisi lain yang **tidak lebih murah**. Tukar sisi itu dengan sisi termurah tadi: semua desa tetap tersambung, dan biayanya tidak naik. Ini [argumen pertukaran](/docs/cpp/algoritma-greedy#kenapa-selesai-paling-awal-pasti-benar) yang sama dengan di materi Greedy. Bukti lengkapnya ada di bab 7 buku Erickson.
+
+## Program lengkap
+
+Input: `n m`, lalu `m` baris `u v w` untuk jalur kabel antara desa `u` dan `v` berbiaya `w`. Program mencetak sisi yang dipilih dan total biayanya, atau pesan jika ada desa yang tidak bisa dihubungkan.
+
+```cpp tab="C++" input="5 7\n1 2 4\n1 3 1\n2 3 2\n2 4 5\n3 4 8\n4 5 3\n3 5 6"
+#include <algorithm>
+#include <iostream>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Sisi {
+    int u, v, bobot;
+};
+
+vector<int> induk, ukuran;
+
+int cari(int x) {
+    if (induk[x] == x) {
+        return x;
+    }
+    induk[x] = cari(induk[x]);
+    return induk[x];
+}
+
+bool gabung(int a, int b) {
+    int ra = cari(a);
+    int rb = cari(b);
+    if (ra == rb) {
+        return false;                          // a dan b sudah tersambung
+    }
+    if (ukuran[ra] < ukuran[rb]) {
+        swap(ra, rb);
+    }
+    induk[rb] = ra;
+    ukuran[ra] += ukuran[rb];
+    return true;
+}
+
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<Sisi> sisi(m);                      // edge list
+    for (int i = 0; i < m; i++) {
+        cin >> sisi[i].u >> sisi[i].v >> sisi[i].bobot;
+    }
+    sort(sisi.begin(), sisi.end(), [](const Sisi& a, const Sisi& b) {
+        return a.bobot < b.bobot;              // termurah dulu
+    });
+
+    induk.resize(n + 1);
+    ukuran.assign(n + 1, 1);
+    for (int i = 1; i <= n; i++) {
+        induk[i] = i;                          // setiap desa grup sendiri
+    }
+
+    long long total = 0;
+    int dipilih = 0;
+    for (const Sisi& s : sisi) {
+        if (gabung(s.u, s.v)) {                // tidak menutup siklus: ambil
+            cout << s.u << " - " << s.v << " (" << s.bobot << ")" << endl;
+            total += s.bobot;
+            dipilih++;
+        }
+    }
+
+    if (dipilih == n - 1) {
+        cout << "Total biaya: " << total << endl;
+    } else {
+        cout << "Tidak semua desa bisa dihubungkan" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+def cari(x):
+    if induk[x] == x:
+        return x
+    induk[x] = cari(induk[x])
+    return induk[x]
+
+
+def gabung(a, b):
+    ra = cari(a)
+    rb = cari(b)
+    if ra == rb:
+        return False                           # a dan b sudah tersambung
+    if ukuran[ra] < ukuran[rb]:
+        ra, rb = rb, ra
+    induk[rb] = ra
+    ukuran[ra] += ukuran[rb]
+    return True
+
+
+n, m = map(int, input().split())
+sisi = []                                      # edge list
+for _ in range(m):
+    u, v, bobot = map(int, input().split())
+    sisi.append((bobot, u, v))                 # bobot di depan agar sort memakainya
+sisi.sort()                                    # termurah dulu
+
+induk = list(range(n + 1))                     # setiap desa grup sendiri
+ukuran = [1] * (n + 1)
+
+total = 0
+dipilih = 0
+for bobot, u, v in sisi:
+    if gabung(u, v):                           # tidak menutup siklus: ambil
+        print(f"{u} - {v} ({bobot})")
+        total += bobot
+        dipilih += 1
+
+if dipilih == n - 1:
+    print("Total biaya:", total)
+else:
+    print("Tidak semua desa bisa dihubungkan")
+```
+
+```txt title="Output"
+1 - 3 (1)
+2 - 3 (2)
+4 - 5 (3)
+2 - 4 (5)
+Total biaya: 11
+```
+
+Di C++, sisi diurutkan dengan `sort` dan sebuah lambda yang membandingkan `bobot`, seperti dijelaskan di <Term href="/docs/cpp/pendalaman/lambda-dan-pembanding">lambda dan pembanding</Term>. Di Python, bobot ditaruh di depan tuple, sehingga `sort()` biasa sudah mengurutkan berdasarkan bobot.
+
+Jika graph tidak terhubung, kurang dari `n - 1` sisi yang terambil. Program memeriksanya di akhir, karena pohon merentang memang tidak ada untuk graph seperti itu.
+
+<Callout type="info" title="Bobot kembar">
+  Jika beberapa sisi berbobot sama, MST-nya bisa lebih dari satu, dan C++ dan Python bisa memilih sisi yang berbeda. Total biayanya tetap sama. Jika outputnya harus persis sama, urutkan juga berdasarkan `u` dan `v` saat bobotnya kembar.
+</Callout>
+
+**Kompleksitas.** Mengurutkan `m` sisi butuh O(m log m). Setiap `gabung` praktis konstan berkat union-find. Jadi totalnya **O(m log m)**, dan hampir seluruhnya habis untuk mengurutkan.
+
+## Algoritma Prim secara singkat
+
+Kruskal menumbuhkan banyak potongan kecil yang lama-lama menyatu. Algoritma Prim mengambil cara lain: tumbuhkan **satu** tree dari sebuah simpul awal, dan di setiap langkah tambahkan sisi **termurah** yang menyambungkan tree itu ke simpul di luarnya.
+
+Mencari sisi termurah yang keluar dari tree adalah pekerjaan [antrean prioritas](/docs/cpp/heap-dan-priority-queue#prioritas-berupa-pasangan), dan kodenya sangat mirip <Term href="/docs/cpp/pendalaman/dijkstra">Dijkstra</Term>. Bedanya hanya satu: prioritas di Dijkstra adalah **jarak total** dari simpul awal, sedangkan di Prim adalah **bobot satu sisi** itu saja. Entri usang dilewati dengan cara yang sama.
+
+```cpp tab="C++" input="5 7\n1 2 4\n1 3 1\n2 3 2\n2 4 5\n3 4 8\n4 5 3\n3 5 6"
+#include <functional>
+#include <iostream>
+#include <queue>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Tetangga {
+    int ke;
+    int bobot;
+};
+
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<Tetangga>> adj(n + 1);
+    for (int i = 0; i < m; i++) {
+        int u, v, w;
+        cin >> u >> v >> w;
+        adj[u].push_back({v, w});
+        adj[v].push_back({u, w});
+    }
+
+    vector<bool> diTree(n + 1, false);
+    // pasangan (bobot sisi, simpul), yang termurah keluar dulu
+    priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;
+    pq.push({0, 1});                           // mulai dari desa 1, tanpa biaya
+    long long total = 0;
+    int banyak = 0;
+    while (!pq.empty()) {
+        pair<int, int> atas = pq.top();
+        pq.pop();
+        int w = atas.first;
+        int u = atas.second;
+        if (diTree[u]) {
+            continue;                          // sudah tersambung lewat sisi yang lebih murah
+        }
+        diTree[u] = true;
+        total += w;
+        banyak++;
+        for (Tetangga tg : adj[u]) {
+            if (!diTree[tg.ke]) {
+                pq.push({tg.bobot, tg.ke});    // prioritasnya bobot sisi, bukan jarak total
+            }
+        }
+    }
+
+    if (banyak == n) {
+        cout << "Total biaya: " << total << endl;
+    } else {
+        cout << "Tidak semua desa bisa dihubungkan" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+import heapq
+
+n, m = map(int, input().split())
+adj = [[] for _ in range(n + 1)]
+for _ in range(m):
+    u, v, w = map(int, input().split())
+    adj[u].append((v, w))
+    adj[v].append((u, w))
+
+di_tree = [False] * (n + 1)
+pq = [(0, 1)]                                  # mulai dari desa 1, tanpa biaya
+total = 0
+banyak = 0
+while pq:
+    w, u = heapq.heappop(pq)
+    if di_tree[u]:
+        continue                               # sudah tersambung lewat sisi yang lebih murah
+    di_tree[u] = True
+    total += w
+    banyak += 1
+    for ke, bobot in adj[u]:
+        if not di_tree[ke]:
+            heapq.heappush(pq, (bobot, ke))    # prioritasnya bobot sisi, bukan jarak total
+
+if banyak == n:
+    print("Total biaya:", total)
+else:
+    print("Tidak semua desa bisa dihubungkan")
+```
+
+```txt title="Output"
+Total biaya: 11
+```
+
+Dari desa 1, Prim mengambil 1 – 3 (1), lalu 3 – 2 (2), lalu 2 – 4 (5), lalu 4 – 5 (3). Urutannya berbeda dari Kruskal, tetapi sisinya sama dan totalnya juga 11. Kompleksitasnya O(m log n), sama dengan Dijkstra.
+
+Kruskal biasanya lebih mudah ditulis jika graph diberikan sebagai daftar sisi. Prim cocok jika graph sudah tersimpan sebagai adjacency list.
+
+## Kesalahan yang sering terjadi
+
+### Menganggap MST sebagai jalur terpendek
+
+MST meminimalkan **total biaya semua kabel**, bukan jarak dari satu desa ke desa lain. Pada graph contoh, MST menghubungkan desa 1 ke desa 5 lewat 1 – 3 – 2 – 4 – 5 dengan panjang 1 + 2 + 5 + 3 = 11, padahal jalur 1 – 3 – 5 hanya 1 + 6 = 7. Jika yang ditanya jarak terpendek dari satu simpul, pakai Dijkstra.
+
+### Lupa mengurutkan, atau mengurutkan terbalik
+
+```cpp tab="C++"
+return a.bobot > b.bobot;                      // ✗ termahal dulu
+```
+
+```python tab="Python"
+sisi.sort(reverse=True)                        # ✗ termahal dulu
+```
+
+Program tetap menghasilkan pohon merentang yang sah, hanya saja yang **termahal**. Tidak ada error, jadi periksa totalnya dengan contoh kecil yang bisa dihitung tangan.
+
+### Total yang meluap
+
+Dengan 100.000 sisi berbiaya sampai 10⁹, total MST bisa mencapai 10¹⁴, jauh di atas batas `int`. Simpan total di `long long`, seperti `total` di program di atas.
+
+## Rangkuman
+
+- **Pohon merentang** adalah kumpulan `n - 1` sisi yang menghubungkan semua simpul tanpa siklus. **Pohon merentang minimum** (MST) adalah yang total bobotnya terkecil.
+- **Kruskal**: urutkan sisi dari termurah, ambil setiap sisi yang tidak menutup siklus. Pemeriksaan siklusnya memakai union-find. Kompleksitasnya O(m log m).
+- **Prim**: tumbuhkan satu tree dari satu simpul, selalu tambahkan sisi termurah yang keluar dari tree, dengan antrean prioritas. Kodenya mirip Dijkstra, tetapi prioritasnya bobot sisi, bukan jarak total.
+- MST meminimalkan total bobot, bukan jarak antara dua simpul.
+- Simpan total bobot di `long long`.
+
+<BackToLesson href="/docs/cpp/graph" label="Graph" />

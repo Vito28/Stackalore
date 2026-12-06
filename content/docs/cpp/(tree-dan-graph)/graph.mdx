@@ -208,7 +208,7 @@ a, b = pertama                        # bongkar tuple menjadi dua nama
 
 Di Python, `(u, v)` adalah **tuple**: beberapa nilai yang dibungkus kurung biasa dan dipisah koma. Tuple mirip list kecil yang isinya tidak bisa diubah setelah dibuat, dan bisa dibongkar langsung menjadi beberapa variabel seperti `a, b = pertama`. Di C++ kita memakai [struct](/docs/cpp/struct) kecil sebagai gantinya.
 
-Edge list hemat dan mudah dibuat, tetapi untuk mencari tetangga sebuah simpul kamu harus memeriksa semua sisi. Bentuk ini cocok saat program tidak bertanya tentang tetangga, tetapi memproses semua sisi sebagai satu daftar, misalnya mengurutkan jalan dari yang terpendek. Algoritma seperti itu belum dibahas di seri ini, jadi materi DFS dan BFS nanti memakai adjacency list.
+Edge list hemat dan mudah dibuat, tetapi untuk mencari tetangga sebuah simpul kamu harus memeriksa semua sisi. Bentuk ini cocok saat program tidak bertanya tentang tetangga, tetapi memproses semua sisi sebagai satu daftar, misalnya mengurutkan jalan dari yang terpendek. Materi DFS dan BFS nanti memakai adjacency list, karena keduanya terus bertanya tentang tetangga. Contoh algoritma yang memang memakai edge list ada di pendalaman pohon merentang minimum.
 
 ### Mana yang dipilih?
 
@@ -433,6 +433,12 @@ Input graph berbobot memakai `u v w`: ada sisi antara `u` dan `v` dengan bobot `
 3: 1(4) 2(2) 4(10)
 4: 3(10)
 ```
+
+Graph berbobot memunculkan pertanyaan baru. Jika bobotnya biaya memasang kabel, jalan mana saja yang perlu dibangun agar semua simpul terhubung dengan biaya total termurah? Jawabannya memakai edge list yang diurutkan, ditambah struktur data <Term href="/docs/cpp/pendalaman/union-find">union-find</Term>.
+
+<DeepDive href="/docs/cpp/pendalaman/mst" title="Pohon merentang minimum">
+  Algoritma Kruskal dan Prim untuk menghubungkan semua simpul dengan total bobot terkecil.
+</DeepDive>
 
 ## Grid sebagai graph
 
