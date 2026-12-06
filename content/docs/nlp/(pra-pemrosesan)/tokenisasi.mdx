@@ -1,0 +1,689 @@
+---
+title: Tokenisasi
+description: Memecah teks menjadi token dan kalimat dengan aturan regex, menangani angka, URL, tagar, emoji, kata ulang, dan singkatan, lalu menghitung token dan tipe kata.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 2: Words and Tokens, §2.1 Words, §2.5 Corpora, §2.8 Rule-based Tokenization"
+    url: https://web.stanford.edu/~jurafsky/slp3/2.pdf
+  - ref: python-docs
+    judul: "re: Regular expression operations (finditer, named groups, lookbehind)"
+    url: https://docs.python.org/3/library/re.html
+---
+
+## Apa itu "kata"?
+
+Program skor sentimen di materi [Apa itu NLP](/docs/nlp/apa-itu-nlp) memecah ulasan dengan `split()`, lalu membuang tanda baca dengan `strip`. Cara itu gagal untuk teks seperti ini:
+
+```python run="python"
+teks = "Mantap!! Harga Rp1.250.000 aja😂 cek https://contoh.id/promo #belanja"
+print(teks.split())
+```
+
+```txt title="Output"
+['Mantap!!', 'Harga', 'Rp1.250.000', 'aja😂', 'cek', 'https://contoh.id/promo', '#belanja']
+```
+
+Emoji menempel di `aja`, dan tanda seru menempel di `Mantap`. Jika kita memakai `strip(".,!?")`, harga `Rp1.250.000` aman, tetapi bagaimana dengan URL yang berisi titik dan garis miring?
+
+Memecah teks menjadi satuan-satuan yang akan diolah disebut **tokenisasi** (_tokenization_), dan setiap satuannya disebut **token**. Token biasanya berupa kata, tetapi bisa juga angka, tanda baca, emoji, URL, atau tagar. Tokenisasi adalah langkah pertama hampir semua sistem NLP, dan keputusan di sini memengaruhi semua langkah berikutnya.
+
+## Token dan tipe
+
+Sebelum menulis tokenizer, kita perlu membedakan dua cara menghitung kata. Perhatikan kalimat "barang bagus, harga bagus, pengiriman bagus".
+
+- Ada 6 **token**: setiap kemunculan dihitung, sehingga `bagus` dihitung tiga kali.
+- Ada 4 **tipe** (_word type_): kata berbeda saja, yaitu `barang`, `bagus`, `harga`, `pengiriman`.
+
+Kumpulan semua tipe di sebuah korpus adalah **kosakata**-nya. Banyak token biasa ditulis N, dan ukuran kosakata ditulis |V|.
+
+```python run="python"
+import re
+
+teks = "barang bagus, harga bagus, pengiriman bagus"
+token = re.findall(r"\w+", teks)
+
+print(token)
+print("Token:", len(token))
+print("Tipe:", len(set(token)))
+```
+
+```txt title="Output"
+['barang', 'bagus', 'harga', 'bagus', 'pengiriman', 'bagus']
+Token: 6
+Tipe: 4
+```
+
+`re.findall(r"\w+", teks)` adalah tokenizer regex paling sederhana: ambil setiap deretan karakter kata. Tanda baca dan spasi otomatis terbuang. `set(token)` membuang kata kembar, sehingga `len`-nya adalah jumlah tipe.
+
+## Kosakata terus bertambah
+
+Semakin banyak teks yang kita baca, semakin banyak kata baru yang kita temui. Namun pertambahannya melambat, karena kata-kata yang sering dipakai sudah pernah muncul sebelumnya.
+
+```python run="python"
+import re
+
+ulasan = [
+    "barang sampai dengan cepat dan aman",
+    "barang bagus dan sesuai pesanan",
+    "pengiriman cepat dan barang sesuai foto",
+    "kualitas bagus harga terjangkau",
+    "barang sampai dengan aman dan rapi",
+    "penjual ramah dan pengiriman cepat",
+]
+
+semua = []
+for i, kalimat in enumerate(ulasan, start=1):
+    semua.extend(re.findall(r"\w+", kalimat))
+    print(f"{i} ulasan: N = {len(semua):2}, |V| = {len(set(semua)):2}")
+```
+
+```txt title="Output"
+1 ulasan: N =  6, |V| =  6
+2 ulasan: N = 11, |V| =  9
+3 ulasan: N = 17, |V| = 11
+4 ulasan: N = 21, |V| = 14
+5 ulasan: N = 27, |V| = 15
+6 ulasan: N = 32, |V| = 17
+```
+
+`enumerate(ulasan, start=1)` memberi nomor urut sekaligus isinya, dimulai dari 1. Di ulasan ke-5, ada 6 token baru tetapi hanya 1 tipe baru (`rapi`), karena kata lainnya sudah pernah muncul.
+
+Pengamatan ini dikenal sebagai **hukum Herdan** atau hukum Heaps: ukuran kosakata tumbuh kira-kira sebanding dengan akar dari banyak token. Di korpus besar, kata fungsi seperti `dan`, `yang`, dan `di` cepat habis ditemukan, sedangkan nama orang, nama produk, dan istilah baru terus bertambah. Akibatnya, sistem NLP **pasti** akan bertemu kata yang belum pernah dilihatnya. Masalah ini muncul lagi di model bahasa nanti.
+
+<Callout type="info" title="Sedikit kata, banyak kemunculan">
+  Di korpus besar, segelintir kata (seperti `yang`, `dan`, `di`) menyumbang sebagian besar token, sedangkan kebanyakan tipe hanya muncul sekali atau dua kali. Pola frekuensi yang timpang ini dikenal sebagai **hukum Zipf** (_Zipf's law_).
+</Callout>
+
+## Tokenizer berbasis aturan
+
+`\w+` terlalu sederhana: `Rp1.250.000` terpecah menjadi `Rp1`, `250`, dan `000`, dan URL hancur menjadi potongan-potongan. Solusinya, tulis **beberapa aturan**, masing-masing untuk satu jenis token, lalu coba satu per satu dari yang paling khusus.
+
+| Urutan | Jenis | Pola | Contoh |
+| --- | --- | --- | --- |
+| 1 | URL | `https?://\S+` | `https://contoh.id/promo` |
+| 2 | Mention | `@\w+` | `@toko_budi` |
+| 3 | Tagar | `#\w+` | `#belanja` |
+| 4 | Angka | `(?:Rp)?\d+(?:[.,]\d+)*%?` | `Rp1.250.000`, `2,5`, `20%` |
+| 5 | Kata | `[A-Za-z]+(?:-[A-Za-z]+)*` | `mantap`, `hati-hati`, `seller-nya` |
+| 6 | Simbol lain | `\S` | `!`, `,`, `😂` |
+
+Aturan terakhir, `\S`, menangkap satu karakter apa pun yang bukan spasi. Dengan begitu, tidak ada karakter yang hilang diam-diam: tanda baca dan emoji menjadi token tersendiri.
+
+Semua aturan digabung menjadi satu pola dengan `|`. Setiap aturan dibungkus **grup bernama** `(?P<nama>...)`, supaya kita tahu aturan mana yang cocok:
+
+```python run="python"
+import re
+
+ATURAN = [
+    ("url", r"https?://\S+"),
+    ("mention", r"@\w+"),
+    ("tagar", r"#\w+"),
+    ("angka", r"(?:Rp)?\d+(?:[.,]\d+)*%?"),
+    ("kata", r"[A-Za-z]+(?:-[A-Za-z]+)*"),
+    ("simbol", r"\S"),
+]
+POLA = re.compile("|".join(f"(?P<{nama}>{pola})" for nama, pola in ATURAN))
+
+teks = "Mantap!! Harga Rp1.250.000 aja😂 cek https://contoh.id/promo @toko_budi #belanja"
+for cocok in POLA.finditer(teks):
+    print(f"{cocok.lastgroup:8} {cocok.group()}")
+```
+
+```txt title="Output"
+kata     Mantap
+simbol   !
+simbol   !
+kata     Harga
+angka    Rp1.250.000
+kata     aja
+simbol   😂
+kata     cek
+url      https://contoh.id/promo
+mention  @toko_budi
+tagar    #belanja
+```
+
+- `re.compile(pola)` menyiapkan pola sekali agar bisa dipakai berulang kali. Hasilnya punya method yang sama dengan modul `re`: `POLA.findall(teks)`, `POLA.sub(...)`, dan seterusnya.
+- `"|".join(...)` dengan comprehension menghasilkan satu string panjang `(?P<url>https?://\S+)|(?P<mention>@\w+)|...`.
+- `finditer` mirip `findall`, tetapi menghasilkan objek match satu per satu. Dari setiap match kita bisa membaca `group()` (teksnya) dan `lastgroup` (nama grup yang cocok).
+
+Bagaimana regex memilih aturan? Di setiap posisi, alternatif dicoba **dari kiri ke kanan**, dan yang pertama cocok langsung dipakai. Tabel berikut menelusuri awal teks `Harga Rp1.250.000 aja😂`:
+
+| Posisi mulai | Sisa teks | Aturan yang dicoba | Token |
+| --- | --- | --- | --- |
+| `H` | `Harga Rp1...` | url ✗, mention ✗, tagar ✗, angka ✗, kata ✓ | `Harga` |
+| spasi | ` Rp1...` | Semua aturan ✗ (spasi bukan `\S`), lompat 1 karakter | – |
+| `R` | `Rp1.250.000 aja😂` | url ✗, mention ✗, tagar ✗, angka ✓ | `Rp1.250.000` |
+| `a` | `aja😂` | ..., angka ✗, kata ✓ (berhenti sebelum emoji) | `aja` |
+| `😂` | `😂` | ..., kata ✗, simbol ✓ | `😂` |
+
+Perhatikan baris ketiga. Teks `Rp1.250.000` juga bisa cocok dengan aturan kata (`Rp`), tetapi aturan angka dicoba lebih dulu. Karena itu **urutan aturan penting**: yang paling khusus ditulis paling atas.
+
+Untuk dipakai di contoh-contoh berikutnya, bungkus tokenizer dalam fungsi yang mengembalikan list token:
+
+```python run="python"
+import re
+
+ATURAN = [
+    ("url", r"https?://\S+"),
+    ("mention", r"@\w+"),
+    ("tagar", r"#\w+"),
+    ("angka", r"(?:Rp)?\d+(?:[.,]\d+)*%?"),
+    ("kata", r"[A-Za-z]+(?:-[A-Za-z]+)*"),
+    ("simbol", r"\S"),
+]
+POLA = re.compile("|".join(f"(?P<{nama}>{pola})" for nama, pola in ATURAN))
+
+def tokenisasi(teks):
+    return [cocok.group() for cocok in POLA.finditer(teks)]
+
+print(tokenisasi("Anak-anak pulang jam 14.30, hati-hati di jalan ya!"))
+print(tokenisasi("Diskon 20% buat pembelian ke-2"))
+```
+
+```txt title="Output"
+['Anak-anak', 'pulang', 'jam', '14.30', ',', 'hati-hati', 'di', 'jalan', 'ya', '!']
+['Diskon', '20%', 'buat', 'pembelian', 'ke', '-', '2']
+```
+
+Kata ulang `anak-anak` dan `hati-hati` tetap satu token, dan jam `14.30` tidak terpecah. Namun `ke-2` terpecah menjadi tiga token, karena aturan kata hanya menerima huruf setelah tanda hubung. Setiap tokenizer punya kasus seperti ini; yang penting kita tahu dan memutuskannya dengan sadar.
+
+## Keputusan khas bahasa Indonesia
+
+Tidak ada tokenizer yang benar untuk semua keperluan. Berikut beberapa keputusan yang perlu diambil untuk teks berbahasa Indonesia, beserta pilihan tokenizer kita:
+
+| Kasus | Contoh | Pilihan di tokenizer kita | Alasan |
+| --- | --- | --- | --- |
+| Kata ulang dengan tanda hubung | `buku-buku`, `hati-hati` | Satu token | Maknanya satu (jamak atau penegasan) |
+| Kata ulang dengan angka | `buku2`, `hati2` | `buku` + `2` | Perlu dinormalisasi dulu dengan regex, seperti di materi [Ekspresi Reguler](/docs/nlp/ekspresi-reguler#latihan) |
+| Klitik `-nya`, `-ku`, `-mu` | `bukunya`, `seller-nya` | Satu token | Dipisah nanti saat normalisasi jika perlu |
+| Angka dengan titik ribuan | `Rp1.250.000` | Satu token | Titik di sini bukan akhir kalimat |
+| Singkatan bertitik | `dr.`, `a.n.`, `dll.` | `dr` + `.` | Diperlukan saat memecah kalimat, dibahas di bawah |
+| Emoji | `😂`, `🙏` | Satu token per emoji | Emoji membawa sentimen yang kuat |
+
+**Klitik** (_clitic_) adalah bentuk pendek yang selalu menempel pada kata lain, seperti `-nya` di `bukunya` atau `ku-` di `kubaca`. Ia punya makna sendiri ("dia/milik dia", "aku"), tetapi tidak bisa berdiri sendiri sebagai kata.
+
+## Memecah kalimat
+
+Selain memecah kata, kita juga sering perlu memecah teks menjadi kalimat, misalnya untuk meringkas atau menerjemahkan. Ide pertamanya: potong di setiap titik.
+
+```python run="python"
+import re
+
+teks = "Kuliah dimulai jam 8. Dosennya dr. Budi, modul Rp1.500 per lembar. Jangan telat ya!"
+
+print(teks.split("."))
+print(re.split(r"(?<=[.!?])\s+", teks))
+```
+
+```txt title="Output"
+['Kuliah dimulai jam 8', ' Dosennya dr', ' Budi, modul Rp1', '500 per lembar', ' Jangan telat ya!']
+['Kuliah dimulai jam 8.', 'Dosennya dr.', 'Budi, modul Rp1.500 per lembar.', 'Jangan telat ya!']
+```
+
+`split(".")` memotong di setiap titik, termasuk di tengah harga. Versi regex lebih baik: pola `(?<=[.!?])\s+` berarti "spasi yang **didahului** tanda titik, seru, atau tanya". Bagian `(?<=...)` disebut _lookbehind_: ia memeriksa karakter sebelumnya tanpa ikut mengambilnya, sehingga tanda bacanya tetap menempel di akhir kalimat.
+
+Masih ada satu kesalahan: `dr.` dianggap akhir kalimat. Perbaikannya, simpan daftar singkatan, lalu gabungkan kembali potongan yang diakhiri singkatan:
+
+```python run="python"
+import re
+
+SINGKATAN = {"dr.", "prof.", "no.", "dll.", "a.n.", "jl."}
+
+def pecah_kalimat(teks):
+    hasil = []
+    for potongan in re.split(r"(?<=[.!?])\s+", teks):
+        if hasil and hasil[-1].split()[-1].lower() in SINGKATAN:
+            hasil[-1] += " " + potongan
+        else:
+            hasil.append(potongan)
+    return hasil
+
+teks = "Kuliah dimulai jam 8. Dosennya dr. Budi, modul Rp1.500 per lembar. Jangan telat ya!"
+for i, kalimat in enumerate(pecah_kalimat(teks), start=1):
+    print(i, kalimat)
+```
+
+```txt title="Output"
+1 Kuliah dimulai jam 8.
+2 Dosennya dr. Budi, modul Rp1.500 per lembar.
+3 Jangan telat ya!
+```
+
+`hasil[-1].split()[-1]` adalah kata terakhir dari kalimat yang sedang dibangun. Jika kata itu ada di `SINGKATAN`, potongan berikutnya disambung ke kalimat yang sama, bukan menjadi kalimat baru.
+
+<Callout type="info" title="Tokenisasi subkata">
+  Model bahasa modern tidak memakai daftar kata yang tetap, karena kosakata selalu bertambah. Mereka memecah kata yang jarang menjadi potongan yang lebih kecil, misalnya `pengirimannya` menjadi `peng`, `iriman`, `nya`. Cara ini, misalnya _byte-pair encoding_ (BPE), dibahas di materi terakhir seri ini.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Urutan aturan yang salah
+
+```python run="python"
+import re
+
+salah = re.compile(r"\w+|https?://\S+")    # ✗ aturan umum di depan
+benar = re.compile(r"https?://\S+|\w+")    # ✓ aturan khusus di depan
+
+teks = "cek https://contoh.id"
+print(salah.findall(teks))
+print(benar.findall(teks))
+```
+
+```txt title="Output"
+['cek', 'https', 'contoh', 'id']
+['cek', 'https://contoh.id']
+```
+
+Di posisi `h`, alternatif pertama `\w+` langsung cocok dengan `https`, sehingga aturan URL tidak pernah sempat dicoba. Taruh aturan yang paling khusus di depan dan aturan umum seperti `\w+` atau `\S` di belakang.
+
+### Menghitung tipe tanpa menyamakan huruf
+
+```python run="python"
+import re
+
+teks = "Bagus banget. bagus pokoknya. BAGUS!"
+print(len(set(re.findall(r"\w+", teks))))            # ✗ 5 tipe
+print(len(set(re.findall(r"\w+", teks.lower()))))    # ✓ 3 tipe
+```
+
+```txt title="Output"
+5
+3
+```
+
+`Bagus`, `bagus`, dan `BAGUS` dihitung sebagai tiga tipe berbeda. Jika yang ingin dihitung adalah kata, bukan cara penulisannya, ubah teks ke huruf kecil dulu. Langkah ini dibahas lebih lengkap di materi berikutnya.
+
+### Memotong kalimat di setiap titik
+
+```python run="python"
+teks = "Harganya Rp2.500.000. Mahal ya."
+print(teks.split("."))      # ✗
+```
+
+```txt title="Output"
+['Harganya Rp2', '500', '000', ' Mahal ya', '']
+```
+
+Titik di bahasa Indonesia dipakai untuk akhir kalimat, pemisah ribuan, jam (`14.30`), dan singkatan. Potong kalimat hanya di tanda baca yang diikuti spasi, seperti fungsi `pecah_kalimat` di atas, dan tangani singkatan secara khusus.
+
+## Rangkuman
+
+- **Tokenisasi** memecah teks menjadi **token**: kata, angka, tanda baca, emoji, URL, atau tagar.
+- **Token** menghitung setiap kemunculan (N), **tipe** menghitung kata berbeda (|V|). Kumpulan tipe adalah kosakata.
+- Kosakata terus bertambah seiring korpus membesar (**hukum Herdan**/Heaps), jadi sistem NLP pasti bertemu kata baru.
+- Tokenizer berbasis aturan menggabungkan beberapa pola dengan `|`. Alternatif dicoba dari kiri, jadi **aturan paling khusus ditulis paling depan**.
+- `re.compile`, grup bernama `(?P<nama>...)`, `finditer`, dan `lastgroup` membantu membangun dan menelusuri tokenizer.
+- Teks Indonesia butuh keputusan untuk kata ulang, **klitik** (`-nya`, `-ku`), angka bertitik, singkatan, dan emoji.
+- Memecah kalimat dengan _lookbehind_ `(?<=[.!?])\s+`, lalu gabungkan kembali potongan yang diakhiri singkatan.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai regex dari materi [Ekspresi Reguler](/docs/nlp/ekspresi-reguler) dan tokenizer dari materi ini. Setiap input dibaca dengan `input()`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Token dan tipe">
+  Baca satu kalimat. Ubah ke huruf kecil, tokenisasi dengan `re.findall(r"\w+", ...)`, lalu tampilkan jumlah token dan jumlah tipe.
+
+  | Input | Output |
+  | --- | --- |
+  | `Enak, murah, enak pokoknya. Murah banget!` | `Token: 6, Tipe: 4` |
+
+  <Pembahasan>
+    Token adalah panjang list hasil `findall`, tipe adalah panjang set-nya. Huruf kecil dulu, supaya `Murah` dan `murah` dihitung sebagai tipe yang sama.
+
+    ```python run="python" input="Enak, murah, enak pokoknya. Murah banget!"
+    import re
+
+    token = re.findall(r"\w+", input().lower())
+    print(f"Token: {len(token)}, Tipe: {len(set(token))}")
+    ```
+
+    ```txt title="Output"
+    Token: 6, Tipe: 4
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Tebak hasil tokenisasi">
+  Tanpa menjalankan kode, tulis list token yang dihasilkan fungsi `tokenisasi` di materi ini untuk teks berikut:
+
+  ```txt
+  Jl. Merdeka no.5, buka jam 08.00-21.00 :)
+  ```
+
+  <Pembahasan>
+    ```txt title="Output"
+    ['Jl', '.', 'Merdeka', 'no', '.', '5', ',', 'buka', 'jam', '08.00', '-', '21.00', ':', ')']
+    ```
+
+    - `Jl.` dan `no.5` terpecah, karena aturan kata tidak menerima titik.
+    - `08.00` dan `21.00` cocok dengan aturan angka (digit, lalu `.` dan digit). Tanda hubung di antaranya tidak termasuk aturan angka, jadi menjadi simbol tersendiri.
+    - Emotikon `:)` terpecah menjadi dua simbol. Jika emotikon penting (misalnya untuk analisis sentimen), tambahkan aturan khusus untuknya **sebelum** aturan simbol.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Hitung jenis token">
+  Pakai tokenizer berbasis aturan di materi ini. Baca satu cuitan, lalu tampilkan berapa token dari setiap jenis yang muncul, diurutkan menurut nama jenisnya.
+
+  ```txt title="Contoh input"
+  @dina_k nonton #Timnas yuk!! tiket Rp50.000 🙏 #GarudaMuda
+  ```
+
+  ```txt title="Contoh output"
+  angka 1
+  kata 3
+  mention 1
+  simbol 3
+  tagar 2
+  ```
+
+  <Pembahasan>
+    `cocok.lastgroup` memberi nama jenis setiap token, jadi cukup hitung dengan `Counter`. `sorted(hitung.items())` mengurutkan pasangan `(jenis, jumlah)` menurut jenisnya.
+
+    ```python run="python" input="@dina_k nonton #Timnas yuk!! tiket Rp50.000 🙏 #GarudaMuda"
+    import re
+    from collections import Counter
+
+    ATURAN = [
+        ("url", r"https?://\S+"),
+        ("mention", r"@\w+"),
+        ("tagar", r"#\w+"),
+        ("angka", r"(?:Rp)?\d+(?:[.,]\d+)*%?"),
+        ("kata", r"[A-Za-z]+(?:-[A-Za-z]+)*"),
+        ("simbol", r"\S"),
+    ]
+    POLA = re.compile("|".join(f"(?P<{nama}>{pola})" for nama, pola in ATURAN))
+
+    hitung = Counter(cocok.lastgroup for cocok in POLA.finditer(input()))
+    for jenis, jumlah in sorted(hitung.items()):
+        print(jenis, jumlah)
+    ```
+
+    ```txt title="Output"
+    angka 1
+    kata 3
+    mention 1
+    simbol 3
+    tagar 2
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Tambah aturan emotikon">
+  Tambahkan aturan `emotikon` ke tokenizer agar `:)`, `:(`, `:D`, dan `;)` menjadi satu token. Baca satu pesan dan tampilkan token-tokennya dipisah ` | `.
+
+  ```txt title="Contoh input"
+  makasih ya :) besok ketemu ;)
+  ```
+
+  ```txt title="Contoh output"
+  makasih | ya | :) | besok | ketemu | ;)
+  ```
+
+  <Petunjuk>
+    Karakter `)` dan `(` punya arti khusus di regex, jadi tulis sebagai `\)` dan `\(`. Taruh aturan ini sebelum aturan `simbol`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pola `[:;][()D]` berarti titik dua atau titik koma, diikuti kurung tutup, kurung buka, atau huruf `D`. Di dalam kurung siku, `(` dan `)` tidak perlu di-_escape_. Aturan ini harus berada sebelum `simbol`, karena `simbol` cocok dengan `:` saja.
+
+    ```python run="python" input="makasih ya :) besok ketemu ;)"
+    import re
+
+    ATURAN = [
+        ("url", r"https?://\S+"),
+        ("mention", r"@\w+"),
+        ("tagar", r"#\w+"),
+        ("angka", r"(?:Rp)?\d+(?:[.,]\d+)*%?"),
+        ("kata", r"[A-Za-z]+(?:-[A-Za-z]+)*"),
+        ("emotikon", r"[:;][()D]"),
+        ("simbol", r"\S"),
+    ]
+    POLA = re.compile("|".join(f"(?P<{nama}>{pola})" for nama, pola in ATURAN))
+
+    token = [cocok.group() for cocok in POLA.finditer(input())]
+    print(" | ".join(token))
+    ```
+
+    ```txt title="Output"
+    makasih | ya | :) | besok | ketemu | ;)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Pertumbuhan kosakata">
+  Baris pertama berisi `n`, lalu `n` baris ulasan. Setelah setiap ulasan, tampilkan banyak token dan tipe sejauh ini (huruf kecil, token dengan `\w+`), dengan format `N=<token> V=<tipe>`. Terakhir, tampilkan tipe yang hanya muncul satu kali, diurutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  3
+  Pengiriman cepat
+  Barang bagus, pengiriman cepat
+  Bagus sekali
+  ```
+
+  ```txt title="Contoh output"
+  N=2 V=2
+  N=6 V=4
+  N=8 V=5
+  Sekali muncul: barang sekali
+  ```
+
+  <Pembahasan>
+    Simpan semua token di satu list, lalu hitung `len` list dan set-nya setelah setiap ulasan. Tipe yang muncul sekali didapat dari `Counter`, yaitu kata dengan jumlah 1.
+
+    ```python run="python" input="3\nPengiriman cepat\nBarang bagus, pengiriman cepat\nBagus sekali"
+    import re
+    from collections import Counter
+
+    n = int(input())
+    semua = []
+    for _ in range(n):
+        semua.extend(re.findall(r"\w+", input().lower()))
+        print(f"N={len(semua)} V={len(set(semua))}")
+
+    hitung = Counter(semua)
+    sekali = sorted(k for k in hitung if hitung[k] == 1)
+    print("Sekali muncul:", " ".join(sekali))
+    ```
+
+    ```txt title="Output"
+    N=2 V=2
+    N=6 V=4
+    N=8 V=5
+    Sekali muncul: barang sekali
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Normalisasi kata ulang sebelum tokenisasi">
+  Gabungkan dua langkah: ubah kata ulang berangka (`hati2`, `anak2`) menjadi bentuk bertanda hubung, lalu tokenisasi dengan aturan kata `[A-Za-z]+(?:-[A-Za-z]+)*` dan aturan simbol `\S` saja. Tampilkan token dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `anak2 pada main bola, hati2 ya!` | `anak-anak pada main bola , hati-hati ya !` |
+
+  <Pembahasan>
+    Normalisasi dilakukan **sebelum** tokenisasi, karena setelah ditokenisasi `anak2` sudah terpecah menjadi `anak` dan `2`. Aturan angka tidak diperlukan di soal ini, jadi pola cukup berisi dua alternatif.
+
+    ```python run="python" input="anak2 pada main bola, hati2 ya!"
+    import re
+
+    teks = re.sub(r"\b([a-z]+)2\b", r"\1-\1", input())
+    token = re.findall(r"[A-Za-z]+(?:-[A-Za-z]+)*|\S", teks)
+    print(" ".join(token))
+    ```
+
+    ```txt title="Output"
+    anak-anak pada main bola , hati-hati ya !
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Pisahkan klitik -nya">
+  Buat tokenizer yang memisahkan akhiran `-nya` menjadi token tersendiri, baik ditulis menempel (`bukunya`) maupun dengan tanda hubung (`seller-nya`). Kata `nya` hanya dipisah jika sisa katanya minimal 3 huruf, supaya kata seperti `nyanyi` atau `tanya` tidak rusak. Baca satu kalimat huruf kecil dan tampilkan tokennya dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `bukunya hilang tapi seller-nya mau tanya` | `buku nya hilang tapi seller nya mau tanya` |
+
+  <Petunjuk>
+    Tokenisasi dulu dengan `\w+(?:-\w+)*`. Untuk setiap token, periksa `endswith("nya")` dan panjang sisanya. Jangan lupa membuang tanda hubung di ujung sisa kata.
+  </Petunjuk>
+
+  <Pembahasan>
+    Setiap token diperiksa: jika berakhiran `nya` dan sisanya (setelah `-` di ujung dibuang) minimal 3 huruf, token dipecah dua. `tanya` tidak dipecah karena sisanya `ta` hanya 2 huruf. Aturan panjang minimal ini hanya pendekatan kasar: tanpa kamus kata dasar, kita tidak bisa yakin bahwa `nya` di ujung sebuah kata memang klitik. Cara memakai kamus kata dasar dibahas di materi berikutnya.
+
+    ```python run="python" input="bukunya hilang tapi seller-nya mau tanya"
+    import re
+
+    hasil = []
+    for token in re.findall(r"\w+(?:-\w+)*", input()):
+        sisa = token[:-3].rstrip("-")
+        if token.endswith("nya") and len(sisa) >= 3:
+            hasil.extend([sisa, "nya"])
+        else:
+            hasil.append(token)
+    print(" ".join(hasil))
+    ```
+
+    ```txt title="Output"
+    buku nya hilang tapi seller nya mau tanya
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Pemecah kalimat yang lebih teliti">
+  Perbaiki `pecah_kalimat` agar juga menangani **akhir kalimat tanpa spasi** setelah tanda seru atau tanda tanya berulang, misalnya `Mantap!!Besok` atau `Serius??Iya`. Aturannya: kalimat berakhir pada satu atau lebih `.`, `!`, atau `?`, yang diikuti spasi **atau** langsung diikuti huruf kapital. Singkatan `dr.`, `prof.`, `no.` tidak mengakhiri kalimat. Tampilkan setiap kalimat dengan nomornya.
+
+  ```txt title="Contoh input"
+  Mantap!!Besok ke rumah prof. Andi ya. Serius??Iya serius.
+  ```
+
+  ```txt title="Contoh output"
+  1 Mantap!!
+  2 Besok ke rumah prof. Andi ya.
+  3 Serius??
+  4 Iya serius.
+  ```
+
+  <Petunjuk>
+    Pola pemisah bisa berupa `(?<=[.!?])\s+|(?<=[.!?])(?=[A-Z])`. Bagian `(?=...)` adalah _lookahead_: memeriksa karakter **sesudahnya** tanpa mengambilnya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pemisah kedua, `(?<=[.!?])(?=[A-Z])`, cocok dengan **posisi kosong** di antara tanda baca dan huruf kapital. `re.split` boleh memotong di posisi kosong seperti itu, sehingga `Mantap!!Besok` terpecah tanpa ada karakter yang hilang. Di `Mantap!!`, tanda seru pertama tidak diikuti spasi atau huruf kapital, jadi tidak ada potongan di antara kedua tanda seru.
+
+    ```python run="python" input="Mantap!!Besok ke rumah prof. Andi ya. Serius??Iya serius."
+    import re
+
+    SINGKATAN = {"dr.", "prof.", "no."}
+
+    def pecah_kalimat(teks):
+        hasil = []
+        for potongan in re.split(r"(?<=[.!?])\s+|(?<=[.!?])(?=[A-Z])", teks):
+            if hasil and hasil[-1].split()[-1].lower() in SINGKATAN:
+                hasil[-1] += " " + potongan
+            else:
+                hasil.append(potongan)
+        return hasil
+
+    for i, kalimat in enumerate(pecah_kalimat(input()), start=1):
+        print(i, kalimat)
+    ```
+
+    ```txt title="Output"
+    1 Mantap!!
+    2 Besok ke rumah prof. Andi ya.
+    3 Serius??
+    4 Iya serius.
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Tokenizer dengan posisi">
+  Untuk menyorot kata di layar, kita perlu tahu **posisi** setiap token di teks asli. Baca satu kalimat, tokenisasi dengan aturan kata `[A-Za-z]+(?:-[A-Za-z]+)*`, angka `\d+(?:[.,]\d+)*`, dan simbol `\S`, lalu tampilkan setiap token dengan posisi awal dan akhirnya (akhir tidak termasuk), seperti contoh.
+
+  ```txt title="Contoh input"
+  Ongkir 9.000, cepat!
+  ```
+
+  ```txt title="Contoh output"
+  0 6 Ongkir
+  7 12 9.000
+  12 13 ,
+  14 19 cepat
+  19 20 !
+  ```
+
+  <Pembahasan>
+    Objek match menyimpan posisinya: `cocok.start()` dan `cocok.end()`. Karena itulah `finditer` lebih berguna daripada `findall` saat kita butuh lebih dari sekadar teksnya. Potongan `teks[awal:akhir]` selalu sama dengan token itu sendiri.
+
+    ```python run="python" input="Ongkir 9.000, cepat!"
+    import re
+
+    POLA = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)*|\d+(?:[.,]\d+)*|\S")
+
+    teks = input()
+    for cocok in POLA.finditer(teks):
+        print(cocok.start(), cocok.end(), cocok.group())
+    ```
+
+    ```txt title="Output"
+    0 6 Ongkir
+    7 12 9.000
+    12 13 ,
+    14 19 cepat
+    19 20 !
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Membandingkan dua tokenizer">
+  Baris pertama berisi `n`, lalu `n` baris teks. Untuk setiap teks, tokenisasi dengan dua cara: `split()` dan `\w+`. Tampilkan jumlah token masing-masing, lalu di akhir tampilkan berapa tipe (huruf kecil) yang **hanya** muncul di hasil `split()` dan tidak di hasil `\w+`, diurutkan menurut abjad. Tipe seperti ini biasanya tanda bahwa `split()` meninggalkan tanda baca.
+
+  ```txt title="Contoh input"
+  2
+  Enak!! Murah, enak.
+  murah meriah enak
+  ```
+
+  ```txt title="Contoh output"
+  3 3
+  3 3
+  Hanya di split: enak!! enak. murah,
+  ```
+
+  <Pembahasan>
+    Kumpulkan tipe dari kedua tokenizer di dua set terpisah, lalu ambil selisihnya dengan operator `-`. Hasilnya memperlihatkan bentuk-bentuk "kata" yang sebenarnya kata yang sama ditambah tanda baca.
+
+    ```python run="python" input="2\nEnak!! Murah, enak.\nmurah meriah enak"
+    import re
+
+    n = int(input())
+    tipe_split = set()
+    tipe_regex = set()
+    for _ in range(n):
+        teks = input().lower()
+        a = teks.split()
+        b = re.findall(r"\w+", teks)
+        print(len(a), len(b))
+        tipe_split.update(a)
+        tipe_regex.update(b)
+
+    print("Hanya di split:", " ".join(sorted(tipe_split - tipe_regex)))
+    ```
+
+    ```txt title="Output"
+    3 3
+    3 3
+    Hanya di split: enak!! enak. murah,
+    ```
+  </Pembahasan>
+</Soal>

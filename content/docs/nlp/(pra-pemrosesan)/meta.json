@@ -1,5 +1,5 @@
 {
   "title": "Pra-pemrosesan",
   "icon": "ScanText",
-  "pages": ["ekspresi-reguler"]
+  "pages": ["ekspresi-reguler", "tokenisasi"]
 }

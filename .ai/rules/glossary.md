@@ -131,7 +131,7 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-vali
 
 ## Natural Language Processing
 
-Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram, trigram), bag of words, TF-IDF, embedding, perplexity, smoothing, regex (sebagai singkatan ekspresi reguler), word2vec, Transformer
+Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram, trigram), bag of words, TF-IDF, embedding, perplexity, smoothing, regex (sebagai singkatan ekspresi reguler), word2vec, Transformer, raw string, lookbehind, lookahead
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -139,8 +139,13 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | korpus | corpus |
 | pra-pemrosesan | preprocessing |
 | ekspresi reguler | regular expression |
+| kelas karakter / kuantor / grup (regex) | character class / quantifier / group |
+| batas kata | word boundary |
+| serakah (kuantor regex) | greedy |
 | tokenisasi | tokenization |
 | kosakata | vocabulary |
+| tipe (kata) | word type |
+| klitik | clitic |
 | normalisasi teks | text normalization |
 | kata dasar | stem / root word |
 | lemmatisasi / lema | lemmatization / lemma |

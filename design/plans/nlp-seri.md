@@ -22,7 +22,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | – | – | `index` | Pengantar NLP | Gambaran seri, keputusan Python saja, `LessonList` | selesai |
 | 1 | Pengantar `(pengantar)` | `apa-itu-nlp` | Apa itu NLP | Teks sebagai data, contoh aplikasi, pipeline NLP, tantangan bahasa Indonesia, mengolah string dengan Python | selesai |
 | 2 | Pra-pemrosesan `(pra-pemrosesan)` | `ekspresi-reguler` | Ekspresi Reguler | `re.findall`, `re.sub`, kelas karakter, kuantor, grup, ekstraksi nomor HP/harga/tagar | selesai |
-| 3 | | `tokenisasi` | Tokenisasi | `split` vs regex, tanda baca, angka, singkatan, URL, emoji, kata ulang, hukum Zipf | rencana |
+| 3 | | `tokenisasi` | Tokenisasi | Token vs tipe, hukum Herdan, tokenizer berbasis aturan (angka, URL, tagar, emoji, kata ulang, klitik), memecah kalimat | selesai |
 | 4 | | `normalisasi-teks` | Normalisasi Teks | Case folding, kamus slang, stopword (dan bahaya membuang negasi), stemming bahasa Indonesia berbasis aturan, lemmatization | rencana |
 | 5 | Representasi Teks `(representasi-teks)` | `bag-of-words` | Bag of Words | Kosakata, vektor hitungan, matriks dokumen-term, n-gram, `CountVectorizer`, `min_df`/`max_df`, sparse | rencana |
 | 6 | | `tf-idf` | TF-IDF | TF, DF, IDF, normalisasi L2, `TfidfVectorizer` (rumus smooth), tabel TF-IDF | rencana |
