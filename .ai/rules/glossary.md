@@ -124,6 +124,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | partisi tiga arah | three-way partition |
 | perfect binary tree, full binary tree (tetap Inggris, ditulis biasa) | perfect / full binary tree |
 | C-string (tetap Inggris, ditulis biasa) | C-string |
+| stack overflow / stack underflow (tetap Inggris, ditulis biasa) | stack overflow / underflow |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

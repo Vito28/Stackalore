@@ -205,6 +205,83 @@ else:
     print("Stack kosong")
 ```
 
+## Stack dari array berukuran tetap
+
+`vector` bisa terus membesar. Di beberapa tempat, misalnya mikrokontroler dengan memori kecil atau soal ujian yang memintanya, stack dibuat dari **array berukuran tetap** `K`. Cukup satu variabel tambahan, `banyak`, yang menyimpan jumlah elemen. Elemen paling atas ada di `data[banyak - 1]`.
+
+Karena kapasitasnya tetap, ada dua kesalahan yang harus diperiksa: push saat penuh disebut **stack overflow** (meluap), dan pop saat kosong disebut **stack underflow**.
+
+```cpp tab="C++" input="6\nPUSH 3\nPUSH 7\nPUSH 5\nPOP\nPOP\nPOP"
+#include <iostream>
+#include <string>
+using namespace std;
+
+const int K = 2;                        // kapasitas
+
+int main() {
+    int data[K];
+    int banyak = 0;                     // jumlah elemen; puncak di data[banyak - 1]
+
+    int n;
+    cin >> n;
+    for (int i = 0; i < n; i++) {
+        string perintah;
+        cin >> perintah;
+        if (perintah == "PUSH") {
+            int x;
+            cin >> x;
+            if (banyak == K) {
+                cout << "Overflow: " << x << " ditolak" << endl;
+            } else {
+                data[banyak] = x;
+                banyak++;
+            }
+        } else if (perintah == "POP") {
+            if (banyak == 0) {
+                cout << "Underflow: stack kosong" << endl;
+            } else {
+                banyak--;
+                cout << "Keluar: " << data[banyak] << endl;
+            }
+        }
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+K = 2                                   # kapasitas
+
+data = [0] * K
+banyak = 0                              # jumlah elemen; puncak di data[banyak - 1]
+
+n = int(input())
+for i in range(n):
+    bagian = input().split()
+    if bagian[0] == "PUSH":
+        x = int(bagian[1])
+        if banyak == K:
+            print(f"Overflow: {x} ditolak")
+        else:
+            data[banyak] = x
+            banyak += 1
+    elif bagian[0] == "POP":
+        if banyak == 0:
+            print("Underflow: stack kosong")
+        else:
+            banyak -= 1
+            print(f"Keluar: {data[banyak]}")
+```
+
+```txt title="Output"
+Overflow: 5 ditolak
+Keluar: 7
+Keluar: 3
+Underflow: stack kosong
+```
+
+Pop tidak perlu menghapus apa pun dari array. Cukup kurangi `banyak`, dan sel lama akan ditimpa oleh push berikutnya. Nama "stack overflow" yang mungkin pernah kamu lihat di pesan error berasal dari sini: [call stack](/docs/cpp/pendalaman/call-stack) juga berkapasitas tetap, dan rekursi yang terlalu dalam membuatnya meluap.
+
 ## Penerapan: tombol undo
 
 Text editor menyimpan setiap aksimu di sebuah stack riwayat. Setiap aksi baru di-push. Saat kamu menekan Ctrl+Z, aksi teratas di-pop lalu dibatalkan. Karena puncak stack selalu aksi terbaru, undo selalu membatalkan aksi yang **terakhir** kamu lakukan.
@@ -342,6 +419,7 @@ Ada tiga cara sebuah ekspresi gagal, dan kode di atas menangani ketiganya:
 - `pop` di C++ tidak mengembalikan nilai. Ambil dengan `top()`/`back()` dulu, baru pop. `pop()` di Python mengembalikan elemen yang dibuang.
 - Push dan pop tetap cepat berapa pun ukuran stack, karena hanya menyentuh elemen paling atas.
 - Selalu periksa `empty()` sebelum `top()` atau `pop()`. Di C++ kesalahan ini adalah _undefined behavior_, di Python menjadi `IndexError`.
+- Stack dari array berukuran tetap cukup memakai satu penghitung `banyak`. Push saat penuh disebut **overflow**, pop saat kosong disebut **underflow**.
 - Stack cocok untuk masalah "yang terbaru lebih dulu": membalik urutan, undo, tombol back, call stack, dan memeriksa tanda kurung.
 
 ## Latihan
