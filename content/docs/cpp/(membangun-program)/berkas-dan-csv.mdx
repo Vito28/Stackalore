@@ -387,7 +387,13 @@ Ani,91.4
 
 Data nyata sering tidak lengkap. Baris `Dodi,85,,70` berarti nilai UTS Dodi belum ada. Kedua bahasa menghasilkan string kosong `""` untuk kolom itu, dan string kosong tidak bisa diubah menjadi angka: `int("")` melempar `ValueError`, dan `stoi("")` melempar `invalid_argument`. Periksa dulu apakah kolomnya kosong sebelum mengubahnya menjadi angka.
 
-Satu perbedaan kecil: untuk kolom kosong di **ujung** baris, seperti `Eka,90,85,`, modul `csv` menghasilkan empat kolom dengan kolom terakhir `""`, sedangkan perulangan `while (getline(ss, kolom, ','))` di C++ hanya menghasilkan tiga. Jika kolom terakhir bisa kosong, baca setiap kolom dengan `getline` satu per satu seperti contoh di atas, karena `getline` untuk kolom yang tidak ada akan menghasilkan string kosong.
+Satu perbedaan kecil: untuk kolom kosong di **ujung** baris, seperti `Eka,90,85,`, modul `csv` menghasilkan empat kolom dengan kolom terakhir `""`, sedangkan perulangan `while (getline(ss, kolom, ','))` di C++ hanya menghasilkan tiga. Jika kolom terakhir bisa kosong, baca setiap kolom dengan `getline` satu per satu seperti contoh di atas. Untuk `Eka,90,85,`, `getline` keempat mengisi `uas` dengan string kosong.
+
+Lain halnya jika kolomnya **tidak ada sama sekali**, seperti `Eka,90`. Di sini `getline` ketiga dan keempat gagal dan tidak mengubah variabelnya, jadi `uts` dan `uas` tetap berisi nilai lamanya. Karena itu, deklarasikan variabel kolom di dalam perulangan seperti contoh di atas, sehingga nilai lamanya selalu `""`. Jika perlu membedakan kolom kosong dari kolom yang hilang, periksa hasil `getline`: `if (!getline(ss, uas, ','))`.
+
+<Callout type="warning" title="CSV dari Excel di Windows menyisakan karakter tersembunyi">
+  Di Windows, setiap baris CSV biasanya diakhiri `\r\n`. Jika berkas itu dibaca di Linux atau macOS, `getline` hanya membuang `\n`, sehingga kolom terakhir berisi `\r` tersembunyi dan pemeriksaan `uas == ""` gagal tanpa tanda. Buang dulu karakter itu setelah membaca baris: `if (!baris.empty() && baris.back() == '\r') baris.pop_back();` (Python sudah mengurusnya otomatis).
+</Callout>
 
 ## Contoh lengkap: rekap nilai dari CSV
 
@@ -509,7 +515,9 @@ while (getline(masuk, baris)) {
 cout << banyak << endl;                // 0
 ```
 
-Teks `"Budi 80\n"` masih tertahan di buffer milik `keluar`, jadi saat dibaca, berkasnya masih kosong. Tidak ada error apa pun, hanya hasil yang salah. Perbaikannya, panggil `keluar.close();` sebelum membuka berkas untuk dibaca. Di Python, masalah yang sama terjadi jika berkas dibuka tanpa `with` dan lupa ditutup. Dengan `with`, berkas sudah pasti tertutup di akhir bloknya.
+Teks `"Budi 80\n"` masih tertahan di buffer milik `keluar`, jadi saat dibaca, berkasnya masih kosong. Tidak ada error apa pun, hanya hasil yang salah. Perbaikannya, panggil `keluar.close();` sebelum membuka berkas untuk dibaca.
+
+Di Python, masalah yang sama terjadi jika berkas dibuka tanpa `with` dan lupa ditutup. Dengan `with`, berkas sudah pasti tertutup di akhir bloknya.
 
 ### Mode `"w"` menghapus isi lama
 
@@ -756,7 +764,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 ### Menengah
 
 <Soal no={4} level="menengah" judul="Struk belanja dari CSV">
-  Baca `n`, lalu `n` baris CSV berformat `barang,harga,jumlah` **langsung dari input** (tanpa berkas), dengan baris pertama berupa header. Jadi ada `n` baris data setelah header. Untuk setiap barang, tampilkan `barang: subtotal`, lalu `Total: t` di baris terakhir.
+  Baca `n`, lalu satu baris header dan `n` baris data CSV berformat `barang,harga,jumlah` **langsung dari input** (tanpa berkas). Untuk setiap barang, tampilkan `barang: subtotal`, lalu `Total: t` di baris terakhir.
 
   ```txt title="Contoh input"
   3
@@ -1285,11 +1293,11 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={10} level="sulit" judul="Membersihkan data sebelum dipakai">
-  Baca `n`, lalu header `nim,nama,nilai` dan `n` baris CSV, lalu simpan ke `mentah.csv`. Baca `mentah.csv` baris demi baris dan pisahkan data yang bersih dari yang rusak. Sebuah baris rusak jika:
+  Baca `n`, lalu header `nim,nama,nilai` dan `n` baris CSV, lalu simpan ke `mentah.csv`. Data tidak memakai tanda kutip, tetapi nama boleh berisi spasi. Baca `mentah.csv` baris demi baris dan pisahkan data yang bersih dari yang rusak. Sebuah baris rusak jika:
 
-  - banyak kolomnya bukan 3,
+  - banyak kolomnya bukan 3 (koma di akhir baris berarti ada kolom kosong sesudahnya, jadi `2303,Citra,80,` punya 4 kolom),
   - `nim` bukan tepat 4 digit angka,
-  - `nilai` kosong, bukan bilangan bulat tidak negatif, atau lebih dari 100.
+  - `nilai` kosong, berisi selain angka, lebih dari 3 digit (jadi `0100` juga rusak), atau lebih dari 100.
 
   Tulis baris yang bersih, termasuk header, ke `bersih.csv`. Untuk setiap baris yang rusak, tampilkan `Baris k rusak` dengan `k` adalah nomor barisnya di berkas (header adalah baris 1). Setelah itu tampilkan isi `bersih.csv`.
 
@@ -1313,18 +1321,17 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Petunjuk>
-    Tulis fungsi `bool semuaAngka(const string& s)` yang memeriksa bahwa `s` tidak kosong dan semua karakternya angka. Dengan fungsi itu, aturan `nim` menjadi `s.size() == 4 && semuaAngka(s)`, dan aturan `nilai` menjadi `semuaAngka(s)` lalu `stoi(s) <= 100`. Untuk menghitung kolom di C++, pecah barisnya ke dalam vector.
+    Tulis fungsi `bool semuaAngka(const string& s)` yang memeriksa bahwa `s` tidak kosong dan semua karakternya angka. Dengan fungsi itu, aturan `nim` menjadi `s.size() == 4 && semuaAngka(s)`, dan aturan `nilai` menjadi `semuaAngka(s)`, `s.size() <= 3`, lalu `stoi(s) <= 100`. Untuk menghitung kolom di C++, pecah barisnya ke dalam vector, dan ingat bahwa `while (getline(ss, isi, ','))` membuang kolom kosong terakhir.
   </Petunjuk>
 
   <Pembahasan>
     Membersihkan data adalah langkah pertama hampir setiap pekerjaan data. Kuncinya: semua aturan diperiksa **sebelum** nilai dipakai, sehingga `stoi` hanya menerima teks yang pasti angka, dan versi C++ tidak butuh exception. `23O2` berisi huruf O, bukan angka nol, sehingga ditolak oleh aturan `nim`.
 
-    Batas 3 digit untuk nilai dicek sebelum `stoi`, supaya teks angka yang sangat panjang tidak membuat `stoi` gagal.
+    Batas 3 digit untuk nilai dicek sebelum `stoi`, supaya teks angka yang sangat panjang tidak membuat `stoi` gagal. Baris dipecah karakter demi karakter, bukan dengan `while (getline(ss, isi, ','))`, karena cara itu membuang kolom kosong terakhir sehingga `2303,Citra,80,` dihitung 3 kolom, padahal `csv.reader` menghitungnya 4. Baris dari input dibaca dengan `getline`, karena nama boleh berisi spasi.
 
     ```cpp tab="C++" input="5\nnim,nama,nilai\n2301,Budi,80\n23O2,Ani,90\n2303,Citra\n2304,Dodi,101\n2305,Eka,75"
     #include <iostream>
     #include <fstream>
-    #include <sstream>
     #include <string>
     #include <vector>
     using namespace std;
@@ -1343,11 +1350,16 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
     bool barisBersih(const string& baris) {
         vector<string> kolom;
-        stringstream ss(baris);
         string isi;
-        while (getline(ss, isi, ',')) {
-            kolom.push_back(isi);
+        for (char c : baris) {
+            if (c == ',') {
+                kolom.push_back(isi);
+                isi = "";
+            } else {
+                isi += c;
+            }
         }
+        kolom.push_back(isi);                // kolom terakhir, walaupun kosong
         if (kolom.size() != 3) {
             return false;
         }
@@ -1363,17 +1375,17 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     int main() {
         int n;
         cin >> n;
+        string baris;
+        getline(cin, baris);                 // buang sisa baris setelah n
         ofstream mentah("mentah.csv");
         for (int i = 0; i < n + 1; i++) {    // header + n baris
-            string baris;
-            cin >> baris;
+            getline(cin, baris);
             mentah << baris << endl;
         }
         mentah.close();
 
         ifstream masuk("mentah.csv");
         ofstream bersih("bersih.csv");
-        string baris;
         getline(masuk, baris);
         bersih << baris << endl;             // header
         int nomor = 1;
