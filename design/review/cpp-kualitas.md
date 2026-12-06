@@ -93,13 +93,13 @@ Semua usulan per halaman ada di lampiran. Ini yang paling penting, per modul:
 
 | Halaman | Usulan |
 | --- | --- |
-| variabel-dan-tipe-data | Galat bilangan pecahan: `0.1 + 0.2 != 0.3`, bandingkan dengan toleransi. Tidak ada di seluruh seri |
-| operator-aritmatika | Pembagian dengan nol (C++ vs Python) |
-| operator-perbandingan-dan-logika | Truthiness Python, De Morgan di badan materi |
-| percabangan | Scope blok (C++ vs Python), dangling else |
-| perulangan-bersarang | Menghitung langkah n(n+1)/2 pada perulangan segitiga; flag yang harus di-reset per putaran |
-| fungsi | `print` vs `return`, scope, overloading, tautan ke call stack |
-| membaca-error-dan-debugging | Debugger (breakpoint, step), `assert`, `.at()`, linker error |
+| variabel-dan-tipe-data | Galat bilangan pecahan: `0.1 + 0.2 != 0.3`, bandingkan dengan toleransi. Tidak ada di seluruh seri. ✅ Bagian baru + pendalaman `bilangan-pecahan` (`fe56a4b`) |
+| operator-aritmatika | Pembagian dengan nol (C++ vs Python). ✅ (`257f3b7`) |
+| operator-perbandingan-dan-logika | Truthiness Python, De Morgan di badan materi. ✅ Juga perbandingan `double` dengan toleransi (`633c1db`) |
+| percabangan | Scope blok (C++ vs Python), dangling else. ✅ Juga kondisi bukan `bool`, `==` pada `double`, variabel di dalam `case` (`60c61fc`) |
+| perulangan-bersarang | Menghitung langkah n(n+1)/2 pada perulangan segitiga; flag yang harus di-reset per putaran. ✅ Juga pola pasangan `i < j` (`260524c`) |
+| fungsi | `print` vs `return`, scope, overloading, tautan ke call stack. ✅ Juga `UnboundLocalError`, mengembalikan beberapa nilai, argumen bernama (`d2bf0c8`) |
+| membaca-error-dan-debugging | Debugger (breakpoint, step), `assert`, `.at()`, linker error. ✅ Juga `-D_GLIBCXX_DEBUG`, error Python lain, pendalaman `debugger`, `stress-test` (`f4436ab`), `membaca-diff` (`cb09eb3`) |
 | array-dan-vector | Salinan vs alias, `for (int& x : v)`, nilai awal array lokal |
 | string | C-string vs `std::string`, `size_t`/`npos`, sekilas Unicode |
 | queue | Circular queue dari array |
