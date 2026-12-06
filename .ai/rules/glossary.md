@@ -253,6 +253,12 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | penunjuk balik | backpointer |
 | underflow (tetap Inggris, ditulis biasa) | underflow |
 | algoritma maju | forward algorithm |
+| klaster / pusat klaster | cluster / centroid |
+| KMeans (tetap Inggris, ditulis biasa) | k-means |
+| topik / proporsi topik | topic / document-topic proportion |
+| LDA (tetap disingkat) | latent Dirichlet allocation |
+| NMF (tetap disingkat) | non-negative matrix factorization |
+| galat rekonstruksi / titik siku | reconstruction error / elbow |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

@@ -1,0 +1,889 @@
+---
+title: Topic Modeling
+description: Menemukan tema dalam kumpulan dokumen tanpa label, mulai dari klasterisasi dengan KMeans, lalu LDA yang memandang dokumen sebagai campuran topik, dan NMF sebagai pembanding.
+sumber:
+  - ref: sklearn-docs
+    judul: "2.5.8 Latent Dirichlet Allocation (LDA)"
+    url: https://scikit-learn.org/stable/modules/decomposition.html#latentdirichletallocation
+  - ref: sklearn-docs
+    judul: "2.5.7 Non-negative matrix factorization (NMF or NNMF)"
+    url: https://scikit-learn.org/stable/modules/decomposition.html#nmf
+  - ref: sklearn-docs
+    judul: "2.3.2 K-means"
+    url: https://scikit-learn.org/stable/modules/clustering.html#k-means
+  - ref: sklearn-docs
+    judul: "Topic extraction with Non-negative Matrix Factorization and Latent Dirichlet Allocation"
+    url: https://scikit-learn.org/stable/auto_examples/applications/plot_topics_extraction_with_nmf_lda.html
+---
+
+## Banyak dokumen, tidak ada label
+
+Bayangkan kamu bekerja di redaksi portal berita dan menerima ribuan judul berita setiap hari. Tidak ada yang sempat memberi label "ekonomi", "olahraga", atau "cuaca" satu per satu. Pertanyaannya: bisakah program menemukan sendiri **tema-tema** yang dibicarakan?
+
+Di [latihan terakhir materi Kemiripan Kosinus](/docs/nlp/kemiripan-kosinus#latihan), kita mengelompokkan dokumen yang saling mirip. Materi ini melanjutkan gagasan itu. Kita mulai dari pengelompokan biasa, lalu beralih ke **pemodelan topik** (_topic modeling_), yang memandang setiap dokumen sebagai campuran beberapa tema.
+
+Sepanjang materi, kita memakai 12 potongan berita yang sama. Sembilan pertama jelas temanya, tiga terakhir sengaja mencampur dua tema:
+
+| No | Berita | Tema |
+| --- | --- | --- |
+| 1–3 | Harga cabai, beras, dan bawang di pasar | Ekonomi |
+| 4–6 | Laga dan pemain timnas | Olahraga |
+| 7–9 | Hujan deras dan banjir | Cuaca |
+| 10 | Banjir memutus jalan ke pasar, harga sayur naik | Cuaca + ekonomi |
+| 11 | Laga timnas ditunda karena hujan | Olahraga + cuaca |
+| 12 | Suporter memadati stadion meski harga tiket naik | Olahraga + ekonomi |
+
+## Klasterisasi dengan KMeans
+
+Mengelompokkan data tanpa label disebut **klasterisasi** (_clustering_), dan setiap kelompoknya disebut **klaster** (_cluster_). Algoritma klasterisasi yang paling terkenal adalah **KMeans**. Kita tentukan dulu banyak klaster, k, lalu:
+
+| Langkah | Yang dilakukan |
+| --- | --- |
+| 1 | Pilih k titik awal secara acak sebagai **pusat klaster** (_centroid_) |
+| 2 | Masukkan setiap dokumen ke klaster yang pusatnya paling dekat |
+| 3 | Pindahkan setiap pusat ke rata-rata vektor dokumen di klasternya |
+| 4 | Ulangi langkah 2 dan 3 sampai tidak ada dokumen yang pindah klaster |
+
+Setiap dokumen diubah dulu menjadi vektor TF-IDF, seperti di materi [TF-IDF](/docs/nlp/tf-idf):
+
+```python run="python"
+from sklearn.cluster import KMeans
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+BERITA = [
+    "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+    "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+    "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+    "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+    "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+    "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+    "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+    "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+    "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+    "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+    "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+    "suporter timnas memadati stadion meski harga tiket naik",
+]
+STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+vektorizer = TfidfVectorizer(stop_words=STOPWORD)
+X = vektorizer.fit_transform(BERITA)
+kata = vektorizer.get_feature_names_out()
+
+km = KMeans(n_clusters=3, n_init=10, random_state=0).fit(X)
+
+for k in range(3):
+    anggota = [i + 1 for i in range(len(BERITA)) if km.labels_[i] == k]
+    teratas = km.cluster_centers_[k].argsort()[::-1][:4]
+    print(f"Klaster {k}: berita {anggota}")
+    print("  kata teratas:", " ".join(kata[i] for i in teratas))
+```
+
+```txt title="Output"
+Klaster 0: berita [7, 8, 9]
+  kata teratas: warga banjir rumah sungai
+Klaster 1: berita [1, 2, 3, 10]
+  kata teratas: harga pasar cabai naik
+Klaster 2: berita [4, 5, 6, 11, 12]
+  kata teratas: timnas stadion gol pemain
+```
+
+- `stop_words=STOPWORD` membuang kata fungsi yang tidak membawa tema. Daftar ini sengaja ditulis sendiri, karena daftar bawaan scikit-learn hanya untuk bahasa Inggris.
+- `KMeans(n_clusters=3, n_init=10, random_state=0)` menjalankan KMeans 10 kali dengan titik awal acak yang berbeda, lalu memilih hasil terbaik. `random_state` membuat titik-titik awal itu sama setiap kali dijalankan.
+- `km.labels_[i]` adalah nomor klaster dokumen i, dan `km.cluster_centers_[k]` adalah vektor pusat klaster k. Kata dengan nilai terbesar di pusat itulah yang paling mewakili klasternya.
+- `argsort()` mengembalikan **posisi** nilai dari yang terkecil ke terbesar; `[::-1]` membaliknya, sehingga `[:4]` mengambil 4 posisi dengan nilai terbesar.
+
+Tanpa satu label pun, KMeans menemukan tiga kelompok yang sesuai dengan tema ekonomi, olahraga, dan cuaca. Kata teratas setiap pusat klaster menjelaskan isi klasternya.
+
+## Satu dokumen, beberapa tema
+
+Lihat ke mana berita 10, 11, dan 12 dimasukkan. KMeans memaksa setiap dokumen masuk ke **tepat satu** klaster. Berita 10 tentang banjir yang menaikkan harga sayur masuk ke klaster ekonomi, dan sisi cuacanya hilang begitu saja.
+
+Padahal di dunia nyata, banyak dokumen membicarakan beberapa hal sekaligus. Berita tentang laga yang ditunda karena hujan adalah berita olahraga **dan** berita cuaca. Yang kita inginkan adalah jawaban seperti "berita 11 adalah 60% olahraga dan 30% cuaca".
+
+## Topik sebagai campuran: ide LDA
+
+Model topik yang paling dikenal, **LDA** (_latent Dirichlet allocation_), memakai dua gagasan:
+
+1. Sebuah **topik** adalah daftar peluang kata. Topik "cuaca" memberi peluang besar pada `hujan`, `banjir`, dan `deras`, dan peluang sangat kecil pada `gol`.
+2. Sebuah **dokumen** adalah campuran topik dengan proporsi tertentu, misalnya 70% ekonomi dan 30% cuaca.
+
+Seperti HMM di materi [HMM dan Viterbi](/docs/nlp/hmm-dan-viterbi), LDA punya cerita tentang cara sebuah dokumen ditulis:
+
+| Langkah | Contoh untuk berita 10 |
+| --- | --- |
+| Pilih proporsi topik untuk dokumen ini | 70% ekonomi, 30% cuaca |
+| Untuk setiap kata: pilih satu topik sesuai proporsi itu | Topik "ekonomi" |
+| Lalu pilih satu kata dari topik itu | `harga` |
+| Ulangi untuk kata berikutnya | Topik "cuaca" → `banjir` |
+
+Kita hanya melihat kata-katanya. Topik setiap kata, isi setiap topik, dan proporsi topik setiap dokumen semuanya **tersembunyi** (_latent_), dan tugas LDA adalah menebak ketiganya dari kumpulan dokumen. Bagian "Dirichlet" pada namanya merujuk pada sebaran peluang yang dipakai untuk memilih proporsi-proporsi itu.
+
+## LDA dengan scikit-learn
+
+LDA bekerja dengan **hitungan** kata, bukan bobot TF-IDF, karena ceritanya tentang memilih kata satu per satu. Jadi kita pakai `CountVectorizer`:
+
+```python run="python"
+from sklearn.decomposition import LatentDirichletAllocation
+from sklearn.feature_extraction.text import CountVectorizer
+
+BERITA = [
+    "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+    "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+    "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+    "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+    "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+    "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+    "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+    "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+    "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+    "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+    "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+    "suporter timnas memadati stadion meski harga tiket naik",
+]
+STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+vektorizer = CountVectorizer(stop_words=STOPWORD)
+C = vektorizer.fit_transform(BERITA)
+kata = vektorizer.get_feature_names_out()
+
+lda = LatentDirichletAllocation(n_components=3, doc_topic_prior=1.0, max_iter=50, random_state=0)
+D = lda.fit_transform(C)
+
+for k, bobot in enumerate(lda.components_):
+    print(f"Topik {k}:", " ".join(kata[i] for i in bobot.argsort()[::-1][:5]))
+
+print("Proporsi topik:")
+for i, baris in enumerate(D.tolist(), start=1):
+    print(f"{i:3}", " ".join(f"{p:.2f}" for p in baris))
+```
+
+```txt title="Output"
+Topik 0: banjir warga deras hujan sungai
+Topik 1: timnas gol pemain stadion mencetak
+Topik 2: harga pasar naik cabai beras
+Proporsi topik:
+  1 0.08 0.08 0.83
+  2 0.08 0.08 0.83
+  3 0.08 0.08 0.83
+  4 0.08 0.83 0.08
+  5 0.10 0.80 0.10
+  6 0.08 0.84 0.08
+  7 0.83 0.08 0.08
+  8 0.84 0.08 0.08
+  9 0.81 0.09 0.09
+ 10 0.17 0.09 0.73
+ 11 0.33 0.58 0.09
+ 12 0.10 0.41 0.48
+```
+
+- `n_components=3` adalah banyak topik yang kita minta. Seperti k di KMeans, angka ini harus kita tentukan sendiri.
+- `doc_topic_prior` mengatur seberapa campur dokumen diharapkan: nilai kecil membuat setiap dokumen condong ke satu topik, nilai besar membiarkan dokumen lebih bercampur. `max_iter=50` memberi LDA lebih banyak putaran untuk memperbaiki tebakannya.
+- `lda.components_` berukuran 3 × banyak kata: bobot setiap kata di setiap topik.
+- `D = lda.fit_transform(C)` berukuran 12 × 3: **proporsi topik** setiap dokumen. Setiap barisnya berjumlah 1.
+
+## Membaca hasilnya
+
+LDA tidak memberi nama topik; ia hanya memberi nomor. Kita yang menamainya dari kata-kata teratasnya: topik 0 adalah **cuaca**, topik 1 **olahraga**, dan topik 2 **ekonomi**.
+
+Sekarang lihat proporsi topiknya. Berita 1–9 masing-masing didominasi satu topik (lebih dari 0,8). Tiga berita terakhir benar-benar campuran: berita 10 sebagian besar ekonomi dengan sedikit cuaca, berita 11 olahraga dengan sepertiga cuaca, dan berita 12 hampir seimbang antara olahraga dan ekonomi. Informasi seperti ini tidak bisa diberikan KMeans.
+
+<Callout type="warning" title="LDA butuh banyak dokumen">
+  Dengan 12 dokumen pendek seperti ini, hasil LDA sangat bergantung pada `random_state`: angka tertentu bisa menghasilkan topik yang tercampur aduk. Di dunia nyata, LDA dipakai pada ribuan dokumen. Selalu baca kata teratas setiap topik sebelum memercayai hasilnya.
+</Callout>
+
+## NMF sebagai pembanding
+
+Cara lain untuk menemukan topik adalah **NMF** (_non-negative matrix factorization_). Seperti SVD di materi [SVD dan Word Embedding](/docs/nlp/embedding), NMF memecah matriks dokumen-term X menjadi dua matriks yang lebih kecil:
+
+```txt
+X  ≈  W  ×  H
+(dokumen × kata)   (dokumen × topik)   (topik × kata)
+```
+
+Bedanya, semua angka di W dan H harus **tidak negatif**. Batasan ini membuat hasilnya mudah dibaca: setiap dokumen adalah **penjumlahan** beberapa topik, dan setiap topik adalah penjumlahan beberapa kata. Tidak ada topik yang "dikurangi" seperti pada SVD.
+
+```python run="python"
+from sklearn.decomposition import NMF
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+BERITA = [
+    "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+    "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+    "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+    "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+    "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+    "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+    "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+    "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+    "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+    "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+    "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+    "suporter timnas memadati stadion meski harga tiket naik",
+]
+STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+vektorizer = TfidfVectorizer(stop_words=STOPWORD)
+X = vektorizer.fit_transform(BERITA)
+kata = vektorizer.get_feature_names_out()
+
+nmf = NMF(n_components=3, init="nndsvda", max_iter=500, random_state=0)
+W = nmf.fit_transform(X)
+
+for k, bobot in enumerate(nmf.components_):
+    print(f"Topik {k}:", " ".join(kata[i] for i in bobot.argsort()[::-1][:5]))
+
+proporsi = W / W.sum(axis=1, keepdims=True)
+for i in [10, 11, 12]:
+    print(f"Berita {i}:", " ".join(f"{p:.2f}" for p in proporsi[i - 1]))
+```
+
+```txt title="Output"
+Topik 0: harga pasar cabai naik beras
+Topik 1: timnas pemain gol pelatih stadion
+Topik 2: warga banjir deras hujan sungai
+Berita 10: 0.82 0.00 0.18
+Berita 11: 0.00 0.44 0.56
+Berita 12: 0.36 0.64 0.00
+```
+
+- NMF biasa dipakai dengan TF-IDF. `init="nndsvda"` memulai dari titik awal yang dihitung dari SVD, bukan acak, sehingga hasilnya stabil.
+- `W` berisi bobot topik setiap dokumen, tetapi barisnya belum tentu berjumlah 1. Membagi setiap baris dengan jumlahnya (`W.sum(axis=1, keepdims=True)`) mengubahnya menjadi proporsi agar bisa dibandingkan dengan LDA.
+
+NMF menemukan tiga topik yang sama, dan juga melihat bahwa ketiga berita terakhir merupakan campuran. Dua metode yang cara kerjanya berbeda sampai pada tema yang sama: tanda bahwa tema-tema itu memang ada di data.
+
+| | KMeans | LDA | NMF |
+| --- | --- | --- | --- |
+| Masukan | TF-IDF (atau vektor apa pun) | Hitungan kata | TF-IDF |
+| Hasil per dokumen | Satu klaster | Proporsi topik (jumlah 1) | Bobot topik (tidak negatif) |
+| Hasil per kelompok | Pusat klaster | Peluang kata per topik | Bobot kata per topik |
+| Dipengaruhi titik awal acak | Ya | Ya | Tidak, dengan `init="nndsvda"` |
+
+## Berapa banyak topik?
+
+Banyak topik, k, harus kita tentukan sendiri, dan tidak ada jawaban yang selalu benar. Cara paling praktis adalah mencoba beberapa nilai, lalu membaca kata teratasnya:
+
+```python run="python"
+from sklearn.decomposition import NMF
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+BERITA = [
+    "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+    "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+    "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+    "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+    "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+    "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+    "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+    "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+    "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+    "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+    "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+    "suporter timnas memadati stadion meski harga tiket naik",
+]
+STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+vektorizer = TfidfVectorizer(stop_words=STOPWORD)
+X = vektorizer.fit_transform(BERITA)
+kata = vektorizer.get_feature_names_out()
+
+for k in [2, 4]:
+    nmf = NMF(n_components=k, init="nndsvda", max_iter=500, random_state=0).fit(X)
+    print(f"k = {k}")
+    for t, bobot in enumerate(nmf.components_):
+        print(f"  Topik {t}:", " ".join(kata[i] for i in bobot.argsort()[::-1][:4]))
+```
+
+```txt title="Output"
+k = 2
+  Topik 0: harga pasar cabai naik
+  Topik 1: timnas stadion pemain gol
+k = 4
+  Topik 0: harga pasar cabai naik
+  Topik 1: stadion suporter timnas tiket
+  Topik 2: warga banjir deras hujan
+  Topik 3: gol mencetak pemain timnas
+```
+
+Dengan k = 2, dua tema terpaksa bergabung menjadi satu topik. Dengan k = 4, salah satu tema terpecah menjadi dua topik yang lebih sempit. Mana yang "benar" bergantung pada kebutuhan: redaksi mungkin cukup dengan tiga rubrik, sedangkan peneliti mungkin ingin memisahkan tema yang lebih halus.
+
+<Callout type="info" title="Ukuran otomatis">
+  Ada ukuran otomatis untuk membantu memilih k, misalnya `lda.perplexity(C)` untuk LDA (semakin kecil, semakin baik model menjelaskan data) atau ukuran koherensi yang memeriksa apakah kata-kata teratas sebuah topik memang sering muncul bersama. Namun ukuran-ukuran itu tidak selalu sejalan dengan penilaian manusia, jadi tetap baca kata teratasnya.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Lupa membuang stopword
+
+```python run="python"
+from sklearn.decomposition import NMF
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+BERITA = [
+    "harga cabai di pasar naik dan pedagang di pasar mengeluh",
+    "harga beras di pasar naik dan pembeli di pasar mengeluh",
+    "timnas menang di laga perdana dan pemain di timnas senang",
+    "laga timnas di stadion dan suporter di stadion bersorak",
+    "hujan deras di medan dan banjir di kota itu",
+    "banjir di sungai dan hujan di hulu belum reda",
+]
+
+for stop in [None, ["di", "dan", "itu"]]:
+    v = TfidfVectorizer(stop_words=stop)
+    X = v.fit_transform(BERITA)
+    kata = v.get_feature_names_out()
+    nmf = NMF(n_components=3, init="nndsvda", max_iter=500, random_state=0).fit(X)
+    print("dengan stopword" if stop is None else "tanpa stopword")
+    for bobot in nmf.components_:
+        print("  ", " ".join(kata[i] for i in bobot.argsort()[::-1][:3]))
+```
+
+```txt title="Output"
+dengan stopword
+   pasar di harga
+   timnas stadion di
+   di banjir hujan
+tanpa stopword
+   pasar harga naik
+   banjir hujan medan
+   timnas stadion laga
+```
+
+Kata seperti `di` dan `dan` muncul di hampir setiap dokumen, sehingga ikut menjadi kata teratas topik dan mengaburkan temanya. Buang kata fungsi dengan `stop_words`, atau pakai `max_df` untuk membuang kata yang muncul di terlalu banyak dokumen, seperti di materi [Bag of Words](/docs/nlp/bag-of-words).
+
+### Menganggap nomor topik tetap
+
+```python run="python"
+from sklearn.decomposition import LatentDirichletAllocation
+from sklearn.feature_extraction.text import CountVectorizer
+
+BERITA = [
+    "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+    "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+    "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+    "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+    "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+    "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+    "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+    "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+    "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+    "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+    "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+    "suporter timnas memadati stadion meski harga tiket naik",
+]
+STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+v = CountVectorizer(stop_words=STOPWORD)
+C = v.fit_transform(BERITA)
+kata = v.get_feature_names_out()
+
+for seed in [0, 1]:
+    lda = LatentDirichletAllocation(n_components=3, doc_topic_prior=1.0, max_iter=50, random_state=seed).fit(C)
+    nama = [kata[bobot.argmax()] for bobot in lda.components_]
+    print(f"random_state={seed}: topik 0 = {nama[0]}, topik 1 = {nama[1]}, topik 2 = {nama[2]}")
+```
+
+```txt title="Output"
+random_state=0: topik 0 = banjir, topik 1 = timnas, topik 2 = harga
+random_state=1: topik 0 = timnas, topik 1 = harga, topik 2 = banjir
+```
+
+Isi topiknya sama, tetapi nomornya tertukar. Nomor topik hanya label sementara dari satu kali pelatihan. Jangan menulis kode yang menganggap "topik 0 adalah ekonomi"; tentukan nama topik dari kata teratasnya setiap kali model dilatih ulang, dan simpan model yang sudah dilatih jika nomornya harus tetap.
+
+### Mengambil kata teratas dari arah yang salah
+
+```python run="python"
+import numpy as np
+
+kata = np.array(["banjir", "harga", "hujan", "pasar", "warga"])
+bobot = np.array([2.5, 0.1, 1.8, 0.2, 1.2])     # satu topik cuaca
+
+print(kata[bobot.argsort()[:3]])          # ✗ tiga bobot terkecil
+print(kata[bobot.argsort()[::-1][:3]])    # ✓ tiga bobot terbesar
+```
+
+```txt title="Output"
+['harga' 'pasar' 'warga']
+['banjir' 'hujan' 'warga']
+```
+
+`argsort()` mengurutkan dari yang **terkecil**. Tanpa `[::-1]`, kata teratas yang ditampilkan justru kata yang paling tidak mewakili topik, dan topik cuaca terlihat seperti topik ekonomi. Balik urutannya dulu, baru ambil beberapa yang pertama.
+
+## Rangkuman
+
+- **Klasterisasi** mengelompokkan dokumen tanpa label. **KMeans** mengulang dua langkah: masukkan dokumen ke **pusat klaster** terdekat, lalu pindahkan pusat ke rata-rata anggotanya.
+- KMeans memasukkan setiap dokumen ke tepat satu klaster, padahal banyak dokumen membicarakan beberapa tema.
+- **Pemodelan topik** memandang **topik** sebagai sebaran peluang kata, dan dokumen sebagai campuran topik dengan **proporsi topik** tertentu.
+- **LDA** (`LatentDirichletAllocation`) bekerja dengan hitungan kata dari `CountVectorizer`. `components_` berisi bobot kata per topik, dan `fit_transform` memberi proporsi topik setiap dokumen.
+- **NMF** memecah matriks TF-IDF menjadi W × H yang semua angkanya tidak negatif. Dengan `init="nndsvda"`, hasilnya stabil.
+- Banyak topik k ditentukan sendiri. Coba beberapa nilai dan baca kata teratas setiap topik.
+- Buang stopword, jangan menganggap nomor topik tetap, dan ambil kata teratas dengan `argsort()[::-1]`.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai KMeans, LDA, dan NMF dari materi ini, beserta TF-IDF dan kemiripan kosinus dari modul Representasi Teks. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Kata teratas sebuah topik">
+  Baris pertama berisi kata-kata kosakata, baris kedua bobot setiap kata di satu topik, baris ketiga `k`. Tampilkan `k` kata dengan bobot terbesar, dari yang terbesar.
+
+  ```txt title="Contoh input"
+  banjir gol harga hujan pasar timnas
+  0.1 2.3 0.0 0.2 0.1 3.1
+  2
+  ```
+
+  ```txt title="Contoh output"
+  timnas gol
+  ```
+
+  <Pembahasan>
+    `argsort()[::-1]` memberi posisi dari bobot terbesar. Topik ini jelas topik olahraga.
+
+    ```python run="python" input="banjir gol harga hujan pasar timnas\n0.1 2.3 0.0 0.2 0.1 3.1\n2"
+    import numpy as np
+
+    kata = input().split()
+    bobot = np.array([float(x) for x in input().split()])
+    k = int(input())
+    print(" ".join(kata[i] for i in bobot.argsort()[::-1][:k]))
+    ```
+
+    ```txt title="Output"
+    timnas gol
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Bobot menjadi proporsi">
+  Baca bobot topik sebuah dokumen dari NMF (bilangan tidak negatif di satu baris). Tampilkan proporsinya (dua angka di belakang koma), lalu nomor topik dominan (mulai dari 0).
+
+  ```txt title="Contoh input"
+  0.12 0.0 0.36
+  ```
+
+  ```txt title="Contoh output"
+  0.25 0.00 0.75
+  Dominan: 2
+  ```
+
+  <Pembahasan>
+    Bagi setiap bobot dengan jumlah semuanya: 0,12 / 0,48 = 0,25 dan 0,36 / 0,48 = 0,75.
+
+    ```python run="python" input="0.12 0.0 0.36"
+    bobot = [float(x) for x in input().split()]
+    total = sum(bobot)
+    print(" ".join(f"{b / total:.2f}" for b in bobot))
+    print("Dominan:", bobot.index(max(bobot)))
+    ```
+
+    ```txt title="Output"
+    0.25 0.00 0.75
+    Dominan: 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Satu putaran KMeans dengan tangan">
+  Lima dokumen sudah diringkas menjadi satu angka saja: `1`, `2`, `9`, `10`, `11`. KMeans dengan k = 2 dimulai dari pusat `1` dan `2`. Tanpa menjalankan kode, tuliskan klaster setiap angka dan pusat baru setelah putaran pertama, lalu setelah putaran kedua.
+
+  <Pembahasan>
+    **Putaran 1.** Angka 1 paling dekat ke pusat 1; angka 2, 9, 10, 11 paling dekat ke pusat 2. Pusat baru: rata-rata {1} = 1, dan rata-rata {2, 9, 10, 11} = 8.
+
+    **Putaran 2.** Angka 1 dan 2 paling dekat ke pusat 1 (jarak 2 ke pusat 1 adalah 1, ke pusat 8 adalah 6); angka 9, 10, 11 paling dekat ke pusat 8. Pusat baru: rata-rata {1, 2} = 1,5, dan rata-rata {9, 10, 11} = 10.
+
+    Di putaran 3, tidak ada angka yang pindah klaster, sehingga KMeans berhenti. Pusat awal yang buruk (keduanya di kelompok kiri) tetap bisa diperbaiki, tetapi tidak selalu; karena itulah KMeans dijalankan beberapa kali dengan `n_init`.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="KMeans buatan sendiri">
+  Baris pertama berisi `n` dan `k`, lalu `n` baris titik 2 dimensi, lalu `k` baris pusat awal. Jalankan KMeans (jarak biasa) sampai tidak ada titik yang pindah klaster. Tampilkan banyak putaran, klaster setiap titik (dipisah spasi), dan pusat akhir dengan dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  6 2
+  1 1
+  1 2
+  2 1
+  8 8
+  9 8
+  8 9
+  1 1
+  1 2
+  ```
+
+  ```txt title="Contoh output"
+  Putaran: 3
+  0 0 0 1 1 1
+  1.33 1.33
+  8.33 8.33
+  ```
+
+  <Pembahasan>
+    Setiap putaran berisi dua langkah: tentukan klaster setiap titik dari pusat terdekat, lalu hitung ulang pusat sebagai rata-rata anggotanya. Perulangan berhenti saat klaster semua titik sama dengan putaran sebelumnya. Kedua pusat awal berada di kelompok kiri, sehingga di putaran pertama titik (1, 2) masuk klaster yang sama dengan tiga titik kanan. Setelah pusat klaster itu bergeser ke kanan, di putaran kedua (1, 2) pindah ke klaster 0, dan di putaran ketiga tidak ada lagi yang pindah.
+
+    ```python run="python" input="6 2\n1 1\n1 2\n2 1\n8 8\n9 8\n8 9\n1 1\n1 2"
+    import numpy as np
+
+    n, k = map(int, input().split())
+    titik = np.array([list(map(float, input().split())) for _ in range(n)])
+    pusat = np.array([list(map(float, input().split())) for _ in range(k)])
+
+    klaster = None
+    putaran = 0
+    while True:
+        jarak = np.linalg.norm(titik[:, None, :] - pusat[None, :, :], axis=2)
+        baru = jarak.argmin(axis=1)
+        putaran += 1
+        if klaster is not None and (baru == klaster).all():
+            break
+        klaster = baru
+        pusat = np.array([titik[klaster == j].mean(axis=0) for j in range(k)])
+
+    print("Putaran:", putaran)
+    print(" ".join(str(int(c)) for c in klaster))
+    for p in pusat:
+        print(" ".join(f"{x:.2f}" for x in p))
+    ```
+
+    ```txt title="Output"
+    Putaran: 3
+    0 0 0 1 1 1
+    1.33 1.33
+    8.33 8.33
+    ```
+
+    `titik[:, None, :] - pusat[None, :, :]` membuat selisih setiap titik dengan setiap pusat sekaligus (berukuran n × k × 2), dan `norm(..., axis=2)` mengubahnya menjadi tabel jarak n × k.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Klaster yang tidak bergantung nomor">
+  Baris pertama berisi `n` dan `k`, lalu `n` dokumen. Kelompokkan dengan TF-IDF dan `KMeans(n_clusters=k, n_init=10, random_state=0)`. Karena nomor klaster tidak bermakna, tampilkan setiap klaster sebagai daftar nomor dokumen (mulai dari 1), dan urutkan klaster menurut nomor dokumen terkecilnya.
+
+  ```txt title="Contoh input"
+  5 2
+  harga cabai naik
+  timnas menang telak
+  harga beras naik
+  pemain timnas cedera
+  cabai dan beras mahal
+  ```
+
+  ```txt title="Contoh output"
+  1 3 5
+  2 4
+  ```
+
+  <Pembahasan>
+    Menampilkan klaster sebagai kumpulan anggota, lalu mengurutkannya, membuat output sama meskipun KMeans memberi nomor klaster yang berbeda. Cara ini juga yang dipakai untuk membandingkan hasil dua kali klasterisasi.
+
+    ```python run="python" input="5 2\nharga cabai naik\ntimnas menang telak\nharga beras naik\npemain timnas cedera\ncabai dan beras mahal"
+    from sklearn.cluster import KMeans
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    n, k = map(int, input().split())
+    dokumen = [input() for _ in range(n)]
+    X = TfidfVectorizer().fit_transform(dokumen)
+    label = KMeans(n_clusters=k, n_init=10, random_state=0).fit(X).labels_
+
+    kelompok = [[i + 1 for i in range(n) if label[i] == j] for j in range(k)]
+    for anggota in sorted(kelompok):
+        print(" ".join(map(str, anggota)))
+    ```
+
+    ```txt title="Output"
+    1 3 5
+    2 4
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Dokumen paling mewakili topik">
+  Baris pertama berisi `n` dan `k`, lalu `n` dokumen. Latih `NMF(n_components=k, init="nndsvda", max_iter=500, random_state=0)` pada TF-IDF. Untuk setiap topik, tampilkan kata teratasnya dan nomor dokumen yang bobot topiknya (di `W`) paling besar.
+
+  ```txt title="Contoh input"
+  6 2
+  harga cabai naik di pasar
+  pedagang pasar mengeluh harga mahal
+  harga beras naik lagi
+  timnas menang di laga perdana
+  pemain timnas cedera saat laga
+  pelatih timnas puas
+  ```
+
+  ```txt title="Contoh output"
+  harga: dokumen 1
+  timnas: dokumen 5
+  ```
+
+  <Pembahasan>
+    Kolom ke-t dari `W` berisi bobot topik t di setiap dokumen, sehingga `W[:, t].argmax()` adalah dokumen yang paling kuat memuat topik itu. Menampilkan dokumen seperti ini membantu manusia menamai topik, karena satu contoh dokumen sering lebih jelas daripada daftar kata.
+
+    ```python run="python" input="6 2\nharga cabai naik di pasar\npedagang pasar mengeluh harga mahal\nharga beras naik lagi\ntimnas menang di laga perdana\npemain timnas cedera saat laga\npelatih timnas puas"
+    from sklearn.decomposition import NMF
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    n, k = map(int, input().split())
+    dokumen = [input() for _ in range(n)]
+    v = TfidfVectorizer()
+    X = v.fit_transform(dokumen)
+    kata = v.get_feature_names_out()
+
+    nmf = NMF(n_components=k, init="nndsvda", max_iter=500, random_state=0)
+    W = nmf.fit_transform(X)
+    for t in range(k):
+        print(f"{kata[nmf.components_[t].argmax()]}: dokumen {W[:, t].argmax() + 1}")
+    ```
+
+    ```txt title="Output"
+    harga: dokumen 1
+    timnas: dokumen 5
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Topik untuk dokumen baru">
+  Baris pertama berisi `n`, lalu `n` dokumen latih, lalu satu dokumen baru. Latih `NMF(n_components=2, init="nndsvda", max_iter=500, random_state=0)` pada TF-IDF dokumen latih. Ubah dokumen baru dengan vektorizer dan model yang sama (`transform`), lalu tampilkan proporsi setiap topik, diberi nama dengan kata teratasnya.
+
+  ```txt title="Contoh input"
+  4
+  harga cabai naik di pasar
+  harga beras naik lagi
+  timnas menang di laga perdana
+  pemain timnas cedera saat laga
+  harga tiket laga timnas naik
+  ```
+
+  ```txt title="Contoh output"
+  harga 0.43
+  laga 0.57
+  ```
+
+  <Pembahasan>
+    Dokumen baru tidak ikut di-`fit`; ia hanya di-`transform` memakai kosakata, IDF, dan topik dari data latih, sama seperti kueri di mesin pencari mini. Berita tentang harga tiket laga timnas mendapat dua topik dengan porsi yang hampir sama. Kata teratas topik kedua adalah `laga`, bukan `timnas`: keduanya muncul di dokumen yang sama persis sehingga bobotnya seri, dan `argmax` memilih yang posisinya lebih dulu di kosakata (urut abjad).
+
+    ```python run="python" input="4\nharga cabai naik di pasar\nharga beras naik lagi\ntimnas menang di laga perdana\npemain timnas cedera saat laga\nharga tiket laga timnas naik"
+    from sklearn.decomposition import NMF
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    n = int(input())
+    latih = [input() for _ in range(n)]
+    baru = input()
+
+    v = TfidfVectorizer()
+    X = v.fit_transform(latih)
+    kata = v.get_feature_names_out()
+    nmf = NMF(n_components=2, init="nndsvda", max_iter=500, random_state=0).fit(X)
+
+    w = nmf.transform(v.transform([baru]))[0]
+    for t in range(2):
+        print(kata[nmf.components_[t].argmax()], f"{w[t] / w.sum():.2f}")
+    ```
+
+    ```txt title="Output"
+    harga 0.43
+    laga 0.57
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Mencocokkan topik dari dua pelatihan">
+  Nomor topik bisa tertukar setiap kali LDA dilatih ulang. Pakai 12 berita dan `STOPWORD` dari materi ini (ditulis di dalam kode), latih LDA seperti di materi dengan `random_state` 0 dan 1. Untuk setiap topik dari pelatihan pertama, cari topik dari pelatihan kedua yang paling mirip menurut kemiripan kosinus vektor `components_`. Input berisi dua angka `random_state`. Tampilkan pasangan nomor topik dan kosinusnya (dua angka di belakang koma).
+
+  ```txt title="Contoh input"
+  0 1
+  ```
+
+  ```txt title="Contoh output"
+  0 -> 2 (0.99)
+  1 -> 0 (0.99)
+  2 -> 1 (1.00)
+  ```
+
+  <Pembahasan>
+    Setiap baris `components_` adalah vektor bobot kata sebuah topik. Dua topik yang isinya sama punya vektor yang searah, sehingga kosinusnya mendekati 1 meskipun nomornya berbeda. Dengan cara ini, kita bisa mencocokkan hasil beberapa kali pelatihan secara otomatis.
+
+    ```python run="python" input="0 1"
+    from sklearn.decomposition import LatentDirichletAllocation
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    BERITA = [
+        "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+        "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+        "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+        "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+        "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+        "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+        "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+        "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+        "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+        "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+        "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+        "suporter timnas memadati stadion meski harga tiket naik",
+    ]
+    STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+    a, b = map(int, input().split())
+    C = CountVectorizer(stop_words=STOPWORD).fit_transform(BERITA)
+
+    def latih(seed):
+        return LatentDirichletAllocation(n_components=3, doc_topic_prior=1.0, max_iter=50, random_state=seed).fit(C)
+
+    S = cosine_similarity(latih(a).components_, latih(b).components_)
+    for i in range(3):
+        j = S[i].argmax()
+        print(f"{i} -> {j} ({S[i][j]:.2f})")
+    ```
+
+    ```txt title="Output"
+    0 -> 2 (0.99)
+    1 -> 0 (0.99)
+    2 -> 1 (1.00)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Galat rekonstruksi">
+  NMF menyimpan seberapa jauh W × H dari matriks aslinya di atribut `reconstruction_err_`. Apakah galat ini bisa dipakai untuk memilih banyak topik? Pakai 12 berita dan `STOPWORD` dari materi ini. Input berisi `kmin` dan `kmaks`. Untuk setiap k, tampilkan galatnya (tiga angka di belakang koma) dan penurunannya dari k sebelumnya.
+
+  ```txt title="Contoh input"
+  1 5
+  ```
+
+  ```txt title="Contoh output"
+  k=1 galat 3.164
+  k=2 galat 2.883 turun 0.281
+  k=3 galat 2.594 turun 0.288
+  k=4 galat 2.378 turun 0.216
+  k=5 galat 2.151 turun 0.227
+  ```
+
+  <Pembahasan>
+    Galat selalu turun setiap kali k bertambah, karena topik tambahan selalu bisa menjelaskan sedikit lagi. Jadi "galat terkecil" selalu jatuh pada k terbesar dan tidak bisa dipakai untuk memilih k. Orang biasanya mencari titik "siku", tempat penurunannya tiba-tiba mengecil. Di sini penurunan setelah k = 3 memang lebih kecil, tetapi k = 5 kembali turun lebih banyak daripada k = 4, sehingga sikunya tidak tegas. Pada data kecil hal seperti ini biasa terjadi; karena itu, membaca kata teratas tetap menjadi penentu utama.
+
+    ```python run="python" input="1 5"
+    from sklearn.decomposition import NMF
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    BERITA = [
+        "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+        "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+        "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+        "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+        "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+        "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+        "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+        "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+        "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+        "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+        "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+        "suporter timnas memadati stadion meski harga tiket naik",
+    ]
+    STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+    kmin, kmaks = map(int, input().split())
+    X = TfidfVectorizer(stop_words=STOPWORD).fit_transform(BERITA)
+
+    sebelumnya = None
+    for k in range(kmin, kmaks + 1):
+        galat = NMF(n_components=k, init="nndsvda", max_iter=1000, random_state=0).fit(X).reconstruction_err_
+        if sebelumnya is None:
+            print(f"k={k} galat {galat:.3f}")
+        else:
+            print(f"k={k} galat {galat:.3f} turun {sebelumnya - galat:.3f}")
+        sebelumnya = galat
+    ```
+
+    ```txt title="Output"
+    k=1 galat 3.164
+    k=2 galat 2.883 turun 0.281
+    k=3 galat 2.594 turun 0.288
+    k=4 galat 2.378 turun 0.216
+    k=5 galat 2.151 turun 0.227
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Rubrik otomatis">
+  Redaksi ingin setiap berita diberi satu atau dua rubrik. Pakai 12 berita, `STOPWORD`, dan NMF 3 topik dari materi ini, dengan nama topik dari kata teratasnya. Untuk setiap berita, tampilkan topik dengan proporsi terbesar, lalu tambahkan topik kedua jika proporsinya minimal `ambang` (dibaca dari input).
+
+  ```txt title="Contoh input"
+  0.3
+  ```
+
+  ```txt title="Contoh output"
+  1 harga
+  2 harga
+  3 harga
+  4 timnas
+  5 timnas
+  6 timnas
+  7 warga
+  8 warga
+  9 warga
+  10 harga
+  11 warga timnas
+  12 timnas harga
+  ```
+
+  <Pembahasan>
+    Berita 10 hanya mendapat satu rubrik, karena porsi cuacanya (0,18) di bawah ambang. Berita 11 dan 12 mendapat dua rubrik. Menaikkan `ambang` membuat lebih sedikit berita mendapat rubrik kedua; menurunkannya membuat lebih banyak. Nilai ambang adalah keputusan redaksi, bukan sesuatu yang bisa dihitung dari data saja.
+
+    ```python run="python" input="0.3"
+    from sklearn.decomposition import NMF
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    BERITA = [
+        "harga cabai di pasar naik lagi pedagang bilang stok cabai menipis",
+        "harga beras naik pembeli mengeluh harga beras di pasar makin mahal",
+        "pedagang bawang di pasar induk mengeluh pembeli sepi karena harga mahal",
+        "timnas menang dua gol pemain muda mencetak gol di babak kedua",
+        "pelatih timnas memuji pemain dan suporter yang memenuhi stadion",
+        "laga timnas berakhir imbang pelatih kecewa pemain gagal mencetak gol",
+        "hujan deras semalaman membuat sungai meluap dan banjir merendam rumah warga",
+        "bmkg memperingatkan hujan deras warga di tepi sungai diminta waspada banjir",
+        "banjir surut warga membersihkan rumah dari lumpur dan genangan air",
+        "banjir memutus jalan ke pasar sehingga harga sayur dan cabai naik",
+        "laga timnas ditunda karena hujan deras membuat lapangan stadion tergenang air",
+        "suporter timnas memadati stadion meski harga tiket naik",
+    ]
+    STOPWORD = ["di", "dan", "yang", "dari", "ke", "karena", "sehingga", "meski", "lagi", "makin", "membuat", "dua"]
+
+    ambang = float(input())
+    v = TfidfVectorizer(stop_words=STOPWORD)
+    X = v.fit_transform(BERITA)
+    kata = v.get_feature_names_out()
+    nmf = NMF(n_components=3, init="nndsvda", max_iter=500, random_state=0)
+    W = nmf.fit_transform(X)
+    nama = [kata[bobot.argmax()] for bobot in nmf.components_]
+
+    proporsi = W / W.sum(axis=1, keepdims=True)
+    for i, p in enumerate(proporsi, start=1):
+        urut = p.argsort()[::-1]
+        rubrik = [nama[urut[0]]]
+        if p[urut[1]] >= ambang:
+            rubrik.append(nama[urut[1]])
+        print(i, " ".join(rubrik))
+    ```
+
+    ```txt title="Output"
+    1 harga
+    2 harga
+    3 harga
+    4 timnas
+    5 timnas
+    6 timnas
+    7 warga
+    8 warga
+    9 warga
+    10 harga
+    11 warga timnas
+    12 timnas harga
+    ```
+  </Pembahasan>
+</Soal>
