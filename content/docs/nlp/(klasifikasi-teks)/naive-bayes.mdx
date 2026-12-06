@@ -1,0 +1,980 @@
+---
+title: Naive Bayes
+description: Mengenal klasifikasi terawasi (fitur, label, data latih dan uji), menurunkan aturan Bayes dari hitungan, lalu menulis pengklasifikasi Naive Bayes sendiri dan membandingkannya dengan MultinomialNB.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Lampiran B: Naive Bayes Classification, §B.1 Naive Bayes Classifiers, §B.2 Training the Naive Bayes Classifier, §B.3 Worked example, §B.4 Optimizing for Sentiment Analysis"
+    url: https://web.stanford.edu/~jurafsky/slp3/B.pdf
+  - ref: sklearn-docs
+    judul: "1.9.2 Multinomial Naive Bayes"
+    url: https://scikit-learn.org/stable/modules/naive_bayes.html#multinomial-naive-bayes
+---
+
+## Menebak label sebuah teks
+
+Toko daring menerima ribuan ulasan setiap hari. Penjual ingin tahu ulasan mana yang **positif** dan mana yang **negatif**, tanpa membaca semuanya. Layanan pesan ingin memisahkan pesan **penipuan** dari pesan biasa. Portal berita ingin mengelompokkan berita ke **olahraga**, **ekonomi**, atau **politik**.
+
+Ketiganya adalah tugas yang sama: diberi sebuah teks, pilih satu label dari daftar yang sudah ditentukan. Tugas ini disebut **klasifikasi teks**. Menentukan apakah sebuah ulasan positif atau negatif disebut **analisis sentimen** (_sentiment analysis_), salah satu bentuk klasifikasi teks yang paling sering dipakai.
+
+Di soal terakhir materi [Bag of Words](/docs/nlp/bag-of-words#latihan), kita mencari kata-kata yang hanya muncul di ulasan positif atau hanya di ulasan negatif. Materi ini mengubah ide itu menjadi pengklasifikasi sungguhan: **Naive Bayes**. Ia memakai peluang dan hitungan kata, persis seperti model bahasa di modul sebelumnya.
+
+## Belajar dari contoh berlabel
+
+Kita tidak menulis aturan "jika ada kata `rusak`, maka negatif" satu per satu. Sebagai gantinya, kita mengumpulkan contoh ulasan yang **sudah diberi label** oleh manusia, lalu membiarkan program mempelajari polanya sendiri.
+
+| Ulasan | Label |
+| --- | --- |
+| barang bagus pengiriman cepat | pos |
+| kualitas bagus harga murah | pos |
+| penjual ramah barang sesuai pesanan | pos |
+| mantap pengiriman cepat sekali | pos |
+| barang rusak pengiriman lambat | neg |
+| kualitas jelek harga mahal | neg |
+| penjual tidak ramah barang tidak sesuai | neg |
+| kecewa barang rusak | neg |
+
+Cara belajar seperti ini disebut **pembelajaran terawasi** (_supervised learning_): program diberi contoh beserta jawaban yang benar, seperti murid yang belajar dari soal yang sudah ada kunci jawabannya. Beberapa istilah yang akan kita pakai terus:
+
+| Istilah | Artinya di contoh ini |
+| --- | --- |
+| **Label** (_label_) | Jawaban yang ingin ditebak: `pos` atau `neg`. Kumpulan label yang mungkin disebut **kelas** |
+| **Fitur** (_feature_) | Informasi dari teks yang dipakai untuk menebak. Di sini: hitungan setiap kata, seperti vektor bag of words |
+| **Data latih** (_training set_) | Contoh berlabel yang dipakai untuk belajar: delapan ulasan di atas |
+| **Data uji** (_test set_) | Contoh berlabel yang **disembunyikan** saat belajar, dipakai untuk memeriksa apakah tebakan model benar |
+| **Model** | Hasil belajar: angka-angka yang disimpan dan dipakai untuk menebak teks baru |
+
+Prosesnya selalu dua tahap. Saat **pelatihan** (_training_), model menghitung angka-angkanya dari data latih. Saat **prediksi**, model memakai angka itu untuk menebak label teks baru:
+
+<Pipeline steps={[
+  { label: 'Ulasan baru', note: 'belum berlabel' },
+  { label: 'Fitur', note: 'hitungan kata' },
+  { label: 'Model', tool: true },
+  { label: 'Label', note: 'pos atau neg' },
+]} />
+
+Data uji dipisahkan karena alasan yang sama dengan model bahasa di materi [Smoothing dan Perplexity](/docs/nlp/smoothing-dan-perplexity#data-latih-dan-data-uji): model yang hanya menghafal data latih akan terlihat sempurna di sana, tetapi gagal di teks baru.
+
+## Aturan Bayes dari hitungan
+
+Sebelum ke ulasan, mari mulai dari contoh satu kata. Sebuah layanan pesan punya 100 pesan berlabel. 20 di antaranya penipuan, dan 80 pesan biasa. Kata `hadiah` muncul di 12 pesan penipuan dan 4 pesan biasa.
+
+Datang pesan baru yang memuat `hadiah`. Berapa peluang pesan itu penipuan? Cukup lihat semua pesan yang memuat `hadiah`: ada 12 + 4 = 16, dan 12 di antaranya penipuan.
+
+```txt
+P(tipu | hadiah) = 12 / 16 = 0.75
+```
+
+Sekarang hitung hal yang sama dengan cara lain. Untuk setiap kelas, kalikan dua peluang:
+
+- **Peluang prior** (_prior_) P(kelas): seberapa umum kelas itu, **sebelum** melihat isi pesan. P(tipu) = 20/100 = 0,2, dan P(biasa) = 80/100 = 0,8.
+- **Likelihood** P(kata | kelas): seberapa sering kata itu muncul **di dalam** kelas itu. P(hadiah | tipu) = 12/20 = 0,6, dan P(hadiah | biasa) = 4/80 = 0,05.
+
+```python run="python"
+prior = {"tipu": 20 / 100, "biasa": 80 / 100}
+likelihood = {"tipu": 12 / 20, "biasa": 4 / 80}
+
+skor = {k: prior[k] * likelihood[k] for k in prior}
+total = sum(skor.values())
+
+for k in skor:
+    print(f"{k:6} prior x likelihood = {skor[k]:.2f} -> P({k} | hadiah) = {skor[k] / total:.2f}")
+```
+
+```txt title="Output"
+tipu   prior x likelihood = 0.12 -> P(tipu | hadiah) = 0.75
+biasa  prior x likelihood = 0.04 -> P(biasa | hadiah) = 0.25
+```
+
+Hasilnya sama: 0,75. Hasil kali prior × likelihood untuk kelas `tipu` adalah 0,2 × 0,6 = 0,12, yang sama dengan 12/100: bagian pesan yang **penipuan dan** memuat `hadiah`. Setelah semua skor dibagi totalnya, kita mendapat **peluang posterior** (_posterior_): peluang kelas **setelah** melihat isi pesan.
+
+Hubungan ini disebut **aturan Bayes** (_Bayes' rule_):
+
+```txt
+P(kelas | teks) = P(kelas) × P(teks | kelas) / P(teks)
+```
+
+Penyebut P(teks) sama untuk semua kelas. Jika kita hanya ingin tahu kelas mana yang **paling** mungkin, penyebut itu boleh diabaikan: cukup pilih kelas dengan prior × likelihood terbesar.
+
+<Callout type="info" title="Kenapa prior penting">
+  Kata `hadiah` 12 kali lebih sering di pesan penipuan (0,6 dibanding 0,05), tetapi posteriornya "hanya" 0,75. Itu karena pesan biasa 4 kali lebih banyak. Prior mencegah model terlalu cepat menuduh, terutama untuk kelas yang jarang.
+</Callout>
+
+## Asumsi naif: kata-kata saling bebas
+
+Ulasan berisi banyak kata, bukan satu. Kita butuh P(barang bagus pengiriman cepat | pos). Menghitungnya langsung mustahil, karena kalimat yang persis sama hampir tidak pernah muncul dua kali, masalah yang sama dengan model bahasa.
+
+Naive Bayes memakai penyederhanaan yang sangat berani: **di dalam satu kelas, setiap kata dianggap muncul tanpa dipengaruhi kata lain**. Dengan begitu, likelihood seluruh teks adalah hasil kali likelihood setiap katanya:
+
+```txt
+P(barang bagus pengiriman cepat | pos)
+    ≈ P(barang | pos) × P(bagus | pos) × P(pengiriman | pos) × P(cepat | pos)
+```
+
+Anggapan ini jelas tidak benar. `pengiriman` dan `cepat` sering muncul bersama, dan `tidak` mengubah arti kata sesudahnya. Karena itulah metode ini disebut **naif** (_naive_). Urutan kata juga diabaikan sama sekali, persis seperti bag of words. Meskipun begitu, Naive Bayes bekerja cukup baik untuk banyak tugas klasifikasi teks, dan sangat cepat dilatih.
+
+Seperti di model bahasa, kita menjumlahkan log alih-alih mengalikan peluang. Kelas yang dipilih adalah kelas dengan skor terbesar:
+
+```txt
+skor(kelas) = log P(kelas) + jumlah log P(w | kelas) untuk setiap kata w di teks
+```
+
+## Melatih: prior dan likelihood
+
+Prior dihitung dari banyak dokumen di setiap kelas. Likelihood P(w | kelas) dihitung dari **semua kata** di dokumen-dokumen kelas itu: berapa kali `w` muncul, dibagi total kata di kelas itu.
+
+Masalah nol muncul lagi. Kata `kecewa` tidak pernah muncul di ulasan positif, sehingga P(kecewa | pos) = 0, dan satu kata itu saja membuat ulasan apa pun yang memuatnya mustahil positif. Solusinya sama dengan model bahasa: **Laplace smoothing**.
+
+```txt
+P(w | kelas) = (hitungan(w, kelas) + 1) / (total kata di kelas + V)
+```
+
+V adalah banyak kata berbeda di **seluruh** data latih, sama untuk semua kelas.
+
+```python run="python"
+from collections import Counter
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+
+kelas = sorted({label for _, label in latih})
+prior = {c: sum(1 for _, label in latih if label == c) / len(latih) for c in kelas}
+hitung = {c: Counter() for c in kelas}
+for teks, label in latih:
+    hitung[label].update(teks.split())
+
+kosakata = {w for teks, _ in latih for w in teks.split()}
+V = len(kosakata)
+total = {c: sum(hitung[c].values()) for c in kelas}
+print("prior:", prior)
+print("V =", V, " total kata:", total)
+
+def likelihood(w, c):
+    return (hitung[c][w] + 1) / (total[c] + V)
+
+print("kata        P(w|neg)  P(w|pos)")
+for w in ["bagus", "cepat", "harga", "rusak", "tidak"]:
+    print(f"{w:10} {likelihood(w, 'neg'):8.3f}  {likelihood(w, 'pos'):8.3f}")
+```
+
+```txt title="Output"
+prior: {'neg': 0.5, 'pos': 0.5}
+V = 19  total kata: {'neg': 17, 'pos': 17}
+kata        P(w|neg)  P(w|pos)
+bagus         0.028     0.083
+cepat         0.028     0.083
+harga         0.056     0.056
+rusak         0.083     0.028
+tidak         0.083     0.028
+```
+
+- `{c: Counter() for c in kelas}` membuat satu `Counter` untuk setiap kelas, karena setiap kelas menghitung katanya sendiri.
+- `harga` muncul sekali di setiap kelas, sehingga likelihood-nya sama dan ia tidak membantu membedakan.
+- `bagus` dan `cepat` tiga kali lebih mungkin di kelas `pos`; `rusak` dan `tidak` tiga kali lebih mungkin di kelas `neg`.
+
+## Menebak label ulasan baru
+
+Untuk menebak, jumlahkan log prior dan log likelihood setiap kata, untuk setiap kelas. Kata yang tidak ada di kosakata latih, seperti `dan`, **dilewati**: kita tidak punya informasi apa pun tentangnya, dan ia tidak membedakan kelas.
+
+Mari telusuri ulasan "barang jelek dan rusak":
+
+| Bagian | neg | pos |
+| --- | --- | --- |
+| log prior | log(0,5) = −0,693 | log(0,5) = −0,693 |
+| `barang` | log(4/36) = −2,197 | log(3/36) = −2,485 |
+| `jelek` | log(2/36) = −2,890 | log(1/36) = −3,584 |
+| `dan` | dilewati | dilewati |
+| `rusak` | log(3/36) = −2,485 | log(1/36) = −3,584 |
+| **Skor** | **−8,266** | **−10,345** |
+
+Skor `neg` lebih besar (lebih dekat ke 0), jadi tebakannya `neg`. Kode lengkapnya:
+
+```python run="python"
+import math
+from collections import Counter
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+
+def latih_nb(data):
+    kelas = sorted({label for _, label in data})
+    prior = {c: sum(1 for _, label in data if label == c) / len(data) for c in kelas}
+    hitung = {c: Counter() for c in kelas}
+    for teks, label in data:
+        hitung[label].update(teks.split())
+    kosakata = {w for teks, _ in data for w in teks.split()}
+    return kelas, prior, hitung, kosakata
+
+def skor_nb(model, teks):
+    kelas, prior, hitung, kosakata = model
+    V = len(kosakata)
+    skor = {}
+    for c in kelas:
+        total = sum(hitung[c].values())
+        skor[c] = math.log(prior[c])
+        for w in teks.split():
+            if w in kosakata:
+                skor[c] += math.log((hitung[c][w] + 1) / (total + V))
+    return skor
+
+def tebak(model, teks):
+    skor = skor_nb(model, teks)
+    return max(skor, key=skor.get)
+
+model = latih_nb(latih)
+for teks in ["barang jelek dan rusak", "pengiriman cepat barang bagus sekali", "penjual ramah harga murah"]:
+    skor = skor_nb(model, teks)
+    print(f"{tebak(model, teks)}  neg {skor['neg']:.3f}  pos {skor['pos']:.3f}  | {teks}")
+```
+
+```txt title="Output"
+neg  neg -8.266  pos -10.345  | barang jelek dan rusak
+pos  neg -16.531  pos -13.523  | pengiriman cepat barang bagus sekali
+pos  neg -12.948  pos -12.255  | penjual ramah harga murah
+```
+
+- `latih_nb` mengembalikan semua hasil belajar sebagai satu tuple. Itulah **model**-nya: prior, hitungan kata per kelas, dan kosakata.
+- `max(skor, key=skor.get)` mengembalikan **kunci** dict dengan nilai terbesar, yaitu nama kelas dengan skor tertinggi.
+- Skor bukan peluang; ia hanya dibandingkan antarkelas. Ulasan ketiga dimenangkan `pos` dengan selisih tipis, karena `penjual`, `ramah`, dan `harga` muncul di kedua kelas.
+
+## Mengukur dengan data uji
+
+Untuk tahu apakah model ini berguna, kita uji pada ulasan yang **tidak** ada di data latih, yang labelnya sudah kita ketahui. Ukuran paling sederhana adalah **akurasi** (_accuracy_): bagian tebakan yang benar.
+
+```python run="python"
+import math
+from collections import Counter
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+uji = [
+    ("pengiriman cepat barang bagus sekali", "pos"),
+    ("barang jelek dan rusak", "neg"),
+    ("penjual ramah harga murah", "pos"),
+    ("pengiriman lambat dan kualitas jelek", "neg"),
+    ("pengiriman tidak cepat", "neg"),
+]
+
+kelas = ["neg", "pos"]
+prior = {c: sum(1 for _, label in latih if label == c) / len(latih) for c in kelas}
+hitung = {c: Counter() for c in kelas}
+for teks, label in latih:
+    hitung[label].update(teks.split())
+kosakata = {w for teks, _ in latih for w in teks.split()}
+V = len(kosakata)
+
+def tebak(teks):
+    skor = {}
+    for c in kelas:
+        total = sum(hitung[c].values())
+        skor[c] = math.log(prior[c]) + sum(
+            math.log((hitung[c][w] + 1) / (total + V)) for w in teks.split() if w in kosakata
+        )
+    return max(skor, key=skor.get)
+
+benar = 0
+for teks, label in uji:
+    hasil = tebak(teks)
+    benar += hasil == label
+    print(f"{'✓' if hasil == label else '✗'} tebakan {hasil}, label {label}: {teks}")
+print(f"Akurasi: {benar}/{len(uji)} = {benar / len(uji):.0%}")
+```
+
+```txt title="Output"
+✓ tebakan pos, label pos: pengiriman cepat barang bagus sekali
+✓ tebakan neg, label neg: barang jelek dan rusak
+✓ tebakan pos, label pos: penjual ramah harga murah
+✓ tebakan neg, label neg: pengiriman lambat dan kualitas jelek
+✗ tebakan pos, label neg: pengiriman tidak cepat
+Akurasi: 4/5 = 80%
+```
+
+`benar += hasil == label` menambah 1 jika tebakannya benar, karena `True` bernilai 1 dan `False` bernilai 0 saat dijumlahkan. Format `:.0%` menampilkan pecahan sebagai persen tanpa angka di belakang koma.
+
+Ulasan terakhir salah ditebak. `tidak` adalah bukti untuk `neg`, tetapi `pengiriman` dan `cepat` lebih kuat menunjuk ke `pos`, karena Naive Bayes tidak tahu bahwa `tidak` membalik arti kata sesudahnya. Selain itu, akurasi dari lima ulasan tidak berarti banyak. Data uji sungguhan berisi ratusan atau ribuan contoh, dan akurasi saja bisa menyesatkan. Cara mengukur yang lebih teliti dibahas di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
+
+## `MultinomialNB` di scikit-learn
+
+scikit-learn menyediakan Naive Bayes untuk hitungan kata dengan nama `MultinomialNB`. Ia dipakai bersama `CountVectorizer` dari materi Bag of Words:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+uji = ["barang jelek dan rusak", "pengiriman cepat barang bagus sekali", "penjual ramah harga murah"]
+
+vektorizer = CountVectorizer()
+X = vektorizer.fit_transform([teks for teks, _ in latih])
+y = [label for _, label in latih]
+
+model = MultinomialNB(alpha=1.0)
+model.fit(X, y)
+
+X_uji = vektorizer.transform(uji)
+print("kelas:", list(model.classes_))
+print("tebakan:", list(model.predict(X_uji)))
+for teks, p in zip(uji, model.predict_proba(X_uji)):
+    print(f"neg {p[0]:.3f}  pos {p[1]:.3f}  | {teks}")
+```
+
+```txt title="Output"
+kelas: ['neg', 'pos']
+tebakan: ['neg', 'pos', 'pos']
+neg 0.889  pos 0.111  | barang jelek dan rusak
+neg 0.047  pos 0.953  | pengiriman cepat barang bagus sekali
+neg 0.333  pos 0.667  | penjual ramah harga murah
+```
+
+- `X` adalah matriks dokumen-term (fitur), dan `y` adalah list label. Hampir semua model di scikit-learn dilatih dengan pola yang sama: `model.fit(X, y)`.
+- `alpha=1.0` adalah Laplace smoothing; nilai bawaannya memang 1,0. `alpha=0.1` sama dengan add-k dengan k = 0,1.
+- Data uji diubah dengan `transform`, **bukan** `fit_transform`, supaya kolomnya sama dengan data latih. Kata `dan` tidak ada di kosakata latih, sehingga diabaikan, sama seperti versi kita.
+- `predict_proba` mengubah skor setiap kelas menjadi peluang posterior yang berjumlah 1. Urutan kolomnya mengikuti `model.classes_`.
+
+Tebakannya sama dengan versi buatan kita. Peluangnya pun bisa kita hitung dari skor kita: untuk "barang jelek dan rusak", selisih skornya −8,266 − (−10,345) = 2,079, dan 1 / (1 + e pangkat −2,079) ≈ 0,889.
+
+## Kata yang paling membedakan kelas
+
+Karena model Naive Bayes hanyalah tabel likelihood, kita bisa membacanya langsung. Kata yang paling "positif" adalah kata dengan selisih log P(w | pos) − log P(w | neg) terbesar:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+latih = [
+    ("barang bagus pengiriman cepat", "pos"),
+    ("kualitas bagus harga murah", "pos"),
+    ("penjual ramah barang sesuai pesanan", "pos"),
+    ("mantap pengiriman cepat sekali", "pos"),
+    ("barang rusak pengiriman lambat", "neg"),
+    ("kualitas jelek harga mahal", "neg"),
+    ("penjual tidak ramah barang tidak sesuai", "neg"),
+    ("kecewa barang rusak", "neg"),
+]
+
+vektorizer = CountVectorizer()
+X = vektorizer.fit_transform([teks for teks, _ in latih])
+model = MultinomialNB().fit(X, [label for _, label in latih])
+
+kata = vektorizer.get_feature_names_out()
+log_neg, log_pos = model.feature_log_prob_
+selisih = [(round(float(s), 6), k) for s, k in zip(log_pos - log_neg, kata)]
+
+positif = sorted(selisih, key=lambda p: (-p[0], p[1]))[:3]
+negatif = sorted(selisih, key=lambda p: (p[0], p[1]))[:3]
+print("Paling positif:", ", ".join(f"{k} {s:.2f}" for s, k in positif))
+print("Paling negatif:", ", ".join(f"{k} {s:.2f}" for s, k in negatif))
+```
+
+```txt title="Output"
+Paling positif: bagus 1.10, cepat 1.10, mantap 0.69
+Paling negatif: rusak -1.10, tidak -1.10, jelek -0.69
+```
+
+- `feature_log_prob_` berisi log likelihood setiap kata untuk setiap kelas, satu baris per kelas dengan urutan `model.classes_`. Karena kelasnya `['neg', 'pos']`, baris pertama untuk `neg` dan baris kedua untuk `pos`.
+- `log_pos - log_neg` dihitung untuk semua kata sekaligus, karena keduanya array NumPy. Selisih positif berarti kata itu lebih mungkin di ulasan positif.
+- Selisih 1,10 = log(3) berarti kata itu 3 kali lebih mungkin di satu kelas daripada di kelas lain.
+
+Membaca model seperti ini berguna untuk memeriksa apakah model belajar hal yang masuk akal. Jika kata seperti `dan` atau nama toko muncul di daftar teratas, kemungkinan ada masalah di datanya.
+
+## Kesalahan yang sering terjadi
+
+### Tanpa smoothing
+
+```python run="python"
+import math
+
+# likelihood MLE dari data latih: 'kecewa' tidak pernah muncul di ulasan positif
+p_pos = {"barang": 2 / 17, "bagus": 3 / 17, "kecewa": 0 / 17}
+p_neg = {"barang": 2 / 17, "bagus": 0 / 17, "kecewa": 1 / 17}
+
+ulasan = "barang bagus bagus bagus kecewa".split()
+for nama, p in [("pos", p_pos), ("neg", p_neg)]:
+    hasil = 0.5
+    for w in ulasan:
+        hasil *= p[w]
+    print(f"{nama}: {hasil}")                     # ✗ kedua kelas bernilai 0
+```
+
+```txt title="Output"
+pos: 0.0
+neg: 0.0
+```
+
+Satu kata yang tidak pernah muncul di sebuah kelas membuat kelas itu mustahil, sebanyak apa pun bukti lainnya. Di sini **kedua** kelas bernilai 0, sehingga model tidak bisa memilih. Selalu pakai Laplace smoothing (atau `alpha` > 0 di `MultinomialNB`).
+
+### Menghitung V per kelas
+
+```python run="python"
+from collections import Counter
+
+hitung = {
+    "pos": Counter("bagus bagus cepat murah".split()),
+    "neg": Counter("rusak lambat".split()),
+}
+V_semua = len(set(hitung["pos"]) | set(hitung["neg"]))
+
+for c in hitung:
+    total = sum(hitung[c].values())
+    V_kelas = len(hitung[c])                                       # ✗ hanya kata kelas ini
+    salah = (0 + 1) / (total + V_kelas)
+    benar = (0 + 1) / (total + V_semua)                            # ✓ kosakata seluruh data latih
+    print(f"P(kata_baru | {c}): salah {salah:.3f}, benar {benar:.3f}")
+```
+
+```txt title="Output"
+P(kata_baru | pos): salah 0.143, benar 0.111
+P(kata_baru | neg): salah 0.250, benar 0.143
+```
+
+Jika V dihitung per kelas, kelas dengan kosakata kecil memberi peluang terlalu besar pada kata yang belum pernah dilihatnya, dan peluang di kelas itu tidak lagi berjumlah 1. V harus berupa kosakata **seluruh** data latih, sama untuk semua kelas.
+
+### Mempercayai `predict_proba` begitu saja
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+latih = ["bagus mantap", "bagus cepat", "rusak lambat", "rusak kecewa"]
+y = ["pos", "pos", "neg", "neg"]
+v = CountVectorizer()
+model = MultinomialNB().fit(v.fit_transform(latih), y)
+
+for teks in ["bagus", "bagus bagus bagus bagus bagus bagus"]:
+    p = model.predict_proba(v.transform([teks]))[0]
+    print(f"P(pos) = {p[1]:.3f}  | {teks}")
+```
+
+```txt title="Output"
+P(pos) = 0.750  | bagus
+P(pos) = 0.999  | bagus bagus bagus bagus bagus bagus
+```
+
+Mengulang kata yang sama tidak menambah informasi, tetapi Naive Bayes menghitung setiap kemunculan sebagai bukti baru yang bebas, sehingga peluangnya melonjak mendekati 1. Pakai `predict_proba` Naive Bayes untuk **mengurutkan** atau memilih kelas, bukan sebagai ukuran keyakinan yang akurat.
+
+## Rangkuman
+
+- **Klasifikasi teks** memilih satu label untuk sebuah teks. **Analisis sentimen** adalah contohnya.
+- **Pembelajaran terawasi**: model belajar dari **data latih** berlabel, lalu diperiksa dengan **data uji** yang disembunyikan saat belajar. **Fitur** teks di sini adalah hitungan kata.
+- **Aturan Bayes**: posterior sebanding dengan **prior** × **likelihood**. Kelas yang dipilih adalah yang hasil kalinya terbesar.
+- **Naive Bayes** menganggap setiap kata saling bebas di dalam kelas, sehingga likelihood teks = hasil kali likelihood kata-katanya. Skor dihitung dengan log.
+- Likelihood memakai **Laplace smoothing**: (hitungan(w, kelas) + 1) / (total kata di kelas + V), dengan V kosakata seluruh data latih. Kata yang tidak dikenal dilewati.
+- `MultinomialNB(alpha=1.0)` bersama `CountVectorizer` menghasilkan tebakan yang sama. Latih dengan `fit(X, y)`, ubah data uji dengan `transform`.
+- `feature_log_prob_` bisa dibaca untuk mencari kata yang paling membedakan kelas. `predict_proba` Naive Bayes cenderung terlalu yakin.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan modul-modul sebelumnya. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca dan dipecah dengan `split()`, setiap baris data berformat `label teks`, Naive Bayes memakai Laplace smoothing, dan kata uji yang tidak dikenal dilewati.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Prior setiap kelas">
+  Baris pertama berisi `n`, lalu `n` baris data berlabel. Tampilkan prior setiap kelas (urut abjad) dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  5
+  pos barang bagus
+  neg barang rusak
+  pos mantap
+  pos cepat sampai
+  neg kecewa
+  ```
+
+  ```txt title="Contoh output"
+  neg 0.400
+  pos 0.600
+  ```
+
+  <Pembahasan>
+    Prior hanya menghitung banyak dokumen per kelas, bukan isinya. `split(maxsplit=1)` memisahkan kata pertama (label) dari sisa baris.
+
+    ```python run="python" input="5\npos barang bagus\nneg barang rusak\npos mantap\npos cepat sampai\nneg kecewa"
+    from collections import Counter
+
+    n = int(input())
+    label = Counter(input().split(maxsplit=1)[0] for _ in range(n))
+    for c in sorted(label):
+        print(c, f"{label[c] / n:.3f}")
+    ```
+
+    ```txt title="Output"
+    neg 0.400
+    pos 0.600
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Aturan Bayes dengan tangan">
+  Dari 200 email, 50 adalah promosi dan 150 bukan. Kata `diskon` muncul di 30 email promosi dan 10 email bukan promosi. Tanpa program, hitung P(promosi | diskon) dengan dua cara: langsung dari hitungan, dan dengan prior × likelihood.
+
+  <Pembahasan>
+    **Langsung**: email yang memuat `diskon` ada 30 + 10 = 40, dan 30 di antaranya promosi. P(promosi | diskon) = 30/40 = 0,75.
+
+    **Prior × likelihood**:
+
+    | Kelas | Prior | Likelihood P(diskon \| kelas) | Prior × likelihood |
+    | --- | --- | --- | --- |
+    | promosi | 50/200 = 0,25 | 30/50 = 0,6 | 0,15 |
+    | bukan | 150/200 = 0,75 | 10/150 ≈ 0,067 | 0,05 |
+
+    Posterior promosi = 0,15 / (0,15 + 0,05) = 0,75. Hasilnya sama, karena 0,15 dan 0,05 hanyalah 30/200 dan 10/200.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Likelihood dengan Laplace">
+  Baris pertama berisi `n`, lalu `n` baris data berlabel, lalu satu kata. Tampilkan P(kata | kelas) dengan Laplace smoothing untuk setiap kelas (urut abjad), tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  4
+  pos barang bagus bagus
+  pos cepat
+  neg barang rusak
+  neg lambat
+  bagus
+  ```
+
+  ```txt title="Contoh output"
+  neg 0.125
+  pos 0.333
+  ```
+
+  <Pembahasan>
+    Kosakata: `barang`, `bagus`, `cepat`, `rusak`, `lambat`, jadi V = 5. Kelas `pos` punya 4 kata dengan `bagus` 2 kali: (2 + 1) / (4 + 5) = 0,333. Kelas `neg` punya 3 kata tanpa `bagus`: (0 + 1) / (3 + 5) = 0,125.
+
+    ```python run="python" input="4\npos barang bagus bagus\npos cepat\nneg barang rusak\nneg lambat\nbagus"
+    from collections import Counter
+
+    n = int(input())
+    hitung = {}
+    kosakata = set()
+    for _ in range(n):
+        label, *kata = input().split()
+        hitung.setdefault(label, Counter()).update(kata)
+        kosakata.update(kata)
+
+    w = input()
+    V = len(kosakata)
+    for c in sorted(hitung):
+        print(c, f"{(hitung[c][w] + 1) / (sum(hitung[c].values()) + V):.3f}")
+    ```
+
+    ```txt title="Output"
+    neg 0.125
+    pos 0.333
+    ```
+
+    `label, *kata = input().split()` memasukkan kata pertama ke `label` dan sisanya sebagai list ke `kata`. `setdefault(label, Counter())` membuat `Counter` baru jika kelas itu belum ada.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Naive Bayes buatan sendiri">
+  Baris pertama berisi `n`, lalu `n` baris data latih berlabel, lalu `m`, lalu `m` baris teks uji (tanpa label). Untuk setiap teks uji, tampilkan kelas tebakan dan skor log setiap kelas (urut abjad, tiga angka di belakang koma).
+
+  ```txt title="Contoh input"
+  4
+  pos barang bagus pengiriman cepat
+  pos harga murah kualitas bagus
+  neg barang rusak pengiriman lama
+  neg kualitas jelek harga mahal
+  2
+  pengiriman cepat dan murah
+  kualitas jelek barang rusak
+  ```
+
+  ```txt title="Contoh output"
+  pos neg=-8.833 pos=-7.447
+  neg neg=-9.698 pos=-11.085
+  ```
+
+  <Pembahasan>
+    Ikuti langkah di materi: prior, hitungan per kelas, V dari seluruh data latih, lalu jumlahkan log. Kata `dan` dilewati karena tidak ada di kosakata.
+
+    ```python run="python" input="4\npos barang bagus pengiriman cepat\npos harga murah kualitas bagus\nneg barang rusak pengiriman lama\nneg kualitas jelek harga mahal\n2\npengiriman cepat dan murah\nkualitas jelek barang rusak"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    dokumen = Counter()
+    hitung = {}
+    kosakata = set()
+    for _ in range(n):
+        label, *kata = input().split()
+        dokumen[label] += 1
+        hitung.setdefault(label, Counter()).update(kata)
+        kosakata.update(kata)
+    kelas = sorted(hitung)
+    V = len(kosakata)
+
+    m = int(input())
+    for _ in range(m):
+        kata = [w for w in input().split() if w in kosakata]
+        skor = {}
+        for c in kelas:
+            total = sum(hitung[c].values())
+            skor[c] = math.log(dokumen[c] / n) + sum(math.log((hitung[c][w] + 1) / (total + V)) for w in kata)
+        tebakan = max(kelas, key=lambda c: skor[c])
+        print(tebakan, " ".join(f"{c}={skor[c]:.3f}" for c in kelas))
+    ```
+
+    ```txt title="Output"
+    pos neg=-8.833 pos=-7.447
+    neg neg=-9.698 pos=-11.085
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Dari skor ke peluang">
+  Baca dua skor log untuk kelas `neg` dan `pos` dalam satu baris. Ubah menjadi peluang posterior yang berjumlah 1, tiga angka di belakang koma.
+
+  | Input | Output |
+  | --- | --- |
+  | `-8.553 -10.345` | `neg 0.857 pos 0.143` |
+
+  <Petunjuk>
+    Posterior setiap kelas adalah exp(skor) dibagi jumlah exp(skor) semua kelas. Kurangi semua skor dengan skor terbesar dulu supaya `exp` tidak menghasilkan 0.
+  </Petunjuk>
+
+  <Pembahasan>
+    Skor log adalah log dari prior × likelihood. Mengembalikannya dengan `exp`, lalu membagi dengan totalnya, sama dengan langkah normalisasi di contoh pesan penipuan. Mengurangi skor terbesar tidak mengubah hasil pembagian, tetapi mencegah _underflow_ untuk skor yang sangat negatif, seperti −900.
+
+    ```python run="python" input="-8.553 -10.345"
+    import math
+
+    skor = [float(x) for x in input().split()]
+    terbesar = max(skor)
+    e = [math.exp(s - terbesar) for s in skor]
+    total = sum(e)
+    print(f"neg {e[0] / total:.3f} pos {e[1] / total:.3f}")
+    ```
+
+    ```txt title="Output"
+    neg 0.857 pos 0.143
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Tiga kategori berita">
+  Naive Bayes tidak terbatas pada dua kelas. Baris pertama berisi `n`, lalu `n` judul berita berlabel (`olahraga`, `ekonomi`, atau `teknologi`), lalu `m`, lalu `m` judul uji. Latih `CountVectorizer` + `MultinomialNB` dan tampilkan tebakan untuk setiap judul uji.
+
+  ```txt title="Contoh input"
+  6
+  olahraga timnas menang di laga perdana
+  olahraga pelatih timnas umumkan pemain
+  ekonomi harga beras naik di pasar
+  ekonomi rupiah menguat terhadap dolar
+  teknologi ponsel baru dirilis bulan depan
+  teknologi aplikasi pembayaran digital populer
+  3
+  harga ponsel naik
+  timnas kalah di laga tandang
+  rupiah dan harga emas
+  ```
+
+  ```txt title="Contoh output"
+  ekonomi
+  olahraga
+  ekonomi
+  ```
+
+  <Pembahasan>
+    Rumusnya sama untuk berapa pun banyak kelas: skor dihitung untuk setiap kelas, lalu dipilih yang terbesar. "harga ponsel naik" ditebak `ekonomi` karena `harga` dan `naik` sama-sama muncul di berita ekonomi, sedangkan `ponsel` hanya satu bukti untuk `teknologi`.
+
+    ```python run="python" input="6\nolahraga timnas menang di laga perdana\nolahraga pelatih timnas umumkan pemain\nekonomi harga beras naik di pasar\nekonomi rupiah menguat terhadap dolar\nteknologi ponsel baru dirilis bulan depan\nteknologi aplikasi pembayaran digital populer\n3\nharga ponsel naik\ntimnas kalah di laga tandang\nrupiah dan harga emas"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.naive_bayes import MultinomialNB
+
+    n = int(input())
+    label, teks = [], []
+    for _ in range(n):
+        c, t = input().split(maxsplit=1)
+        label.append(c)
+        teks.append(t)
+    m = int(input())
+    uji = [input() for _ in range(m)]
+
+    v = CountVectorizer()
+    model = MultinomialNB().fit(v.fit_transform(teks), label)
+    for tebakan in model.predict(v.transform(uji)):
+        print(tebakan)
+    ```
+
+    ```txt title="Output"
+    ekonomi
+    olahraga
+    ekonomi
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Akurasi di data uji">
+  Baris pertama berisi `n`, lalu `n` baris data latih berlabel, lalu `m`, lalu `m` baris data uji berlabel. Latih `MultinomialNB` dengan `CountVectorizer`, tampilkan setiap teks uji yang **salah** ditebak (format `label -> tebakan: teks`), lalu akurasinya sebagai persen dengan satu angka di belakang koma.
+
+  ```txt title="Contoh input"
+  6
+  pos barang bagus pengiriman cepat
+  pos harga murah kualitas bagus
+  pos penjual ramah dan sopan
+  neg barang rusak pengiriman lama
+  neg kualitas jelek harga mahal
+  neg penjual tidak ramah
+  4
+  pos pengiriman cepat sekali
+  neg barang jelek dan rusak
+  neg tidak bagus
+  pos harga murah penjual ramah
+  ```
+
+  ```txt title="Contoh output"
+  neg -> pos: tidak bagus
+  Akurasi: 75.0%
+  ```
+
+  <Pembahasan>
+    "tidak bagus" salah ditebak: `tidak` satu bukti untuk `neg`, tetapi `bagus` muncul dua kali di data latih positif, sehingga bukti `pos` lebih kuat. Naive Bayes tidak tahu bahwa `tidak` membalik arti kata sesudahnya. Cara menanganinya dibahas di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
+
+    ```python run="python" input="6\npos barang bagus pengiriman cepat\npos harga murah kualitas bagus\npos penjual ramah dan sopan\nneg barang rusak pengiriman lama\nneg kualitas jelek harga mahal\nneg penjual tidak ramah\n4\npos pengiriman cepat sekali\nneg barang jelek dan rusak\nneg tidak bagus\npos harga murah penjual ramah"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.naive_bayes import MultinomialNB
+
+    def baca(banyak):
+        data = [input().split(maxsplit=1) for _ in range(banyak)]
+        return [t for _, t in data], [c for c, _ in data]
+
+    teks_latih, y_latih = baca(int(input()))
+    teks_uji, y_uji = baca(int(input()))
+
+    v = CountVectorizer()
+    model = MultinomialNB().fit(v.fit_transform(teks_latih), y_latih)
+    tebakan = model.predict(v.transform(teks_uji))
+
+    benar = 0
+    for teks, label, hasil in zip(teks_uji, y_uji, tebakan):
+        if label == hasil:
+            benar += 1
+        else:
+            print(f"{label} -> {hasil}: {teks}")
+    print(f"Akurasi: {benar / len(y_uji) * 100:.1f}%")
+    ```
+
+    ```txt title="Output"
+    neg -> pos: tidak bagus
+    Akurasi: 75.0%
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Pengaruh alpha">
+  Pakai data latih dan data uji dari soal 7 (dibaca dengan format yang sama), lalu satu baris berisi beberapa nilai `alpha`. Untuk setiap `alpha`, tampilkan akurasi `MultinomialNB(alpha=...)` dan P(pos) untuk teks uji pertama, keduanya dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  6
+  pos barang bagus pengiriman cepat
+  pos harga murah kualitas bagus
+  pos penjual ramah dan sopan
+  neg barang rusak pengiriman lama
+  neg kualitas jelek harga mahal
+  neg penjual tidak ramah
+  4
+  pos pengiriman cepat sekali
+  neg barang jelek dan rusak
+  neg tidak bagus
+  pos harga murah penjual ramah
+  0.01 0.1 1 10
+  ```
+
+  ```txt title="Contoh output"
+  alpha=0.01 akurasi=0.750 P(pos)=0.988
+  alpha=0.1 akurasi=0.750 P(pos)=0.904
+  alpha=1.0 akurasi=0.750 P(pos)=0.650
+  alpha=10.0 akurasi=0.750 P(pos)=0.521
+  ```
+
+  <Pembahasan>
+    Akurasinya sama untuk semua `alpha` di data sekecil ini, tetapi keyakinan model berubah besar. `alpha` kecil membuat model sangat yakin pada kata yang ia kenal (P(pos) 0,988 hanya dari kata `pengiriman` dan `cepat`), sedangkan `alpha` besar meratakan semua likelihood sehingga peluangnya mendekati 0,5. Seperti k di add-k, `alpha` adalah hiperparameter yang dipilih dengan mengukur di data validasi.
+
+    ```python run="python" input="6\npos barang bagus pengiriman cepat\npos harga murah kualitas bagus\npos penjual ramah dan sopan\nneg barang rusak pengiriman lama\nneg kualitas jelek harga mahal\nneg penjual tidak ramah\n4\npos pengiriman cepat sekali\nneg barang jelek dan rusak\nneg tidak bagus\npos harga murah penjual ramah\n0.01 0.1 1 10"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.naive_bayes import MultinomialNB
+
+    def baca(banyak):
+        data = [input().split(maxsplit=1) for _ in range(banyak)]
+        return [t for _, t in data], [c for c, _ in data]
+
+    teks_latih, y_latih = baca(int(input()))
+    teks_uji, y_uji = baca(int(input()))
+    daftar_alpha = [float(a) for a in input().split()]
+
+    v = CountVectorizer()
+    X_latih = v.fit_transform(teks_latih)
+    X_uji = v.transform(teks_uji)
+
+    for alpha in daftar_alpha:
+        model = MultinomialNB(alpha=alpha).fit(X_latih, y_latih)
+        akurasi = (model.predict(X_uji) == y_uji).mean()
+        p_pos = model.predict_proba(X_uji)[0][list(model.classes_).index("pos")]
+        print(f"alpha={alpha} akurasi={akurasi:.3f} P(pos)={p_pos:.3f}")
+    ```
+
+    ```txt title="Output"
+    alpha=0.01 akurasi=0.750 P(pos)=0.988
+    alpha=0.1 akurasi=0.750 P(pos)=0.904
+    alpha=1.0 akurasi=0.750 P(pos)=0.650
+    alpha=10.0 akurasi=0.750 P(pos)=0.521
+    ```
+
+    `model.predict(X_uji) == y_uji` membandingkan setiap tebakan dengan labelnya dan menghasilkan array `True`/`False`. `.mean()` menghitung rata-ratanya, yaitu bagian yang `True`, sama dengan akurasi.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Naive Bayes biner">
+  Di analisis sentimen, **apakah** sebuah kata muncul sering lebih penting daripada **berapa kali** ia muncul. Varian **Naive Bayes biner** menghitung setiap kata paling banyak sekali per dokumen, baik saat melatih maupun saat menebak. Baris pertama berisi `n`, lalu `n` baris data latih berlabel, lalu satu teks uji. Tampilkan skor log setiap kelas untuk versi biasa dan versi biner (urut abjad, tiga angka di belakang koma).
+
+  ```txt title="Contoh input"
+  5
+  pos bagus bagus bagus bagus bagus
+  pos cepat
+  neg rusak tapi bagus
+  neg rusak lambat
+  neg bagus tapi rusak
+  bagus
+  ```
+
+  ```txt title="Contoh output"
+  biasa: neg=-1.977 pos=-1.522
+  biner: neg=-1.977 pos=-2.169
+  ```
+
+  <Petunjuk>
+    Untuk versi biner, ganti setiap dokumen latih dan teks uji dengan `set(kata)` sebelum dihitung.
+  </Petunjuk>
+
+  <Pembahasan>
+    Satu ulasan positif yang mengulang `bagus` lima kali membuat `bagus` terlihat sangat positif di versi biasa, sehingga teks `bagus` ditebak `pos`. Di versi biner, ulasan itu hanya menyumbang satu `bagus`, sedangkan dua ulasan negatif juga memuat `bagus`, sehingga tebakannya berubah menjadi `neg`. Di data ini, ulasan yang memuat `bagus` memang lebih banyak yang negatif (2 dari 3).
+
+    ```python run="python" input="5\npos bagus bagus bagus bagus bagus\npos cepat\nneg rusak tapi bagus\nneg rusak lambat\nneg bagus tapi rusak\nbagus"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    data = []
+    for _ in range(n):
+        label, *kata = input().split()
+        data.append((label, kata))
+    uji = input().split()
+
+    def skor(data, uji, biner):
+        dokumen = Counter(label for label, _ in data)
+        hitung = {c: Counter() for c in dokumen}
+        kosakata = set()
+        for label, kata in data:
+            hitung[label].update(set(kata) if biner else kata)
+            kosakata.update(kata)
+        kata_uji = set(uji) if biner else uji
+        V = len(kosakata)
+        hasil = {}
+        for c in sorted(dokumen):
+            total = sum(hitung[c].values())
+            hasil[c] = math.log(dokumen[c] / len(data)) + sum(
+                math.log((hitung[c][w] + 1) / (total + V)) for w in kata_uji if w in kosakata
+            )
+        return hasil
+
+    for nama, biner in [("biasa", False), ("biner", True)]:
+        s = skor(data, uji, biner)
+        print(f"{nama}: " + " ".join(f"{c}={v:.3f}" for c, v in s.items()))
+    ```
+
+    ```txt title="Output"
+    biasa: neg=-1.977 pos=-1.522
+    biner: neg=-1.977 pos=-2.169
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kata paling membedakan">
+  Baris pertama berisi `n`, lalu `n` baris data latih berlabel `pos`/`neg`. Dengan Naive Bayes buatan sendiri (Laplace), hitung untuk setiap kata di kosakata nilai log P(w | pos) − log P(w | neg). Tampilkan tiga kata paling positif (nilai terbesar dulu) dan tiga kata paling negatif (nilai terkecil dulu). Jika nilainya sama, urutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  6
+  pos barang bagus pengiriman cepat
+  pos harga murah kualitas bagus
+  pos penjual ramah dan sopan
+  neg barang rusak pengiriman lama
+  neg kualitas jelek harga mahal
+  neg penjual tidak ramah
+  ```
+
+  ```txt title="Contoh output"
+  Positif: bagus 1.06, cepat 0.66, dan 0.66
+  Negatif: jelek -0.73, lama -0.73, mahal -0.73
+  ```
+
+  <Pembahasan>
+    `bagus` muncul 2 kali di `pos` dan 0 kali di `neg`, sehingga perbandingan pembilangnya (2 + 1) / (0 + 1) = 3. Nilainya sedikit di bawah log(3) ≈ 1,10, karena kelas `pos` punya 12 kata dan `neg` hanya 11, sehingga penyebut `pos` sedikit lebih besar. Perhatikan bahwa `dan` ikut masuk daftar positif: di data sekecil ini, kata fungsi pun bisa terlihat "membedakan" hanya karena kebetulan.
+
+    ```python run="python" input="6\npos barang bagus pengiriman cepat\npos harga murah kualitas bagus\npos penjual ramah dan sopan\nneg barang rusak pengiriman lama\nneg kualitas jelek harga mahal\nneg penjual tidak ramah"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    hitung = {"pos": Counter(), "neg": Counter()}
+    for _ in range(n):
+        label, *kata = input().split()
+        hitung[label].update(kata)
+
+    kosakata = set(hitung["pos"]) | set(hitung["neg"])
+    V = len(kosakata)
+    total = {c: sum(hitung[c].values()) for c in hitung}
+
+    def log_lik(w, c):
+        return math.log((hitung[c][w] + 1) / (total[c] + V))
+
+    nilai = [(round(log_lik(w, "pos") - log_lik(w, "neg"), 6), w) for w in kosakata]
+    positif = sorted(nilai, key=lambda p: (-p[0], p[1]))[:3]
+    negatif = sorted(nilai, key=lambda p: (p[0], p[1]))[:3]
+    print("Positif:", ", ".join(f"{w} {s:.2f}" for s, w in positif))
+    print("Negatif:", ", ".join(f"{w} {s:.2f}" for s, w in negatif))
+    ```
+
+    ```txt title="Output"
+    Positif: bagus 1.06, cepat 0.66, dan 0.66
+    Negatif: jelek -0.73, lama -0.73, mahal -0.73
+    ```
+  </Pembahasan>
+</Soal>

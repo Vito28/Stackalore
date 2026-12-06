@@ -236,6 +236,11 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | backoff (tetap Inggris, ditulis biasa) | backoff |
 | interpolasi | interpolation |
 | sampling (tetap Inggris, ditulis biasa) | sampling |
+| klasifikasi teks | text classification |
+| pengklasifikasi | classifier |
+| aturan Bayes | Bayes' rule |
+| peluang prior / likelihood (tetap Inggris) / peluang posterior | prior / likelihood / posterior probability |
+| Naive Bayes / Naive Bayes biner (tetap Inggris, ditulis biasa) | (binary) naive Bayes |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

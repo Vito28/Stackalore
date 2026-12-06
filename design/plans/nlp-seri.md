@@ -29,7 +29,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | 7 | | `kemiripan-kosinus` | Kemiripan Kosinus dan Pencarian | Dot product, panjang vektor, kosinus, mesin pencari mini, dokumen mirip | selesai |
 | 8 | Model Bahasa `(model-bahasa)` | `model-bahasa-n-gram` | Model Bahasa N-gram | Peluang kalimat, aturan rantai, asumsi Markov, MLE bigram, token `<s>`/`</s>`, log-prob | selesai |
 | 9 | | `smoothing-dan-perplexity` | Smoothing dan Perplexity | Masalah nol, Laplace/add-k, backoff sederhana, perplexity, membangkitkan teks | selesai |
-| 10 | Klasifikasi Teks `(klasifikasi-teks)` | `naive-bayes` | Naive Bayes | Klasifikasi terawasi secukupnya (fitur, label, data latih/uji), aturan Bayes, Laplace, implementasi sendiri, `MultinomialNB` | rencana |
+| 10 | Klasifikasi Teks `(klasifikasi-teks)` | `naive-bayes` | Naive Bayes | Klasifikasi terawasi secukupnya (fitur, label, data latih/uji), aturan Bayes, Laplace, implementasi sendiri, `MultinomialNB` | selesai |
 | 11 | | `regresi-logistik-teks` | Regresi Logistik untuk Teks | Skor linear, sigmoid, softmax, bobot kata, `LogisticRegression` + `Pipeline` | rencana |
 | 12 | | `evaluasi-dan-sentimen` | Evaluasi dan Analisis Sentimen | Matriks kebingungan, presisi/recall/F1, kebocoran data teks, analisis error, negasi | rencana |
 | 13 | Makna Kata `(makna-kata)` | `vektor-kata` | Vektor Kata dan PPMI | Hipotesis distribusional, matriks ko-okurensi, PMI/PPMI, kemiripan kata | rencana |
