@@ -485,6 +485,12 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | query, key, value (tetap Inggris, ditulis biasa) | query, key, value |
 | embedding posisi | positional embedding |
 | model bahasa besar | large language model (LLM) |
+| skip-gram dengan negative sampling (skip-gram dan negative sampling tetap Inggris, ditulis biasa) | skip-gram with negative sampling (SGNS) |
+| korelasi Spearman | Spearman rank correlation |
+| koherensi (topik) | (topic) coherence |
+| attention dua arah / attention bertopeng (attention kausal) | bidirectional / masked (causal) attention |
+| lapisan Transformer | Transformer layer |
+| jaringan saraf | neural network |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

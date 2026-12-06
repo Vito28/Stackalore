@@ -12,7 +12,7 @@ sumber:
 
 ## Melihat kembali perjalanan kita
 
-Seri ini sudah membangun banyak alat: [bag of words](/docs/nlp/bag-of-words) dan [TF-IDF](/docs/nlp/tf-idf) untuk mengubah dokumen menjadi angka, [model bahasa n-gram](/docs/nlp/model-bahasa-n-gram) untuk menebak kata berikutnya, [word embedding](/docs/nlp/embedding) untuk makna kata, dan [HMM](/docs/nlp/hmm-dan-viterbi) untuk memberi label urutan. Setiap alat punya batasnya sendiri:
+Seri ini sudah membangun banyak alat: [bag of words](/docs/nlp/bag-of-words) dan [TF-IDF](/docs/nlp/tf-idf) untuk mengubah dokumen menjadi angka, [model bahasa n-gram](/docs/nlp/model-bahasa-n-gram) untuk menebak kata berikutnya, [word embedding](/docs/nlp/embedding) untuk makna kata, [HMM](/docs/nlp/hmm-dan-viterbi) untuk memberi label urutan, dan [topic modeling](/docs/nlp/topic-modeling) untuk menemukan tema. Setiap alat punya batasnya sendiri:
 
 | Metode | Yang ditangkap | Yang hilang |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ print(f"{cosine_similarity(X)[0][1]:.3f}")
 1.000
 ```
 
-Model bahasa modern yang menjadi dasar penerjemah otomatis dan chatbot, yaitu **Transformer**, mengatasi batas-batas ini dengan tiga gagasan. Materi terakhir ini memperkenalkan ketiganya dalam bentuk sederhana: tokenisasi subkata, embedding kontekstual, dan attention.
+Arsitektur di balik model bahasa modern yang menjadi dasar penerjemah otomatis dan chatbot, yaitu **Transformer**, mengatasi batas-batas ini dengan tiga gagasan. Materi terakhir ini memperkenalkan ketiganya dalam bentuk sederhana: tokenisasi subkata, embedding kontekstual, dan attention.
 
 ## Tokenisasi subkata dengan BPE
 
@@ -49,7 +49,7 @@ Gagasannya: jangan pakai kata utuh sebagai satuan terkecil. Pecah kata menjadi p
 
 Potongan-potongan itu dipelajari dari data dengan algoritma **BPE** (_byte-pair encoding_):
 
-1. Mulai dari huruf-huruf tunggal. Tambahkan penanda `_` di akhir setiap kata, supaya potongan di akhir kata bisa dibedakan dari potongan di tengah.
+1. Mulai dari huruf-huruf tunggal. Tambahkan **penanda akhir kata** (_end-of-word marker_) `_` di akhir setiap kata, supaya potongan di akhir kata bisa dibedakan dari potongan di tengah.
 2. Hitung semua pasangan simbol yang bersebelahan di korpus.
 3. Gabungkan pasangan yang paling sering menjadi satu simbol baru, dan catat penggabungan ini.
 4. Ulangi langkah 2 dan 3 sebanyak yang diinginkan.
@@ -103,10 +103,10 @@ gabung minum + _ (muncul 6 kali)
 ```
 
 - Setiap kata disimpan sebagai tuple simbol, misalnya `("m", "a", "k", "a", "n", "_")`, bersama frekuensinya. Pasangan dihitung dengan bobot frekuensi kata, karena kata yang sering muncul lebih penting.
-- `max(pasangan, key=lambda p: (pasangan[p], p))` memilih pasangan dengan hitungan terbesar. Jika ada yang seri, pasangan itu sendiri dipakai sebagai penentu, sehingga hasilnya selalu sama.
+- `max(pasangan, key=lambda p: (pasangan[p], p))` memilih pasangan dengan hitungan terbesar. Jika ada yang seri, pasangan itu sendiri dipakai sebagai penentu: yang menang adalah pasangan yang terbesar menurut urutan abjad, sehingga hasilnya selalu sama.
 - `gabung` menelusuri simbol dari kiri dan mengganti setiap kemunculan pasangan `a b` dengan satu simbol `ab`.
 
-Penggabungan pertama adalah `a + n`, karena pasangan ini ada di hampir semua kata. Lalu `an_` menjadi akhiran yang dikenal, dan pelan-pelan muncul potongan yang bermakna: `mak`, `minum`, `minum_`. Tidak ada yang mengajari BPE tentang imbuhan; ia menemukannya hanya dari frekuensi.
+Penggabungan pertama adalah `a + n`, karena pasangan ini ada di hampir semua kata. Lalu `an_` menjadi satu simbol, dan pelan-pelan muncul potongan yang lebih panjang: `mak`, `minum`, `minum_`. Tidak ada yang mengajari BPE tentang imbuhan; potongan-potongan itu muncul hanya dari frekuensi. Sebagian kebetulan cocok dengan kata dasar, seperti `minum`, tetapi sebagian tidak: 11 dari 19 kemunculan `an_` berasal dari akhir kata dasar `makan` dan `jalan`, bukan dari akhiran -an, dan `mak` bukan bagian kata yang bermakna.
 
 Untuk memecah kata baru, terapkan aturan penggabungan **sesuai urutan dipelajarinya**:
 
@@ -139,7 +139,9 @@ minumannya  ['minum', 'an', 'n', 'y', 'a', '_']
 kopi        ['k', 'o', 'p', 'i', '_']
 ```
 
-`minumannya` tidak pernah ada di korpus, tetapi tetap bisa dipecah menjadi `minum`, `an`, dan huruf-huruf sisanya. Kata yang benar-benar asing seperti `kopi` dipecah sampai ke huruf. Akibatnya **tidak ada lagi kata yang tidak dikenal**: setiap kata pasti bisa disusun dari potongan yang ada, paling buruk dari huruf tunggal.
+`minumannya` tidak pernah ada di korpus, tetapi tetap bisa dipecah menjadi `minum`, `an`, dan huruf-huruf sisanya. Kata yang benar-benar asing seperti `kopi` dipecah sampai ke huruf. Namun huruf `o` dan `p` tidak pernah muncul di korpus kecil kita, jadi keduanya tetap simbol yang tidak dikenal.
+
+Karena itu BPE yang sungguhan memulai kosakatanya dari **semua** huruf, atau bahkan semua byte (dari sinilah nama _byte_-pair encoding). Dengan syarat itu, setiap kata baru bisa disusun dari subkata atau huruf yang dikenal, paling buruk dari huruf tunggal.
 
 Model bahasa sungguhan menjalankan BPE dengan puluhan ribu penggabungan pada korpus raksasa. Hasilnya, kata yang sering muncul menjadi satu token utuh, dan kata yang jarang dipecah menjadi beberapa subkata.
 
@@ -154,16 +156,10 @@ Bagaimana kita sendiri menentukan maknanya? Kita melihat kata-kata lain di kalim
 Pertanyaannya, seberapa banyak setiap kata tetangga harus dicampurkan? Itulah yang dihitung oleh **attention** atau mekanisme perhatian (_attention mechanism_). Untuk satu kata, misalnya `bisa`:
 
 1. Hitung **skor** kemiripan `bisa` dengan setiap kata di kalimat (termasuk dirinya sendiri) dengan hasil kali titik, lalu bagi dengan √d (d = panjang vektor) agar angkanya tidak terlalu besar.
-2. Ubah skor menjadi **bobot** yang jumlahnya 1 dengan fungsi **softmax**.
+2. Ubah skor menjadi **bobot** yang jumlahnya 1 dengan softmax, yang sudah kita kenal dari materi [Regresi Logistik untuk Teks](/docs/nlp/regresi-logistik-teks#lebih-dari-dua-kelas-softmax).
 3. Vektor baru `bisa` adalah jumlah vektor semua kata, masing-masing dikalikan bobotnya.
 
-Softmax mengubah sederet skor menjadi peluang: setiap skor dipangkatkan e (e^skor), lalu dibagi jumlahnya. Skor yang besar mendapat bobot yang jauh lebih besar, tetapi skor kecil tetap mendapat sedikit bobot.
-
-```txt
-                   e^(skor_i)
-softmax(skor)_i = ─────────────────
-                   jumlah semua e^(skor_j)
-```
+Skor yang besar mendapat bobot yang jauh lebih besar, tetapi skor kecil tetap mendapat sedikit bobot.
 
 Contoh berikut memakai vektor buatan tangan dengan empat dimensi yang diberi nama, seperti contoh analogi di materi embedding. Vektor `bisa` sengaja dibuat setengah "racun" dan setengah "mampu".
 
@@ -208,13 +204,15 @@ saya bisa datang
 ```
 
 - `X @ X[i]` menghitung hasil kali titik vektor kata ke-i dengan vektor setiap kata sekaligus.
-- `softmax` mengurangi semua skor dengan skor terbesar sebelum dipangkatkan. Hasilnya sama persis, tetapi angkanya tidak pernah terlalu besar untuk komputer.
+- `softmax` memakai trik yang sama seperti di regresi logistik: kurangi semua skor dengan skor terbesar dulu, supaya `np.exp` tidak meluap.
 - `bobot @ X` menjumlahkan baris-baris `X` setelah masing-masing dikalikan bobotnya.
 
 Di kalimat pertama, `bisa` paling banyak memperhatikan dirinya sendiri dan `berbahaya`, sehingga vektor barunya condong ke dimensi "racun" (1,21 lawan 0,34). Di kalimat kedua, selain dirinya sendiri, ia memperhatikan `datang` dan `saya`, sehingga vektor barunya condong ke "mampu" (1,16 lawan 0,42). Kata yang sama, dua vektor yang berbeda, ditentukan oleh kalimatnya.
 
+Perhatikan bahwa di kalimat pertama, `bisa` ikut memperhatikan `ular` dan `berbahaya`, yang datang **sesudahnya**. Attention seperti ini, yang membiarkan setiap token melihat semua token di kalimat, disebut attention **dua arah** (_bidirectional_). Ia dipakai model yang membaca teks utuh untuk memahaminya, misalnya BERT.
+
 <Callout type="info" title="Attention yang sungguhan">
-  Di Transformer, skor tidak dihitung langsung dari vektor kata. Setiap vektor lebih dulu dikalikan dengan tiga matriks yang dipelajari, menghasilkan vektor _query_ (yang dicari), _key_ (yang ditawarkan), dan _value_ (yang dicampurkan). Skor = query · key, dan yang dicampur adalah value. Cara ini membuat model bisa belajar sendiri kata mana yang perlu diperhatikan.
+  Di Transformer, skor tidak dihitung langsung dari vektor kata. Setiap vektor lebih dulu dikalikan dengan tiga matriks yang dipelajari, menghasilkan vektor query (yang dicari), key (yang ditawarkan), dan value (yang dicampurkan). Skor = query · key / √d, dan yang dicampur adalah value. Cara ini membuat model bisa belajar sendiri kata mana yang perlu diperhatikan.
 </Callout>
 
 ## Urutan kata dan posisi
@@ -271,7 +269,9 @@ Transformer menyusun gagasan-gagasan ini menjadi satu model:
 - Setiap **lapisan Transformer** menjalankan attention (banyak sekaligus, masing-masing dengan matriks query, key, dan value sendiri), lalu mengolah setiap vektor dengan jaringan saraf kecil. Lapisan ini ditumpuk belasan sampai puluhan kali, sehingga vektor setiap token makin kaya akan konteks.
 - Di ujungnya, vektor token terakhir dipakai untuk menebak peluang token berikutnya.
 
-Tujuan pelatihannya sama dengan [model bahasa n-gram](/docs/nlp/model-bahasa-n-gram): menebak kata berikutnya. Bedanya, Transformer melihat seluruh teks sebelumnya, bukan hanya n − 1 kata, dan dilatih pada triliunan token. Saat menebak, setiap token hanya boleh memperhatikan token-token **sebelumnya**, karena token sesudahnya belum ada.
+Tujuan pelatihannya sama dengan [model bahasa n-gram](/docs/nlp/model-bahasa-n-gram): menebak kata berikutnya. Bedanya, Transformer melihat seluruh teks sebelumnya sampai batas panjang konteksnya, bukan hanya n − 1 kata, dan dilatih pada triliunan token.
+
+Model bahasa seperti ini tidak bisa memakai attention dua arah. Saat menebak, setiap token hanya boleh memperhatikan dirinya dan token-token **sebelumnya**, karena token sesudahnya belum ada. Cara ini disebut **attention bertopeng** (_masked attention_) atau attention kausal. Di model seperti ini, `bisa` di awal "bisa ular itu berbahaya" belum bisa melihat `ular` dan `berbahaya`; petunjuk bahwa `bisa` berarti racun baru tergabung ke vektor token-token sesudahnya.
 
 Model yang dilatih seperti ini disebut **model bahasa besar** (_large language model_, LLM), yang menjadi dasar chatbot dan asisten AI masa kini. Cara melatih jaringan saraf seperti ini dibahas di [seri Deep Learning](/docs/deep-learning).
 
@@ -279,7 +279,7 @@ Model yang dilatih seperti ini disebut **model bahasa besar** (_large language m
 | --- | --- |
 | Kata yang belum pernah dilihat | Tokenisasi subkata (BPE) |
 | Satu vektor untuk setiap kata | Embedding kontekstual lewat attention |
-| Konteks hanya beberapa kata | Attention ke seluruh teks sebelumnya |
+| Konteks hanya beberapa kata | Attention ke teks sebelumnya, sampai batas panjang konteks |
 | Urutan kata hilang | Embedding posisi |
 
 ## Kesalahan yang sering terjadi
@@ -304,7 +304,7 @@ print(np.round(e / e.sum(), 3))
 [0.665 0.245 0.09 ]
 ```
 
-e^1000 terlalu besar untuk bilangan pecahan komputer, sehingga menjadi `inf`, dan `inf / inf` menghasilkan `nan`. Kurangi semua skor dengan skor terbesar lebih dulu. Hasil softmax tidak berubah, karena pengurangan yang sama di pembilang dan penyebut saling meniadakan, tetapi angka terbesar yang dipangkatkan menjadi e^0 = 1.
+e^1000 terlalu besar untuk bilangan pecahan komputer, sehingga menjadi `inf`, dan `inf / inf` menghasilkan `nan`. Ini jebakan yang sama dengan [`math.exp` meluap](/docs/nlp/regresi-logistik-teks#mathexp-meluap-untuk-skor-yang-sangat-negatif) di regresi logistik, dan perbaikannya juga sama: kurangi semua skor dengan skor terbesar lebih dulu.
 
 ### Menerapkan aturan BPE tidak berurutan
 
@@ -365,9 +365,10 @@ Semakin panjang vektor, semakin besar hasil kali titiknya, sehingga softmax menj
 ## Rangkuman
 
 - Metode di seri ini kehilangan urutan kata (bag of words), hanya melihat konteks pendek (n-gram, HMM), memberi satu vektor untuk setiap kata (embedding statis), dan tidak mengenal kata baru.
-- **Tokenisasi subkata** dengan **BPE** mulai dari huruf, lalu berulang kali menggabungkan pasangan simbol yang paling sering. Kata baru dipecah dengan aturan yang sama, sesuai urutan dipelajarinya, sehingga tidak ada kata yang tidak dikenal.
+- **Tokenisasi subkata** dengan **BPE** mulai dari huruf, lalu berulang kali menggabungkan pasangan simbol yang paling sering. Kata baru dipecah dengan aturan yang sama, sesuai urutan dipelajarinya. Jika kosakata awalnya memuat semua huruf atau byte, setiap kata baru bisa disusun dari potongan yang dikenal.
 - **Embedding kontekstual** memberi kata vektor yang berbeda di setiap kalimat, dengan mencampur vektor kata-kata di sekitarnya.
-- **Attention**: skor = hasil kali titik dibagi √d, bobot = **softmax** dari skor, vektor baru = jumlah vektor kata dikali bobotnya. Transformer sungguhan memakai vektor query, key, dan value yang dipelajari.
+- **Attention**: skor = hasil kali titik dibagi √d, bobot = softmax dari skor, vektor baru = jumlah vektor kata dikali bobotnya. Transformer sungguhan memakai vektor query, key, dan value yang dipelajari.
+- **Attention dua arah** membiarkan setiap token melihat semua token. Model bahasa memakai **attention bertopeng**: setiap token hanya melihat dirinya dan token sebelumnya.
 - Attention tidak melihat urutan, sehingga ditambahkan **embedding posisi**.
 - **Transformer** = token BPE + embedding posisi + lapisan attention bertumpuk, dilatih untuk menebak token berikutnya seperti model bahasa n-gram, tetapi dengan konteks yang jauh lebih panjang.
 
@@ -517,7 +518,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Ini korpus dari soal 3. Setelah empat penggabungan, `lari_` sudah menjadi satu token, dan dua penggabungan terakhir mulai menempelkan huruf di depannya. Dengan korpus sekecil ini, BPE belum menemukan `ber` sebagai satu potongan; ia butuh lebih banyak kata berawalan `ber-` agar pasangan `b e` dan `e r` cukup sering. Perhatikan juga bahwa penggabungan bisa menempel ke kanan (`r + lari_`), bukan selalu ke batas imbuhan yang kita harapkan.
+    Ini korpus dari soal 3. Setelah empat penggabungan, `lari_` sudah menjadi satu token, dan dua penggabungan terakhir mulai menempelkan huruf di depannya. Dengan korpus sekecil ini, BPE belum menemukan `ber` sebagai satu potongan; ia butuh lebih banyak kata berawalan `ber-` agar pasangan `b e` dan `e r` cukup sering. Perhatikan juga penggabungan `r + lari_`: huruf `r` dari `ber-` ikut tertempel ke `lari_`, melewati batas imbuhan yang kita harapkan.
 
     ```python run="python" input="3 6\nlari 3\nberlari 2\npelari 1"
     from collections import Counter
@@ -640,7 +641,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Skor `cabai` ke dirinya sendiri adalah (1·1 + 1·1) / √2 = 1,41, sedangkan ke `harga` dan `naik` masing-masing 1 / √2 = 0,71. Kata yang paling mirip dengan target selalu dirinya sendiri (jika tidak ada vektor lain yang lebih panjang ke arah yang sama), sehingga bobot terbesar sering jatuh ke kata itu sendiri.
+    Skor `cabai` ke dirinya sendiri adalah (1·1 + 1·1) / √2 = 1,41, sedangkan ke `harga` dan `naik` masing-masing 1 / √2 = 0,71. Skor terbesar sering jatuh ke kata itu sendiri, tetapi tidak dijamin, karena hasil kali titik juga dipengaruhi panjang vektor. Misalnya untuk q = (1, 0), kata dengan vektor k = (2, 1) mendapat skor q · k = 2, lebih besar daripada q · q = 1.
 
     ```python run="python" input="3\nharga 1 0\ncabai 1 1\nnaik 0 1\ncabai"
     import numpy as np
@@ -727,7 +728,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={9} level="sulit" judul="Hanya boleh melihat ke belakang">
-  Saat Transformer menebak kata berikutnya, setiap kata hanya boleh memperhatikan dirinya sendiri dan kata-kata **sebelumnya**. Ubah soal 8: sebelum softmax, isi skor ke kata-kata sesudahnya dengan `-np.inf`, sehingga bobotnya menjadi 0. Tampilkan matriks bobotnya.
+  Soal 8 memakai attention dua arah. Saat Transformer dipakai sebagai model bahasa yang menebak kata berikutnya, ia memakai attention bertopeng: setiap kata hanya boleh memperhatikan dirinya sendiri dan kata-kata **sebelumnya**. Ubah soal 8: sebelum softmax, isi skor ke kata-kata sesudahnya dengan `-np.inf`, sehingga bobotnya menjadi 0. Tampilkan matriks bobotnya.
 
   ```txt title="Contoh input"
   3
@@ -777,7 +778,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={10} level="sulit" judul="Banyak aturan dan panjang token">
-  Berapa banyak penggabungan BPE yang sebaiknya dipelajari? Pakai korpus `KORPUS` dari materi (ditulis di dalam kode). Input berisi beberapa nilai `m` (paling banyak 20; sesudah itu setiap kata sudah menjadi satu token). Untuk setiap `m`, latih BPE dengan `m` penggabungan, lalu tampilkan ukuran kosakata (huruf awal ditambah satu simbol baru per penggabungan) dan rata-rata token per kata (dengan bobot frekuensi, dua angka di belakang koma).
+  Berapa banyak penggabungan BPE yang sebaiknya dipelajari? Pakai korpus `KORPUS` dari materi (ditulis di dalam kode). Input berisi beberapa nilai `m` (paling banyak 20; sesudah itu setiap kata sudah menjadi satu token). Untuk setiap `m`, latih BPE dengan `m` penggabungan, lalu tampilkan ukuran kosakata (simbol awal, yaitu huruf dan `_`, ditambah satu simbol baru per penggabungan) dan rata-rata token per kata (dengan bobot frekuensi, dua angka di belakang koma).
 
   ```txt title="Contoh input"
   0 5 10 15 20
