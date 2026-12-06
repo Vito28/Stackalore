@@ -1,0 +1,1357 @@
+---
+title: Naive Bayes
+description: Mengklasifikasi dengan menghitung peluang, yaitu peluang bersyarat, teorema Bayes, asumsi saling bebas, Laplace smoothing, CategoricalNB, GaussianNB, MultinomialNB, dan peluang yang terlalu yakin.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.9 Naive Bayes"
+    url: https://scikit-learn.org/stable/modules/naive_bayes.html
+  - ref: sklearn-docs
+    judul: "sklearn.naive_bayes.CategoricalNB"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.naive_bayes.CategoricalNB.html
+  - ref: sklearn-docs
+    judul: "sklearn.naive_bayes.GaussianNB"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.naive_bayes.GaussianNB.html
+  - ref: sklearn-docs
+    judul: "1.16 Probability calibration"
+    url: https://scikit-learn.org/stable/modules/calibration.html
+  - ref: islp
+    judul: "Chapter 4.4.4, Naive Bayes"
+    url: https://www.statlearning.com/
+  - ref: mml
+    judul: "Chapter 6.3, Sum Rule, Product Rule, and Bayes' Theorem"
+    url: https://mml-book.github.io/
+---
+
+## Menebak dengan menghitung
+
+Model klasifikasi yang sudah kamu kenal bekerja dengan cara berbeda-beda. [Regresi logistik](/docs/machine-learning/regresi-logistik) mencari bobot langkah demi langkah dengan penurunan gradien. [kNN](/docs/machine-learning/knn) menyimpan semua data latih dan menghitung jarak setiap kali menebak. [Decision tree](/docs/machine-learning/decision-tree) mencoba banyak pertanyaan untuk memilih yang terbaik.
+
+Ada cara yang jauh lebih sederhana: **menghitung**. Berapa kali setiap nilai fitur muncul di setiap kelas? Dari hitungan itu kita bisa menyusun peluang, lalu memilih kelas yang peluangnya paling besar. Melatih model seperti ini cukup dengan sekali membaca data, sehingga sangat cepat, bahkan untuk jutaan baris. Model ini bernama **Naive Bayes**.
+
+Kita mulai dari data kecil. Sekelompok mahasiswa mencatat 14 sore: cuaca, jenis hari, apakah sedang minggu ujian, dan apakah mereka jadi main bola di lapangan kampus.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+print(df)
+```
+
+```txt title="Output"
+      cuaca   hari  ujian   main
+0     cerah  kerja  tidak     ya
+1     cerah  libur  tidak     ya
+2   mendung  kerja  tidak     ya
+3     hujan  kerja  tidak  tidak
+4     cerah  kerja     ya  tidak
+5   mendung  libur  tidak     ya
+6   mendung  libur     ya  tidak
+7     cerah  libur     ya     ya
+8   mendung  kerja     ya  tidak
+9     cerah  kerja  tidak     ya
+10    hujan  kerja     ya  tidak
+11  mendung  libur     ya     ya
+12    cerah  libur  tidak     ya
+13  mendung  kerja  tidak  tidak
+```
+
+Besok sore cuacanya cerah, hari libur, tetapi sedang minggu ujian. Apakah mereka akan main? Di akhir bagian [asumsi naif](#asumsi-naif-fitur-saling-bebas) kita akan menjawabnya hanya dengan menghitung baris-baris tabel ini.
+
+## Peluang dari tabel frekuensi
+
+Kamu sudah memakai **peluang** sejak regresi logistik: angka antara 0 dan 1 yang menyatakan seberapa mungkin sesuatu terjadi. Dari data, cara paling sederhana menaksir peluang adalah menghitung proporsinya:
+
+```txt
+peluang suatu kejadian = banyak data dengan kejadian itu / banyak semua data
+```
+
+Mereka main di 8 dari 14 sore, jadi peluang main kira-kira 8/14. Kita menuliskannya `P(main = ya)`, atau singkatnya `P(ya)`. Huruf P berasal dari _probability_.
+
+```python run="python"
+import pandas as pd
+
+main = pd.Series(["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+                  "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"])
+
+print(main.value_counts())
+print(main.value_counts(normalize=True).round(3))
+```
+
+```txt title="Output"
+ya       8
+tidak    6
+Name: count, dtype: int64
+ya       0.571
+tidak    0.429
+Name: proportion, dtype: float64
+```
+
+`value_counts(normalize=True)` membagi setiap hitungan dengan banyak semua data, sehingga hasilnya adalah peluang. Kedua peluang berjumlah 1, karena setiap sore pasti masuk salah satu kelas.
+
+## Peluang bersyarat
+
+Peluang 0,571 dihitung dari semua sore. Padahal kita tahu sesuatu tentang besok: cuacanya cerah. Pertanyaan yang lebih tepat adalah "dari sore-sore yang cerah saja, berapa yang jadi main?"
+
+Peluang yang dihitung hanya dari sebagian data yang memenuhi suatu syarat disebut **peluang bersyarat** (_conditional probability_). Ditulis dengan garis tegak, `P(ya | cerah)`, dan dibaca "peluang main jika cuacanya cerah". Kita menghitungnya dengan tabel silang yang sudah kamu kenal di [Memahami Data](/docs/machine-learning/memahami-data#kategorikal-dan-kategorikal-crosstab).
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+print(pd.crosstab(df["cuaca"], df["main"]))
+print(pd.crosstab(df["cuaca"], df["main"], normalize="index").round(3))
+```
+
+```txt title="Output"
+main     tidak  ya
+cuaca
+cerah        1   5
+hujan        2   0
+mendung      3   3
+main     tidak     ya
+cuaca
+cerah    0.167  0.833
+hujan    1.000  0.000
+mendung  0.500  0.500
+```
+
+Ada 6 sore yang cerah, dan 5 di antaranya mereka main. Jadi `P(ya | cerah) = 5/6 = 0,833`, jauh lebih tinggi daripada 0,571. Sebaliknya, setiap sore yang hujan berakhir tanpa main: `P(ya | hujan) = 0/2 = 0`. Rumus umumnya:
+
+```txt
+P(A | B) = banyak data dengan A dan B / banyak data dengan B
+```
+
+Syarat `B` mempersempit data yang kita lihat. Penyebutnya bukan lagi 14, tetapi hanya banyak data yang memenuhi `B`.
+
+Sekarang balik pertanyaannya: dari 8 sore saat mereka main, berapa yang cerah? Itu `P(cerah | ya)`. Pakai `normalize="columns"`, sehingga setiap **kolom** berjumlah 1.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+print(pd.crosstab(df["cuaca"], df["main"], normalize="columns").round(3))
+```
+
+```txt title="Output"
+main     tidak     ya
+cuaca
+cerah    0.167  0.625
+hujan    0.333  0.000
+mendung  0.500  0.375
+```
+
+`P(cerah | ya) = 5/8 = 0,625`, berbeda dari `P(ya | cerah) = 0,833`. Pembilangnya sama (5 sore yang cerah **dan** main), tetapi penyebutnya berbeda: 8 sore main lawan 6 sore cerah.
+
+<Callout type="warning" title="P(A | B) tidak sama dengan P(B | A)">
+  Hampir semua pemain bola memakai sepatu, tetapi kebanyakan orang yang memakai sepatu tidak sedang bermain bola. Selalu periksa mana yang menjadi syarat (di kanan garis tegak), karena itulah yang menentukan penyebutnya.
+</Callout>
+
+## Teorema Bayes
+
+Sering kali yang mudah diketahui adalah peluang ke satu arah, padahal yang kita butuhkan arah sebaliknya. Dokter tahu dari penelitian seberapa sering tes memberi hasil positif pada orang sakit. Pasien ingin tahu kebalikannya: jika tesnya positif, seberapa mungkin ia sakit?
+
+Rumus untuk membalik arah ini disebut **teorema Bayes** (_Bayes' theorem_), dari nama Thomas Bayes:
+
+```txt
+P(A | B) = P(B | A) × P(A) / P(B)
+```
+
+Asalnya sederhana. Banyak data dengan A dan B bisa dihitung dari dua arah: `P(A | B) × banyak(B)` atau `P(B | A) × banyak(A)`. Keduanya sama, lalu bagi kedua ruas dengan `banyak(B)`. Kita cek dengan data main bola, memakai `A = main` dan `B = cerah`:
+
+```python run="python"
+p_ya = 8 / 14              # P(ya)
+p_cerah = 6 / 14           # P(cerah)
+p_cerah_jika_ya = 5 / 8    # P(cerah | ya), dihitung dari tabel
+
+p_ya_jika_cerah = p_cerah_jika_ya * p_ya / p_cerah
+print(round(p_ya_jika_cerah, 3))
+print(round(5 / 6, 3))     # langsung dari tabel silang
+```
+
+```txt title="Output"
+0.833
+0.833
+```
+
+Hasilnya sama dengan hitungan langsung dari tabel silang. Setiap bagian rumus punya nama, dan nama-nama ini akan terus kamu temui:
+
+| Bagian | Nama | Arti |
+| --- | --- | --- |
+| `P(A)` | **prior** | Keyakinan awal tentang A, sebelum melihat bukti |
+| `P(B \| A)` | **likelihood** | Seberapa mungkin bukti B muncul jika A benar |
+| `P(A \| B)` | **posterior** | Keyakinan tentang A setelah melihat bukti B |
+| `P(B)` | penyebut | Seberapa mungkin bukti B muncul secara keseluruhan |
+
+Teorema Bayes adalah cara memperbarui keyakinan: mulai dari prior, lihat bukti, lalu hitung posterior.
+
+## Tes positif belum tentu sakit
+
+Kekuatan teorema Bayes paling terasa pada contoh ini. Sebuah tes cepat untuk suatu penyakit (angka-angkanya rekaan):
+
+- 2% penduduk mengidap penyakit itu. Ini prior: `P(sakit) = 0,02`.
+- Pada orang sakit, tes positif 95% kali. Ini likelihood: `P(positif | sakit) = 0,95`.
+- Pada orang sehat, tes tetap positif 5% kali (positif palsu): `P(positif | sehat) = 0,05`.
+
+Tes "95% tepat" terdengar meyakinkan. Jika tes budi positif, berapa peluang ia benar-benar sakit? Sebelum menghitung, coba tebak dulu.
+
+Cara paling mudah adalah membayangkan 10.000 orang yang dites:
+
+| | Tes positif | Tes negatif | Jumlah |
+| --- | --- | --- | --- |
+| Sakit (2%) | 95% × 200 = 190 | 10 | 200 |
+| Sehat (98%) | 5% × 9.800 = 490 | 9.310 | 9.800 |
+| Jumlah | 680 | 9.320 | 10.000 |
+
+Ada 680 orang yang tesnya positif, dan hanya 190 di antaranya yang sakit. Jadi `P(sakit | positif) = 190 / 680 ≈ 0,279`. Teorema Bayes memberi hasil yang sama tanpa tabel:
+
+```python run="python"
+prior = 0.02               # P(sakit)
+p_pos_jika_sakit = 0.95    # likelihood
+p_pos_jika_sehat = 0.05    # positif palsu
+
+# Penyebut: semua jalan menuju hasil positif, dari orang sakit dan orang sehat
+p_positif = p_pos_jika_sakit * prior + p_pos_jika_sehat * (1 - prior)
+posterior = p_pos_jika_sakit * prior / p_positif
+
+print(f"P(positif)         = {p_positif:.3f}")
+print(f"P(sakit | positif) = {posterior:.3f}")
+```
+
+```txt title="Output"
+P(positif)         = 0.068
+P(sakit | positif) = 0.279
+```
+
+Hanya sekitar 28%. Penyebabnya prior yang kecil: orang sehat jauh lebih banyak, sehingga 5% positif palsu dari 9.800 orang sehat (490 orang) jauh lebih banyak daripada 95% dari 200 orang sakit (190 orang). Penyebut `P(positif)` dihitung dengan menjumlahkan kedua jalan itu.
+
+Prior sangat menentukan. Mari ubah prior dan biarkan tesnya sama:
+
+```python run="python"
+def posterior_sakit(prior, p_pos_jika_sakit=0.95, p_pos_jika_sehat=0.05):
+    pembilang = p_pos_jika_sakit * prior
+    penyebut = pembilang + p_pos_jika_sehat * (1 - prior)
+    return pembilang / penyebut
+
+for prior in [0.02, 0.2, 0.5]:
+    print(f"prior {prior:.2f} -> posterior {posterior_sakit(prior):.3f}")
+```
+
+```txt title="Output"
+prior 0.02 -> posterior 0.279
+prior 0.20 -> posterior 0.826
+prior 0.50 -> posterior 0.950
+```
+
+Tes yang sama memberi posterior 0,279 di tengah penduduk umum, tetapi 0,826 di klinik tempat 1 dari 5 pasien memang sakit (prior 0,2), dan 0,95 jika prior-nya 0,5. Mengabaikan prior adalah kesalahan berpikir yang sangat umum, bahkan di kalangan tenaga ahli.
+
+## Dari teorema Bayes ke klasifikasi
+
+Untuk klasifikasi, `A` adalah kelas dan `B` adalah semua fitur data baru. Untuk besok sore (cerah, libur, minggu ujian):
+
+```txt
+P(ya | cerah, libur, ujian) = P(cerah, libur, ujian | ya) × P(ya) / P(cerah, libur, ujian)
+```
+
+Rumus yang sama berlaku untuk kelas `tidak`. Penyebutnya, `P(cerah, libur, ujian)`, **sama** untuk kedua kelas, jadi tidak memengaruhi kelas mana yang menang. Kita cukup menghitung pembilangnya, yang akan kita sebut **skor**, untuk setiap kelas. Setelah itu, bagi setiap skor dengan jumlah semua skor agar peluangnya berjumlah 1.
+
+Prior `P(ya) = 8/14` mudah. Masalahnya ada di likelihood `P(cerah, libur, ujian | ya)`: dari 8 sore saat mereka main, berapa yang cerah **dan** libur **dan** minggu ujian sekaligus?
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+kombinasi = df.groupby(["cuaca", "hari", "ujian"]).size()
+print(kombinasi)
+print("banyak kombinasi yang mungkin:", 3 * 2 * 2)
+```
+
+```txt title="Output"
+cuaca    hari   ujian
+cerah    kerja  tidak    2
+                ya       1
+         libur  tidak    2
+                ya       1
+hujan    kerja  tidak    1
+                ya       1
+mendung  kerja  tidak    2
+                ya       1
+         libur  tidak    1
+                ya       2
+dtype: int64
+banyak kombinasi yang mungkin: 12
+```
+
+Kombinasi cerah–libur–ujian hanya muncul **satu kali**. Menaksir peluang dari satu data sama saja dengan menebak. Dua kombinasi dengan hujan di hari libur bahkan tidak pernah muncul sama sekali.
+
+Masalahnya makin parah jika fiturnya banyak. Dengan 20 fitur yang masing-masing punya 3 nilai, ada 3²⁰, sekitar 3,5 miliar kombinasi. Tidak ada dataset yang cukup besar untuk melihat setiap kombinasi berkali-kali.
+
+## Asumsi naif: fitur saling bebas
+
+Jalan keluarnya adalah sebuah penyederhanaan. Kita **menganggap** bahwa jika kelasnya sudah diketahui, fitur-fitur tidak saling memengaruhi. Dua hal disebut **saling bebas** (_independent_) jika mengetahui yang satu tidak mengubah peluang yang lain. Dengan anggapan itu, likelihood gabungan cukup dihitung sebagai perkalian likelihood setiap fitur:
+
+```txt
+P(cerah, libur, ujian | ya) ≈ P(cerah | ya) × P(libur | ya) × P(ujian | ya)
+
+skor(kelas) = P(kelas) × P(fitur 1 | kelas) × P(fitur 2 | kelas) × ... × P(fitur n | kelas)
+```
+
+Setiap faktor di kanan dihitung dari satu tabel silang dengan **semua** data di kelas itu, bukan dari satu atau dua baris kombinasi yang persis sama. Inilah seluruh isi Naive Bayes: teorema Bayes ditambah anggapan saling bebas.
+
+Mari hitung untuk besok sore:
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+besok = {"cuaca": "cerah", "hari": "libur", "ujian": "ya"}
+
+skor = {}
+for kelas in ["ya", "tidak"]:
+    bagian = df[df["main"] == kelas]
+    prior = len(bagian) / len(df)
+    skor[kelas] = prior
+    print(f"kelas {kelas}: prior = {len(bagian)}/{len(df)} = {prior:.3f}")
+    for kolom, nilai in besok.items():
+        cocok = (bagian[kolom] == nilai).sum()
+        likelihood = cocok / len(bagian)
+        skor[kelas] *= likelihood
+        print(f"  P({kolom}={nilai} | {kelas}) = {cocok}/{len(bagian)} = {likelihood:.3f}")
+    print(f"  skor = {skor[kelas]:.4f}")
+
+total = sum(skor.values())
+for kelas in skor:
+    print(f"P({kelas} | besok) = {skor[kelas] / total:.3f}")
+```
+
+```txt title="Output"
+kelas ya: prior = 8/14 = 0.571
+  P(cuaca=cerah | ya) = 5/8 = 0.625
+  P(hari=libur | ya) = 5/8 = 0.625
+  P(ujian=ya | ya) = 2/8 = 0.250
+  skor = 0.0558
+kelas tidak: prior = 6/14 = 0.429
+  P(cuaca=cerah | tidak) = 1/6 = 0.167
+  P(hari=libur | tidak) = 1/6 = 0.167
+  P(ujian=ya | tidak) = 4/6 = 0.667
+  skor = 0.0079
+P(ya | besok) = 0.875
+P(tidak | besok) = 0.125
+```
+
+Skor kelas `ya` sekitar tujuh kali skor kelas `tidak`. Setelah dibagi jumlahnya, peluang main besok sore 0,875. Cuaca cerah dan hari libur sangat mendukung main, dan minggu ujian yang lebih sering ada di kelas `tidak` tidak cukup untuk membaliknya.
+
+Anggapan saling bebas hampir selalu **salah** di data nyata. Misalnya, di data kanker payudara yang kamu pakai di regresi logistik, jari-jari, keliling, dan luas tumor jelas saling berkaitan: tumor yang jari-jarinya besar pasti kelilingnya besar. Itulah sebabnya modelnya disebut _naive_ (naif).
+
+Meski begitu, Naive Bayes sering bekerja cukup baik. Untuk menebak kelas, kita tidak butuh skor yang tepat, hanya perlu tahu skor mana yang **lebih besar**. Kesalahan karena anggapan naif sering menggeser skor semua kelas ke arah yang sama, sehingga urutannya tetap benar walaupun angkanya meleset. Angka peluangnya sendiri yang paling dirugikan, dan kita akan melihatnya di bagian [peluang yang terlalu yakin](#peluang-yang-terlalu-yakin).
+
+## Peluang nol dan Laplace smoothing
+
+Sekarang coba sore lain: hujan, hari libur, dan bukan minggu ujian. Hari libur tanpa ujian sangat mendukung main, tetapi lihat yang terjadi:
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+def naive_bayes(data_baru):
+    skor = {}
+    for kelas in ["ya", "tidak"]:
+        bagian = df[df["main"] == kelas]
+        skor[kelas] = len(bagian) / len(df)
+        for kolom, nilai in data_baru.items():
+            skor[kelas] *= (bagian[kolom] == nilai).sum() / len(bagian)
+    total = sum(skor.values())
+    return {kelas: round(float(s / total), 3) for kelas, s in skor.items()}
+
+print(naive_bayes({"cuaca": "hujan", "hari": "libur", "ujian": "tidak"}))
+```
+
+```txt title="Output"
+{'ya': 0.0, 'tidak': 1.0}
+```
+
+Peluang main **tepat 0**. Di data, belum pernah ada sore hujan yang berakhir dengan main, sehingga `P(hujan | ya) = 0/8 = 0`. Karena skor adalah perkalian, satu faktor nol membuat seluruh skor nol, apa pun isi faktor lainnya. Satu fitur memveto semua bukti lain.
+
+Padahal "belum pernah terlihat di 14 data" tidak sama dengan "tidak mungkin terjadi". Perbaikannya adalah **Laplace smoothing**: tambahkan sebuah angka kecil `alpha` (biasanya 1) ke setiap hitungan, seolah-olah setiap nilai sudah pernah terlihat `alpha` kali di setiap kelas.
+
+```txt
+P(nilai | kelas) = (hitungan nilai di kelas + alpha) / (banyak data kelas + alpha × banyak kategori fitur)
+```
+
+Untuk `P(hujan | ya)`, cuaca punya 3 kategori, jadi `(0 + 1) / (8 + 1 × 3) = 1/11 ≈ 0,091`. Penyebutnya ikut ditambah `alpha × 3` supaya peluang ketiga kategori cuaca tetap berjumlah 1: `(5 + 1) + (3 + 1) + (0 + 1) = 11`.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+def naive_bayes(data_baru, alpha):
+    skor = {}
+    for kelas in ["ya", "tidak"]:
+        bagian = df[df["main"] == kelas]
+        skor[kelas] = len(bagian) / len(df)
+        for kolom, nilai in data_baru.items():
+            banyak_kategori = df[kolom].nunique()
+            hitungan = (bagian[kolom] == nilai).sum()
+            skor[kelas] *= (hitungan + alpha) / (len(bagian) + alpha * banyak_kategori)
+    total = sum(skor.values())
+    return {kelas: round(float(s / total), 3) for kelas, s in skor.items()}
+
+hujan_libur = {"cuaca": "hujan", "hari": "libur", "ujian": "tidak"}
+besok = {"cuaca": "cerah", "hari": "libur", "ujian": "ya"}
+
+print("hujan-libur, alpha=0:", naive_bayes(hujan_libur, alpha=0))
+print("hujan-libur, alpha=1:", naive_bayes(hujan_libur, alpha=1))
+print("besok,       alpha=0:", naive_bayes(besok, alpha=0))
+print("besok,       alpha=1:", naive_bayes(besok, alpha=1))
+```
+
+```txt title="Output"
+hujan-libur, alpha=0: {'ya': 0.0, 'tidak': 1.0}
+hujan-libur, alpha=1: {'ya': 0.62, 'tidak': 0.38}
+besok,       alpha=0: {'ya': 0.875, 'tidak': 0.125}
+besok,       alpha=1: {'ya': 0.79, 'tidak': 0.21}
+```
+
+Dengan `alpha=1`, sore hujan di hari libur kini mendapat peluang main 0,62. Hujan tetap menurunkan peluangnya, tetapi tidak lagi memveto bukti lain. Untuk besok sore, smoothing sedikit menarik peluangnya ke tengah (dari 0,875 menjadi 0,79), karena setiap peluang mendapat tambahan hitungan yang sama.
+
+`alpha` adalah hiperparameter. Nilai kecil (misalnya 0,1) hanya sedikit mengubah hitungan; nilai besar membuat semua peluang makin mirip satu sama lain. Nilai 1 adalah titik awal yang umum, dan nilai terbaiknya bisa dicari dengan [validasi silang](/docs/machine-learning/validasi-silang).
+
+## Dengan scikit-learn: `CategoricalNB`
+
+scikit-learn menyediakan beberapa jenis Naive Bayes di modul `sklearn.naive_bayes`. Untuk fitur kategorikal seperti cuaca dan hari, pakai `CategoricalNB`. Ia meminta setiap kategori sudah diubah menjadi bilangan 0, 1, 2, dan seterusnya, yang bisa dikerjakan `OrdinalEncoder` dari materi [Menyiapkan Data](/docs/machine-learning/menyiapkan-data). Bawaan `alpha`-nya 1, sama dengan Laplace smoothing di atas.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.naive_bayes import CategoricalNB
+from sklearn.preprocessing import OrdinalEncoder
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+fitur = ["cuaca", "hari", "ujian"]
+
+encoder = OrdinalEncoder()
+X = encoder.fit_transform(df[fitur])
+model = CategoricalNB(alpha=1.0).fit(X, df["main"])
+
+baru = pd.DataFrame({
+    "cuaca": ["cerah", "hujan"],
+    "hari": ["libur", "libur"],
+    "ujian": ["ya", "tidak"],
+})
+X_baru = encoder.transform(baru)
+
+print(model.classes_.tolist())
+print(np.round(model.predict_proba(X_baru), 3))
+print(model.predict(X_baru).tolist())
+```
+
+```txt title="Output"
+['tidak', 'ya']
+[[0.21 0.79]
+ [0.38 0.62]]
+['ya', 'ya']
+```
+
+Kolom `predict_proba` mengikuti urutan `classes_`, yaitu `tidak` lalu `ya`. Peluang main 0,79 untuk besok sore dan 0,62 untuk sore hujan di hari libur, persis sama dengan hitungan tangan dengan `alpha=1`. Jadi tidak ada yang ajaib di dalam `CategoricalNB`: ia hanya menghitung tabel silang yang sama.
+
+Hitungan itu tersimpan di model. `class_count_` berisi banyak data setiap kelas, dan `category_count_[i]` berisi tabel silang fitur ke-`i`: satu baris per kelas, satu kolom per kategori, urut seperti `encoder.categories_`.
+
+```python run="python"
+import pandas as pd
+from sklearn.naive_bayes import CategoricalNB
+from sklearn.preprocessing import OrdinalEncoder
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+
+encoder = OrdinalEncoder()
+X = encoder.fit_transform(df[["cuaca", "hari", "ujian"]])
+model = CategoricalNB().fit(X, df["main"])
+
+print(model.class_count_.tolist())
+print(encoder.categories_[0].tolist())
+print(model.category_count_[0].tolist())
+```
+
+```txt title="Output"
+[6.0, 8.0]
+['cerah', 'hujan', 'mendung']
+[[1.0, 2.0, 3.0], [5.0, 0.0, 3.0]]
+```
+
+Baris pertama `category_count_[0]` adalah kelas `tidak` (cerah 1, hujan 2, mendung 3), dan baris kedua kelas `ya` (cerah 5, hujan 0, mendung 3). Angka-angka ini sama dengan tabel silang cuaca di awal halaman.
+
+<Callout type="info" title="Kenapa scikit-learn menyimpan logaritma">
+  Dengan ratusan fitur, skor adalah perkalian ratusan angka kecil, dan hasilnya bisa begitu kecil sampai komputer membulatkannya menjadi 0. Karena itu scikit-learn menjumlahkan **logaritma** peluang (`log(a × b) = log a + log b`), dan menyimpannya di atribut seperti `class_log_prior_` dan `feature_log_prob_`.
+</Callout>
+
+## Fitur numerik: `GaussianNB`
+
+Tidak semua fitur berupa kategori. Misalkan kita ingin menebak kelulusan dari jam belajar. Kita tidak bisa menghitung "berapa mahasiswa lulus yang belajar tepat 5,5 jam", karena mungkin tidak ada satu pun.
+
+Jalan keluarnya: anggap nilai fitur di setiap kelas menyebar membentuk **kurva lonceng** di sekitar rata-ratanya. Kurva ini disebut **sebaran normal** (_normal distribution_). Puncaknya ada di rata-rata kelas, dan lebarnya ditentukan oleh simpangan bakunya. Tinggi kurva di titik `x` dipakai sebagai pengganti `P(x | kelas)`: tinggi jika `x` dekat rata-rata kelas itu, rendah jika jauh.
+
+```txt
+tinggi(x) = 1 / (√(2π) × s) × e^(−(x − m)² / (2 × s²))
+
+m = rata-rata fitur di kelas itu
+s = simpangan baku fitur di kelas itu
+```
+
+Kamu tidak perlu menghafal rumusnya. Yang penting: setiap kelas cukup diwakili dua angka per fitur, yaitu rata-rata dan simpangan baku. Model yang memakai cara ini adalah **Gaussian Naive Bayes**, `GaussianNB` di scikit-learn.
+
+```python run="python"
+import numpy as np
+from sklearn.naive_bayes import GaussianNB
+
+jam_lulus = np.array([6, 7, 8, 5, 9, 7])
+jam_tidak = np.array([2, 3, 4, 3, 5])
+
+def tinggi_kurva(x, m, s):
+    return 1 / (np.sqrt(2 * np.pi) * s) * np.exp(-(x - m) ** 2 / (2 * s ** 2))
+
+x = 5.5
+skor = {}
+for kelas, jam in [("tidak", jam_tidak), ("lulus", jam_lulus)]:
+    m, s = jam.mean(), jam.std()        # std membagi dengan n, sama dengan GaussianNB
+    prior = len(jam) / 11
+    skor[kelas] = prior * tinggi_kurva(x, m, s)
+    print(f"{kelas}: m = {m:.2f}, s = {s:.3f}, tinggi = {tinggi_kurva(x, m, s):.4f}, skor = {skor[kelas]:.4f}")
+
+total = sum(skor.values())
+print("manual :", [round(float(skor[k] / total), 3) for k in ["lulus", "tidak"]])
+
+X = np.concatenate([jam_lulus, jam_tidak]).reshape(-1, 1)
+y = ["lulus"] * 6 + ["tidak"] * 5
+model = GaussianNB().fit(X, y)
+print("sklearn:", np.round(model.predict_proba([[x]])[0], 3).tolist(), model.classes_.tolist())
+print("theta_ :", np.round(model.theta_.ravel(), 2).tolist())
+print("var_   :", np.round(model.var_.ravel(), 3).tolist())
+```
+
+```txt title="Output"
+tidak: m = 3.40, s = 1.020, tinggi = 0.0469, skor = 0.0213
+lulus: m = 7.00, s = 1.291, tinggi = 0.1573, skor = 0.0858
+manual : [0.801, 0.199]
+sklearn: [0.801, 0.199] ['lulus', 'tidak']
+theta_ : [7.0, 3.4]
+var_   : [1.667, 1.04]
+```
+
+Jam 5,5 berada 1,5 jam di bawah rata-rata kelas lulus (7) dan 2,1 jam di atas rata-rata kelas tidak lulus (3,4). Kurva kelas lulus juga lebih lebar (simpangan baku 1,291 lawan 1,020), sehingga 5,5 jam masih cukup dekat ke puncaknya. Tinggi kurva lulus di titik itu tiga kali lebih besar, dan peluang lulusnya 0,801, sama dengan `GaussianNB`. Model itu menyimpan rata-rata setiap kelas di `theta_` dan **varians** (kuadrat simpangan baku) di `var_`: 1,291² ≈ 1,667.
+
+<Callout type="info" title="Tinggi kurva bukan peluang">
+  Jika simpangan bakunya kecil, kurvanya sempit dan tinggi, dan tingginya bisa lebih dari 1. Ini tidak masalah, karena tinggi kurva hanya dibandingkan antarkelas lalu dibagi jumlahnya, sehingga hasil akhirnya tetap peluang antara 0 dan 1.
+</Callout>
+
+Dengan banyak fitur, `GaussianNB` menyimpan satu rata-rata dan satu varians untuk setiap pasangan kelas–fitur, lalu mengalikan tinggi kurva semua fitur seperti di `CategoricalNB`. Kita coba pada dataset anggur (`load_wine`): 178 anggur dari 3 kebun, dengan 13 fitur hasil uji kimia.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_wine
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+
+data = load_wine()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+model = GaussianNB().fit(X_latih, y_latih)
+print(model.theta_.shape)
+print(data.feature_names[:3])
+print(np.round(model.theta_[:, :3], 2))
+print(np.round(np.sqrt(model.var_[:, :3]), 2))
+print(round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+(3, 13)
+['alcohol', 'malic_acid', 'ash']
+[[13.71  2.04  2.46]
+ [12.27  1.93  2.24]
+ [13.08  3.29  2.45]]
+[[0.47 0.71 0.24]
+ [0.53 1.03 0.27]
+ [0.52 0.95 0.19]]
+0.978
+```
+
+`theta_` berbentuk `(3, 13)`: 3 kelas kali 13 fitur. Dua array berikutnya adalah rata-rata dan simpangan baku (akar `var_`) tiga fitur pertama, satu baris per kelas. Anggur kelas 0, misalnya, rata-rata kadar alkoholnya paling tinggi (13,71), sedangkan kelas 1 paling rendah (12,27). Dengan 39 angka rata-rata dan 39 varians saja, model ini menebak 97,8% anggur uji dengan benar.
+
+Bagaimana dibandingkan model lain? Kita latih regresi logistik dan kNN pada pembagian yang sama. Keduanya diberi `StandardScaler`, sedangkan `GaussianNB` tidak memerlukannya: setiap fitur sudah dinilai dengan rata-rata dan simpangan bakunya sendiri, sehingga satuan fitur tidak berpengaruh.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_wine
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_wine()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+model_model = {
+    "GaussianNB": GaussianNB(),
+    "Regresi logistik": Pipeline([("skala", StandardScaler()),
+                                  ("model", LogisticRegression(max_iter=1000))]),
+    "kNN (k=5)": Pipeline([("skala", StandardScaler()),
+                           ("model", KNeighborsClassifier(n_neighbors=5))]),
+}
+
+baris = []
+for nama, model in model_model.items():
+    model.fit(X_latih, y_latih)
+    baris.append({"model": nama, "akurasi": round(model.score(X_uji, y_uji), 3)})
+
+print(pd.DataFrame(baris).set_index("model"))
+```
+
+```txt title="Output"
+                  akurasi
+model
+GaussianNB          0.978
+Regresi logistik    1.000
+kNN (k=5)           0.933
+```
+
+Pada data ini `GaussianNB` hanya salah satu anggur, lebih baik dari kNN dan sedikit di bawah regresi logistik. Dengan data uji 45 anggur, selisih satu atau dua tebakan belum cukup untuk menyimpulkan model mana yang lebih baik; [validasi silang](/docs/machine-learning/validasi-silang) memberi perbandingan yang lebih adil. Yang jelas, model yang hanya menghitung rata-rata dan varians ternyata bisa bersaing dengan model yang jauh lebih rumit.
+
+## Data hitungan: `MultinomialNB`
+
+Jenis ketiga dipakai untuk fitur berupa **hitungan**: berapa kali sesuatu terjadi. Misalkan perpustakaan kampus mencatat banyak buku novel, sains, dan komik yang dipinjam setiap mahasiswa selama satu semester, beserta program studinya.
+
+`MultinomialNB` tidak melihat setiap fitur secara terpisah. Ia bertanya: dari **semua** buku yang dipinjam mahasiswa sebuah prodi, berapa persen yang novel, sains, atau komik? Smoothing dengan `alpha` (bawaannya 1) tetap ditambahkan ke setiap hitungan.
+
+```txt
+P(jenis | kelas) = (total pinjaman jenis itu di kelas + alpha) / (total semua pinjaman di kelas + alpha × banyak jenis)
+```
+
+```python run="python"
+import numpy as np
+from sklearn.naive_bayes import MultinomialNB
+
+# kolom: novel, sains, komik
+X = np.array([
+    [1, 5, 2], [0, 4, 3], [2, 6, 1], [1, 3, 2],   # TI
+    [6, 1, 2], [5, 0, 3], [7, 2, 1], [4, 1, 2],   # Sastra
+])
+y = ["TI"] * 4 + ["Sastra"] * 4
+
+model = MultinomialNB(alpha=1.0).fit(X, y)
+print(model.classes_.tolist())
+print(model.feature_count_.tolist())
+print(np.round(np.exp(model.feature_log_prob_), 3))
+
+baru = np.array([[3, 2, 1]])   # 3 novel, 2 sains, 1 komik
+print(np.round(model.predict_proba(baru), 3), model.predict(baru).tolist())
+```
+
+```txt title="Output"
+['Sastra', 'TI']
+[[22.0, 4.0, 8.0], [4.0, 18.0, 8.0]]
+[[0.622 0.135 0.243]
+ [0.152 0.576 0.273]]
+[[0.772 0.228]] ['Sastra']
+```
+
+`feature_count_` adalah total pinjaman setiap jenis per kelas. Mahasiswa Sastra meminjam 22 novel dari total 34 buku, sehingga `P(novel | Sastra) = (22 + 1) / (34 + 3) ≈ 0,622`. Untuk mahasiswa baru, setiap buku yang dipinjam ikut dikalikan: 3 novel menyumbang `P(novel | kelas)` tiga kali. Tiga novel lebih "berbau Sastra" daripada dua buku sains yang "berbau TI", sehingga tebakannya Sastra dengan peluang 0,772.
+
+Pemakaian `MultinomialNB` yang paling terkenal adalah klasifikasi teks, dengan hitungan setiap kata di dokumen sebagai fitur. Pemakaian itu dibahas di seri Natural Language Processing.
+
+Berikut ringkasan memilih jenis Naive Bayes:
+
+| Kelas scikit-learn | Fitur | `P(nilai \| kelas)` dari |
+| --- | --- | --- |
+| `CategoricalNB` | Kategori (cuaca, kota, jenis hari) | Proporsi kategori di kelas, dengan smoothing |
+| `GaussianNB` | Angka kontinu (jam, ukuran, kadar) | Tinggi kurva lonceng dengan rata-rata dan simpangan baku kelas |
+| `MultinomialNB` | Hitungan, tidak boleh negatif (banyak pinjaman, banyak kata) | Proporsi hitungan di kelas, dengan smoothing |
+
+Masih ada `BernoulliNB` untuk fitur ya/tidak dan `ComplementNB` untuk hitungan dengan kelas yang tidak seimbang. Cara kerjanya sama: hitung, kalikan dengan prior, lalu bandingkan.
+
+## Peluang yang terlalu yakin
+
+Akurasi Naive Bayes sering bagus, tetapi angka `predict_proba`-nya perlu dibaca hati-hati. Kita bandingkan `GaussianNB` dan regresi logistik pada data kanker payudara (30 fitur), dengan **log loss** dari [Regresi Logistik](/docs/machine-learning/regresi-logistik#log-loss-mengukur-kualitas-peluang) sebagai ukuran kualitas peluang. Kita juga menghitung berapa tebakan yang dibuat dengan keyakinan di atas 0,99, dan berapa di antaranya yang salah.
+
+```python run="python"
+import pandas as pd
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+model_model = {
+    "GaussianNB": GaussianNB(),
+    "Regresi logistik": Pipeline([("skala", StandardScaler()),
+                                  ("model", LogisticRegression(max_iter=1000))]),
+    "GaussianNB + kalibrasi": CalibratedClassifierCV(GaussianNB(), cv=5),
+}
+
+baris = []
+for nama, model in model_model.items():
+    model.fit(X_latih, y_latih)
+    peluang = model.predict_proba(X_uji)
+    yakin = peluang.max(axis=1) > 0.99
+    salah = model.predict(X_uji) != y_uji
+    baris.append({
+        "model": nama,
+        "akurasi": round(model.score(X_uji, y_uji), 3),
+        "log loss": round(log_loss(y_uji, peluang), 3),
+        "yakin > 0,99": int(yakin.sum()),
+        "salah padahal yakin": int((yakin & salah).sum()),
+    })
+
+print(pd.DataFrame(baris).set_index("model"))
+```
+
+```txt title="Output"
+                        akurasi  log loss  yakin > 0,99  salah padahal yakin
+model
+GaussianNB                0.937     0.367           135                    4
+Regresi logistik          0.986     0.068            99                    0
+GaussianNB + kalibrasi    0.944     0.208             0                    0
+```
+
+Dari 143 pasien uji, `GaussianNB` sangat yakin (di atas 0,99) pada 135 pasien, dan 4 di antaranya ternyata salah. Regresi logistik lebih jarang seyakin itu, dan tidak pernah salah saat seyakin itu. Akibatnya log loss `GaussianNB` (0,367) lima kali lebih buruk, walaupun akurasinya masih 93,7%.
+
+Penyebabnya adalah anggapan saling bebas. Jari-jari, keliling, dan luas tumor pada dasarnya mengukur hal yang sama, tetapi Naive Bayes memperlakukannya sebagai tiga bukti terpisah dan mengalikan ketiganya. Bukti yang sama terhitung berkali-kali, sehingga skor satu kelas jauh meninggalkan kelas lain dan peluangnya terdorong ke 0 atau 1. Dengan kata lain, peluang Naive Bayes biasanya **tidak terkalibrasi**.
+
+Jika kamu butuh peluang yang bisa dipercaya, bungkus modelnya dengan `CalibratedClassifierCV`. Ia memakai validasi silang untuk mempelajari cara mengubah peluang mentah Naive Bayes menjadi peluang yang lebih jujur. Di tabel, log lossnya turun dari 0,367 ke 0,208 tanpa satu pun tebakan yang "yakin lebih dari 0,99". Akurasinya hampir tidak berubah, karena yang diperbaiki adalah angkanya, bukan urutannya.
+
+<Callout type="warning" title="Peluang Naive Bayes untuk mengurutkan, bukan untuk dipercaya mentah-mentah">
+  `predict_proba` Naive Bayes masih berguna untuk memilih kelas dan mengurutkan data dari yang paling mungkin, tetapi peluang 0,999 darinya bukan berarti hanya 1 dari 1.000 yang salah. Jika angka peluang dipakai untuk keputusan (misalnya ambang berbasis biaya), kalibrasi dulu dengan `CalibratedClassifierCV`, lalu periksa dengan log loss.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Mematikan smoothing
+
+`alpha` yang dibuat sangat kecil, misalnya karena ingin "memakai hitungan asli", membawa kembali masalah peluang nol.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.naive_bayes import CategoricalNB
+from sklearn.preprocessing import OrdinalEncoder
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+encoder = OrdinalEncoder()
+X = encoder.fit_transform(df[["cuaca", "hari", "ujian"]])
+X_baru = encoder.transform(pd.DataFrame({"cuaca": ["hujan"], "hari": ["libur"], "ujian": ["tidak"]}))
+
+salah = CategoricalNB(alpha=1e-10).fit(X, df["main"])  # ✗ hampir tanpa smoothing
+benar = CategoricalNB(alpha=1.0).fit(X, df["main"])    # ✓ Laplace smoothing
+print(np.round(salah.predict_proba(X_baru), 3))
+print(np.round(benar.predict_proba(X_baru), 3))
+```
+
+```txt title="Output"
+[[1. 0.]]
+[[0.38 0.62]]
+```
+
+Tanpa smoothing, satu kategori yang belum pernah muncul bersama sebuah kelas membuat peluang kelas itu 0, sekuat apa pun bukti lainnya. Biarkan `alpha` bernilai 1, atau cari nilainya dengan validasi silang di antara pilihan seperti 0,1; 0,5; dan 1, tetapi jangan mendekati 0.
+
+### Memakai `GaussianNB` untuk kategori yang di-encode angka
+
+Sebuah toko daring mencatat apakah paket ke empat kota tiba tepat waktu. Kotanya di-encode 0 sampai 3 menurut abjad, lalu dilatih dengan `GaussianNB`.
+
+```python run="python"
+import numpy as np
+from sklearn.naive_bayes import CategoricalNB, GaussianNB
+
+# 0 = Binjai, 1 = Medan, 2 = Siantar, 3 = Tebing Tinggi
+kota = np.array([0, 0, 0, 2, 2, 2, 1, 1, 1, 3, 3, 3]).reshape(-1, 1)
+status = ["tepat"] * 6 + ["telat"] * 6
+
+semua_kota = np.array([[0], [1], [2], [3]])
+gauss = GaussianNB().fit(kota, status)        # ✗ kota dianggap angka pada garis bilangan
+kategori = CategoricalNB().fit(kota, status)  # ✓ kota dianggap kategori
+print(gauss.predict(semua_kota).tolist())
+print(kategori.predict(semua_kota).tolist())
+```
+
+```txt title="Output"
+['tepat', 'tepat', 'telat', 'telat']
+['tepat', 'telat', 'tepat', 'telat']
+```
+
+Data latihnya sederhana: Binjai dan Siantar selalu tepat, Medan dan Tebing Tinggi selalu telat. `GaussianNB` tetap salah menebak Medan dan Siantar. Ia memasang kurva lonceng: kelas `tepat` (kota 0 dan 2) berpusat di 1, yaitu Medan, dan kelas `telat` (kota 1 dan 3) berpusat di 2, yaitu Siantar. Angka 0–3 hanyalah label, bukan jarak; pakai `CategoricalNB` untuk kategori, atau one-hot encoding jika memakai model lain.
+
+### Fitur yang sama dihitung dua kali
+
+Seseorang menambahkan kolom `langit` yang isinya ternyata sama dengan `cuaca`, hanya namanya berbeda.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.naive_bayes import CategoricalNB
+from sklearn.preprocessing import OrdinalEncoder
+
+df = pd.DataFrame({
+    "cuaca": ["cerah", "cerah", "mendung", "hujan", "cerah", "mendung", "mendung",
+              "cerah", "mendung", "cerah", "hujan", "mendung", "cerah", "mendung"],
+    "hari": ["kerja", "libur", "kerja", "kerja", "kerja", "libur", "libur",
+             "libur", "kerja", "kerja", "kerja", "libur", "libur", "kerja"],
+    "ujian": ["tidak", "tidak", "tidak", "tidak", "ya", "tidak", "ya",
+              "ya", "ya", "tidak", "ya", "ya", "tidak", "tidak"],
+    "main": ["ya", "ya", "ya", "tidak", "tidak", "ya", "tidak",
+             "ya", "tidak", "ya", "tidak", "ya", "ya", "tidak"],
+})
+df["langit"] = df["cuaca"]  # salinan cuaca dengan nama lain
+besok = pd.DataFrame({"cuaca": ["cerah"], "hari": ["libur"], "ujian": ["ya"], "langit": ["cerah"]})
+
+for fitur in [["cuaca", "hari", "ujian", "langit"],   # ✗ cuaca terhitung dua kali
+              ["cuaca", "hari", "ujian"]]:            # ✓ satu kolom per informasi
+    encoder = OrdinalEncoder()
+    model = CategoricalNB().fit(encoder.fit_transform(df[fitur]), df["main"])
+    peluang = model.predict_proba(encoder.transform(besok[fitur]))
+    print(len(fitur), "fitur -> P(ya) =", round(float(peluang[0, 1]), 3))
+```
+
+```txt title="Output"
+4 fitur -> P(ya) = 0.902
+3 fitur -> P(ya) = 0.79
+```
+
+Cuaca cerah mendukung kelas `ya`, dan dengan kolom salinan, dukungan itu dikalikan dua kali. Peluangnya naik dari 0,79 ke 0,902 tanpa ada informasi baru sama sekali. Di data nyata salinannya jarang persis sama, tetapi fitur yang sangat berkorelasi (jari-jari, keliling, dan luas tumor) menimbulkan efek yang sama. Periksa [matriks korelasi](/docs/machine-learning/memahami-data#analisis-multivariat-banyak-kolom-sekaligus) dan buang fitur yang hampir kembar sebelum memakai Naive Bayes, atau kalibrasi peluangnya.
+
+## Rangkuman
+
+- **Peluang** dari data adalah proporsi. **Peluang bersyarat** `P(A | B)` dihitung hanya dari data yang memenuhi `B`; di pandas, `pd.crosstab` dengan `normalize`. `P(A | B)` tidak sama dengan `P(B | A)`.
+- **Teorema Bayes**: `P(A | B) = P(B | A) × P(A) / P(B)`. Ia memperbarui **prior** menjadi **posterior** dengan **likelihood** dari bukti.
+- Prior sangat menentukan: tes yang 95% tepat bisa memberi posterior hanya 28% jika penyakitnya langka.
+- **Naive Bayes** memilih kelas dengan skor `P(kelas) × P(fitur 1 | kelas) × ... × P(fitur n | kelas)`. Perkalian ini berasal dari anggapan bahwa fitur **saling bebas** jika kelasnya diketahui.
+- Anggapan itu hampir selalu salah, tetapi urutan skor sering tetap benar, sehingga tebakan kelasnya berguna. Melatihnya cukup dengan menghitung, sehingga sangat cepat.
+- Hitungan nol membuat seluruh skor nol. **Laplace smoothing** (`alpha=1`) menambahkan 1 ke setiap hitungan.
+- `CategoricalNB` untuk kategori, `GaussianNB` untuk angka kontinu (rata-rata `theta_` dan varians `var_` per kelas), `MultinomialNB` untuk hitungan.
+- Peluang Naive Bayes cenderung terlalu yakin, terutama jika fiturnya saling berkorelasi. Pakai untuk mengurutkan, atau kalibrasi dulu dengan `CalibratedClassifierCV`.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua data sudah tersedia dalam soal. Cukup pakai peluang bersyarat, teorema Bayes, Naive Bayes, dan alat dari materi sebelumnya (pandas, NumPy, `train_test_split`, `OrdinalEncoder`).
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Bimbel dan kelulusan">
+  Dari data 10 mahasiswa berikut, hitung `P(lulus | ikut bimbel)` dan `P(ikut bimbel | lulus)`, masing-masing 3 angka di belakang koma.
+
+  ```python
+  df = pd.DataFrame({
+      "bimbel": ["ya", "ya", "tidak", "ya", "tidak", "tidak", "ya", "tidak", "ya", "tidak"],
+      "lulus": ["ya", "ya", "tidak", "ya", "ya", "tidak", "tidak", "tidak", "ya", "ya"],
+  })
+  ```
+
+  ```txt title="Output"
+  P(lulus | bimbel) = 0.800
+  P(bimbel | lulus) = 0.667
+  ```
+
+  <Pembahasan>
+    `P(lulus | bimbel)` melihat hanya mahasiswa yang ikut bimbel (baris `ya` di tabel yang dinormalkan per baris). `P(bimbel | lulus)` melihat hanya mahasiswa yang lulus (kolom `ya` di tabel yang dinormalkan per kolom). Ada 4 mahasiswa yang ikut bimbel dan lulus; penyebutnya 5 peserta bimbel untuk yang pertama dan 6 mahasiswa lulus untuk yang kedua.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "bimbel": ["ya", "ya", "tidak", "ya", "tidak", "tidak", "ya", "tidak", "ya", "tidak"],
+        "lulus": ["ya", "ya", "tidak", "ya", "ya", "tidak", "tidak", "tidak", "ya", "ya"],
+    })
+
+    per_baris = pd.crosstab(df["bimbel"], df["lulus"], normalize="index")
+    per_kolom = pd.crosstab(df["bimbel"], df["lulus"], normalize="columns")
+    print(f"P(lulus | bimbel) = {per_baris.loc['ya', 'ya']:.3f}")
+    print(f"P(bimbel | lulus) = {per_kolom.loc['ya', 'ya']:.3f}")
+    ```
+
+    ```txt title="Output"
+    P(lulus | bimbel) = 0.800
+    P(bimbel | lulus) = 0.667
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Pesan berhadiah">
+  10% pesan yang masuk ke nomor budi adalah penipuan. Kata "hadiah" muncul di 70% pesan penipuan dan di 5% pesan biasa. Sebuah pesan baru mengandung kata "hadiah". Hitung peluang pesan itu penipuan dengan teorema Bayes (3 angka di belakang koma).
+
+  ```txt title="Output"
+  0.609
+  ```
+
+  <Pembahasan>
+    Prior `P(penipuan) = 0,1`, likelihood `P(hadiah | penipuan) = 0,7`, dan `P(hadiah | biasa) = 0,05`. Penyebutnya adalah peluang kata "hadiah" muncul dari kedua jenis pesan: `0,7 × 0,1 + 0,05 × 0,9 = 0,115`. Posteriornya `0,07 / 0,115`.
+
+    ```python run="python"
+    prior = 0.1
+    p_hadiah_jika_tipu = 0.7
+    p_hadiah_jika_biasa = 0.05
+
+    p_hadiah = p_hadiah_jika_tipu * prior + p_hadiah_jika_biasa * (1 - prior)
+    posterior = p_hadiah_jika_tipu * prior / p_hadiah
+    print(f"{posterior:.3f}")
+    ```
+
+    ```txt title="Output"
+    0.609
+    ```
+
+    Kata "hadiah" menaikkan keyakinan dari 10% menjadi sekitar 61%, tetapi belum cukup untuk memastikan. Filter yang baik menggabungkan banyak bukti, persis seperti Naive Bayes.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Memilih jenis Naive Bayes">
+  Untuk setiap data berikut, pilih `CategoricalNB`, `GaussianNB`, atau `MultinomialNB`, dan jelaskan alasannya singkat.
+
+  1. Menebak jenis ikan dari panjang (cm) dan berat (gram).
+  2. Menebak apakah pelanggan berlangganan dari kota, jenis kelamin, dan metode pembayaran.
+  3. Menebak kategori toko dari banyaknya transaksi di setiap jenis barang (makanan, pakaian, elektronik) selama sebulan.
+  4. Menebak kebun asal anggur dari kadar alkohol, keasaman, dan warna (semuanya angka desimal).
+
+  <Pembahasan>
+    | No | Pilihan | Alasan |
+    | --- | --- | --- |
+    | 1 | `GaussianNB` | Panjang dan berat adalah angka kontinu; setiap jenis ikan diwakili rata-rata dan simpangan baku |
+    | 2 | `CategoricalNB` | Ketiga fitur berupa kategori; encode dulu dengan `OrdinalEncoder` |
+    | 3 | `MultinomialNB` | Fitur berupa hitungan yang tidak negatif, dan yang penting adalah proporsi antarjenis barang |
+    | 4 | `GaussianNB` | Semua fitur angka kontinu, seperti dataset `load_wine` di materi ini |
+
+    Jika fitur bercampur (sebagian kategori, sebagian angka), satu jenis Naive Bayes saja tidak cocok untuk semuanya. Pilihan sederhana adalah memakai model lain dengan one-hot encoding dan scaling di sebuah `Pipeline`.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Mesin pendeteksi barang palsu">
+  Sebuah gudang memakai mesin untuk mencurigai barang palsu. 5% barang di gudang itu palsu. Mesin mencurigai 90% barang palsu, tetapi juga salah mencurigai 4% barang asli. Bayangkan 1.000 barang: hitung banyak barang palsu yang dicurigai, banyak barang asli yang dicurigai, dan peluang sebuah barang yang dicurigai benar-benar palsu (3 angka di belakang koma). Cocokkan dengan rumus Bayes.
+
+  ```txt title="Output"
+  45 38
+  dari tabel: 0.542
+  dari rumus: 0.542
+  ```
+
+  <Pembahasan>
+    Dari 1.000 barang, 50 palsu dan 950 asli. Mesin mencurigai 90% × 50 = 45 barang palsu dan 4% × 950 = 38 barang asli. Dari 83 barang yang dicurigai, 45 palsu.
+
+    ```python run="python"
+    total = 1000
+    palsu = 0.05 * total
+    asli = total - palsu
+
+    curiga_palsu = 0.90 * palsu
+    curiga_asli = 0.04 * asli
+    print(round(curiga_palsu), round(curiga_asli))
+    print(f"dari tabel: {curiga_palsu / (curiga_palsu + curiga_asli):.3f}")
+
+    posterior = 0.90 * 0.05 / (0.90 * 0.05 + 0.04 * 0.95)
+    print(f"dari rumus: {posterior:.3f}")
+    ```
+
+    ```txt title="Output"
+    45 38
+    dari tabel: 0.542
+    dari rumus: 0.542
+    ```
+
+    Hampir separuh barang yang dicurigai ternyata asli. Karena barang asli jauh lebih banyak, 4% kesalahan pada barang asli menghasilkan hampir sebanyak tangkapan yang benar.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Naive Bayes koperasi">
+  Koperasi mencatat pekerjaan, jaminan, dan status pembayaran 10 peminjam. Hitung dengan tangan (pandas) peluang `macet` untuk peminjam baru yang pekerjaannya `usaha` dan **tanpa** jaminan, memakai Laplace smoothing `alpha=1`. Cocokkan hasilnya dengan `CategoricalNB`. Tampilkan 3 angka di belakang koma.
+
+  ```python
+  df = pd.DataFrame({
+      "pekerjaan": ["pns", "swasta", "usaha", "pns", "usaha", "swasta",
+                    "usaha", "pns", "swasta", "usaha"],
+      "jaminan": ["ada", "ada", "tidak", "ada", "tidak", "tidak",
+                  "ada", "tidak", "ada", "tidak"],
+      "status": ["lancar", "lancar", "macet", "lancar", "macet", "lancar",
+                 "lancar", "lancar", "macet", "lancar"],
+  })
+  ```
+
+  ```txt title="Output"
+  manual : 0.491
+  sklearn: 0.491
+  ```
+
+  <Petunjuk>
+    Penyebut smoothing untuk `pekerjaan` adalah banyak data kelas ditambah 3 (tiga kategori pekerjaan), sedangkan untuk `jaminan` ditambah 2.
+  </Petunjuk>
+
+  <Pembahasan>
+    Ada 7 peminjam lancar dan 3 macet. Untuk kelas macet: `P(usaha | macet) = (2 + 1) / (3 + 3) = 0,5` dan `P(tidak | macet) = (2 + 1) / (3 + 2) = 0,6`. Untuk kelas lancar: `P(usaha | lancar) = (2 + 1) / (7 + 3) = 0,3` dan `P(tidak | lancar) = (3 + 1) / (7 + 2) ≈ 0,444`. Kalikan dengan prior masing-masing, lalu bagi dengan jumlah skornya.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.naive_bayes import CategoricalNB
+    from sklearn.preprocessing import OrdinalEncoder
+
+    df = pd.DataFrame({
+        "pekerjaan": ["pns", "swasta", "usaha", "pns", "usaha", "swasta",
+                      "usaha", "pns", "swasta", "usaha"],
+        "jaminan": ["ada", "ada", "tidak", "ada", "tidak", "tidak",
+                    "ada", "tidak", "ada", "tidak"],
+        "status": ["lancar", "lancar", "macet", "lancar", "macet", "lancar",
+                   "lancar", "lancar", "macet", "lancar"],
+    })
+    baru = {"pekerjaan": "usaha", "jaminan": "tidak"}
+
+    skor = {}
+    for kelas in ["lancar", "macet"]:
+        bagian = df[df["status"] == kelas]
+        skor[kelas] = len(bagian) / len(df)
+        for kolom, nilai in baru.items():
+            hitungan = (bagian[kolom] == nilai).sum()
+            skor[kelas] *= (hitungan + 1) / (len(bagian) + df[kolom].nunique())
+    print(f"manual : {skor['macet'] / sum(skor.values()):.3f}")
+
+    encoder = OrdinalEncoder()
+    X = encoder.fit_transform(df[["pekerjaan", "jaminan"]])
+    model = CategoricalNB(alpha=1.0).fit(X, df["status"])
+    X_baru = encoder.transform(pd.DataFrame([baru]))
+    kolom_macet = model.classes_.tolist().index("macet")
+    print(f"sklearn: {model.predict_proba(X_baru)[0, kolom_macet]:.3f}")
+    ```
+
+    ```txt title="Output"
+    manual : 0.491
+    sklearn: 0.491
+    ```
+
+    Walaupun kedua bukti lebih sering muncul di kelas macet, prior lancar (0,7) jauh lebih besar dari prior macet (0,3), sehingga peluang macetnya hanya sekitar 0,49 dan tebakannya masih lancar.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Efek alpha">
+  Di sebuah kelas berisi 20 data, sebuah fitur `warna` dengan 4 kategori punya hitungan merah 12, biru 6, hijau 2, dan kuning 0. Hitung `P(warna | kelas)` untuk keempat warna dengan `alpha` 0, 1, dan 10 (3 angka di belakang koma). Apa yang terjadi saat `alpha` makin besar?
+
+  ```txt title="Output"
+  alpha= 0: [0.6, 0.3, 0.1, 0.0]  jumlah=1.0
+  alpha= 1: [0.542, 0.292, 0.125, 0.042]  jumlah=1.0
+  alpha=10: [0.367, 0.267, 0.2, 0.167]  jumlah=1.0
+  ```
+
+  <Pembahasan>
+    Rumusnya `(hitungan + alpha) / (20 + alpha × 4)`. Dengan NumPy, hitungan keempat warna bisa diproses sekaligus.
+
+    ```python run="python"
+    import numpy as np
+
+    hitungan = np.array([12, 6, 2, 0])  # merah, biru, hijau, kuning
+    for alpha in [0, 1, 10]:
+        peluang = (hitungan + alpha) / (hitungan.sum() + alpha * len(hitungan))
+        print(f"alpha={alpha:>2}: {np.round(peluang, 3).tolist()}  jumlah={peluang.sum():.1f}")
+    ```
+
+    ```txt title="Output"
+    alpha= 0: [0.6, 0.3, 0.1, 0.0]  jumlah=1.0
+    alpha= 1: [0.542, 0.292, 0.125, 0.042]  jumlah=1.0
+    alpha=10: [0.367, 0.267, 0.2, 0.167]  jumlah=1.0
+    ```
+
+    Dengan `alpha=0`, kuning mendapat peluang 0. Dengan `alpha=1`, kuning mendapat sedikit peluang (0,042) dan yang lain hanya sedikit turun. Dengan `alpha=10`, keempat peluang makin dekat ke 1/4 = 0,25: smoothing yang terlalu besar menghapus informasi dari data. Di setiap `alpha`, jumlah peluangnya tetap 1.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Rata-rata dan varians per kelas">
+  Latih `GaussianNB` pada seluruh data iris (`load_iris`). Hitung sendiri rata-rata dan varians fitur ke-3 (panjang kelopak, indeks 2) untuk setiap kelas dengan pandas, lalu cocokkan dengan kolom yang sama di `theta_` dan `var_`. Tampilkan 3 angka di belakang koma.
+
+  ```txt title="Output"
+  pandas rata-rata: [1.462, 4.26, 5.552]
+  theta_          : [1.462, 4.26, 5.552]
+  pandas varians  : [0.03, 0.216, 0.298]
+  var_            : [0.03, 0.216, 0.298]
+  ```
+
+  <Petunjuk>
+    `GaussianNB` menghitung varians dengan pembagi `n`. Di pandas, tulis `var(ddof=0)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `groupby` menurut kelas menghasilkan satu rata-rata dan satu varians per kelas. Varians `GaussianNB` sebenarnya ditambah angka yang sangat kecil (`var_smoothing` dikali varians terbesar) agar tidak pernah nol, tetapi tambahan itu hilang setelah dibulatkan.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.datasets import load_iris
+    from sklearn.naive_bayes import GaussianNB
+
+    data = load_iris()
+    model = GaussianNB().fit(data.data, data.target)
+
+    df = pd.DataFrame({"panjang_kelopak": data.data[:, 2], "kelas": data.target})
+    kelompok = df.groupby("kelas")["panjang_kelopak"]
+    print("pandas rata-rata:", kelompok.mean().round(3).tolist())
+    print("theta_          :", np.round(model.theta_[:, 2], 3).tolist())
+    print("pandas varians  :", kelompok.var(ddof=0).round(3).tolist())
+    print("var_            :", np.round(model.var_[:, 2], 3).tolist())
+    ```
+
+    ```txt title="Output"
+    pandas rata-rata: [1.462, 4.26, 5.552]
+    theta_          : [1.462, 4.26, 5.552]
+    pandas varians  : [0.03, 0.216, 0.298]
+    var_            : [0.03, 0.216, 0.298]
+    ```
+
+    Panjang kelopak setosa rata-rata hanya 1,462 cm dengan varians sangat kecil, jauh dari dua kelas lainnya. Itulah sebabnya setosa hampir tidak pernah salah ditebak.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Dua kali tes positif">
+  Pakai tes dari materi ini (prior 2%, `P(positif | sakit) = 0,95`, `P(positif | sehat) = 0,05`). Dina dites dua kali dan keduanya positif. Anggap kedua hasil tes saling bebas jika status sakitnya diketahui. Tulis fungsi `perbarui(prior)` yang mengembalikan posterior setelah satu tes positif, lalu pakai posterior tes pertama sebagai prior tes kedua. Tampilkan posterior setelah tes pertama dan kedua (3 angka di belakang koma), lalu tunjukkan bahwa hasilnya sama dengan menghitung sekaligus memakai likelihood `0,95²` dan `0,05²`.
+
+  ```txt title="Output"
+  setelah tes 1: 0.279
+  setelah tes 2: 0.880
+  sekaligus    : 0.880
+  ```
+
+  <Pembahasan>
+    Posterior satu langkah menjadi keyakinan awal langkah berikutnya. Karena kedua tes dianggap saling bebas jika status diketahui, likelihood dua tes positif adalah perkalian likelihood setiap tes, persis anggapan Naive Bayes.
+
+    ```python run="python"
+    def perbarui(prior, p_pos_jika_sakit=0.95, p_pos_jika_sehat=0.05):
+        pembilang = p_pos_jika_sakit * prior
+        return pembilang / (pembilang + p_pos_jika_sehat * (1 - prior))
+
+    setelah_1 = perbarui(0.02)
+    setelah_2 = perbarui(setelah_1)
+    print(f"setelah tes 1: {setelah_1:.3f}")
+    print(f"setelah tes 2: {setelah_2:.3f}")
+
+    sekaligus = perbarui(0.02, 0.95 ** 2, 0.05 ** 2)
+    print(f"sekaligus    : {sekaligus:.3f}")
+    ```
+
+    ```txt title="Output"
+    setelah tes 1: 0.279
+    setelah tes 2: 0.880
+    sekaligus    : 0.880
+    ```
+
+    Satu tes positif hanya membawa keyakinan ke 28%, tetapi tes kedua membawanya ke 88%. Inilah alasan hasil skrining positif biasanya dikonfirmasi dengan tes kedua. Hati-hati: jika kedua tes cenderung keliru pada orang yang sama (misalnya tes yang sama diulang), anggapan saling bebas salah, dan 88% terlalu optimistis.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="GaussianNB buatan sendiri">
+  Tulis Gaussian Naive Bayes sendiri dengan NumPy untuk data ikan berikut (dua fitur: panjang cm dan berat gram). Untuk ikan baru `[30, 350]`, hitung peluang setiap kelas: prior × tinggi kurva panjang × tinggi kurva berat, lalu normalkan. Cocokkan dengan `GaussianNB().predict_proba`. Tampilkan 3 angka di belakang koma.
+
+  ```python
+  X = np.array([
+      [35, 300], [40, 380], [38, 330], [42, 420], [36, 310],   # lele
+      [25, 380], [28, 450], [24, 360], [27, 420],              # nila
+  ])
+  y = np.array(["lele"] * 5 + ["nila"] * 4)
+  ```
+
+  ```txt title="Output"
+  manual : [0.212, 0.788]
+  sklearn: [0.212, 0.788] ['lele', 'nila']
+  ```
+
+  <Petunjuk>
+    `X[y == "lele"].mean(axis=0)` dan `.std(axis=0)` memberi rata-rata dan simpangan baku kedua fitur sekaligus. Tinggi kurva kedua fitur bisa dihitung sebagai array, lalu dikalikan dengan `.prod()`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Setiap kelas diwakili rata-rata dan simpangan baku per fitur. Anggapan saling bebas membuat likelihood ikan baru cukup berupa perkalian tinggi kurva panjang dan tinggi kurva berat.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.naive_bayes import GaussianNB
+
+    X = np.array([
+        [35, 300], [40, 380], [38, 330], [42, 420], [36, 310],   # lele
+        [25, 380], [28, 450], [24, 360], [27, 420],              # nila
+    ])
+    y = np.array(["lele"] * 5 + ["nila"] * 4)
+    ikan = np.array([30, 350])
+
+    def tinggi_kurva(x, m, s):
+        return 1 / (np.sqrt(2 * np.pi) * s) * np.exp(-(x - m) ** 2 / (2 * s ** 2))
+
+    skor = {}
+    for kelas in ["lele", "nila"]:
+        bagian = X[y == kelas]
+        prior = len(bagian) / len(X)
+        likelihood = tinggi_kurva(ikan, bagian.mean(axis=0), bagian.std(axis=0)).prod()
+        skor[kelas] = prior * likelihood
+
+    total = sum(skor.values())
+    print("manual :", [round(float(skor[k] / total), 3) for k in ["lele", "nila"]])
+
+    model = GaussianNB().fit(X, y)
+    print("sklearn:", np.round(model.predict_proba([ikan])[0], 3).tolist(), model.classes_.tolist())
+    ```
+
+    ```txt title="Output"
+    manual : [0.212, 0.788]
+    sklearn: [0.212, 0.788] ['lele', 'nila']
+    ```
+
+    Kedua fitur menarik ke arah berlawanan. Berat 350 gram hampir tepat rata-rata lele (348 gram), tetapi panjang 30 cm berjarak sekitar 3,2 simpangan baku dari rata-rata lele dan hanya 2,5 simpangan baku dari rata-rata nila. Bukti panjang lebih kuat, sehingga nila menang dengan peluang 0,788, sama dengan `GaussianNB`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki program: prior yang terlupa">
+  Bank mencatat transaksi kartu: 95 aman dan 5 curang. Program berikut menebak apakah transaksi malam hari dengan nominal besar itu curang, tetapi hasilnya terlalu yakin. Temukan kesalahannya dan perbaiki.
+
+  ```python run="python"
+  hitungan = {
+      "aman":  {"total": 95, "malam": 20, "besar": 19},
+      "curang": {"total": 5, "malam": 4, "besar": 3},
+  }
+
+  skor = {}
+  for kelas, h in hitungan.items():
+      skor[kelas] = (h["malam"] / h["total"]) * (h["besar"] / h["total"])
+
+  total = sum(skor.values())
+  for kelas in skor:
+      print(f"P({kelas} | malam, besar) = {skor[kelas] / total:.3f}")
+  ```
+
+  ```txt title="Output"
+  P(aman | malam, besar) = 0.081
+  P(curang | malam, besar) = 0.919
+  ```
+
+  ```txt title="Output yang diharapkan"
+  P(aman | malam, besar) = 0.625
+  P(curang | malam, besar) = 0.375
+  ```
+
+  <Pembahasan>
+    Skor hanya berisi likelihood. Prior `P(kelas)` terlupa, sehingga program bersikap seolah-olah transaksi aman dan curang sama banyaknya. Padahal hanya 5 dari 100 transaksi yang curang. Kalikan setiap skor dengan prior kelasnya, `h["total"] / 100`.
+
+    ```python run="python"
+    hitungan = {
+        "aman":  {"total": 95, "malam": 20, "besar": 19},
+        "curang": {"total": 5, "malam": 4, "besar": 3},
+    }
+    banyak_data = sum(h["total"] for h in hitungan.values())
+
+    skor = {}
+    for kelas, h in hitungan.items():
+        prior = h["total"] / banyak_data
+        skor[kelas] = prior * (h["malam"] / h["total"]) * (h["besar"] / h["total"])
+
+    total = sum(skor.values())
+    for kelas in skor:
+        print(f"P({kelas} | malam, besar) = {skor[kelas] / total:.3f}")
+    ```
+
+    ```txt title="Output"
+    P(aman | malam, besar) = 0.625
+    P(curang | malam, besar) = 0.375
+    ```
+
+    Tanpa prior, transaksi itu dianggap curang dengan peluang 0,919. Dengan prior, peluang curangnya 0,375 dan tebakannya berbalik menjadi aman. Bukti malam dan nominal besar memang menaikkan kecurigaan dari 5% menjadi 37,5%, tetapi transaksi aman yang sangat banyak masih lebih mungkin. Ini pelajaran yang sama dengan tes cepat: jangan pernah membuang prior.
+  </Pembahasan>
+</Soal>

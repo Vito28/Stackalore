@@ -1,0 +1,1302 @@
+---
+title: Ensemble
+description: Menggabungkan banyak model menjadi satu tebakan yang lebih kuat, yaitu voting, bagging, random forest, boosting (AdaBoost dan gradient boosting), dan stacking di scikit-learn.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.11 Ensembles: Gradient boosting, random forests, bagging, voting, stacking"
+    url: https://scikit-learn.org/stable/modules/ensemble.html
+  - ref: sklearn-docs
+    judul: "sklearn.ensemble.RandomForestClassifier"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html
+  - ref: sklearn-docs
+    judul: "sklearn.ensemble.GradientBoostingClassifier"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingClassifier.html
+  - ref: sklearn-docs
+    judul: "sklearn.ensemble.AdaBoostClassifier"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.AdaBoostClassifier.html
+  - ref: islp
+    judul: "Chapter 8.2, Bagging, Random Forests, Boosting, and Bayesian Additive Regression Trees"
+    url: https://www.statlearning.com/
+---
+
+## Satu pohon tidak cukup
+
+Di akhir [Decision Tree](/docs/machine-learning/decision-tree#kelemahan-pohon-yang-tidak-stabil), kita melihat kelemahan terbesar pohon: ia **tidak stabil**. Data latih berubah sedikit, pertanyaan di root-nya bisa berganti, dan seluruh pohon ikut berubah. Di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi#membandingkan-beberapa-model), pohon dengan `max_depth=4` juga paling lemah di data kanker payudara: akurasi 0,944 dan AUC 0,938, di bawah regresi logistik (0,986 dan 0,998).
+
+Coba ingat saat kamu ragu dengan jawaban PR matematika. Bertanya ke satu teman belum tentu membantu, karena ia juga bisa salah. Bertanya ke lima teman lalu mengikuti jawaban terbanyak jauh lebih aman, asalkan mereka mengerjakan sendiri-sendiri dan tidak saling menyontek. Ide yang sama berlaku untuk model: latih banyak model, lalu gabungkan tebakannya.
+
+Model gabungan seperti itu disebut ensemble, dan setiap model penyusunnya disebut **model dasar** (_base model_). Di materi ini kita belajar lima cara membuatnya: voting, bagging, random forest, boosting, dan stacking. Semuanya ada di modul `sklearn.ensemble`.
+
+## Kebijaksanaan orang banyak
+
+Kita mulai dari hitungan sederhana. Misalkan ada 5 model, dan masing-masing menebak benar 70% kasus. Kesalahan mereka **tidak saling bergantung**: model A salah di suatu kasus tidak membuat model B lebih mungkin salah di kasus itu. Kita gabungkan dengan **suara terbanyak** (_majority vote_), seperti di [kNN](/docs/machine-learning/knn): tebakan gabungan benar jika minimal 3 dari 5 model benar.
+
+Peluang tepat `k` model benar dihitung dengan banyaknya cara memilih `k` model dari 5, dikali peluang `k` model benar dan sisanya salah:
+
+```txt
+tepat 3 benar: C(5,3) × 0,7³ × 0,3² = 10 × 0,343 × 0,09  = 0,309
+tepat 4 benar: C(5,4) × 0,7⁴ × 0,3¹ =  5 × 0,2401 × 0,3  = 0,360
+tepat 5 benar: C(5,5) × 0,7⁵       =  1 × 0,16807        = 0,168
+                                                   jumlah = 0,837
+```
+
+`C(5,3)` dibaca "5 pilih 3", yaitu banyak cara memilih 3 model dari 5, dan sama dengan 10. Di Python, nilainya dihitung `math.comb(5, 3)`.
+
+```python run="python"
+from math import comb
+
+p = 0.7  # peluang satu model benar
+for m in [1, 3, 5, 11, 21]:
+    minimal = m // 2 + 1  # suara minimal untuk menang
+    benar = sum(comb(m, k) * p**k * (1 - p)**(m - k) for k in range(minimal, m + 1))
+    print(f"{m:2} model: {benar:.3f}")
+```
+
+```txt title="Output"
+ 1 model: 0.700
+ 3 model: 0.784
+ 5 model: 0.837
+11 model: 0.922
+21 model: 0.974
+```
+
+Lima model yang masing-masing hanya benar 70% menghasilkan tebakan gabungan yang benar 83,7%. Dengan 21 model, angkanya 97,4%. Inilah yang disebut "kebijaksanaan orang banyak": kesalahan satu model ditutupi oleh model-model lain yang benar di kasus itu, seperti jawaban satu teman yang keliru kalah suara oleh empat teman lainnya.
+
+### Syaratnya: kesalahannya harus berbeda
+
+Hitungan tadi punya satu syarat penting: kesalahan setiap model tidak saling bergantung. Kita uji dengan simulasi. Setiap baris array `benar` adalah satu model, setiap kolom satu kasus, dan isinya `True` jika model itu benar.
+
+```python run="python"
+import numpy as np
+
+rng = np.random.default_rng(42)
+n_kasus = 10000
+
+# Lima model yang kesalahannya tidak saling bergantung
+benar = rng.random((5, n_kasus)) < 0.7      # True = model menebak benar kasus itu
+print("akurasi tiap model:", benar.mean(axis=1).round(3).tolist())
+mayoritas = benar.sum(axis=0) >= 3          # benar jika minimal 3 dari 5 model benar
+print("voting 5 model beragam:", round(float(mayoritas.mean()), 3))
+
+# Lima model kembar: selalu salah di kasus yang sama
+kembar = np.tile(benar[0], (5, 1))          # salin baris model pertama 5 kali
+print("voting 5 model kembar :", round(float((kembar.sum(axis=0) >= 3).mean()), 3))
+```
+
+```txt title="Output"
+akurasi tiap model: [0.706, 0.694, 0.694, 0.696, 0.699]
+voting 5 model beragam: 0.831
+voting 5 model kembar : 0.706
+```
+
+Lima model yang beragam menghasilkan voting 0,831, dekat dengan hitungan 0,837 tadi (simulasi dengan 10.000 kasus tidak akan tepat sama). Lima model kembar tidak memberi apa-apa: jika satu salah, semuanya salah, sehingga voting tetap 0,706, sama dengan model pertama. Di dunia nyata, model-model yang dilatih pada data yang sama selalu agak mirip, sehingga hasilnya ada di antara dua ekstrem ini.
+
+Jadi ensemble yang baik butuh dua hal:
+
+1. **Setiap model lebih baik dari menebak acak.** Jika setiap model benar kurang dari 50%, voting justru memperburuknya (dicoba di Soal 1).
+2. **Model-model itu beragam**: kesalahannya jatuh di kasus yang berbeda.
+
+Setiap cara ensemble di materi ini pada dasarnya adalah cara membuat model yang beragam:
+
+| Cara | Sumber keragaman |
+| --- | --- |
+| Voting | Jenis model berbeda (regresi logistik, kNN, pohon) |
+| Bagging | Data latih berbeda untuk setiap model |
+| Random forest | Data latih berbeda **dan** fitur yang boleh dipakai berbeda |
+| Boosting | Setiap model baru fokus pada kesalahan model sebelumnya |
+| Stacking | Jenis model berbeda, digabung oleh model lain |
+
+## Voting: model berbeda, satu keputusan
+
+### Hard voting dan soft voting
+
+Tiga model menebak apakah dina akan lulus. Masing-masing mengeluarkan peluang lulus: regresi logistik 0,45, kNN 0,40, dan pohon 0,90. Ada dua cara menggabungkannya.
+
+- **Hard voting**: setiap model memberi satu suara kelas (lulus jika peluangnya minimal 0,5), lalu kelas dengan suara terbanyak menang. Di sini 2 suara "tidak lulus" lawan 1 suara "lulus".
+- **Soft voting**: rata-ratakan peluangnya, lalu pakai ambang 0,5. Rata-ratanya `(0,45 + 0,40 + 0,90) / 3 ≈ 0,583`, jadi "lulus".
+
+```python run="python"
+import numpy as np
+
+peluang_lulus = np.array([0.45, 0.40, 0.90])  # regresi logistik, kNN, pohon
+suara = (peluang_lulus >= 0.5).astype(int)    # 1 = lulus
+print("suara tiap model:", suara.tolist())
+print("hard voting:", "lulus" if suara.sum() >= 2 else "tidak lulus")
+
+rata_rata = peluang_lulus.mean()
+print("rata-rata peluang:", round(float(rata_rata), 3))
+print("soft voting:", "lulus" if rata_rata >= 0.5 else "tidak lulus")
+```
+
+```txt title="Output"
+suara tiap model: [0, 0, 1]
+hard voting: tidak lulus
+rata-rata peluang: 0.583
+soft voting: lulus
+```
+
+Hasilnya berbeda. Hard voting hanya menghitung suara, sehingga dua model yang ragu-ragu (0,45 dan 0,40, hampir setengah-setengah) mengalahkan satu model yang sangat yakin. Soft voting ikut menimbang **seberapa yakin** setiap model. Karena itu soft voting butuh model yang punya `predict_proba`, dan hasilnya hanya baik jika peluang setiap model cukup masuk akal.
+
+### `VotingClassifier`
+
+`VotingClassifier` menerima daftar pasangan `(nama, model)`, seperti langkah-langkah di `Pipeline`. Kita coba pada data tiruan dari `make_classification`: 300 baris, 6 fitur.
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.ensemble import VotingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_classification(n_samples=300, n_features=6, n_informative=3,
+                           flip_y=0.05, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+anggota = [
+    ("logistik", Pipeline([("skala", StandardScaler()),
+                           ("model", LogisticRegression(max_iter=1000))])),
+    ("knn", Pipeline([("skala", StandardScaler()),
+                      ("model", KNeighborsClassifier(n_neighbors=5))])),
+    ("pohon", DecisionTreeClassifier(max_depth=4, random_state=42)),
+]
+for nama, model in anggota:
+    model.fit(X_latih, y_latih)
+    print(f"{nama:12} {model.score(X_uji, y_uji):.3f}")
+
+for cara in ["hard", "soft"]:
+    voting = VotingClassifier(anggota, voting=cara)
+    voting.fit(X_latih, y_latih)
+    print(f"voting {cara:5} {voting.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+logistik     0.773
+knn          0.787
+pohon        0.773
+voting hard  0.813
+voting soft  0.800
+```
+
+Ketiga model sendiri-sendiri mendapat akurasi 0,77 sampai 0,79. Gabungannya mencapai 0,813 (hard) dan 0,800 (soft), lebih tinggi dari setiap anggotanya. Ketiga model ini memandang data dengan cara yang sangat berbeda (garis lurus, tetangga terdekat, kotak-kotak), sehingga kesalahan mereka tidak jatuh di kasus yang sama.
+
+`VotingClassifier` melatih ulang setiap anggota saat `fit` dipanggil, jadi kamu tidak perlu melatihnya sendiri dulu. Perulangan pertama di kode di atas hanya untuk menampilkan skor masing-masing.
+
+<Callout type="info" title="Voting tidak selalu mengalahkan anggota terbaik">
+  Jika satu anggota jauh lebih kuat dari yang lain, anggota yang lemah bisa menarik hasil voting ke bawah. Di data kanker payudara, misalnya, regresi logistik sendirian lebih akurat dari voting bersama kNN dan pohon. Voting paling berguna untuk model-model yang kekuatannya sebanding tetapi caranya berbeda.
+</Callout>
+
+## Bagging: satu model, banyak versi data
+
+Voting butuh beberapa jenis model. Bagaimana jika kita hanya punya satu jenis, misalnya decision tree? Pohon yang dilatih dua kali pada data yang sama hasilnya sama. Agar beragam, setiap pohon harus melihat **versi data yang berbeda**.
+
+### Sampel bootstrap
+
+Caranya: ambil data latih secara acak **dengan pengembalian** (_with replacement_) sebanyak ukuran data aslinya. "Dengan pengembalian" berarti setelah satu baris terambil, baris itu dikembalikan dan bisa terambil lagi. Hasilnya disebut **sampel bootstrap** (_bootstrap sample_).
+
+```python run="python"
+import numpy as np
+
+rng = np.random.default_rng(42)
+nomor = rng.choice(10, size=10, replace=True)  # 10 nomor baris dari 0–9, boleh berulang
+print("terambil       :", nomor.tolist())
+print("baris berbeda  :", sorted(set(nomor.tolist())))
+print("tidak terambil :", [i for i in range(10) if i not in nomor])
+
+# Peluang satu baris tidak pernah terambil dalam n kali pengambilan
+for n in [10, 100, 1000]:
+    print(n, round((1 - 1 / n) ** n, 3))
+```
+
+```txt title="Output"
+terambil       : [0, 7, 6, 4, 4, 8, 0, 6, 2, 0]
+baris berbeda  : [0, 2, 4, 6, 7, 8]
+tidak terambil : [1, 3, 5, 9]
+10 0.349
+100 0.366
+1000 0.368
+```
+
+Dari 10 pengambilan, baris 0 terambil tiga kali, baris 4 dan 6 masing-masing dua kali, dan baris 1, 3, 5, 9 tidak terambil sama sekali.
+
+Peluang satu baris tidak pernah terambil adalah `(1 − 1/n)ⁿ`: di setiap pengambilan peluangnya tidak terambil `1 − 1/n`, dan ada `n` pengambilan. Untuk data yang besar, angka ini mendekati 0,368. Jadi setiap sampel bootstrap rata-rata hanya berisi sekitar **63%** baris yang berbeda, dan sisanya berupa ulangan.
+
+**Bagging** (singkatan dari _bootstrap aggregating_) melatih satu model di setiap sampel bootstrap, lalu menggabungkan tebakannya dengan voting (klasifikasi) atau rata-rata (regresi). Karena setiap pohon melihat versi data yang sedikit berbeda, pohon-pohonnya pun berbeda, persis seperti lima pohon dengan pembagian berbeda di materi Decision Tree.
+
+### `BaggingClassifier` dan data out-of-bag
+
+Kita bandingkan satu pohon tanpa batas dengan bagging 100 pohon tanpa batas di data kanker payudara, memakai pembagian yang sama dengan Evaluasi Klasifikasi.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import BaggingClassifier
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+pohon = DecisionTreeClassifier(random_state=42).fit(X_latih, y_latih)
+bagging = BaggingClassifier(
+    estimator=DecisionTreeClassifier(),  # model dasar; acaknya diatur BaggingClassifier
+    n_estimators=100,                    # banyak pohon
+    oob_score=True,                      # hitung skor out-of-bag
+    random_state=42,
+).fit(X_latih, y_latih)
+
+for nama, model in [("satu pohon", pohon), ("bagging", bagging)]:
+    auc = roc_auc_score(y_uji, model.predict_proba(X_uji)[:, 1])
+    print(f"{nama:10} latih {model.score(X_latih, y_latih):.3f}  "
+          f"uji {model.score(X_uji, y_uji):.3f}  AUC {auc:.3f}")
+print("skor out-of-bag:", round(bagging.oob_score_, 3))
+```
+
+```txt title="Output"
+satu pohon latih 1.000  uji 0.923  AUC 0.923
+bagging    latih 1.000  uji 0.951  AUC 0.993
+skor out-of-bag: 0.955
+```
+
+Kedua model menghafal data latih (akurasi latih 1,000), karena setiap pohonnya tumbuh tanpa batas. Bedanya ada di data uji: akurasi naik dari 0,923 ke 0,951, dan AUC melonjak dari 0,923 ke 0,993. Setiap pohon tetap overfitting, tetapi masing-masing menghafal hal yang berbeda, sehingga hafalan-hafalan itu saling menetralkan saat digabung.
+
+Bagging tidak membuat setiap pohon lebih pintar; ia mengurangi seberapa besar tebakan berubah-ubah mengikuti data latih. Sifat berubah-ubah ini disebut **varians** model, nama yang sama dengan [varians](/docs/machine-learning/matematika-untuk-ml) data, karena memang mengukur seberapa jauh hasilnya menyebar.
+
+AUC naik paling tajam karena peluang dari satu pohon tanpa batas hanya 0 atau 1. Peluang bagging adalah rata-rata 100 pohon, sehingga ada nilai di antaranya dan pasien bisa diurutkan dari yang paling berisiko.
+
+Ingat bahwa setiap sampel bootstrap tidak memuat sekitar 37% data latih. Baris yang tidak terambil disebut data **out-of-bag** (OOB) untuk pohon itu. Dengan `oob_score=True`, setiap baris latih ditebak hanya oleh pohon-pohon yang **tidak pernah melihatnya**, lalu akurasinya dihitung. Hasilnya 0,955, dekat dengan akurasi uji 0,951. Skor OOB adalah perkiraan skor di data baru yang didapat tanpa menyisihkan data validasi.
+
+## Random forest
+
+Coba intip pertanyaan di root setiap pohon bagging tadi. Atributnya `estimators_` adalah list berisi 100 pohon yang sudah dilatih, dan `tree_.feature[0]` adalah nomor fitur di root, seperti di materi Decision Tree. `Counter` dari modul `collections` menghitung berapa kali setiap nama fitur muncul, dan `most_common(3)` mengambil tiga yang terbanyak.
+
+```python run="python"
+from collections import Counter
+
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import BaggingClassifier, RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+bagging = BaggingClassifier(estimator=DecisionTreeClassifier(), n_estimators=100,
+                            random_state=42).fit(X_latih, y_latih)
+hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
+
+for nama, model in [("bagging", bagging), ("random forest", hutan)]:
+    root = Counter(str(data.feature_names[p.tree_.feature[0]]) for p in model.estimators_)
+    print(f"{nama}: {len(root)} fitur berbeda di root")
+    for fitur, kali in root.most_common(3):
+        print(f"   {fitur:22} {kali}")
+```
+
+```txt title="Output"
+bagging: 5 fitur berbeda di root
+   worst perimeter        41
+   worst concave points   24
+   mean concave points    16
+random forest: 16 fitur berbeda di root
+   worst area             17
+   mean concave points    12
+   worst concave points   11
+```
+
+Di bagging, 100 pohon hanya memakai 5 fitur berbeda di root, dan tiga fitur teratas mengisi 81 dari 100 root. Fitur-fitur itu sangat kuat, sehingga sampel bootstrap yang berbeda pun tetap memilihnya. Akibatnya pohon-pohon bagging masih cukup mirip, dan seperti model kembar di simulasi tadi, kemiripan itu membatasi manfaat voting.
+
+**Random forest** menambahkan satu sumber keragaman lagi. Di **setiap pemisahan**, pohon hanya boleh memilih dari sebagian fitur yang diambil acak. Banyaknya diatur `max_features`; bawaan untuk klasifikasi adalah `"sqrt"`, yaitu akar banyak fitur.
+
+Data kanker payudara punya 30 fitur, jadi setiap pemisahan hanya boleh memilih dari 5 fitur acak (√30 ≈ 5,5, dibulatkan ke bawah). Jika `worst perimeter` tidak ada di antara kelima fitur itu, pohon terpaksa memakai fitur lain. Hasilnya, root di random forest tersebar di 16 fitur berbeda.
+
+Random forest = bagging dengan pohon + subset fitur acak di setiap pemisahan. Ada satu detail lagi: `RandomForestClassifier` di scikit-learn tidak menghitung suara, tetapi merata-ratakan `predict_proba` semua pohonnya, seperti soft voting.
+
+| Hiperparameter | Arti | Bawaan |
+| --- | --- | --- |
+| `n_estimators` | Banyak pohon | `100` |
+| `max_features` | Banyak fitur yang boleh dipilih di setiap pemisahan | `"sqrt"` |
+| `max_depth`, `min_samples_leaf` | Batas setiap pohon, sama seperti di `DecisionTreeClassifier` | `None`, `1` (tanpa batas) |
+| `oob_score` | Hitung skor out-of-bag | `False` |
+| `random_state` | Mengunci semua keacakan: sampel bootstrap dan subset fitur | `None` |
+
+### Berapa banyak pohon?
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+print("pohon  latih    uji    AUC")
+for banyak in [1, 5, 10, 50, 100, 200]:
+    hutan = RandomForestClassifier(n_estimators=banyak, random_state=42)
+    hutan.fit(X_latih, y_latih)
+    auc = roc_auc_score(y_uji, hutan.predict_proba(X_uji)[:, 1])
+    print(f"{banyak:5}  {hutan.score(X_latih, y_latih):.3f}  "
+          f"{hutan.score(X_uji, y_uji):.3f}  {auc:.3f}")
+
+hutan = RandomForestClassifier(n_estimators=100, oob_score=True, random_state=42)
+hutan.fit(X_latih, y_latih)
+print("skor out-of-bag 100 pohon:", round(hutan.oob_score_, 3))
+```
+
+```txt title="Output"
+pohon  latih    uji    AUC
+    1  0.986  0.923  0.919
+    5  1.000  0.937  0.978
+   10  1.000  0.951  0.992
+   50  1.000  0.951  0.994
+  100  1.000  0.958  0.995
+  200  1.000  0.958  0.995
+skor out-of-bag 100 pohon: 0.962
+```
+
+Satu pohon (yang dilatih pada satu sampel bootstrap dengan subset fitur acak) hanya mendapat 0,923. Akurasi uji naik sampai sekitar 100 pohon, lalu mendatar di 0,958 dengan AUC 0,995. Perhatikan bahwa menambah pohon **tidak** membuat random forest makin overfitting: 200 pohon sama baiknya dengan 100. Pohon tambahan hanya membuat rata-ratanya makin stabil, dengan harga waktu latih yang lebih lama. Itu sebabnya `n_estimators` random forest biasanya cukup dipilih "secukupnya besar" (100 sampai beberapa ratus), bukan disetel dengan teliti.
+
+Dengan `oob_score=True`, skor OOB hutan 100 pohon (0,962) kembali dekat dengan akurasi ujinya (0,958).
+
+### Kepentingan fitur yang lebih stabil
+
+Random forest juga punya `feature_importances_`: rata-rata kepentingan fitur dari semua pohonnya. Kita ulangi percobaan lima pembagian dari materi Decision Tree, tetapi kali ini membandingkan fitur terpenting pohon tunggal dengan dua fitur terpenting random forest.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+nama = data.feature_names.tolist()
+for acak in range(5):
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=acak
+    )
+    pohon = DecisionTreeClassifier(max_depth=4, random_state=42).fit(X_latih, y_latih)
+    hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
+    teratas_pohon = nama[np.argmax(pohon.feature_importances_)]
+    dua_teratas_hutan = [nama[i] for i in np.argsort(hutan.feature_importances_)[::-1][:2]]
+    print(f"pembagian {acak}: pohon {pohon.score(X_uji, y_uji):.3f} {teratas_pohon:20} | "
+          f"hutan {hutan.score(X_uji, y_uji):.3f} {dua_teratas_hutan}")
+```
+
+```txt title="Output"
+pembagian 0: pohon 0.916 worst perimeter      | hutan 0.951 ['worst area', 'worst concave points']
+pembagian 1: pohon 0.930 worst concave points | hutan 0.951 ['worst area', 'worst concave points']
+pembagian 2: pohon 0.951 worst radius         | hutan 0.972 ['worst area', 'worst concave points']
+pembagian 3: pohon 0.937 worst concave points | hutan 0.972 ['worst concave points', 'worst area']
+pembagian 4: pohon 0.958 worst perimeter      | hutan 0.965 ['worst area', 'worst concave points']
+```
+
+Fitur terpenting pohon tunggal berganti-ganti di antara tiga fitur. Dua fitur terpenting random forest hampir selalu sama, `worst area` dan `worst concave points`, hanya urutannya yang sekali tertukar. Random forest juga lebih akurat dari pohon tunggal di kelima pembagian. Karena kepentingannya dirata-rata dari 100 pohon yang masing-masing terpaksa mencoba fitur berbeda, fitur-fitur yang berkorelasi (jari-jari, keliling, luas) berbagi kepentingan, alih-alih satu mendapat semuanya dan yang lain 0.
+
+<Callout type="info" title="Random forest juga tidak perlu scaling">
+  Setiap pohon di dalam hutan tetap hanya membandingkan satu fitur dengan ambangnya, jadi alasan di [Decision Tree](/docs/machine-learning/decision-tree#tidak-perlu-scaling) tetap berlaku. Kamu bisa langsung memakai fitur dalam satuan aslinya, tanpa `StandardScaler`.
+</Callout>
+
+## Boosting: belajar dari kesalahan
+
+Bagging dan random forest melatih semua pohonnya **secara terpisah**; pohon ke-50 tidak tahu apa yang dilakukan pohon ke-49. Pohonnya juga dibiarkan dalam, sehingga masing-masing kuat tetapi overfitting, dan rata-ratanya meredam overfitting itu.
+
+**Boosting** bekerja sebaliknya. Model dilatih **berurutan**, dan setiap model baru dilatih untuk memperbaiki kesalahan gabungan model-model sebelumnya. Model dasarnya sengaja dibuat lemah, biasanya pohon yang sangat dangkal. Pohon dengan `max_depth=1` (hanya satu pertanyaan) disebut **stump**. Satu stump hampir pasti underfitting, tetapi ratusan stump yang masing-masing menambal kekurangan sebelumnya bisa menjadi model yang sangat kuat.
+
+### AdaBoost: menaikkan bobot data yang salah
+
+**AdaBoost** (_adaptive boosting_) memberi setiap baris data latih sebuah **bobot**. Di awal semua bobot sama. Setelah satu stump dilatih, bobot baris yang ditebak salah dinaikkan, sehingga stump berikutnya lebih memperhatikan baris-baris itu.
+
+Contohnya 8 baris data, masing-masing berbobot `1/8 = 0,125`. Stump pertama salah di 2 baris. Hitungan scikit-learn untuk dua kelas:
+
+```txt
+kesalahan berbobot   ε = jumlah bobot baris yang salah = 2 × 0,125 = 0,25
+pengali              (1 − ε) / ε = 0,75 / 0,25 = 3
+bobot baris salah    0,125 × 3 = 0,375   (baris benar tetap 0,125)
+normalisasi          bagi semua bobot dengan jumlahnya (6 × 0,125 + 2 × 0,375 = 1,5)
+```
+
+```python run="python"
+import numpy as np
+
+bobot = np.full(8, 1 / 8)
+salah = np.array([False, False, True, False, False, True, False, False])
+
+eps = bobot[salah].sum()          # kesalahan berbobot stump ini
+pengali = (1 - eps) / eps
+bobot[salah] = bobot[salah] * pengali
+bobot = bobot / bobot.sum()       # agar jumlahnya kembali 1
+
+print("epsilon:", round(float(eps), 3), " pengali:", round(float(pengali), 3))
+print("bobot baru:", bobot.round(3).tolist())
+print("total bobot baris salah:", round(float(bobot[salah].sum()), 3))
+print("suara stump ini (log pengali):", round(float(np.log(pengali)), 3))
+```
+
+```txt title="Output"
+epsilon: 0.25  pengali: 3.0
+bobot baru: [0.083, 0.083, 0.25, 0.083, 0.083, 0.25, 0.083, 0.083]
+total bobot baris salah: 0.5
+suara stump ini (log pengali): 1.099
+```
+
+Setelah dinormalisasi, dua baris yang salah memegang **setengah** dari seluruh bobot. Stump berikutnya, yang mencari pemisahan dengan Gini berbobot, terpaksa memperhatikan kedua baris itu. Setiap stump juga mendapat **suara** sebesar `log((1 − ε) / ε)` (logaritma natural, `np.log`): stump yang kesalahannya kecil mendapat suara besar. Tebakan akhir adalah voting berbobot suara semua stump.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import AdaBoostClassifier
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+print("stump  latih    uji")
+for banyak in [1, 50, 100]:
+    ada = AdaBoostClassifier(n_estimators=banyak, random_state=42)  # model dasar: stump
+    ada.fit(X_latih, y_latih)
+    print(f"{banyak:5}  {ada.score(X_latih, y_latih):.3f}  {ada.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+stump  latih    uji
+    1  0.923  0.923
+   50  1.000  0.965
+  100  1.000  0.965
+```
+
+Satu stump hanya mencapai 0,923, sama dengan pohon `max_depth=1` di materi Decision Tree (memang itu yang dilatih). Dengan 50 stump, akurasi uji naik ke 0,965. Model dasar `AdaBoostClassifier` bawaannya memang stump, dan `n_estimators` bawaannya 50.
+
+<Callout type="warning" title="Jangan menulis parameter algorithm">
+  Tutorial lama sering menulis `AdaBoostClassifier(algorithm="SAMME.R")` atau `algorithm="SAMME"`. Parameter itu ditandai usang di scikit-learn 1.6 dan sudah dihapus di 1.8, sehingga kode lama itu gagal di versi baru. Cukup tulis `AdaBoostClassifier(n_estimators=..., random_state=42)`.
+</Callout>
+
+### Gradient boosting: menebak sisa kesalahan
+
+**Gradient boosting** memakai cara lain untuk "memperhatikan kesalahan". Setiap pohon baru tidak dilatih untuk menebak target, tetapi untuk menebak **residual**, yaitu sisa kesalahan gabungan pohon-pohon sebelumnya. Kita coba dengan tangan pada harga 8 rumah di Medan.
+
+| luas (m²) | 36 | 45 | 54 | 60 | 72 | 90 | 100 | 120 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| harga (juta) | 420 | 510 | 600 | 640 | 820 | 1.000 | 1.150 | 1.400 |
+
+Langkah-langkahnya:
+
+1. **Tebakan awal**: rata-rata harga, 817,5 juta, untuk semua rumah.
+2. **Hitung residual**: `harga − tebakan`. Rumah 36 m² residualnya −397,5 (ditebak terlalu mahal), rumah 120 m² +582,5 (terlalu murah).
+3. **Latih satu stump** (`DecisionTreeRegressor(max_depth=1)`) untuk menebak residual itu dari luas.
+4. **Perbarui tebakan**: `tebakan + laju × tebakan stump`, dengan laju 0,5.
+5. Ulangi dari langkah 2.
+
+```python run="python"
+import numpy as np
+from sklearn.tree import DecisionTreeRegressor
+
+luas = np.array([[36], [45], [54], [60], [72], [90], [100], [120]])  # m²
+harga = np.array([420, 510, 600, 640, 820, 1000, 1150, 1400])       # juta rupiah
+
+laju = 0.5
+tebakan = np.full(len(harga), harga.mean())  # langkah 0: semua ditebak rata-rata
+print("awal   :", tebakan.round(1).tolist())
+print("         MSE", round(float(np.mean((harga - tebakan) ** 2)), 1))
+for langkah in range(1, 4):
+    residual = harga - tebakan                      # sisa kesalahan saat ini
+    stump = DecisionTreeRegressor(max_depth=1, random_state=42).fit(luas, residual)
+    tebakan = tebakan + laju * stump.predict(luas)  # tambal sebagian kesalahan
+    print(f"pohon {langkah}: luas <= {stump.tree_.threshold[0]:.0f}?",
+          tebakan.round(1).tolist())
+    print("         MSE", round(float(np.mean((harga - tebakan) ** 2)), 1))
+```
+
+```txt title="Output"
+awal   : [817.5, 817.5, 817.5, 817.5, 817.5, 817.5, 817.5, 817.5]
+         MSE 101818.8
+pohon 1: luas <= 81? [707.8, 707.8, 707.8, 707.8, 707.8, 1000.4, 1000.4, 1000.4]
+         MSE 41593.4
+pohon 2: luas <= 66? [625.1, 625.1, 625.1, 625.1, 790.4, 1083.0, 1083.0, 1083.0]
+         MSE 21112.8
+pohon 3: luas <= 110? [602.5, 602.5, 602.5, 602.5, 767.7, 1060.4, 1060.4, 1241.5]
+         MSE 10348.9
+```
+
+Stump pertama memisahkan rumah di `luas <= 81`: residual rumah kecil rata-rata negatif dan rumah besar positif. Setengah dari tebakan stump itu ditambahkan, sehingga rumah kecil turun ke 707,8 dan rumah besar naik ke 1.000,4. MSE turun dari 101.818,8 ke 41.593,4. Stump kedua dan ketiga menambal sisa kesalahan di tempat lain (`luas <= 66`, lalu `luas <= 110`), dan setelah tiga pohon MSE tinggal 10.348,9.
+
+Kenapa namanya gradient? Di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien#laju-belajar), kita memperbarui bobot `w` sedikit demi sedikit ke arah yang menurunkan loss: `w = w − laju × gradien`. Untuk loss MSE, arah turun bagi setiap tebakan adalah residualnya sendiri. Jika residual positif, tebakan harus naik; jika negatif, harus turun.
+
+Gradient boosting melakukan penurunan gradien, tetapi yang diperbarui adalah **tebakan**, dan setiap langkah dibuat oleh satu pohon kecil. `learning_rate` di gradient boosting berperan persis seperti laju belajar: seberapa jauh setiap langkah diambil.
+
+`GradientBoostingRegressor(n_estimators=3, learning_rate=0.5, max_depth=1)` menghasilkan tebakan yang sama persis dengan perulangan kita (dicoba di Soal 5).
+
+### Laju belajar dan banyak pohon
+
+Di boosting, `learning_rate` dan `n_estimators` saling terkait. Laju kecil berarti setiap pohon hanya menambal sedikit, sehingga butuh lebih banyak pohon. Laju besar menambal cepat, tetapi juga cepat mulai menghafal: setiap pohon baru terus mengejar residual yang tersisa, termasuk residual dari data yang memang berisik.
+
+Kita lihat pada data `make_moons` dengan banyak derau. `staged_predict` mengembalikan tebakan setelah 1 pohon, 2 pohon, dan seterusnya, sehingga satu kali `fit` cukup untuk melihat semua tahap.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_moons
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.model_selection import train_test_split
+
+X, y = make_moons(n_samples=400, noise=0.4, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+for laju in [0.1, 1.0]:
+    model = GradientBoostingClassifier(n_estimators=200, learning_rate=laju, random_state=42)
+    model.fit(X_latih, y_latih)
+    tahap_latih = list(model.staged_predict(X_latih))  # tebakan setelah setiap pohon
+    tahap_uji = list(model.staged_predict(X_uji))
+    print(f"learning_rate={laju}")
+    for banyak in [5, 20, 50, 100, 200]:
+        latih = np.mean(tahap_latih[banyak - 1] == y_latih)
+        uji = np.mean(tahap_uji[banyak - 1] == y_uji)
+        print(f"  {banyak:3} pohon: latih {latih:.3f}  uji {uji:.3f}")
+```
+
+```txt title="Output"
+learning_rate=0.1
+    5 pohon: latih 0.840  uji 0.880
+   20 pohon: latih 0.857  uji 0.900
+   50 pohon: latih 0.897  uji 0.910
+  100 pohon: latih 0.957  uji 0.840
+  200 pohon: latih 1.000  uji 0.810
+learning_rate=1.0
+    5 pohon: latih 0.910  uji 0.820
+   20 pohon: latih 0.997  uji 0.790
+   50 pohon: latih 1.000  uji 0.780
+  100 pohon: latih 1.000  uji 0.800
+  200 pohon: latih 1.000  uji 0.770
+```
+
+Dengan `learning_rate=0.1`, akurasi uji naik sampai sekitar 50 pohon (0,910), lalu turun ke 0,810 saat akurasi latih mencapai 1,000. Dengan `learning_rate=1.0`, akurasi latih sudah 0,997 pada 20 pohon, dan akurasi ujinya paling tinggi hanya 0,820 di antara titik-titik yang dicetak. Ini berbeda dengan random forest: di boosting, **terlalu banyak pohon bisa membuat overfitting**. Jumlah pohon harus dipilih bersama laju belajarnya, dengan data validasi atau validasi silang.
+
+| | Laju kecil (`0.01`–`0.1`) | Laju besar (`0.5`–`1.0`) |
+| --- | --- | --- |
+| Setiap pohon | Menambal sedikit | Menambal banyak |
+| Pohon yang dibutuhkan | Banyak | Sedikit |
+| Risiko | Underfitting jika pohonnya terlalu sedikit | Cepat overfitting, puncaknya sempit |
+
+### Gradient boosting di scikit-learn
+
+`GradientBoostingClassifier` bawaannya memakai 100 pohon, `learning_rate=0.1`, dan `max_depth=3` (sedikit lebih dalam dari stump). Untuk klasifikasi, residual dihitung dari peluang, tetapi idenya sama. Kita coba di data kanker payudara.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+model = GradientBoostingClassifier(random_state=42)
+model.fit(X_latih, y_latih)
+auc = roc_auc_score(y_uji, model.predict_proba(X_uji)[:, 1])
+print(f"latih {model.score(X_latih, y_latih):.3f}  "
+      f"uji {model.score(X_uji, y_uji):.3f}  AUC {auc:.3f}")
+```
+
+```txt title="Output"
+latih 1.000  uji 0.958  AUC 0.992
+```
+
+scikit-learn juga punya `HistGradientBoostingClassifier`, versi gradient boosting yang mengelompokkan nilai setiap fitur ke dalam paling banyak 255 kelompok (seperti batang histogram) sebelum mencari ambang. Ambang yang dicoba jadi jauh lebih sedikit, sehingga ia jauh lebih cepat untuk data puluhan ribu baris ke atas, dan ia bisa menerima nilai hilang (`NaN`) tanpa imputasi. Untuk data kecil seperti kanker payudara keunggulan kecepatannya belum terasa, jadi materi ini memakai `GradientBoostingClassifier` biasa.
+
+Di luar scikit-learn, ada pustaka gradient boosting yang sangat populer untuk data tabel, terutama **XGBoost** dan **LightGBM**. Idenya sama dengan yang kamu pelajari di sini, ditambah regularisasi dan banyak trik kecepatan. Keduanya tidak tersedia di Playground, jadi materi ini cukup memakai versi scikit-learn.
+
+## Stacking: model yang belajar menggabungkan
+
+Voting memperlakukan setiap anggota sama rata. Bagaimana jika satu anggota lebih bisa dipercaya? **Stacking** (_stacked generalization_) menyerahkan keputusan itu ke model lain. Peluang dari setiap model dasar menjadi **fitur** bagi sebuah **model meta** (_meta-model_), dan model meta itulah yang belajar seberapa besar mempercayai setiap model dasar.
+
+Ada satu jebakan. Jika model meta dilatih dengan tebakan model dasar pada data latihnya sendiri, ia melihat tebakan yang terlalu bagus (pohon tanpa batas, misalnya, selalu benar di data latih) dan akan terlalu mempercayainya. Karena itu `StackingClassifier` membagi data latih menjadi 5 bagian, dan tebakan untuk setiap bagian dibuat oleh model yang dilatih pada 4 bagian lainnya. Cara membagi seperti ini adalah validasi silang, yang dibahas lengkap di [materi berikutnya](/docs/machine-learning/validasi-silang).
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier, StackingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+stacking = StackingClassifier(
+    estimators=[
+        ("knn", Pipeline([("skala", StandardScaler()),
+                          ("model", KNeighborsClassifier(n_neighbors=5))])),
+        ("pohon", DecisionTreeClassifier(max_depth=4, random_state=42)),
+        ("hutan", RandomForestClassifier(n_estimators=100, random_state=42)),
+    ],
+    final_estimator=LogisticRegression(max_iter=1000),  # model meta
+)
+stacking.fit(X_latih, y_latih)
+auc = roc_auc_score(y_uji, stacking.predict_proba(X_uji)[:, 1])
+print(f"uji {stacking.score(X_uji, y_uji):.3f}  AUC {auc:.3f}")
+print("bobot model meta:", stacking.final_estimator_.coef_.round(2).tolist())
+```
+
+```txt title="Output"
+uji 0.958  AUC 0.995
+bobot model meta: [[3.52, 0.63, 3.38]]
+```
+
+Bobot model meta urut seperti `estimators`: kNN, pohon, hutan. kNN dan hutan mendapat bobot besar (3,52 dan 3,38), sedangkan pohon tunggal hanya 0,63; model meta sudah "belajar" bahwa pohon tunggal paling tidak bisa dipercaya. Stacking jarang memberi lompatan besar dibanding anggota terbaiknya, tetapi ia sering dipakai di kompetisi untuk memeras sedikit akurasi tambahan. Harganya: waktu latih berlipat, karena setiap model dasar dilatih 6 kali (5 untuk tebakan validasi silang, 1 dengan semua data).
+
+## Membandingkan semuanya
+
+Sekarang kita kembali ke tabel di Evaluasi Klasifikasi. Pembagiannya sama persis, dan regresi logistik ikut sebagai pembanding.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier, VotingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression(max_iter=1000))])
+knn = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier(n_neighbors=5))])
+model_model = {
+    "Regresi logistik": logistik,
+    "Pohon tunggal": DecisionTreeClassifier(max_depth=4, random_state=42),
+    "Random forest": RandomForestClassifier(n_estimators=100, random_state=42),
+    "Gradient boosting": GradientBoostingClassifier(random_state=42),
+    "Voting (soft)": VotingClassifier([
+        ("logistik", logistik),
+        ("knn", knn),
+        ("hutan", RandomForestClassifier(n_estimators=100, random_state=42)),
+    ], voting="soft"),
+}
+
+baris = []
+for nama, model in model_model.items():
+    model.fit(X_latih, y_latih)
+    baris.append({
+        "model": nama,
+        "akurasi": accuracy_score(y_uji, model.predict(X_uji)),
+        "AUC": roc_auc_score(y_uji, model.predict_proba(X_uji)[:, 1]),
+    })
+print(pd.DataFrame(baris).set_index("model").round(3))
+```
+
+```txt title="Output"
+                   akurasi    AUC
+model
+Regresi logistik     0.986  0.998
+Pohon tunggal        0.944  0.938
+Random forest        0.958  0.995
+Gradient boosting    0.958  0.992
+Voting (soft)        0.972  0.996
+```
+
+Cara membaca tabel ini:
+
+- **Random forest** dan **gradient boosting** memperbaiki pohon tunggal dengan jelas: akurasi dari 0,944 ke 0,958, dan AUC dari 0,938 ke sekitar 0,99. Kelemahan pohon yang kita lihat di Evaluasi Klasifikasi (AUC rendah karena peluangnya kasar) hilang setelah ratusan pohon digabung.
+- **Voting** regresi logistik, kNN, dan random forest mendapat AUC 0,996, tetapi akurasinya masih di bawah regresi logistik sendirian.
+- **Regresi logistik** tetap yang terbaik di data ini. Batas antara tumor jinak dan ganas di data ini hampir lurus, dan untuk batas seperti itu model linear yang sederhana sudah sangat cocok.
+
+Pelajarannya: ensemble pohon adalah pilihan awal yang kuat untuk data tabel, terutama jika batasnya tidak lurus atau ada interaksi fitur, tetapi tidak ada model yang selalu menang. Selisih regresi logistik dengan voting hanya 2 pasien dari 143, sehingga bisa saja kebetulan. Untuk memutuskan dengan lebih yakin, kita butuh [validasi silang](/docs/machine-learning/validasi-silang).
+
+## Bagging atau boosting?
+
+| | Bagging dan random forest | Boosting |
+| --- | --- | --- |
+| Cara melatih | Paralel: setiap pohon dilatih sendiri-sendiri | Berurutan: setiap pohon bergantung pada sebelumnya |
+| Model dasar | Pohon dalam (kuat, mudah overfitting) | Pohon dangkal atau stump (lemah, underfitting) |
+| Yang dikurangi | **Varians**: tebakan yang berubah-ubah mengikuti data latih | **Bias**: model yang terlalu sederhana untuk polanya |
+| Menambah pohon | Tidak membuat overfitting; hanya makin lambat | Bisa membuat overfitting, terutama dengan `learning_rate` besar |
+| Hiperparameter penting | `n_estimators` (secukupnya besar), `max_features` | `learning_rate` dan `n_estimators` bersama, `max_depth` |
+| Data berisik | Cukup tahan | Mudah ikut menghafal deraunya |
+| Kapan dipilih | Baseline kuat yang hampir tanpa penyetelan | Mengejar akurasi tertinggi, dengan waktu untuk menyetel |
+
+**Bias** di sini berarti kesalahan karena model terlalu sederhana, seperti garis lurus untuk pola melengkung (underfitting). Varians berarti kesalahan karena model terlalu mengikuti data latih (overfitting). Bagging menurunkan varians pohon dalam; boosting menurunkan bias stump. Kedua istilah ini dibahas lebih dalam di [Bias dan Varians](/docs/machine-learning/bias-dan-variance).
+
+## Kesalahan yang sering terjadi
+
+### Menambah pohon boosting terus-menerus
+
+Di random forest, pohon tambahan tidak merugikan. Kebiasaan itu terbawa ke boosting, padahal di boosting hasilnya berbeda.
+
+```python run="python"
+from sklearn.datasets import make_moons
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.model_selection import train_test_split
+
+X, y = make_moons(n_samples=400, noise=0.4, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+# ✗ banyak pohon dengan laju besar
+model = GradientBoostingClassifier(n_estimators=200, learning_rate=1.0, random_state=42)
+model.fit(X_latih, y_latih)
+print("✗ pohon", model.n_estimators_, "latih", round(model.score(X_latih, y_latih), 3),
+      "uji", round(model.score(X_uji, y_uji), 3))
+
+# ✓ laju kecil, dan berhenti saat skor validasi tidak membaik lagi
+model = GradientBoostingClassifier(n_estimators=200, learning_rate=0.1,
+                                   n_iter_no_change=10, validation_fraction=0.2,
+                                   random_state=42)
+model.fit(X_latih, y_latih)
+print("✓ pohon", model.n_estimators_, "latih", round(model.score(X_latih, y_latih), 3),
+      "uji", round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ pohon 200 latih 1.0 uji 0.77
+✓ pohon 41 latih 0.883 uji 0.9
+```
+
+Model pertama menghafal data latih (1,0) dan hanya mendapat 0,77 di data uji. Model kedua memakai **penghentian dini** (_early stopping_): `validation_fraction=0.2` menyisihkan 20% data latih sebagai data validasi, dan pelatihan berhenti jika skor validasinya tidak membaik selama `n_iter_no_change=10` pohon berturut-turut. Ia berhenti di 41 pohon dan mendapat 0,90, tanpa pernah melihat data uji. Ini sama dengan berhenti lebih awal di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien#kapan-berhenti).
+
+### Menggabungkan model yang mirip
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import VotingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+# ✗ tiga pohon yang hanya berbeda kedalaman
+mirip = [(f"pohon{d}", DecisionTreeClassifier(max_depth=d, random_state=42)) for d in [3, 4, 5]]
+# ✓ tiga model dengan cara pandang berbeda
+beragam = [
+    ("logistik", Pipeline([("skala", StandardScaler()),
+                           ("model", LogisticRegression(max_iter=1000))])),
+    ("knn", Pipeline([("skala", StandardScaler()),
+                      ("model", KNeighborsClassifier(n_neighbors=5))])),
+    ("pohon", DecisionTreeClassifier(max_depth=4, random_state=42)),
+]
+
+for nama, anggota in [("mirip", mirip), ("beragam", beragam)]:
+    salah = np.array([model.fit(X_latih, y_latih).predict(X_uji) != y_uji
+                      for _, model in anggota])
+    voting = VotingClassifier(anggota, voting="hard").fit(X_latih, y_latih)
+    print(f"{nama:8} salah per model {salah.sum(axis=1).tolist()}, "
+          f"salah di >= 2 model: {int((salah.sum(axis=0) >= 2).sum())}, "
+          f"voting {voting.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+mirip    salah per model [8, 8, 9], salah di >= 2 model: 7, voting 0.951
+beragam  salah per model [2, 3, 8], salah di >= 2 model: 3, voting 0.979
+```
+
+Ketiga pohon salah di pasien yang hampir sama. Ada 7 pasien yang disalahkan oleh minimal dua pohon, dan voting kalah di semua pasien itu, sehingga akurasinya (0,951) hampir tidak berbeda dari satu pohon. Tiga model yang beragam hanya sama-sama salah di 3 pasien. Sebelum menggabungkan, periksa apakah kesalahan anggota-anggotanya jatuh di kasus yang berbeda.
+
+### Lupa `random_state`
+
+Random forest dan boosting penuh keacakan: sampel bootstrap, subset fitur, dan urutan fitur yang dicoba. Tanpa `random_state`, hasilnya berubah setiap kali program dijalankan. Kode berikut meniru lima kali menjalankan program dengan mengganti `random_state`:
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+for acak in range(5):
+    hutan = RandomForestClassifier(n_estimators=10, random_state=acak).fit(X_latih, y_latih)
+    teratas = data.feature_names[np.argmax(hutan.feature_importances_)]
+    print(acak, f"uji {hutan.score(X_uji, y_uji):.3f}", teratas)
+```
+
+```txt title="Output"
+0 uji 0.951 worst concave points
+1 uji 0.951 worst radius
+2 uji 0.972 worst radius
+3 uji 0.944 worst concave points
+4 uji 0.958 worst perimeter
+```
+
+Data latih dan modelnya sama, tetapi akurasi uji bergerak antara 0,944 dan 0,972, dan fitur terpentingnya berganti-ganti. Laporan "random forest mendapat 0,972" tidak bisa diulang oleh orang lain. Selalu tulis `RandomForestClassifier(random_state=42)` (atau angka tetap lain). Hutan dengan lebih banyak pohon juga lebih stabil: 10 pohon di sini sengaja dibuat sedikit agar perbedaannya terlihat.
+
+### Menafsirkan `feature_importances_` hutan sebagai sebab
+
+Data tiruan berikut berisi 300 mahasiswa. Kelulusan hanya ditentukan oleh jam belajar. Kolom `nim` adalah nomor induk yang dibagikan acak, jadi sama sekali tidak berhubungan dengan kelulusan.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+
+rng = np.random.default_rng(42)
+n = 300
+jam_belajar = rng.integers(0, 15, n)
+nim = rng.permutation(n) + 220001                          # nomor acak, tanpa makna
+lulus = (jam_belajar + rng.normal(0, 3, n) > 7).astype(int)
+
+X = pd.DataFrame({"jam_belajar": jam_belajar, "nim": nim})
+hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X, lulus)
+print(dict(zip(X.columns, np.round(hutan.feature_importances_, 3).tolist())))
+
+# ✗ "NIM ikut menentukan kelulusan; mahasiswa dengan NIM tertentu lebih mungkin lulus."
+# ✓ "Hutan memakai NIM untuk menghafal mahasiswa yang sulit ditebak dari jam belajar."
+```
+
+```txt title="Output"
+{'jam_belajar': 0.582, 'nim': 0.418}
+```
+
+`nim` mendapat kepentingan 0,418, padahal ia hanya nomor acak. Setiap mahasiswa punya NIM yang berbeda, sehingga pohon tanpa batas bisa memakainya untuk memisahkan satu per satu mahasiswa yang "tidak sesuai pola", seperti lulus walaupun jarang belajar. Kepentingan fitur dihitung dari data latih, sehingga hafalan seperti itu ikut terhitung. Dokumentasi scikit-learn juga memperingatkan bahwa kepentingan berbasis impuritas ini condong ke fitur yang nilai uniknya sangat banyak.
+
+Jadi `feature_importances_` hanya menjawab "fitur mana yang banyak dipakai hutan ini untuk memisahkan data latih", bukan "fitur mana yang menyebabkan hasilnya", seperti di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab). Cara yang lebih andal, _permutation importance_ pada data uji, dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
+
+## Rangkuman
+
+- **Ensemble** menggabungkan banyak **model dasar** menjadi satu tebakan. Ia bekerja jika setiap model lebih baik dari menebak acak **dan** kesalahannya jatuh di kasus yang berbeda. Model kembar tidak menambah apa-apa.
+- **Voting** menggabungkan model berbeda jenis. **Hard voting** menghitung suara kelas; **soft voting** merata-ratakan `predict_proba`, sehingga ikut menimbang keyakinan setiap model (`VotingClassifier(..., voting="soft")`).
+- **Sampel bootstrap** diambil acak dengan pengembalian, seukuran data asli. Rata-rata hanya sekitar 63% baris yang berbeda ikut terambil; sisanya adalah data **out-of-bag**.
+- **Bagging** melatih satu model di setiap sampel bootstrap lalu menggabungkannya. `oob_score=True` memberi perkiraan skor data baru dari data out-of-bag, tanpa data validasi terpisah.
+- **Random forest** = bagging pohon + subset fitur acak di setiap pemisahan (`max_features`, bawaan `"sqrt"`). Menambah `n_estimators` tidak membuatnya overfitting, hanya makin lambat. Kepentingan fiturnya lebih stabil dari pohon tunggal, dan ia tidak perlu scaling.
+- **Boosting** melatih model lemah secara berurutan, masing-masing memperbaiki kesalahan sebelumnya. **AdaBoost** menaikkan bobot data yang salah; **gradient boosting** melatih setiap pohon untuk menebak **residual**.
+- `learning_rate` di gradient boosting sama dengan laju belajar di penurunan gradien. Laju kecil butuh lebih banyak pohon; laju besar dengan banyak pohon cepat overfitting. Pakai penghentian dini (`n_iter_no_change`) atau validasi silang untuk memilih banyak pohon.
+- **Stacking** melatih **model meta** pada peluang model-model dasar, yang dibuat dengan validasi silang agar tidak bocor.
+- Bagging mengurangi **varians**, boosting mengurangi **bias**. Selalu pasang `random_state`, dan jangan membaca `feature_importances_` sebagai sebab.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai materi sampai halaman ini: peluang voting dengan `math.comb`, sampel bootstrap, hard dan soft voting, `BaggingClassifier`, `RandomForestClassifier`, `AdaBoostClassifier`, gradient boosting dengan tangan dan dengan scikit-learn, serta `StackingClassifier`. Validasi silang belum dipakai; cukup pembagian latih/uji biasa.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Voting yang memperburuk">
+  Hitung peluang voting mayoritas benar untuk 1, 5, dan 21 model yang masing-masing benar dengan peluang 0,45, dan kesalahannya tidak saling bergantung. Bandingkan dengan hasil di materi untuk peluang 0,7. Apa artinya untuk memilih model dasar?
+
+  ```txt title="Output"
+   1 model: 0.450
+   5 model: 0.407
+  21 model: 0.321
+  ```
+
+  <Pembahasan>
+    Rumusnya sama dengan di materi, hanya `p` yang diganti. Jika setiap model lebih sering salah daripada benar, suara terbanyak juga lebih sering salah, dan makin banyak model justru makin buruk: 21 model hanya benar 32%. Voting memperbesar apa pun kecenderungan model-modelnya. Karena itu setiap model dasar harus lebih baik dari menebak acak.
+
+    ```python run="python"
+    from math import comb
+
+    p = 0.45
+    for m in [1, 5, 21]:
+        minimal = m // 2 + 1
+        benar = sum(comb(m, k) * p**k * (1 - p)**(m - k) for k in range(minimal, m + 1))
+        print(f"{m:2} model: {benar:.3f}")
+    ```
+
+    ```txt title="Output"
+     1 model: 0.450
+     5 model: 0.407
+    21 model: 0.321
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Siapa yang out-of-bag?">
+  Delapan mahasiswa berikut menjadi data latih. Buat satu sampel bootstrap dengan `np.random.default_rng(7)` dan `rng.choice(nama, size=8, replace=True)`. Cetak sampelnya, mahasiswa yang terambil lebih dari sekali, dan mahasiswa yang out-of-bag.
+
+  ```python
+  nama = ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko"]
+  ```
+
+  ```txt title="Output"
+  sampel      : ['joko', 'hana', 'hana', 'joko', 'gita', 'indra', 'indra', 'dina']
+  lebih sekali: ['hana', 'indra', 'joko']
+  out-of-bag  : ['budi', 'eko', 'fajar']
+  ```
+
+  <Pembahasan>
+    `rng.choice` bisa langsung mengambil dari list nama. `Counter` menghitung berapa kali setiap nama terambil; nama yang tidak ada di sampel adalah data out-of-bag, yang tidak dilihat pohon yang dilatih dengan sampel ini.
+
+    ```python run="python"
+    from collections import Counter
+
+    import numpy as np
+
+    nama = ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko"]
+    rng = np.random.default_rng(7)
+    sampel = rng.choice(nama, size=8, replace=True).tolist()
+    jumlah = Counter(sampel)
+
+    print("sampel      :", sampel)
+    print("lebih sekali:", sorted(n for n, k in jumlah.items() if k > 1))
+    print("out-of-bag  :", [n for n in nama if n not in jumlah])
+    ```
+
+    ```txt title="Output"
+    sampel      : ['joko', 'hana', 'hana', 'joko', 'gita', 'indra', 'indra', 'dina']
+    lebih sekali: ['hana', 'indra', 'joko']
+    out-of-bag  : ['budi', 'eko', 'fajar']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Hard atau soft">
+  Lima model menebak apakah seorang pelanggan akan berhenti berlangganan. Peluang "berhenti" dari setiap model: `0.55`, `0.52`, `0.51`, `0.10`, `0.15`. Tentukan hasil hard voting dan soft voting (ambang 0,5) tanpa menjalankan kode, lalu jelaskan kenapa keduanya berbeda.
+
+  <Pembahasan>
+    | Cara | Hitungan | Hasil |
+    | --- | --- | --- |
+    | Hard | Suara "berhenti" dari 0,55, 0,52, 0,51 (3 suara); "tetap" dari 0,10, 0,15 (2 suara) | berhenti |
+    | Soft | `(0,55 + 0,52 + 0,51 + 0,10 + 0,15) / 5 = 1,83 / 5 = 0,366` | tetap |
+
+    Tiga model yang memilih "berhenti" hampir setengah-setengah (0,51 sampai 0,55), sedangkan dua model yang memilih "tetap" cukup yakin (0,10 dan 0,15). Hard voting hanya menghitung suara, sehingga tiga suara ragu-ragu menang. Soft voting menimbang keyakinannya, dan rata-ratanya jauh di bawah 0,5.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Hutan untuk data anggur">
+  Untuk data anggur (`load_wine`, `test_size=0.25`, `stratify=y`, `random_state=42`), bandingkan `DecisionTreeClassifier(random_state=42)` tanpa batas dengan `RandomForestClassifier` 1, 10, dan 100 pohon (`random_state=42`). Cetak akurasi latih dan uji. Apa yang terjadi pada selisih latih–uji?
+
+  ```txt title="Output"
+  pohon      latih 1.000  uji 0.956
+  hutan   1  latih 0.955  uji 0.867
+  hutan  10  latih 1.000  uji 0.978
+  hutan 100  latih 1.000  uji 1.000
+  ```
+
+  <Pembahasan>
+    Pohon tunggal tanpa batas menghafal data latih (1,000) dan mendapat 0,956 di data uji. Satu pohon hutan malah lebih lemah (0,867), karena ia hanya melihat satu sampel bootstrap dan di setiap pemisahan hanya boleh memilih dari 3 dari 13 fitur. Dengan 10 dan 100 pohon, akurasi latih tetap 1,000, tetapi akurasi uji naik ke 0,978 lalu 1,000, sehingga selisih latih–uji menyusut dari 0,044 menjadi 0. Data uji hanya 45 botol, jadi 1,000 berarti semua botol benar; jangan menganggapnya bukti bahwa model ini sempurna.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+
+    pohon = DecisionTreeClassifier(random_state=42).fit(X_latih, y_latih)
+    print(f"pohon      latih {pohon.score(X_latih, y_latih):.3f}  uji {pohon.score(X_uji, y_uji):.3f}")
+    for banyak in [1, 10, 100]:
+        hutan = RandomForestClassifier(n_estimators=banyak, random_state=42).fit(X_latih, y_latih)
+        print(f"hutan {banyak:3}  latih {hutan.score(X_latih, y_latih):.3f}  "
+              f"uji {hutan.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+    pohon      latih 1.000  uji 0.956
+    hutan   1  latih 0.955  uji 0.867
+    hutan  10  latih 1.000  uji 0.978
+    hutan 100  latih 1.000  uji 1.000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Mencocokkan dengan GradientBoostingRegressor">
+  Ulangi perulangan gradient boosting dari materi (harga 8 rumah di Medan, laju 0,5, 3 stump), lalu latih `GradientBoostingRegressor(n_estimators=3, learning_rate=0.5, max_depth=1, random_state=42)` pada data yang sama. Cetak tebakan keduanya dan periksa apakah sama.
+
+  ```txt title="Output"
+  manual : [602.5, 602.5, 602.5, 602.5, 767.7, 1060.4, 1060.4, 1241.5]
+  sklearn: [602.5, 602.5, 602.5, 602.5, 767.7, 1060.4, 1060.4, 1241.5]
+  sama   : True
+  ```
+
+  <Petunjuk>
+    `GradientBoostingRegressor` juga memulai dari rata-rata target, lalu setiap pohon menebak residual. Bandingkan dengan `np.allclose`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Keduanya menjalankan langkah yang sama: tebakan awal rata-rata, lalu tiga kali "latih stump pada residual, tambahkan setengahnya". Karena itu tebakannya sama persis.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.ensemble import GradientBoostingRegressor
+    from sklearn.tree import DecisionTreeRegressor
+
+    luas = np.array([[36], [45], [54], [60], [72], [90], [100], [120]])
+    harga = np.array([420, 510, 600, 640, 820, 1000, 1150, 1400])
+
+    tebakan = np.full(len(harga), harga.mean())
+    for _ in range(3):
+        stump = DecisionTreeRegressor(max_depth=1, random_state=42).fit(luas, harga - tebakan)
+        tebakan = tebakan + 0.5 * stump.predict(luas)
+
+    gb = GradientBoostingRegressor(n_estimators=3, learning_rate=0.5, max_depth=1, random_state=42)
+    gb.fit(luas, harga)
+    print("manual :", tebakan.round(1).tolist())
+    print("sklearn:", gb.predict(luas).round(1).tolist())
+    print("sama   :", bool(np.allclose(tebakan, gb.predict(luas))))
+    ```
+
+    ```txt title="Output"
+    manual : [602.5, 602.5, 602.5, 602.5, 767.7, 1060.4, 1060.4, 1241.5]
+    sklearn: [602.5, 602.5, 602.5, 602.5, 767.7, 1060.4, 1060.4, 1241.5]
+    sama   : True
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Bobot AdaBoost putaran kedua">
+  Sepuluh baris data berbobot sama. Stump pertama salah di baris ke-2, ke-5, dan ke-9 (indeks 1, 4, 8). Hitung ε, pengali, bobot baru setelah normalisasi, dan suara stump. Lalu misalkan stump kedua (dengan bobot baru itu) hanya salah di baris indeks 4. Berapa ε stump kedua?
+
+  ```txt title="Output"
+  stump 1: epsilon 0.3 suara 0.847
+  bobot  : [0.071, 0.167, 0.071, 0.071, 0.167, 0.071, 0.071, 0.071, 0.167, 0.071]
+  stump 2: epsilon 0.167 suara 1.609
+  ```
+
+  <Pembahasan>
+    ε pertama = 3 × 0,1 = 0,3, pengali `0,7 / 0,3 ≈ 2,333`. Setelah dinormalisasi, setiap baris yang salah berbobot `0,5 / 3 ≈ 0,167` (ketiganya memegang setengah bobot) dan setiap baris yang benar `0,5 / 7 ≈ 0,071`. Stump kedua hanya salah di satu baris, tetapi baris itu sekarang berbobot 0,167, sehingga ε-nya 0,167, bukan 0,1. Baris yang pernah salah "lebih mahal" untuk disalahkan lagi.
+
+    ```python run="python"
+    import numpy as np
+
+
+    def perbarui(bobot, salah):
+        eps = bobot[salah].sum()
+        pengali = (1 - eps) / eps
+        baru = bobot.copy()
+        baru[salah] = baru[salah] * pengali
+        return eps, np.log(pengali), baru / baru.sum()
+
+
+    bobot = np.full(10, 0.1)
+    salah1 = np.zeros(10, dtype=bool)
+    salah1[[1, 4, 8]] = True
+    eps, suara, bobot = perbarui(bobot, salah1)
+    print("stump 1: epsilon", round(float(eps), 3), "suara", round(float(suara), 3))
+    print("bobot  :", bobot.round(3).tolist())
+
+    salah2 = np.zeros(10, dtype=bool)
+    salah2[4] = True
+    eps, suara, bobot = perbarui(bobot, salah2)
+    print("stump 2: epsilon", round(float(eps), 3), "suara", round(float(suara), 3))
+    ```
+
+    ```txt title="Output"
+    stump 1: epsilon 0.3 suara 0.847
+    bobot  : [0.071, 0.167, 0.071, 0.071, 0.167, 0.071, 0.071, 0.071, 0.167, 0.071]
+    stump 2: epsilon 0.167 suara 1.609
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Skor OOB sebagai pengganti data validasi">
+  Untuk data anggur dengan pembagian yang sama seperti Soal 4, latih `RandomForestClassifier(n_estimators=100, oob_score=True, random_state=42)` dengan `max_features` bernilai `1`, `"sqrt"`, dan `None` (semua fitur, sama dengan bagging). Cetak skor OOB dan akurasi uji. Nilai mana yang akan kamu pilih jika hanya boleh melihat skor OOB?
+
+  ```txt title="Output"
+  max_features=1     OOB 0.985  uji 1.000
+  max_features=sqrt  OOB 0.970  uji 1.000
+  max_features=None  OOB 0.947  uji 1.000
+  ```
+
+  <Pembahasan>
+    Di data uji, ketiga pilihan sama-sama 1,000: 45 botol terlalu sedikit untuk membedakannya. Skor OOB dihitung dari 133 botol latih, masing-masing hanya ditebak oleh pohon yang tidak melihatnya, dan skor itu membedakan ketiganya: `max_features=1` paling tinggi (0,985), dan `None` (sama dengan bagging) paling rendah (0,947). Jika hanya boleh melihat OOB, pilih `max_features=1`, tanpa menyentuh data uji sama sekali. Ini tidak berarti `max_features=1` selalu terbaik; di data lain hasilnya bisa berbeda, jadi nilai ini memang perlu dicoba.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.model_selection import train_test_split
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+
+    for fitur in [1, "sqrt", None]:
+        hutan = RandomForestClassifier(n_estimators=100, max_features=fitur,
+                                       oob_score=True, random_state=42)
+        hutan.fit(X_latih, y_latih)
+        print(f"max_features={str(fitur):5} OOB {hutan.oob_score_:.3f}  "
+              f"uji {hutan.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+    max_features=1     OOB 0.985  uji 1.000
+    max_features=sqrt  OOB 0.970  uji 1.000
+    max_features=None  OOB 0.947  uji 1.000
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Gradient boosting yang menjauh">
+  Program berikut seharusnya menjalankan gradient boosting dengan tangan, tetapi MSE-nya justru membesar setiap langkah. Temukan kesalahannya dan perbaiki.
+
+  ```python run="python"
+  import numpy as np
+  from sklearn.tree import DecisionTreeRegressor
+
+  luas = np.array([[36], [45], [54], [60], [72], [90], [100], [120]])
+  harga = np.array([420, 510, 600, 640, 820, 1000, 1150, 1400])
+
+  tebakan = np.full(len(harga), harga.mean())
+  for langkah in range(1, 4):
+      residual = tebakan - harga
+      stump = DecisionTreeRegressor(max_depth=1, random_state=42).fit(luas, residual)
+      tebakan = tebakan + 0.5 * stump.predict(luas)
+      print(langkah, round(float(np.mean((harga - tebakan) ** 2)), 1))
+  ```
+
+  ```txt title="Output"
+  1 202194.3
+  2 428039.2
+  3 936190.3
+  ```
+
+  ```txt title="Output yang diharapkan"
+  1 41593.4
+  2 21112.8
+  3 10348.9
+  ```
+
+  <Pembahasan>
+    Residual ditulis terbalik: `tebakan − harga`. Untuk rumah besar yang ditebak terlalu murah, residual ini negatif, sehingga stump menyuruh tebakannya **turun**, menjauh dari harga sebenarnya. Ini kesalahan yang sama dengan tanda terbalik di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien#tanda-terbalik-naik-bukit): melangkah naik bukit, bukan turun. Residual harus `harga − tebakan`, yaitu "berapa yang masih kurang".
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.tree import DecisionTreeRegressor
+
+    luas = np.array([[36], [45], [54], [60], [72], [90], [100], [120]])
+    harga = np.array([420, 510, 600, 640, 820, 1000, 1150, 1400])
+
+    tebakan = np.full(len(harga), harga.mean())
+    for langkah in range(1, 4):
+        residual = harga - tebakan  # yang masih kurang
+        stump = DecisionTreeRegressor(max_depth=1, random_state=42).fit(luas, residual)
+        tebakan = tebakan + 0.5 * stump.predict(luas)
+        print(langkah, round(float(np.mean((harga - tebakan) ** 2)), 1))
+    ```
+
+    ```txt title="Output"
+    1 41593.4
+    2 21112.8
+    3 10348.9
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Seberapa mirip boleh?">
+  Ubah simulasi di materi: lima model yang masing-masing benar 70%, tetapi di setiap kasus, dengan peluang `kemiripan`, model 2 sampai 5 hanya **menyalin** jawaban model 1; selain itu mereka menjawab sendiri (benar dengan peluang 0,7). Cetak akurasi voting untuk `kemiripan` 0, 0,25, 0,5, 0,75, dan 1 (`np.random.default_rng(42)`, 10.000 kasus). Apa yang kamu simpulkan?
+
+  ```txt title="Output"
+  kemiripan  0.0: model 0.698, voting 0.831
+  kemiripan 0.25: model 0.701, voting 0.779
+  kemiripan  0.5: model 0.703, voting 0.731
+  kemiripan 0.75: model 0.705, voting 0.710
+  kemiripan  1.0: model 0.706, voting 0.706
+  ```
+
+  <Petunjuk>
+    Buat `sendiri = rng.random((5, n_kasus)) < 0.7` dan `salin = rng.random((5, n_kasus)) < kemiripan`. Untuk model 2 sampai 5, pakai `np.where(salin, sendiri[0], sendiri)`. Model 1 tidak pernah menyalin.
+  </Petunjuk>
+
+  <Pembahasan>
+    Akurasi setiap model tetap sekitar 0,70 di semua baris, tetapi akurasi voting turun dari 0,831 ke 0,706 seiring model makin sering menyalin. Pada kemiripan 1, kelima model kembar, dan voting sama dengan satu model saja. Kesimpulannya, yang membuat ensemble kuat bukan banyaknya model, tetapi seberapa berbeda kesalahan mereka. Itulah alasan random forest sengaja menambah keacakan fitur.
+
+    ```python run="python"
+    import numpy as np
+
+    n_kasus = 10000
+    for kemiripan in [0.0, 0.25, 0.5, 0.75, 1.0]:
+        rng = np.random.default_rng(42)
+        sendiri = rng.random((5, n_kasus)) < 0.7
+        salin = rng.random((5, n_kasus)) < kemiripan
+        benar = np.where(salin, sendiri[0], sendiri)  # baris 0 menyalin dirinya sendiri
+        voting = (benar.sum(axis=0) >= 3).mean()
+        print(f"kemiripan {kemiripan:4}: model {benar.mean():.3f}, voting {voting:.3f}")
+    ```
+
+    ```txt title="Output"
+    kemiripan  0.0: model 0.698, voting 0.831
+    kemiripan 0.25: model 0.701, voting 0.779
+    kemiripan  0.5: model 0.703, voting 0.731
+    kemiripan 0.75: model 0.705, voting 0.710
+    kemiripan  1.0: model 0.706, voting 0.706
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Bagging buatan sendiri">
+  Tanpa `BaggingClassifier`, buat bagging 25 pohon untuk data kanker payudara (pembagian seperti di materi). Untuk setiap pohon, ambil sampel bootstrap nomor baris data latih dengan `rng.choice(len(X_latih), size=len(X_latih), replace=True)` (`rng = np.random.default_rng(42)`), latih `DecisionTreeClassifier(random_state=42)`, dan simpan tebakannya untuk data uji. Gabungkan dengan suara terbanyak. Cetak akurasi pohon tunggal (tanpa bootstrap), akurasi terendah dan tertinggi dari 25 pohon bagging, serta akurasi gabungannya.
+
+  ```txt title="Output"
+  pohon tunggal: 0.923
+  25 pohon bootstrap: 0.895 sampai 0.958
+  bagging: 0.951
+  ```
+
+  <Pembahasan>
+    Setiap pohon bootstrap sendiri-sendiri mendapat 0,895 sampai 0,958, dan sebagian lebih buruk dari pohon tunggal (0,923), karena setiap sampel bootstrap hanya berisi sekitar 63% baris yang berbeda. Gabungan 25 pohon mendapat 0,951, lebih baik dari hampir semua anggotanya. Suara terbanyak dihitung dari rata-rata tebakan 0/1: rata-rata minimal 0,5 berarti mayoritas pohon menebak kelas 1. Dengan 25 pohon (ganjil), suaranya tidak pernah seri.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    data = load_breast_cancer()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+    )
+
+    tunggal = DecisionTreeClassifier(random_state=42).fit(X_latih, y_latih)
+    print("pohon tunggal:", round(tunggal.score(X_uji, y_uji), 3))
+
+    rng = np.random.default_rng(42)
+    semua_tebakan = []
+    for _ in range(25):
+        nomor = rng.choice(len(X_latih), size=len(X_latih), replace=True)
+        pohon = DecisionTreeClassifier(random_state=42).fit(X_latih[nomor], y_latih[nomor])
+        semua_tebakan.append(pohon.predict(X_uji))
+
+    semua_tebakan = np.array(semua_tebakan)              # 25 baris × 143 pasien
+    akurasi = (semua_tebakan == y_uji).mean(axis=1)
+    print("25 pohon bootstrap:", round(float(akurasi.min()), 3), "sampai", round(float(akurasi.max()), 3))
+    gabungan = (semua_tebakan.mean(axis=0) >= 0.5).astype(int)  # suara terbanyak untuk kelas 1
+    print("bagging:", round(float((gabungan == y_uji).mean()), 3))
+    ```
+
+    ```txt title="Output"
+    pohon tunggal: 0.923
+    25 pohon bootstrap: 0.895 sampai 0.958
+    bagging: 0.951
+    ```
+  </Pembahasan>
+</Soal>

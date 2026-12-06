@@ -1,0 +1,1459 @@
+---
+title: Data Tidak Seimbang
+description: Menangani kelas minoritas yang langka tetapi penting dengan metrik yang tepat (recall, presisi, F1, PR-AUC), pembagian berstrata, bobot kelas, oversampling dan undersampling, serta ambang yang dipilih dari biaya kesalahan.
+sumber:
+  - ref: sklearn-docs
+    judul: "3.4.4.9 Precision, recall and F-measures"
+    url: https://scikit-learn.org/stable/modules/model_evaluation.html#precision-recall-and-f-measures
+  - ref: sklearn-docs
+    judul: "sklearn.metrics.average_precision_score"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html
+  - ref: sklearn-docs
+    judul: "sklearn.utils.class_weight.compute_class_weight"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.utils.class_weight.compute_class_weight.html
+  - ref: google-mlcc
+    judul: "Datasets: Class-imbalanced datasets"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/imbalanced-datasets
+  - ref: islp
+    judul: "Chapter 4.4.2, Linear Discriminant Analysis for p > 1 (data Default dan pergeseran ambang)"
+    url: https://www.statlearning.com/
+---
+
+## Kelas kecil yang justru penting
+
+Di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#saat-akurasi-menipu), baseline "semua pinjaman lancar" mendapat akurasi 95% tanpa menangkap satu pun pinjaman macet. Di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi#akurasi-saja-tidak-cukup), model yang selalu menebak "aman" mendapat akurasi 99% di data transaksi yang hanya berisi 1% penipuan. Kedua materi itu menunjukkan **gejalanya**. Materi ini membahas **pengobatannya**.
+
+Masalah seperti ini sangat umum. Hampir setiap kali kita ingin menemukan sesuatu yang langka, kelas yang kita cari justru kelas yang paling sedikit:
+
+| Masalah | Kelas yang dicari | Kira-kira berapa persen |
+| --- | --- | --- |
+| Deteksi penipuan transaksi | Penipuan | di bawah 1% sampai 5% |
+| Skrining penyakit langka | Sakit | di bawah 1% |
+| Peringatan dini mahasiswa | Akan drop out | 5% sampai 15% |
+| Perawatan mesin pabrik | Mesin akan rusak minggu ini | 1% sampai 3% |
+
+Kelas yang jumlahnya jauh lebih banyak disebut **kelas mayoritas** (_majority class_), dan kelas yang sedikit disebut **kelas minoritas** (_minority class_). Dalam materi ini kelas minoritas selalu kita jadikan kelas positif `1`, karena itulah kelas yang ingin kita temukan.
+
+### Data untuk seluruh materi
+
+Kita pakai satu data buatan sepanjang materi: 2.000 transaksi dompet digital, sekitar 5% di antaranya penipuan. `make_classification` sudah kamu kenal dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#baseline-dengan-scikit-learn); `weights=[0.95, 0.05]` meminta 95% data masuk kelas 0.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+
+# 2.000 transaksi buatan dengan 5 fitur; sekitar 5% penipuan (kelas 1)
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+print("Banyak per kelas :", np.bincount(y).tolist())
+print("Proporsi penipuan:", round(float(y.mean()), 3))
+
+# uji 25%; sisanya dibagi lagi menjadi latih 75% dan validasi 25%
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+for nama, bagian in [("latih", y_latih), ("validasi", y_val), ("uji", y_uji)]:
+    print(f"{nama:8}: {len(bagian)} transaksi, {int(bagian.sum())} penipuan")
+```
+
+```txt title="Output"
+Banyak per kelas : [1889, 111]
+Proporsi penipuan: 0.056
+latih   : 1125 transaksi, 62 penipuan
+validasi: 375 transaksi, 21 penipuan
+uji     : 500 transaksi, 28 penipuan
+```
+
+`np.bincount(y)` menghitung banyaknya setiap label: berapa yang `0`, berapa yang `1`. Proporsinya sedikit di atas 5% karena `make_classification` juga membalik label sekitar 1% data secara acak, agar datanya tidak terlalu rapi.
+
+Data dibagi tiga sejak awal. Data **latih** untuk melatih model, data **validasi** untuk memilih ambang di bagian [Cara 3](#cara-3-menggeser-ambang), dan data **uji** disimpan untuk penilaian akhir. Karena setiap blok kode di materi ini harus bisa dijalankan sendiri, lima baris pembuatan data ini akan kamu lihat berulang kali.
+
+## Model yang "malas"
+
+Latih regresi logistik biasa, lalu bandingkan dengan baseline `DummyClassifier` yang selalu menebak kelas terbanyak.
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.dummy import DummyClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, confusion_matrix, recall_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+baseline = DummyClassifier(strategy="most_frequent").fit(X_latih, y_latih)
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+tebakan = model.predict(X_uji)
+
+print("Akurasi baseline:", round(accuracy_score(y_uji, baseline.predict(X_uji)), 3))
+print("Akurasi model   :", round(accuracy_score(y_uji, tebakan), 3))
+print(confusion_matrix(y_uji, tebakan, labels=[1, 0]))
+print("Recall penipuan :", round(recall_score(y_uji, tebakan), 3))
+```
+
+```txt title="Output"
+Akurasi baseline: 0.944
+Akurasi model   : 0.952
+[[ 10  18]
+ [  6 466]]
+Recall penipuan : 0.357
+```
+
+Akurasi 0,952 terdengar bagus, tetapi baseline yang tidak belajar apa pun sudah mendapat 0,944. Matriks kebingungan (penipuan di baris dan kolom pertama) menunjukkan masalahnya: dari 28 penipuan, hanya 10 yang tertangkap dan 18 lolos. Recall-nya 0,357.
+
+### Kenapa model memilih jalan malas
+
+Model belajar dengan mengecilkan **rata-rata** kesalahan, seperti log loss di [Regresi Logistik](/docs/machine-learning/regresi-logistik#log-loss-mengukur-kualitas-peluang). Setiap transaksi menyumbang satu suku ke rata-rata itu, dan 95% sukunya berasal dari transaksi aman. Bayangkan 100 transaksi dengan 5 penipuan, dan dua pilihan batas keputusan:
+
+| Batas | Penipuan tertangkap | Alarm palsu | Total kesalahan | Akurasi |
+| --- | --- | --- | --- | --- |
+| A (hati-hati) | 1 dari 5 | 0 | 4 + 0 = 4 | 96% |
+| B (berani) | 4 dari 5 | 8 | 1 + 8 = 9 | 91% |
+
+Bagi pemilik dompet digital, B jauh lebih berguna. Namun B membuat lebih banyak kesalahan, sehingga model yang mengejar rata-rata kesalahan terkecil akan memilih A. Model tidak "bodoh"; ia hanya mengerjakan persis apa yang kita minta, yaitu menganggap setiap kesalahan sama beratnya.
+
+Apakah model benar-benar tidak bisa membedakan penipuan? Lihat peluang yang diberikannya:
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+peluang = model.predict_proba(X_uji)[:, 1]
+
+aman = peluang[y_uji == 0]
+penipuan = peluang[y_uji == 1]
+print("Median peluang, transaksi aman    :", round(float(np.median(aman)), 3))
+print("Median peluang, transaksi penipuan:", round(float(np.median(penipuan)), 3))
+print("Penipuan dengan peluang >= 0.5    :", int((penipuan >= 0.5).sum()), "dari", len(penipuan))
+print("Penipuan dengan peluang >= 0.2    :", int((penipuan >= 0.2).sum()), "dari", len(penipuan))
+```
+
+```txt title="Output"
+Median peluang, transaksi aman    : 0.006
+Median peluang, transaksi penipuan: 0.233
+Penipuan dengan peluang >= 0.5    : 10 dari 28
+Penipuan dengan peluang >= 0.2    : 17 dari 28
+```
+
+Transaksi penipuan rata-rata mendapat peluang jauh lebih tinggi daripada transaksi aman: median 0,233 lawan 0,006. Artinya model **sudah tahu** mana yang mencurigakan. Masalahnya, peluang itu jarang melewati ambang 0,5. Pengamatan ini penting: sebagian besar "pengobatan" di materi ini sebenarnya hanya membuat model lebih berani berkata "penipuan", bukan membuatnya lebih pintar.
+
+## Metrik yang tepat
+
+Langkah pertama bukan mengubah model, tetapi mengubah **cara mengukur**. Kalau ukurannya salah, kita tidak akan tahu apakah perbaikan apa pun berhasil.
+
+### Presisi, recall, dan F1 kelas minoritas
+
+`classification_report` dari [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi#presisi-recall-dan-f1) memisahkan metrik per kelas:
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+tebakan = model.predict(X_uji)
+print(classification_report(y_uji, tebakan, target_names=["aman", "penipuan"], digits=3))
+```
+
+```txt title="Output"
+              precision    recall  f1-score   support
+
+        aman      0.963     0.987     0.975       472
+    penipuan      0.625     0.357     0.455        28
+
+    accuracy                          0.952       500
+   macro avg      0.794     0.672     0.715       500
+weighted avg      0.944     0.952     0.946       500
+```
+
+Baris `aman` hampir sempurna, dan baris itulah yang mengangkat akurasi dan `weighted avg`. Baris `penipuan` menceritakan hal sebenarnya: recall 0,357 dan F1 0,455. Pada data tidak seimbang, selalu baca baris kelas minoritas, atau `macro avg` yang memberi kedua kelas bobot sama.
+
+### PR-AUC: satu angka untuk semua ambang
+
+Presisi, recall, dan F1 menilai **satu** ambang. Untuk menilai seberapa baik model **mengurutkan** transaksi dari yang paling mencurigakan, di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi#kurva-presisirecall-untuk-data-yang-sangat-tidak-seimbang) kamu sudah berkenalan dengan kurva presisi–recall dan **presisi rata-rata** (_average precision_, AP). Luas di bawah kurva presisi–recall biasa disebut **PR-AUC**, dan di scikit-learn dihitung dengan `average_precision_score`. Mari lihat cara kerjanya dengan 10 transaksi saja.
+
+Bayangkan petugas memeriksa transaksi satu per satu, mulai dari skor tertinggi. Setiap kali ia menemukan satu penipuan, kita catat presisinya saat itu:
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import average_precision_score
+
+# 10 transaksi, sudah diurutkan dari skor tertinggi; 3 di antaranya penipuan
+asli = np.array([1, 0, 1, 0, 0, 1, 0, 0, 0, 0])
+skor = np.array([0.95, 0.80, 0.70, 0.60, 0.50, 0.40, 0.30, 0.20, 0.10, 0.05])
+
+presisi_saat_ketemu = []
+for k in range(1, len(asli) + 1):
+    diperiksa = asli[:k]          # k transaksi teratas ditandai
+    tp = diperiksa.sum()
+    presisi = tp / k
+    recall = tp / asli.sum()
+    if asli[k - 1] == 1:          # baru saja menemukan penipuan
+        presisi_saat_ketemu.append(float(presisi))
+        print(f"periksa {k:2d}: presisi {presisi:.3f}, recall {recall:.3f}")
+
+print("AP manual :", round(float(np.mean(presisi_saat_ketemu)), 3))
+print("AP sklearn:", round(average_precision_score(asli, skor), 3))
+```
+
+```txt title="Output"
+periksa  1: presisi 1.000, recall 0.333
+periksa  3: presisi 0.667, recall 0.667
+periksa  6: presisi 0.500, recall 1.000
+AP manual : 0.722
+AP sklearn: 0.722
+```
+
+Penipuan pertama ditemukan di urutan 1 (presisi 1), yang kedua di urutan 3 (presisi 2/3), yang ketiga di urutan 6 (presisi 3/6). AP adalah rata-rata ketiga presisi itu: (1 + 0,667 + 0,5) / 3 = 0,722. Setiap penipuan menaikkan recall sebanyak 1/3, jadi ini sama dengan rumus resmi scikit-learn:
+
+```txt
+AP = Σ (Rₙ − Rₙ₋₁) × Pₙ
+     Pₙ, Rₙ = presisi dan recall di ambang ke-n
+```
+
+Semakin tinggi penipuan diurutkan, semakin tinggi AP. Jika ketiganya ada di urutan 1, 2, dan 3, AP = 1.
+
+<Callout title="Baseline PR-AUC = proporsi kelas positif">
+  Model yang mengurutkan secara acak mendapat PR-AUC sekitar proporsi kelas positif: 0,3 untuk 10 transaksi di atas, dan sekitar 0,056 untuk data penipuan kita. Jadi PR-AUC 0,4 bisa berarti sangat baik atau sangat buruk, tergantung datanya. Selalu bandingkan dengan proporsi positif.
+</Callout>
+
+### Kenapa ROC-AUC bisa tampak terlalu bagus
+
+Sekarang bandingkan ROC-AUC dan PR-AUC di data penipuan kita. Untuk melihat penyebab perbedaannya, kita hitung juga FPR dan presisi di beberapa ambang.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+peluang = model.predict_proba(X_uji)[:, 1]
+
+for ambang in [0.5, 0.2, 0.05]:
+    ditandai = peluang >= ambang
+    tp = int((ditandai & (y_uji == 1)).sum())
+    fp = int((ditandai & (y_uji == 0)).sum())
+    print(f"ambang {ambang:.2f}: TP={tp:2d} FP={fp:3d}  recall={tp / 28:.3f}  "
+          f"FPR={fp / 472:.3f}  presisi={tp / (tp + fp):.3f}")
+
+skor_acak = np.random.default_rng(42).random(len(y_uji))
+print("ROC-AUC model      :", round(roc_auc_score(y_uji, peluang), 3))
+print("PR-AUC model       :", round(average_precision_score(y_uji, peluang), 3))
+print("PR-AUC skor acak   :", round(average_precision_score(y_uji, skor_acak), 3))
+print("Proporsi penipuan  :", round(float(y_uji.mean()), 3))
+```
+
+```txt title="Output"
+ambang 0.50: TP=10 FP=  6  recall=0.357  FPR=0.013  presisi=0.625
+ambang 0.20: TP=17 FP= 29  recall=0.607  FPR=0.061  presisi=0.370
+ambang 0.05: TP=24 FP= 85  recall=0.857  FPR=0.180  presisi=0.220
+ROC-AUC model      : 0.878
+PR-AUC model       : 0.445
+PR-AUC skor acak   : 0.057
+Proporsi penipuan  : 0.056
+```
+
+Lihat ambang 0,05. Model menangkap 24 dari 28 penipuan sambil menandai 85 transaksi aman. Bagi FPR, 85 alarm palsu itu kecil, karena dibagi dengan **472** transaksi aman: FPR hanya 0,180. Bagi petugas yang memeriksa, ceritanya lain: dari 109 transaksi yang ditandai, hanya 24 yang penipuan, presisi 0,220.
+
+Kurva ROC dibangun dari recall dan FPR, sehingga ia "memaafkan" alarm palsu selama kelas negatifnya besar. Kurva presisi–recall dibangun dari recall dan presisi, sehingga setiap alarm palsu langsung terasa. Itulah sebabnya ROC-AUC 0,878 terdengar sangat baik, sedangkan PR-AUC 0,445 lebih jujur tentang kesulitan masalah ini. PR-AUC itu tetap hampir 8 kali baseline acak (0,056), jadi modelnya jelas berguna.
+
+| Metrik | Nilai acak | Peka terhadap alarm palsu saat negatif sangat banyak? | Pakai untuk |
+| --- | --- | --- | --- |
+| ROC-AUC | 0,5 | Kurang | Kemampuan mengurutkan secara umum, membandingkan dengan literatur |
+| PR-AUC (AP) | Proporsi positif | Ya | Data tidak seimbang dan kita peduli pada kelas positif |
+
+<Callout type="info" title="PR-AUC dan average precision tidak selalu sama persis">
+  Sebagian buku menghitung PR-AUC dengan menyambung titik-titik kurva memakai garis lurus (aturan trapesium, `auc(recall, presisi)`). Dokumentasi scikit-learn menyebut cara itu bisa terlalu optimis, sehingga `average_precision_score` memakai jumlah bertangga di atas. Di materi ini "PR-AUC" berarti hasil `average_precision_score`.
+</Callout>
+
+## Pembagian data dan validasi silang
+
+Dengan hanya 111 penipuan, cara membagi data ikut menentukan hasil. Bandingkan banyaknya penipuan di data uji jika `train_test_split` dipanggil tanpa dan dengan `stratify`:
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+
+for acak in range(5):
+    _, _, _, y_uji_biasa = train_test_split(X, y, test_size=0.25, random_state=acak)
+    _, _, _, y_uji_strata = train_test_split(X, y, test_size=0.25, stratify=y, random_state=acak)
+    print(f"random_state={acak}: tanpa stratify {int(y_uji_biasa.sum())} penipuan, "
+          f"dengan stratify {int(y_uji_strata.sum())} penipuan")
+```
+
+```txt title="Output"
+random_state=0: tanpa stratify 30 penipuan, dengan stratify 28 penipuan
+random_state=1: tanpa stratify 30 penipuan, dengan stratify 28 penipuan
+random_state=2: tanpa stratify 26 penipuan, dengan stratify 28 penipuan
+random_state=3: tanpa stratify 27 penipuan, dengan stratify 28 penipuan
+random_state=4: tanpa stratify 26 penipuan, dengan stratify 28 penipuan
+```
+
+Tanpa `stratify`, banyaknya penipuan di data uji berubah-ubah menurut keberuntungan. Dengan sekitar 28 penipuan, selisih beberapa transaksi saja sudah menggeser recall berpuluh persen. **Pembagian berstrata** dari [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#bagi-data-dulu) menjaga proporsinya tetap sama di setiap bagian, dan karena itu semua pembagian di materi ini memakai `stratify`.
+
+Hal yang sama berlaku untuk validasi silang. `KFold` biasa bisa menghasilkan lipatan yang hampir atau sama sekali tanpa kelas positif, dan recall di lipatan seperti itu tidak bermakna; contohnya ada di [Validasi Silang](/docs/machine-learning/validasi-silang#kfold-biasa-pada-kelas-yang-tidak-seimbang). Pakai `StratifiedKFold`, dan beri tahu `cross_val_score` metrik yang tepat lewat `scoring=`:
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+print("Penipuan per lipatan:", [int(y_latih[idx].sum()) for _, idx in cv.split(X_latih, y_latih)])
+
+model = LogisticRegression(max_iter=1000)
+for metrik in ["accuracy", "recall", "average_precision"]:
+    skor = cross_val_score(model, X_latih, y_latih, cv=cv, scoring=metrik)
+    print(f"{metrik:17}: {skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+Penipuan per lipatan: [12, 12, 12, 13, 13]
+accuracy         : 0.952 ± 0.003
+recall           : 0.305 ± 0.174
+average_precision: 0.566 ± 0.072
+```
+
+Setiap lipatan mendapat 12 atau 13 penipuan. Validasi silang mengulang cerita yang sama: akurasi tinggi, recall rendah. `scoring="average_precision"` adalah nama PR-AUC di `cross_val_score` dan `GridSearchCV`; pakai nama ini (atau `"f1"`, `"recall"`) saat memilih hiperparameter untuk data tidak seimbang.
+
+## Cara 1: bobot kelas
+
+Ingat tabel batas A dan B tadi. Model memilih A karena setiap kesalahan dihitung sama beratnya. Bagaimana jika satu penipuan yang lolos dihitung seberat **17** transaksi aman yang salah ditandai? Inilah gagasan **bobot kelas** (_class weight_): setiap suku di loss dikalikan bobot kelasnya, sehingga kesalahan pada kelas minoritas lebih "mahal".
+
+Pilihan `class_weight="balanced"` menghitung bobotnya dengan rumus:
+
+```txt
+bobot kelas k = n / (K × nₖ)
+    n  = banyaknya data latih
+    K  = banyaknya kelas
+    nₖ = banyaknya data latih di kelas k
+```
+
+Hitung untuk data latih kita: n = 1.125, K = 2, kelas 0 berisi 1.063 dan kelas 1 berisi 62 transaksi.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.utils.class_weight import compute_class_weight
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+banyak = np.bincount(y_latih)
+bobot_manual = len(y_latih) / (2 * banyak)
+print("Banyak per kelas:", banyak.tolist())
+print("Bobot manual    :", bobot_manual.round(3).tolist())
+print("Bobot sklearn   :", compute_class_weight("balanced", classes=np.array([0, 1]), y=y_latih).round(3).tolist())
+print("Perbandingan    :", round(float(bobot_manual[1] / bobot_manual[0]), 2))
+```
+
+```txt title="Output"
+Banyak per kelas: [1063, 62]
+Bobot manual    : [0.529, 9.073]
+Bobot sklearn   : [0.529, 9.073]
+Perbandingan    : 17.15
+```
+
+Satu transaksi penipuan kini bernilai sekitar 17 kali transaksi aman, persis kebalikan dari perbandingan jumlahnya (1.063 / 62 ≈ 17,1). Akibatnya, total bobot kedua kelas menjadi sama: 1.063 × 0,529 ≈ 62 × 9,073 ≈ 562,5. Bagi model, seolah-olah kedua kelas sama banyak.
+
+### Pada regresi logistik
+
+Cukup tambahkan satu argumen:
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+for nama, bobot in [("biasa", None), ("balanced", "balanced")]:
+    model = LogisticRegression(max_iter=1000, class_weight=bobot).fit(X_latih, y_latih)
+    tebakan = model.predict(X_uji)
+    peluang = model.predict_proba(X_uji)[:, 1]
+    tp, fn, fp, tn = confusion_matrix(y_uji, tebakan, labels=[1, 0]).ravel()
+    print(f"{nama:8}: TP={tp:2d} FN={fn:2d} FP={fp:2d}  "
+          f"presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f} "
+          f"F1={f1_score(y_uji, tebakan):.3f} PR-AUC={average_precision_score(y_uji, peluang):.3f}")
+```
+
+```txt title="Output"
+biasa   : TP=10 FN=18 FP= 6  presisi=0.625 recall=0.357 F1=0.455 PR-AUC=0.445
+balanced: TP=25 FN= 3 FP=71  presisi=0.260 recall=0.893 F1=0.403 PR-AUC=0.383
+```
+
+Dengan bobot seimbang, penipuan yang lolos turun dari 18 menjadi 3, dan recall naik dari 0,357 ke 0,893. Harganya, alarm palsu naik dari 6 menjadi 71, sehingga presisi turun ke 0,260. F1 malah sedikit turun.
+
+Perhatikan kolom terakhir. PR-AUC **tidak** naik (0,445 menjadi 0,383). Bobot kelas tidak membuat model lebih pandai mengurutkan transaksi; ia menggeser model ke titik yang lebih berani, mirip dengan menurunkan ambang. Apakah pergeseran itu menguntungkan bergantung pada biaya alarm palsu dibandingkan biaya penipuan yang lolos, yang akan kita hitung di [Cara 3](#cara-3-menggeser-ambang).
+
+### Pada decision tree
+
+[Decision tree](/docs/machine-learning/decision-tree#impuritas-gini-seberapa-campur-sebuah-node) menerima `class_weight` juga. Di sana bobot ikut dihitung saat mengukur impuritas Gini, sehingga sebuah node dengan sedikit penipuan sudah dianggap "cukup campur" untuk dipecah lagi.
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.metrics import f1_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+for bobot in [None, "balanced"]:
+    pohon = DecisionTreeClassifier(max_depth=4, class_weight=bobot, random_state=42)
+    tebakan = pohon.fit(X_latih, y_latih).predict(X_uji)
+    print(f"class_weight={str(bobot):8}: presisi={precision_score(y_uji, tebakan):.3f} "
+          f"recall={recall_score(y_uji, tebakan):.3f} F1={f1_score(y_uji, tebakan):.3f}")
+```
+
+```txt title="Output"
+class_weight=None    : presisi=0.706 recall=0.429 F1=0.533
+class_weight=balanced: presisi=0.467 recall=0.750 F1=0.575
+```
+
+Polanya sama: recall naik (0,429 ke 0,750), presisi turun (0,706 ke 0,467). Di pohon ini F1-nya juga naik, karena pohon dengan bobot memilih pertanyaan yang berbeda, bukan hanya menggeser ambang.
+
+Banyak model klasifikasi di scikit-learn menerima `class_weight`, termasuk `RandomForestClassifier` dari materi [Ensemble](/docs/machine-learning/ensemble). Selain `"balanced"`, kamu bisa memberi dict sendiri, misalnya `class_weight={0: 1, 1: 10}`, dan memperlakukan angka 10 itu sebagai hiperparameter yang dipilih dengan validasi silang. kNN adalah pengecualian: ia tidak punya loss, sehingga tidak punya `class_weight`.
+
+## Cara 2: resampling
+
+Cara kedua tidak menyentuh modelnya sama sekali, melainkan mengubah **data latih** agar kedua kelas sama banyak. Mengambil ulang sampel dari data seperti ini disebut **resampling**. Ada dua arah:
+
+| Cara | Yang dilakukan | Kelebihan | Kekurangan |
+| --- | --- | --- | --- |
+| **Oversampling acak** | Menyalin baris kelas minoritas secara acak sampai jumlahnya menyamai mayoritas | Tidak ada data yang dibuang | Banyak baris kembar; model bisa menghafalnya |
+| **Undersampling acak** | Membuang baris kelas mayoritas secara acak sampai jumlahnya sama dengan minoritas | Data latih jauh lebih kecil, latihan cepat | Banyak informasi tentang kelas mayoritas hilang |
+
+<Callout type="warning" title="Resampling hanya untuk data latih">
+  Data validasi dan data uji harus tetap seperti dunia nyata, dengan proporsi penipuan sekitar 5%. Bagi data lebih dulu, lalu lakukan resampling hanya pada data latih. Akibat melanggarnya ada di [Kesalahan yang sering terjadi](#oversampling-sebelum-data-dibagi).
+</Callout>
+
+### Oversampling acak
+
+Kita butuh 1.063 − 62 = 1.001 salinan tambahan dari baris penipuan. `rng.choice(..., replace=True)` mengambil indeks secara acak **dengan pengembalian**, sehingga satu baris boleh terpilih berkali-kali.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+def oversampling_acak(X, y, random_state=42):
+    rng = np.random.default_rng(random_state)
+    idx_minor = np.flatnonzero(y == 1)
+    idx_mayor = np.flatnonzero(y == 0)
+    tambahan = rng.choice(idx_minor, size=len(idx_mayor) - len(idx_minor), replace=True)
+    idx = np.concatenate([idx_mayor, idx_minor, tambahan])
+    return X[idx], y[idx]
+
+X_over, y_over = oversampling_acak(X_latih, y_latih)
+print("Sebelum:", np.bincount(y_latih).tolist(), " sesudah:", np.bincount(y_over).tolist())
+print("Baris penipuan yang berbeda:", len(np.unique(X_over[y_over == 1], axis=0)))
+
+model = LogisticRegression(max_iter=1000).fit(X_over, y_over)
+tebakan = model.predict(X_uji)  # data uji tidak diubah
+print(f"presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f} "
+      f"F1={f1_score(y_uji, tebakan):.3f}")
+```
+
+```txt title="Output"
+Sebelum: [1063, 62]  sesudah: [1063, 1063]
+Baris penipuan yang berbeda: 62
+presisi=0.253 recall=0.893 F1=0.394
+```
+
+Data latih kini berisi 1.063 transaksi dari setiap kelas, tetapi 1.063 baris penipuan itu hanya salinan dari 62 baris yang sama. Hasilnya di data uji hampir sama dengan `class_weight="balanced"`. Itu tidak kebetulan: menyalin satu baris 17 kali dan memberi satu baris bobot 17 mempunyai pengaruh yang mirip terhadap loss.
+
+`np.flatnonzero(y == 1)` memberi posisi semua baris berlabel 1. Jika kamu lebih suka pandas, `df.sample(n=..., replace=True, random_state=42)` melakukan hal yang sama pada DataFrame, dan scikit-learn juga menyediakan `sklearn.utils.resample`.
+
+### Undersampling acak
+
+Arah sebaliknya: dari 1.063 transaksi aman, pilih 62 secara acak **tanpa pengembalian**, lalu buang sisanya.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+def undersampling_acak(X, y, random_state=42):
+    rng = np.random.default_rng(random_state)
+    idx_minor = np.flatnonzero(y == 1)
+    idx_mayor = np.flatnonzero(y == 0)
+    terpilih = rng.choice(idx_mayor, size=len(idx_minor), replace=False)
+    idx = np.concatenate([terpilih, idx_minor])
+    return X[idx], y[idx]
+
+X_under, y_under = undersampling_acak(X_latih, y_latih)
+print("Sebelum:", np.bincount(y_latih).tolist(), " sesudah:", np.bincount(y_under).tolist())
+
+model = LogisticRegression(max_iter=1000).fit(X_under, y_under)
+tebakan = model.predict(X_uji)
+print(f"presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f} "
+      f"F1={f1_score(y_uji, tebakan):.3f}")
+```
+
+```txt title="Output"
+Sebelum: [1063, 62]  sesudah: [62, 62]
+presisi=0.240 recall=0.893 F1=0.379
+```
+
+Model hanya melihat 124 transaksi, dan 1.001 transaksi aman dibuang begitu saja. Di data ini hasilnya tetap mirip dua cara sebelumnya, karena regresi logistik dengan 5 fitur tidak butuh banyak data. Pada model yang lebih rumit atau data yang lebih berisik, membuang 94% transaksi aman biasanya terasa. Undersampling paling menarik saat data mayoritasnya sangat besar (jutaan baris) sehingga latihan dengan semua data terlalu lambat.
+
+### SMOTE: membuat titik baru di antara dua titik
+
+Oversampling acak hanya menyalin. **SMOTE** (_Synthetic Minority Over-sampling Technique_) membuat transaksi penipuan **baru** yang belum pernah ada, dengan cara:
+
+1. Ambil satu titik minoritas, sebut A.
+2. Cari beberapa tetangga terdekatnya yang juga minoritas (bawaannya 5), lalu pilih satu secara acak, sebut B.
+3. Pilih angka acak λ antara 0 dan 1, lalu buat titik baru di garis lurus dari A ke B.
+
+```txt
+titik_baru = A + λ × (B − A)
+```
+
+Misalkan dua transaksi penipuan punya fitur (nominal dalam juta rupiah, banyak transaksi dalam satu jam terakhir): A = (4,0; 6) dan B = (5,0; 10).
+
+```python run="python"
+import numpy as np
+
+A = np.array([4.0, 6.0])
+B = np.array([5.0, 10.0])
+
+for lam in [0.0, 0.25, 0.5, 1.0]:
+    baru = A + lam * (B - A)
+    print(f"λ = {lam:.2f}: {baru.round(2).tolist()}")
+
+rng = np.random.default_rng(42)
+lam = rng.random()
+print("λ acak =", round(lam, 3), "→", (A + lam * (B - A)).round(2).tolist())
+```
+
+```txt title="Output"
+λ = 0.00: [4.0, 6.0]
+λ = 0.25: [4.25, 7.0]
+λ = 0.50: [4.5, 8.0]
+λ = 1.00: [5.0, 10.0]
+λ acak = 0.774 → [4.77, 9.1]
+```
+
+λ = 0 memberi A sendiri, λ = 1 memberi B, dan nilai di antaranya memberi titik di sepanjang garis A–B. Karena titik baru berbeda dari semua titik lama, model tidak bisa sekadar menghafal salinan.
+
+SMOTE juga punya kelemahan. Jika A adalah penipuan yang "nyasar" di tengah kerumunan transaksi aman, titik-titik barunya ikut masuk ke daerah aman dan menambah kebingungan. Rumus interpolasi juga tidak cocok untuk fitur kategori; ada varian khusus untuk itu.
+
+<Callout type="info" title="SMOTE ada di pustaka imbalanced-learn">
+  SMOTE dan banyak varian resampling lain tersedia di pustaka `imbalanced-learn` (diimpor sebagai `imblearn`), yang dipakai dengan pola `SMOTE().fit_resample(X_latih, y_latih)`. Pustaka itu tidak tersedia di Playground, jadi materi ini tidak memakainya. Soal 10 di Latihan memintamu menulis SMOTE sederhana sendiri.
+</Callout>
+
+## Cara 3: menggeser ambang
+
+Cara ketiga paling sederhana: model tidak diubah, data tidak diubah. Kita hanya mengganti ambang 0,5 dengan ambang yang lebih rendah. Kamu sudah melihat trade-off-nya di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi#ambang-dan-trade-off-presisirecall). Bedanya, sekarang kita memilih ambang dengan cara yang benar: memakai **data validasi**, berdasarkan **biaya**.
+
+Misalkan tim dompet digital memperkirakan biayanya seperti ini:
+
+| Kesalahan | Akibat | Biaya |
+| --- | --- | --- |
+| FN: penipuan lolos | Rata-rata uang pelanggan yang harus diganti | Rp 500 ribu |
+| FP: transaksi aman ditahan | Petugas menelepon pelanggan, pelanggan kesal | Rp 100 ribu |
+
+Satu penipuan yang lolos 5 kali lebih mahal daripada satu alarm palsu. Coba ambang 0,05 sampai 0,50 di data validasi:
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+BIAYA_FN, BIAYA_FP = 500, 100  # ribu rupiah
+
+def total_biaya(asli, peluang, ambang):
+    tebakan = (peluang >= ambang).astype(int)
+    tn, fp, fn, tp = confusion_matrix(asli, tebakan, labels=[0, 1]).ravel()
+    return int(fn), int(fp), int(BIAYA_FN * fn + BIAYA_FP * fp)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+peluang_val = model.predict_proba(X_val)[:, 1]
+
+daftar_ambang = np.round(np.arange(0.05, 0.55, 0.05), 2)
+daftar_biaya = []
+for ambang in daftar_ambang:
+    fn, fp, biaya = total_biaya(y_val, peluang_val, ambang)
+    daftar_biaya.append(biaya)
+    print(f"ambang {ambang:.2f}: FN={fn:2d} FP={fp:3d} biaya Rp {biaya} ribu")
+
+terbaik = float(daftar_ambang[int(np.argmin(daftar_biaya))])
+print("Ambang terpilih:", terbaik)
+
+# baru sekarang data uji dipakai, sekali saja
+peluang_uji = model.predict_proba(X_uji)[:, 1]
+for ambang in [0.5, terbaik]:
+    fn, fp, biaya = total_biaya(y_uji, peluang_uji, ambang)
+    print(f"Data uji, ambang {ambang:.2f}: FN={fn:2d} FP={fp:2d} biaya Rp {biaya} ribu")
+```
+
+```txt title="Output"
+ambang 0.05: FN= 2 FP= 46 biaya Rp 5600 ribu
+ambang 0.10: FN= 2 FP= 32 biaya Rp 4200 ribu
+ambang 0.15: FN= 2 FP= 21 biaya Rp 3100 ribu
+ambang 0.20: FN= 4 FP= 16 biaya Rp 3600 ribu
+ambang 0.25: FN= 6 FP= 13 biaya Rp 4300 ribu
+ambang 0.30: FN= 9 FP= 10 biaya Rp 5500 ribu
+ambang 0.35: FN=11 FP=  8 biaya Rp 6300 ribu
+ambang 0.40: FN=14 FP=  5 biaya Rp 7500 ribu
+ambang 0.45: FN=16 FP=  4 biaya Rp 8400 ribu
+ambang 0.50: FN=16 FP=  2 biaya Rp 8200 ribu
+Ambang terpilih: 0.15
+Data uji, ambang 0.50: FN=18 FP= 6 biaya Rp 9600 ribu
+Data uji, ambang 0.15: FN= 7 FP=39 biaya Rp 7400 ribu
+```
+
+Di data validasi, biaya terkecil ada di ambang 0,15. Ambang itu lalu dibawa ke data uji: penipuan yang lolos turun dari 18 menjadi 7, alarm palsu naik dari 6 menjadi 39, dan total biayanya turun dari Rp 9,6 juta menjadi Rp 7,4 juta. Model yang sama, hanya dengan satu angka yang berbeda.
+
+Beberapa hal tentang cara ini:
+
+- Ambang adalah **keputusan bisnis**, sehingga bergantung pada tabel biaya. Jika alarm palsu jauh lebih murah, ambang terbaik akan lebih rendah lagi.
+- Ambang dipilih dengan data validasi, sama seperti hiperparameter. Data validasi kita hanya punya 21 penipuan, jadi pilihannya agak kasar; validasi silang di data latih memberi pilihan yang lebih stabil.
+- Menggeser ambang butuh **peluang yang masuk akal**. Regresi logistik memberinya; model lain kadang perlu dikalibrasi dulu.
+
+## Membandingkan semua cara
+
+Sekarang kumpulkan semuanya dalam satu tabel. Semua model adalah regresi logistik yang dilatih di data latih yang sama, dan semua angka dihitung di data uji yang sama, yang tidak pernah diubah.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (accuracy_score, average_precision_score, confusion_matrix,
+                             f1_score, precision_score, recall_score)
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+def oversampling_acak(X, y, random_state=42):
+    rng = np.random.default_rng(random_state)
+    idx_minor, idx_mayor = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    tambahan = rng.choice(idx_minor, size=len(idx_mayor) - len(idx_minor), replace=True)
+    idx = np.concatenate([idx_mayor, idx_minor, tambahan])
+    return X[idx], y[idx]
+
+def undersampling_acak(X, y, random_state=42):
+    rng = np.random.default_rng(random_state)
+    idx_minor, idx_mayor = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    terpilih = rng.choice(idx_mayor, size=len(idx_minor), replace=False)
+    idx = np.concatenate([terpilih, idx_minor])
+    return X[idx], y[idx]
+
+X_over, y_over = oversampling_acak(X_latih, y_latih)
+X_under, y_under = undersampling_acak(X_latih, y_latih)
+
+# (nama, model, data latih, ambang)
+semua_cara = [
+    ("biasa", LogisticRegression(max_iter=1000), X_latih, y_latih, 0.5),
+    ("class_weight", LogisticRegression(max_iter=1000, class_weight="balanced"), X_latih, y_latih, 0.5),
+    ("oversampling", LogisticRegression(max_iter=1000), X_over, y_over, 0.5),
+    ("undersampling", LogisticRegression(max_iter=1000), X_under, y_under, 0.5),
+    ("ambang 0,15", LogisticRegression(max_iter=1000), X_latih, y_latih, 0.15),  # dari data validasi
+]
+
+baris = []
+for nama, model, X_fit, y_fit, ambang in semua_cara:
+    peluang = model.fit(X_fit, y_fit).predict_proba(X_uji)[:, 1]
+    tebakan = (peluang >= ambang).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_uji, tebakan).ravel()
+    baris.append({
+        "cara": nama,
+        "akurasi": accuracy_score(y_uji, tebakan),
+        "presisi": precision_score(y_uji, tebakan),
+        "recall": recall_score(y_uji, tebakan),
+        "F1": f1_score(y_uji, tebakan),
+        "PR-AUC": average_precision_score(y_uji, peluang),
+        "biaya (ribu Rp)": int(500 * fn + 100 * fp),
+    })
+
+print(pd.DataFrame(baris).set_index("cara").round(3))
+```
+
+```txt title="Output"
+               akurasi  presisi  recall     F1  PR-AUC  biaya (ribu Rp)
+cara
+biasa            0.952    0.625   0.357  0.455   0.445             9600
+class_weight     0.852    0.260   0.893  0.403   0.383             8600
+oversampling     0.846    0.253   0.893  0.394   0.380             8900
+undersampling    0.836    0.240   0.893  0.379   0.410             9400
+ambang 0,15      0.908    0.350   0.750  0.477   0.445             7400
+```
+
+Cara membaca tabel ini:
+
+- **Akurasi** justru paling tinggi di model biasa, yang paling mahal biayanya. Kalau kita hanya melihat akurasi, kita akan memilih model yang paling buruk untuk bisnis.
+- **`class_weight`, oversampling, dan undersampling** memberi hasil hampir kembar: recall 0,893, presisi 0,24 sampai 0,26. Ketiganya menggeser model ke titik yang sama beraninya, lewat jalan yang berbeda.
+- **PR-AUC tidak naik** di cara mana pun; tiga cara malah sedikit menurunkannya. Kemampuan model mengurutkan transaksi tidak membaik; yang berubah terutama titik tempat kita memotong urutan itu. Untuk menaikkan PR-AUC, kita butuh fitur yang lebih baik atau model yang lebih kuat, misalnya [ensemble](/docs/machine-learning/ensemble).
+- **Ambang 0,15** memberi biaya terkecil dan F1 terbesar, tanpa melatih ulang model. Ambangnya juga dipilih langsung dari biaya, sedangkan tiga cara lainnya "kebetulan" jatuh di suatu titik.
+
+Dari sini muncul urutan kerja yang masuk akal untuk data tidak seimbang:
+
+<Pipeline steps={[
+  { label: 'Ukur dengan benar', note: 'stratify, recall, presisi, PR-AUC' },
+  { label: 'Baseline dan model biasa' },
+  { label: 'Geser ambang', note: 'pilih dengan biaya di validasi', tool: true },
+  { label: 'class_weight', note: 'jika model perlu belajar ulang', tool: true },
+  { label: 'Resampling', note: 'jika masih perlu', tool: true },
+]} />
+
+Tidak ada cara yang selalu menang. Di data lain, `class_weight` atau resampling bisa mengubah model secara berarti, seperti yang kamu lihat pada decision tree tadi. Yang selalu sama adalah aturannya: bandingkan dengan metrik kelas minoritas, pilih dengan data validasi, laporkan dengan data uji yang tidak disentuh.
+
+## Kesalahan yang sering terjadi
+
+### Oversampling sebelum data dibagi
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.metrics import precision_score, recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+
+def oversampling_acak(X, y, random_state=42):
+    rng = np.random.default_rng(random_state)
+    idx_minor, idx_mayor = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    tambahan = rng.choice(idx_minor, size=len(idx_mayor) - len(idx_minor), replace=True)
+    idx = np.concatenate([idx_mayor, idx_minor, tambahan])
+    return X[idx], y[idx]
+
+# ✗ oversampling dulu, baru dibagi
+X_over, y_over = oversampling_acak(X, y)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X_over, y_over, test_size=0.25,
+                                                  stratify=y_over, random_state=42)
+tebakan = DecisionTreeClassifier(random_state=42).fit(X_latih, y_latih).predict(X_uji)
+print(f"✗ presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f}")
+
+# ✓ bagi dulu, oversampling hanya pada data latih
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_over, y_over = oversampling_acak(X_latih, y_latih)
+tebakan = DecisionTreeClassifier(random_state=42).fit(X_over, y_over).predict(X_uji)
+print(f"✓ presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f}")
+```
+
+```txt title="Output"
+✗ presisi=0.965 recall=1.000
+✓ presisi=0.385 recall=0.357
+```
+
+Hasil pertama terlihat luar biasa. Penyebabnya: setelah oversampling, setiap penipuan punya belasan salinan, dan pembagian acak menaruh sebagian salinan di data latih dan sebagian lagi di data uji. Pohon tanpa batas kedalaman menghafal data latih, lalu "menebak" data uji yang sebenarnya sudah pernah dilihatnya. Ini **kebocoran data** seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data). Aturan yang sama berlaku untuk SMOTE dan undersampling, serta untuk setiap lipatan validasi silang: resampling dilakukan **di dalam** data latih setiap putaran, tidak sebelum data dibagi.
+
+### Mengukur di data uji yang sudah diseimbangkan
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import precision_score, recall_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+def undersampling_acak(X, y, random_state=42):
+    rng = np.random.default_rng(random_state)
+    idx_minor, idx_mayor = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    terpilih = rng.choice(idx_mayor, size=len(idx_minor), replace=False)
+    idx = np.concatenate([terpilih, idx_minor])
+    return X[idx], y[idx]
+
+model = LogisticRegression(max_iter=1000, class_weight="balanced").fit(X_latih, y_latih)
+
+X_uji_seimbang, y_uji_seimbang = undersampling_acak(X_uji, y_uji)  # ✗ data uji ikut diubah
+tebakan = model.predict(X_uji_seimbang)
+print(f"✗ presisi={precision_score(y_uji_seimbang, tebakan):.3f} "
+      f"recall={recall_score(y_uji_seimbang, tebakan):.3f}")
+
+tebakan = model.predict(X_uji)  # ✓ data uji seperti aslinya
+print(f"✓ presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f}")
+```
+
+```txt title="Output"
+✗ presisi=0.893 recall=0.893
+✓ presisi=0.260 recall=0.893
+```
+
+Recall-nya sama, karena ke-28 penipuan tetap ada di kedua data uji. Presisinya melonjak dari 0,260 menjadi 0,893, karena data uji yang diseimbangkan hanya menyisakan 28 transaksi aman, sehingga alarm palsunya ikut menyusut. Di dunia nyata, penipuan tetap sekitar 5% dan alarm palsunya tetap banyak. Data uji harus mencerminkan proporsi yang akan dihadapi model saat dipakai.
+
+### Melaporkan akurasi saja
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, average_precision_score, f1_score, recall_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+for bobot in [None, "balanced"]:
+    model = LogisticRegression(max_iter=1000, class_weight=bobot).fit(X_latih, y_latih)
+    tebakan = model.predict(X_uji)
+    print(f"class_weight={str(bobot):8}")
+    print(f"  ✗ akurasi {accuracy_score(y_uji, tebakan):.3f}")
+    print(f"  ✓ recall {recall_score(y_uji, tebakan):.3f}, F1 {f1_score(y_uji, tebakan):.3f}, "
+          f"PR-AUC {average_precision_score(y_uji, model.predict_proba(X_uji)[:, 1]):.3f}, "
+          f"proporsi positif {y_uji.mean():.3f}")
+```
+
+```txt title="Output"
+class_weight=None
+  ✗ akurasi 0.952
+  ✓ recall 0.357, F1 0.455, PR-AUC 0.445, proporsi positif 0.056
+class_weight=balanced
+  ✗ akurasi 0.852
+  ✓ recall 0.893, F1 0.403, PR-AUC 0.383, proporsi positif 0.056
+```
+
+Dari akurasi saja, model dengan bobot terlihat jauh lebih buruk (0,852 lawan 0,952), padahal ia menangkap 25 dari 28 penipuan, bukan 10. Laporan untuk data tidak seimbang setidaknya memuat recall, presisi atau F1 kelas minoritas, PR-AUC, dan proporsi positif sebagai pembanding PR-AUC.
+
+### Memilih ambang dengan data uji
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                           n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                  stratify=y_sisa, random_state=42)
+
+def biaya(asli, peluang, ambang):
+    tn, fp, fn, tp = confusion_matrix(asli, (peluang >= ambang).astype(int), labels=[0, 1]).ravel()
+    return int(500 * fn + 100 * fp)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+peluang_val = model.predict_proba(X_val)[:, 1]
+peluang_uji = model.predict_proba(X_uji)[:, 1]
+daftar_ambang = np.round(np.arange(0.01, 0.51, 0.01), 2)
+
+ambang_uji = daftar_ambang[np.argmin([biaya(y_uji, peluang_uji, a) for a in daftar_ambang])]  # ✗
+ambang_val = daftar_ambang[np.argmin([biaya(y_val, peluang_val, a) for a in daftar_ambang])]  # ✓
+print(f"✗ dipilih di data uji: ambang {ambang_uji:.2f}, biaya uji Rp {biaya(y_uji, peluang_uji, ambang_uji)} ribu")
+print(f"✓ dipilih di validasi: ambang {ambang_val:.2f}, biaya uji Rp {biaya(y_uji, peluang_uji, ambang_val)} ribu")
+```
+
+```txt title="Output"
+✗ dipilih di data uji: ambang 0.17, biaya uji Rp 7000 ribu
+✓ dipilih di validasi: ambang 0.15, biaya uji Rp 7400 ribu
+```
+
+Ambang yang dipilih di data uji pasti memberi biaya uji terkecil, karena memang dicari di sana. Angka itu terlalu optimis: saat model dipakai untuk transaksi baru, ambang tersebut tidak lagi "tahu jawabannya". Biaya dari ambang yang dipilih di data validasi lebih besar, tetapi itulah perkiraan yang jujur. Memilih dengan data validasi, lalu melapor dengan data uji, berlaku untuk ambang sama seperti untuk K di kNN atau `max_depth` di decision tree.
+
+## Rangkuman
+
+- **Data tidak seimbang**: satu kelas (**kelas mayoritas**) jauh lebih banyak daripada kelas lain (**kelas minoritas**), padahal kelas minoritas biasanya yang ingin ditemukan.
+- Model biasa cenderung "malas" karena loss adalah **rata-rata** dan sebagian besar sukunya berasal dari kelas mayoritas. Akurasi tinggi, recall kelas minoritas rendah, meskipun peluang yang diberikan model sering sudah membedakan kedua kelas.
+- Ukur dengan **recall, presisi, dan F1 kelas minoritas**, serta **PR-AUC** (`average_precision_score`, `scoring="average_precision"`). Baseline PR-AUC adalah **proporsi kelas positif**, bukan 0,5.
+- **ROC-AUC** bisa tampak bagus pada data sangat tidak seimbang, karena FPR dibagi banyaknya kelas negatif yang besar. PR-AUC memakai presisi, sehingga setiap alarm palsu terasa.
+- Selalu bagi data dengan `stratify=y` dan pakai `StratifiedKFold` untuk validasi silang.
+- **Bobot kelas**: `class_weight="balanced"` memberi kelas k bobot n / (K × nₖ), sehingga total bobot setiap kelas sama. Bisa juga dict sendiri yang diperlakukan sebagai hiperparameter.
+- **Oversampling acak** menyalin baris minoritas; **undersampling acak** membuang baris mayoritas; **SMOTE** membuat titik baru A + λ × (B − A) di antara dua titik minoritas yang bertetangga (pustaka `imbalanced-learn`).
+- Resampling hanya untuk **data latih**. Data validasi dan data uji tetap memakai proporsi aslinya.
+- **Menggeser ambang** memakai **tabel biaya** FN dan FP, dipilih dengan data validasi, lalu dilaporkan sekali di data uji.
+- Bobot kelas, resampling, dan ambang sama-sama **menggeser titik keputusan**; mereka jarang menaikkan PR-AUC. Untuk itu dibutuhkan fitur atau model yang lebih baik.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: metrik kelas minoritas, PR-AUC, `stratify`, `StratifiedKFold`, `class_weight`, oversampling dan undersampling dengan NumPy atau pandas, SMOTE yang ditulis sendiri, dan ambang berbasis biaya. Jangan memakai `imbalanced-learn`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Seberapa tidak seimbang?">
+  Sebuah pabrik mencatat 40 mesin; `1` berarti mesin rusak dalam seminggu. Tampilkan banyaknya setiap kelas, proporsi mesin rusak, akurasi baseline yang selalu menebak "tidak rusak", dan PR-AUC yang diharapkan dari model acak (3 angka di belakang koma).
+
+  ```python
+  rusak = [0] * 36 + [1] * 4
+  ```
+
+  ```txt title="Output"
+  Banyak per kelas: [36, 4]
+  Proporsi rusak  : 0.1
+  Akurasi baseline: 0.9
+  PR-AUC acak     : 0.1
+  ```
+
+  <Pembahasan>
+    Baseline "selalu tidak rusak" benar untuk semua mesin yang tidak rusak, jadi akurasinya sama dengan proporsi kelas mayoritas. PR-AUC model acak sama dengan proporsi kelas positif.
+
+    ```python run="python"
+    import numpy as np
+
+    rusak = np.array([0] * 36 + [1] * 4)
+
+    proporsi = rusak.mean()
+    print("Banyak per kelas:", np.bincount(rusak).tolist())
+    print("Proporsi rusak  :", round(float(proporsi), 3))
+    print("Akurasi baseline:", round(float((rusak == 0).mean()), 3))
+    print("PR-AUC acak     :", round(float(proporsi), 3))
+    ```
+
+    ```txt title="Output"
+    Banyak per kelas: [36, 4]
+    Proporsi rusak  : 0.1
+    Akurasi baseline: 0.9
+    PR-AUC acak     : 0.1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Bobot kelas dengan tangan">
+  Data latih berisi 270 mahasiswa yang lulus (`0`) dan 30 yang drop out (`1`). Hitung bobot `class_weight="balanced"` untuk kedua kelas dengan rumus n / (K × nₖ), lalu cocokkan dengan `compute_class_weight`. Berapa kali lipat bobot mahasiswa DO dibanding mahasiswa yang lulus?
+
+  ```txt title="Output"
+  Manual : [0.556, 5.0]
+  sklearn: [0.556, 5.0]
+  Perbandingan: 9.0
+  ```
+
+  <Pembahasan>
+    n = 300 dan K = 2. Bobot kelas 0 = 300 / (2 × 270) ≈ 0,556, bobot kelas 1 = 300 / (2 × 30) = 5. Perbandingannya 9, sama dengan 270 / 30: satu mahasiswa DO dihitung seberat 9 mahasiswa yang lulus.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.utils.class_weight import compute_class_weight
+
+    y = np.array([0] * 270 + [1] * 30)
+
+    banyak = np.bincount(y)
+    manual = len(y) / (2 * banyak)
+    sk = compute_class_weight("balanced", classes=np.array([0, 1]), y=y)
+    print("Manual :", manual.round(3).tolist())
+    print("sklearn:", sk.round(3).tolist())
+    print("Perbandingan:", round(float(manual[1] / manual[0]), 2))
+    ```
+
+    ```txt title="Output"
+    Manual : [0.556, 5.0]
+    sklearn: [0.556, 5.0]
+    Perbandingan: 9.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Titik SMOTE">
+  Dua pasien penyakit langka punya fitur (umur, kadar gula darah): A = (40, 180) dan B = (50, 220). Buat titik sintetis SMOTE dari A ke arah B untuk λ = 0,1, 0,4, dan 0,75.
+
+  ```txt title="Output"
+  λ = 0.1: [41.0, 184.0]
+  λ = 0.4: [44.0, 196.0]
+  λ = 0.75: [47.5, 210.0]
+  ```
+
+  <Pembahasan>
+    Pakai rumus A + λ × (B − A). B − A = (10, 40), jadi setiap kenaikan λ sebesar 0,1 menambah umur 1 tahun dan kadar gula 4.
+
+    ```python run="python"
+    import numpy as np
+
+    A = np.array([40.0, 180.0])
+    B = np.array([50.0, 220.0])
+
+    for lam in [0.1, 0.4, 0.75]:
+        print(f"λ = {lam}:", (A + lam * (B - A)).round(2).tolist())
+    ```
+
+    ```txt title="Output"
+    λ = 0.1: [41.0, 184.0]
+    λ = 0.4: [44.0, 196.0]
+    λ = 0.75: [47.5, 210.0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Oversampling dengan pandas">
+  DataFrame berikut berisi 10 mesin dengan suhu dan getaran; hanya 2 yang rusak. Lakukan oversampling acak dengan `df.sample(..., replace=True, random_state=42)` pada baris rusak sampai jumlahnya sama dengan baris tidak rusak. Tampilkan banyak per kelas sesudahnya dan berapa baris rusak yang **berbeda**.
+
+  ```python
+  df = pd.DataFrame({
+      "suhu":    [61, 58, 64, 60, 59, 63, 62, 57, 79, 83],
+      "getaran": [0.2, 0.3, 0.2, 0.4, 0.3, 0.2, 0.3, 0.2, 0.9, 1.1],
+      "rusak":   [0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+  })
+  ```
+
+  ```txt title="Output"
+  rusak
+  0    8
+  1    8
+  Name: count, dtype: int64
+  Baris rusak yang berbeda: 2
+  ```
+
+  <Pembahasan>
+    Pisahkan baris rusak dan tidak rusak. Ambil 8 baris dari kelompok rusak dengan pengembalian, lalu gabungkan dengan `pd.concat`. Ke-8 baris itu hanya salinan dari 2 baris asli, itulah yang membuat oversampling acak mudah dihafal model.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "suhu":    [61, 58, 64, 60, 59, 63, 62, 57, 79, 83],
+        "getaran": [0.2, 0.3, 0.2, 0.4, 0.3, 0.2, 0.3, 0.2, 0.9, 1.1],
+        "rusak":   [0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+    })
+
+    mayor = df[df["rusak"] == 0]
+    minor = df[df["rusak"] == 1]
+    minor_banyak = minor.sample(n=len(mayor), replace=True, random_state=42)
+    df_seimbang = pd.concat([mayor, minor_banyak])
+
+    print(df_seimbang["rusak"].value_counts().sort_index())
+    print("Baris rusak yang berbeda:", minor_banyak.index.nunique())
+    ```
+
+    ```txt title="Output"
+    rusak
+    0    8
+    1    8
+    Name: count, dtype: int64
+    Baris rusak yang berbeda: 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Membaca ROC-AUC dan PR-AUC">
+  Tiga model deteksi penipuan dilaporkan sebagai berikut. Urutkan dari yang paling mengesankan (paling jauh di atas acak) menurut PR-AUC, dan jelaskan kenapa ROC-AUC model C tidak cukup untuk menilainya.
+
+  | Model | Proporsi penipuan di data uji | ROC-AUC | PR-AUC |
+  | --- | --- | --- | --- |
+  | A | 0,30 | 0,80 | 0,55 |
+  | B | 0,02 | 0,90 | 0,30 |
+  | C | 0,01 | 0,97 | 0,04 |
+
+  <Pembahasan>
+    Bandingkan setiap PR-AUC dengan baseline-nya, yaitu proporsi penipuan.
+
+    | Model | PR-AUC / proporsi positif | Artinya |
+    | --- | --- | --- |
+    | B | 0,30 / 0,02 = 15 kali | Paling jauh di atas acak |
+    | A | 0,55 / 0,30 ≈ 1,8 kali | Angkanya terbesar, tetapi datanya juga paling mudah |
+    | C | 0,04 / 0,01 = 4 kali | Sedikit di atas acak |
+
+    ROC-AUC 0,97 model C terdengar hampir sempurna. Namun dengan 99% transaksi aman, model bisa menandai ratusan transaksi aman sementara FPR tetap kecil. PR-AUC 0,04 menunjukkan bahwa di kebanyakan ambang, hanya sekitar 4 dari 100 transaksi yang ditandai yang benar-benar penipuan.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Ambang termurah">
+  Sebuah model memberi peluang drop out untuk 12 mahasiswa di data validasi. Satu mahasiswa DO yang terlewat dianggap berbiaya 10 (kesempatan pendampingan hilang), dan satu pendampingan yang ternyata tidak perlu berbiaya 1. Coba ambang 0,1, 0,2, …, 0,9, tampilkan biaya setiap ambang, lalu ambang dengan biaya terkecil (jika ada yang sama, ambil yang terkecil).
+
+  ```python
+  asli    = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0])
+  peluang = np.array([0.05, 0.12, 0.35, 0.22, 0.08, 0.41, 0.72, 0.15, 0.30, 0.02, 0.18, 0.55])
+  ```
+
+  ```txt title="Output"
+  ambang 0.1: FN=0 FP=6 biaya=6
+  ambang 0.2: FN=1 FP=4 biaya=14
+  ambang 0.3: FN=1 FP=3 biaya=13
+  ambang 0.4: FN=2 FP=2 biaya=22
+  ambang 0.5: FN=2 FP=1 biaya=21
+  ambang 0.6: FN=2 FP=0 biaya=20
+  ambang 0.7: FN=2 FP=0 biaya=20
+  ambang 0.8: FN=3 FP=0 biaya=30
+  ambang 0.9: FN=3 FP=0 biaya=30
+  Ambang termurah: 0.1
+  ```
+
+  <Pembahasan>
+    Untuk setiap ambang, ubah peluang menjadi kelas, hitung FN dan FP dengan boolean mask, lalu biaya = 10 × FN + FP. Karena mahasiswa DO yang terlewat jauh lebih mahal, ambang terendah menang meskipun 6 pendampingan sia-sia.
+
+    ```python run="python"
+    import numpy as np
+
+    asli    = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0])
+    peluang = np.array([0.05, 0.12, 0.35, 0.22, 0.08, 0.41, 0.72, 0.15, 0.30, 0.02, 0.18, 0.55])
+
+    daftar_ambang = np.round(np.arange(0.1, 1.0, 0.1), 1)
+    daftar_biaya = []
+    for ambang in daftar_ambang:
+        tebakan = peluang >= ambang
+        fn = int(((asli == 1) & ~tebakan).sum())
+        fp = int(((asli == 0) & tebakan).sum())
+        biaya = 10 * fn + fp
+        daftar_biaya.append(biaya)
+        print(f"ambang {ambang}: FN={fn} FP={fp} biaya={biaya}")
+
+    print("Ambang termurah:", float(daftar_ambang[int(np.argmin(daftar_biaya))]))
+    ```
+
+    ```txt title="Output"
+    ambang 0.1: FN=0 FP=6 biaya=6
+    ambang 0.2: FN=1 FP=4 biaya=14
+    ambang 0.3: FN=1 FP=3 biaya=13
+    ambang 0.4: FN=2 FP=2 biaya=22
+    ambang 0.5: FN=2 FP=1 biaya=21
+    ambang 0.6: FN=2 FP=0 biaya=20
+    ambang 0.7: FN=2 FP=0 biaya=20
+    ambang 0.8: FN=3 FP=0 biaya=30
+    ambang 0.9: FN=3 FP=0 biaya=30
+    Ambang termurah: 0.1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Lipatan tanpa penipuan">
+  Program berikut mengukur recall dengan validasi silang 5 lipatan. Labelnya tersusun berurutan (semua penipuan di akhir), dan hasilnya aneh. Perbaiki pembaginya agar setiap lipatan berisi penipuan, lalu laporkan PR-AUC alih-alih recall.
+
+  ```python run="python"
+  import numpy as np
+  from sklearn.datasets import make_classification
+  from sklearn.linear_model import LogisticRegression
+  from sklearn.model_selection import KFold, cross_val_score
+
+  X, y = make_classification(n_samples=600, n_features=5, n_informative=2, n_redundant=0,
+                             n_clusters_per_class=1, weights=[0.95, 0.05], random_state=7)
+  urutan = np.argsort(y, kind="stable")  # data tersimpan terurut menurut label
+  X, y = X[urutan], y[urutan]
+
+  cv = KFold(n_splits=5)
+  print("Penipuan per lipatan:", [int(y[idx].sum()) for _, idx in cv.split(X, y)])
+  skor = cross_val_score(LogisticRegression(max_iter=1000), X, y, cv=cv, scoring="recall")
+  print("Recall:", skor.round(3).tolist())
+  ```
+
+  ```txt title="Output"
+  Penipuan per lipatan: [0, 0, 0, 0, 32]
+  Recall: [0.0, 0.0, 0.0, 0.0, nan]
+  ```
+
+  ```txt title="Output yang diharapkan"
+  Penipuan per lipatan: [6, 6, 6, 7, 7]
+  PR-AUC: [0.976, 0.845, 0.915, 0.933, 1.0]
+  ```
+
+  <Petunjuk>
+    Pembagi mana yang menjaga proporsi kelas di setiap lipatan? Jangan lupa `shuffle=True` dan `random_state`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `KFold` tanpa `shuffle` memotong data berurutan, sehingga semua penipuan jatuh di lipatan terakhir. Di empat lipatan pertama, data validasinya tidak berisi penipuan, sehingga recall-nya 0 dibagi 0 dan ditulis 0. Di lipatan terakhir, data latihnya tidak berisi penipuan sama sekali; regresi logistik gagal dilatih dengan satu kelas, dan `cross_val_score` menulis skornya `nan` disertai peringatan. `StratifiedKFold` dengan `shuffle=True` membagi penipuan serata mungkin, dan `scoring="average_precision"` menilai urutan skor, bukan satu ambang.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+
+    X, y = make_classification(n_samples=600, n_features=5, n_informative=2, n_redundant=0,
+                               n_clusters_per_class=1, weights=[0.95, 0.05], random_state=7)
+    urutan = np.argsort(y, kind="stable")
+    X, y = X[urutan], y[urutan]
+
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    print("Penipuan per lipatan:", [int(y[idx].sum()) for _, idx in cv.split(X, y)])
+    skor = cross_val_score(LogisticRegression(max_iter=1000), X, y, cv=cv, scoring="average_precision")
+    print("PR-AUC:", skor.round(3).tolist())
+    ```
+
+    ```txt title="Output"
+    Penipuan per lipatan: [6, 6, 6, 7, 7]
+    PR-AUC: [0.976, 0.845, 0.915, 0.933, 1.0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Laporan yang terlalu indah">
+  Program berikut melaporkan presisi dan recall kNN (K = 1) untuk data penipuan. Angkanya terlalu bagus. Sebutkan **dua** hal yang membuat laporan ini tidak jujur (keduanya berasal dari langkah resampling), lalu perbaiki programnya.
+
+  ```python run="python"
+  import numpy as np
+  from sklearn.datasets import make_classification
+  from sklearn.metrics import precision_score, recall_score
+  from sklearn.model_selection import train_test_split
+  from sklearn.neighbors import KNeighborsClassifier
+
+  X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                             n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+
+  def oversampling_acak(X, y, random_state=42):
+      rng = np.random.default_rng(random_state)
+      idx_minor, idx_mayor = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+      tambahan = rng.choice(idx_minor, size=len(idx_mayor) - len(idx_minor), replace=True)
+      idx = np.concatenate([idx_mayor, idx_minor, tambahan])
+      return X[idx], y[idx]
+
+  X_over, y_over = oversampling_acak(X, y)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(X_over, y_over, test_size=0.25,
+                                                    stratify=y_over, random_state=42)
+  model = KNeighborsClassifier(n_neighbors=1).fit(X_latih, y_latih)
+  tebakan = model.predict(X_uji)
+  print(f"presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f}")
+  print("Proporsi penipuan di data uji:", round(float(y_uji.mean()), 3))
+  ```
+
+  ```txt title="Output"
+  presisi=0.963 recall=1.000
+  Proporsi penipuan di data uji: 0.499
+  ```
+
+  ```txt title="Output yang diharapkan"
+  presisi=0.481 recall=0.464
+  Proporsi penipuan di data uji: 0.056
+  ```
+
+  <Petunjuk>
+    Berapa proporsi penipuan di data uji program ini, dan berapa seharusnya? Lalu tanyakan: apakah ada transaksi yang muncul di data latih **dan** data uji sekaligus?
+  </Petunjuk>
+
+  <Pembahasan>
+    1. Oversampling dilakukan sebelum pembagian, sehingga salinan penipuan yang sama ada di data latih dan data uji. kNN dengan K = 1 tinggal mencari salinan kembarnya.
+    2. Akibatnya juga, data uji berisi 50% penipuan, bukan sekitar 5%. Presisi di data seperti itu jauh lebih tinggi daripada di dunia nyata.
+
+    Perbaikannya satu langkah: bagi data asli dulu dengan `stratify=y`, lalu oversampling hanya pada data latih.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import make_classification
+    from sklearn.metrics import precision_score, recall_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+
+    X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                               n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+
+    def oversampling_acak(X, y, random_state=42):
+        rng = np.random.default_rng(random_state)
+        idx_minor, idx_mayor = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+        tambahan = rng.choice(idx_minor, size=len(idx_mayor) - len(idx_minor), replace=True)
+        idx = np.concatenate([idx_mayor, idx_minor, tambahan])
+        return X[idx], y[idx]
+
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25,
+                                                      stratify=y, random_state=42)
+    X_over, y_over = oversampling_acak(X_latih, y_latih)
+    model = KNeighborsClassifier(n_neighbors=1).fit(X_over, y_over)
+    tebakan = model.predict(X_uji)
+    print(f"presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f}")
+    print("Proporsi penipuan di data uji:", round(float(y_uji.mean()), 3))
+    ```
+
+    ```txt title="Output"
+    presisi=0.481 recall=0.464
+    Proporsi penipuan di data uji: 0.056
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Bobot kelas sebagai hiperparameter">
+  Dengan data penipuan dan pembagian latih/validasi/uji di materi ini, latih regresi logistik dengan `class_weight={0: 1, 1: w}` untuk w = 1, 2, 5, 10, 17, dan 30. Untuk setiap w, tampilkan recall, presisi, dan biaya (FN Rp 500 ribu, FP Rp 100 ribu) di **data validasi**. Pilih w dengan biaya validasi terkecil, lalu tampilkan biayanya di data uji.
+
+  ```txt title="Output"
+  w= 1: recall=0.238 presisi=0.714 biaya validasi Rp 8200 ribu
+  w= 2: recall=0.476 presisi=0.556 biaya validasi Rp 6300 ribu
+  w= 5: recall=0.905 presisi=0.452 biaya validasi Rp 3300 ribu
+  w=10: recall=0.905 presisi=0.365 biaya validasi Rp 4300 ribu
+  w=17: recall=0.905 presisi=0.302 biaya validasi Rp 5400 ribu
+  w=30: recall=0.952 presisi=0.267 biaya validasi Rp 6000 ribu
+  w terpilih: 5
+  Biaya di data uji: Rp 6900 ribu
+  ```
+
+  <Pembahasan>
+    Bobot kelas bekerja seperti kenop: makin besar w, makin berani model menandai penipuan. Nilai w dipilih dengan biaya di data validasi, persis seperti memilih ambang, lalu data uji dipakai sekali di akhir.
+
+    Hasilnya menarik: w = 5 (Rp 6,9 juta di data uji) lebih murah daripada `"balanced"` yang setara w ≈ 17 (Rp 8,6 juta) dan juga daripada ambang 0,15 (Rp 7,4 juta). Bobot yang dihitung dari jumlah data belum tentu bobot yang paling cocok dengan biaya bisnis.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import confusion_matrix
+    from sklearn.model_selection import train_test_split
+
+    X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                               n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+    X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+    X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                      stratify=y_sisa, random_state=42)
+
+    def nilai(asli, tebakan):
+        tn, fp, fn, tp = confusion_matrix(asli, tebakan, labels=[0, 1]).ravel()
+        return tp / (tp + fn), tp / max(tp + fp, 1), int(500 * fn + 100 * fp)
+
+    daftar_w = [1, 2, 5, 10, 17, 30]
+    biaya_val = []
+    for w in daftar_w:
+        model = LogisticRegression(max_iter=1000, class_weight={0: 1, 1: w}).fit(X_latih, y_latih)
+        recall, presisi, biaya = nilai(y_val, model.predict(X_val))
+        biaya_val.append(biaya)
+        print(f"w={w:2d}: recall={recall:.3f} presisi={presisi:.3f} biaya validasi Rp {biaya} ribu")
+
+    w_terbaik = daftar_w[int(np.argmin(biaya_val))]
+    model = LogisticRegression(max_iter=1000, class_weight={0: 1, 1: w_terbaik}).fit(X_latih, y_latih)
+    print("w terpilih:", w_terbaik)
+    print(f"Biaya di data uji: Rp {nilai(y_uji, model.predict(X_uji))[2]} ribu")
+    ```
+
+    ```txt title="Output"
+    w= 1: recall=0.238 presisi=0.714 biaya validasi Rp 8200 ribu
+    w= 2: recall=0.476 presisi=0.556 biaya validasi Rp 6300 ribu
+    w= 5: recall=0.905 presisi=0.452 biaya validasi Rp 3300 ribu
+    w=10: recall=0.905 presisi=0.365 biaya validasi Rp 4300 ribu
+    w=17: recall=0.905 presisi=0.302 biaya validasi Rp 5400 ribu
+    w=30: recall=0.952 presisi=0.267 biaya validasi Rp 6000 ribu
+    w terpilih: 5
+    Biaya di data uji: Rp 6900 ribu
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="SMOTE buatan sendiri">
+  Tulis fungsi `smote_sederhana(X, y, k=5, random_state=42)` yang menambah titik sintetis kelas `1` sampai jumlahnya sama dengan kelas `0`. Untuk setiap titik baru: pilih satu titik minoritas secara acak, pilih satu dari k tetangga minoritas terdekatnya secara acak, lalu interpolasi dengan λ acak. Pakai `NearestNeighbors` dari `sklearn.neighbors`. Terapkan pada data latih materi ini, latih regresi logistik, lalu tampilkan presisi, recall, F1, dan PR-AUC di data uji. Angka di bawah berasal dari Pembahasan; karena bergantung pada urutan pengambilan acak, hasilmu boleh sedikit berbeda.
+
+  ```txt title="Output"
+  Sesudah SMOTE: [1063, 1063]
+  presisi=0.269 recall=0.893 F1=0.413 PR-AUC=0.375
+  ```
+
+  <Petunjuk>
+    `NearestNeighbors(n_neighbors=k + 1).fit(X_minor).kneighbors(X_minor)` memberi indeks tetangga setiap titik minoritas. Tetangga pertama adalah titik itu sendiri (jaraknya 0), jadi buang kolom pertama.
+  </Petunjuk>
+
+  <Pembahasan>
+    Tetangga dicari hanya di antara titik minoritas, karena titik baru harus tetap berada di "wilayah" penipuan. Semua pilihan acak dibuat sekaligus dengan satu `rng`, lalu rumus A + λ × (B − A) dihitung untuk semua titik baru dengan broadcasting.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import average_precision_score, f1_score, precision_score, recall_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import NearestNeighbors
+
+    X, y = make_classification(n_samples=2000, n_features=5, n_informative=2, n_redundant=0,
+                               n_clusters_per_class=1, weights=[0.95, 0.05], random_state=42)
+    X_sisa, X_uji, y_sisa, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+    X_latih, X_val, y_latih, y_val = train_test_split(X_sisa, y_sisa, test_size=0.25,
+                                                      stratify=y_sisa, random_state=42)
+
+    def smote_sederhana(X, y, k=5, random_state=42):
+        rng = np.random.default_rng(random_state)
+        X_minor = X[y == 1]
+        n_baru = int((y == 0).sum() - (y == 1).sum())
+
+        _, tetangga = NearestNeighbors(n_neighbors=k + 1).fit(X_minor).kneighbors(X_minor)
+        tetangga = tetangga[:, 1:]                      # buang diri sendiri
+
+        idx_a = rng.integers(0, len(X_minor), size=n_baru)
+        kolom = rng.integers(0, k, size=n_baru)
+        idx_b = tetangga[idx_a, kolom]
+        lam = rng.random(size=(n_baru, 1))
+
+        X_baru = X_minor[idx_a] + lam * (X_minor[idx_b] - X_minor[idx_a])
+        return np.vstack([X, X_baru]), np.concatenate([y, np.ones(n_baru, dtype=int)])
+
+    X_smote, y_smote = smote_sederhana(X_latih, y_latih)
+    print("Sesudah SMOTE:", np.bincount(y_smote).tolist())
+
+    model = LogisticRegression(max_iter=1000).fit(X_smote, y_smote)
+    tebakan = model.predict(X_uji)
+    peluang = model.predict_proba(X_uji)[:, 1]
+    print(f"presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y_uji, tebakan):.3f} "
+          f"F1={f1_score(y_uji, tebakan):.3f} PR-AUC={average_precision_score(y_uji, peluang):.3f}")
+    ```
+
+    ```txt title="Output"
+    Sesudah SMOTE: [1063, 1063]
+    presisi=0.269 recall=0.893 F1=0.413 PR-AUC=0.375
+    ```
+
+    Hasilnya sangat mirip dengan oversampling acak dan `class_weight` di tabel perbandingan. Untuk regresi logistik dengan batas keputusan berupa garis, titik di antara dua penipuan tidak banyak mengubah letak garis dibanding salinan penipuan itu sendiri. SMOTE biasanya lebih terasa manfaatnya pada model yang mudah menghafal, seperti kNN atau pohon yang dalam.
+  </Pembahasan>
+</Soal>

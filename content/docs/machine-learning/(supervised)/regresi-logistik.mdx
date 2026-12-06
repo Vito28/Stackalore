@@ -1,0 +1,1251 @@
+---
+title: Regresi Logistik
+description: Menebak kategori lewat peluang, yaitu fungsi sigmoid, ambang, batas keputusan, log loss, membaca koefisien, dan LogisticRegression di scikit-learn.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.1.11 Logistic regression"
+    url: https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
+  - ref: sklearn-docs
+    judul: "sklearn.linear_model.LogisticRegression"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html
+  - ref: sklearn-docs
+    judul: "sklearn.metrics.log_loss"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.log_loss.html
+  - ref: google-mlcc
+    judul: "Logistic regression: Calculating a probability with the sigmoid function"
+    url: https://developers.google.com/machine-learning/crash-course/logistic-regression/sigmoid-function
+  - ref: google-mlcc
+    judul: "Logistic regression: Loss and regularization"
+    url: https://developers.google.com/machine-learning/crash-course/logistic-regression/loss-regularization
+  - ref: islp
+    judul: "Chapter 4.3, Logistic Regression"
+    url: https://www.statlearning.com/
+---
+
+## Dari menebak angka ke menebak kategori
+
+Tiga materi terakhir membahas **regresi**: menebak angka seperti harga rumah atau nilai ujian. Di [Regresi Linear](/docs/machine-learning/regresi-linear) modelnya berupa garis `w × x + b`, di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien) kita mencari `w` dan `b` dengan menuruni lembah loss, dan di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi) kita mengukur seberapa jauh tebakannya meleset.
+
+Banyak pertanyaan sehari-hari jawabannya bukan angka, melainkan **kategori**:
+
+| Pertanyaan | Kategori |
+| --- | --- |
+| Apakah mahasiswa ini akan lulus? | lulus / tidak lulus |
+| Apakah pinjaman koperasi ini akan macet? | macet / lancar |
+| Apakah tumor ini ganas? | ganas / jinak |
+
+Tugas seperti ini disebut **klasifikasi** (_classification_), seperti yang kamu kenal di [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning). Jika kategorinya hanya dua, kita tulis sebagai `1` (kejadian yang kita cari: lulus, macet, ganas) dan `0` (sebaliknya). Kelas `1` disebut **kelas positif** (_positive class_) dan kelas `0` **kelas negatif** (_negative class_). "Positif" di sini tidak berarti baik; ia hanya berarti "kelas yang sedang kita cari".
+
+Bagaimana jika kita memakai regresi linear biasa pada label `0` dan `1`? Berikut data 12 mahasiswa: berapa jam belajar per minggu, dan apakah ia lulus.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+
+jam = np.array([1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8, 9]).reshape(-1, 1)
+lulus = np.array([0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1])
+
+model = LinearRegression().fit(jam, lulus)
+print(np.round(model.predict([[0], [5], [12]]), 2))
+```
+
+```txt title="Output"
+[-0.28  0.54  1.69]
+```
+
+Garis lurus tidak punya batas. Mahasiswa yang tidak belajar sama sekali mendapat tebakan `-0.28`, dan yang belajar 12 jam mendapat `1.69`. Apa artinya "lulus sebanyak 1,69"? Tidak ada. Yang sebenarnya kita inginkan adalah angka antara 0 dan 1 yang bisa dibaca sebagai **peluang** (_probability_): "mahasiswa ini 85% kemungkinan lulus".
+
+**Regresi logistik** (_logistic regression_) memperbaiki hal itu dengan satu langkah tambahan: hasil garis lurus dimasukkan ke sebuah fungsi yang "menjepit" angka apa pun ke rentang 0 sampai 1. Walaupun namanya "regresi", model ini dipakai untuk **klasifikasi**.
+
+## Fungsi sigmoid
+
+Fungsi penjepit itu bernama **sigmoid** (_sigmoid function_):
+
+```txt
+sigmoid(z) = 1 / (1 + e^(−z))
+```
+
+Huruf `e` adalah sebuah konstanta matematika, kira-kira `2.718`, seperti `π` yang kira-kira `3.14`. `e^(−z)` berarti `e` dipangkatkan `−z`. Di NumPy, `np.exp(a)` menghitung `e^a`.
+
+```python run="python"
+import numpy as np
+
+print(round(float(np.e), 3))
+print(np.round(np.exp([0, 1, 2, -1, -2]), 3))
+```
+
+```txt title="Output"
+2.718
+[1.    2.718 7.389 0.368 0.135]
+```
+
+`e` pangkat 0 adalah 1, pangkat positif menghasilkan angka besar, dan pangkat negatif menghasilkan angka kecil yang tidak pernah mencapai 0. Sifat terakhir inilah yang membuat sigmoid bekerja. Mari kita hitung sigmoid langkah demi langkah untuk tiga nilai `z`:
+
+| `z` | `e^(−z)` | `1 + e^(−z)` | `1 / (1 + e^(−z))` |
+| --- | --- | --- | --- |
+| `-2` | `e^2 = 7.389` | `8.389` | `0.119` |
+| `0` | `e^0 = 1` | `2` | `0.5` |
+| `2` | `e^(−2) = 0.135` | `1.135` | `0.881` |
+
+Sekarang kita tulis sebagai fungsi dan coba untuk banyak nilai `z` sekaligus:
+
+```python run="python"
+import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+z = np.array([-6, -4, -2, -1, 0, 1, 2, 4, 6])
+print(np.round(sigmoid(z), 3))
+```
+
+```txt title="Output"
+[0.002 0.018 0.119 0.269 0.5   0.731 0.881 0.982 0.998]
+```
+
+| `z` | `-6` | `-4` | `-2` | `-1` | `0` | `1` | `2` | `4` | `6` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `sigmoid(z)` | 0,002 | 0,018 | 0,119 | 0,269 | **0,5** | 0,731 | 0,881 | 0,982 | 0,998 |
+
+Dari tabel ini terlihat empat sifat sigmoid:
+
+- Hasilnya **selalu di antara 0 dan 1**, berapa pun `z`-nya. Untuk `z` yang sangat besar, `e^(−z)` hampir 0, sehingga hasilnya hampir `1 / 1 = 1`. Untuk `z` yang sangat negatif, penyebutnya sangat besar, sehingga hasilnya hampir 0.
+- `z = 0` menghasilkan tepat **0,5**, titik tengahnya.
+- Makin besar `z`, makin besar hasilnya. Urutannya tidak pernah terbalik.
+- Perubahannya cepat di sekitar 0 (dari `-2` ke `2` naik dari 0,119 ke 0,881), lalu melambat di kedua ujung. Jika digambar, bentuknya seperti huruf S yang direbahkan.
+
+## Dari skor ke peluang
+
+Regresi logistik menggabungkan dua hal yang sudah kamu kenal. Pertama, hitung **skor** `z` dengan garis lurus seperti di regresi linear. Kedua, ubah skor itu menjadi peluang dengan sigmoid.
+
+```txt
+z       = w × x + b                 (skor, bisa berapa saja)
+peluang = sigmoid(z)                (selalu antara 0 dan 1)
+```
+
+<Pipeline steps={[
+  { label: 'Fitur x', note: 'jam belajar' },
+  { label: 'w × x + b', note: 'skor z', tool: true },
+  { label: 'sigmoid', tool: true },
+  { label: 'Peluang', note: 'antara 0 dan 1' },
+]} />
+
+Misalkan kita (untuk sementara) memilih sendiri `w = 1` dan `b = -5` untuk data jam belajar. Berapa peluang lulus mahasiswa yang belajar 2, 5, dan 8 jam?
+
+```python run="python"
+import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+w, b = 1.0, -5.0
+jam = np.array([2, 5, 8])
+
+z = w * jam + b
+print(z)
+print(np.round(sigmoid(z), 3))
+```
+
+```txt title="Output"
+[-3.  0.  3.]
+[0.047 0.5   0.953]
+```
+
+Mahasiswa yang belajar 2 jam mendapat skor `-3`, sehingga peluang lulusnya hanya 4,7%. Yang belajar 5 jam tepat di tengah, 50%. Yang belajar 8 jam punya peluang 95,3%. Karena `w` positif, makin banyak jam belajar, makin tinggi peluangnya, tetapi tidak pernah melewati 1.
+
+Untuk banyak fitur, skornya dihitung dengan hasil kali titik seperti di regresi linear berganda: `z = X @ w + b`. Satu bobot untuk setiap fitur, lalu satu bias.
+
+## Ambang: dari peluang ke kelas
+
+Peluang 0,953 belum berupa keputusan. Kita masih harus memilih: lulus atau tidak? Caranya dengan sebuah **ambang** (_threshold_): jika peluangnya sama dengan atau di atas ambang, tebak kelas 1; jika di bawah, tebak kelas 0. Ambang yang paling umum adalah 0,5, artinya "pilih kelas yang peluangnya lebih besar".
+
+```python run="python"
+import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+jam = np.array([2, 3, 4, 6, 8])
+peluang = sigmoid(1.0 * jam - 5.0)
+print(np.round(peluang, 3))
+
+for ambang in [0.5, 0.25, 0.75]:
+    kelas = (peluang >= ambang).astype(int)
+    print(ambang, kelas.tolist())
+```
+
+```txt title="Output"
+[0.047 0.119 0.269 0.731 0.953]
+0.5 [0, 0, 0, 1, 1]
+0.25 [0, 0, 1, 1, 1]
+0.75 [0, 0, 0, 0, 1]
+```
+
+Model dan peluangnya sama persis, tetapi keputusannya berubah mengikuti ambang:
+
+| Ambang | Yang ditebak lulus | Kapan masuk akal |
+| --- | --- | --- |
+| 0,5 | 6 dan 8 jam | Bawaan; kedua jenis kesalahan dianggap sama buruknya |
+| 0,25 (lebih rendah) | 4, 6, dan 8 jam | Melewatkan kelas 1 lebih mahal. Contoh: lebih baik memeriksa ulang banyak tumor daripada melewatkan satu yang ganas |
+| 0,75 (lebih tinggi) | Hanya 8 jam | Menebak kelas 1 secara keliru lebih mahal. Contoh: hanya memberi beasiswa jika sangat yakin |
+
+Karena sigmoid bernilai 0,5 tepat saat `z = 0`, ambang 0,5 sama dengan aturan "tebak 1 jika `z` positif". Cara memilih ambang secara sistematis, dan apa yang dikorbankan saat ambang digeser, dibahas di materi evaluasi klasifikasi.
+
+## Melatih dengan scikit-learn
+
+Angka `w = 1` dan `b = -5` tadi kita pilih sendiri. Sekarang biarkan model mencarinya dari data 12 mahasiswa. Pola pemakaiannya sama dengan model lain: buat, `fit`, `predict`.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+
+jam = np.array([1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8, 9]).reshape(-1, 1)
+lulus = np.array([0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1])
+
+model = LogisticRegression()
+model.fit(jam, lulus)
+
+print(np.round(model.coef_, 3), np.round(model.intercept_, 3))
+
+baru = np.array([[0], [5], [12]])
+print(model.predict(baru).tolist())
+print(model.classes_.tolist())
+print(np.round(model.predict_proba(baru), 3))
+```
+
+```txt title="Output"
+[[1.054]] [-4.93]
+[0, 1, 1]
+[0, 1]
+[[0.993 0.007]
+ [0.416 0.584]
+ [0.    1.   ]]
+```
+
+Model menemukan `w ≈ 1.054` dan `b ≈ -4.93`, mirip dengan tebakan kita. Ada tiga cara membaca hasilnya:
+
+| Atribut / method | Isi | Di contoh ini |
+| --- | --- | --- |
+| `coef_`, `intercept_` | Bobot (satu baris per model, satu kolom per fitur) dan bias | `[[1.054]]`, `[-4.93]` |
+| `predict(X)` | Kelas tebakan, memakai ambang 0,5 | `[0, 1, 1]` |
+| `predict_proba(X)` | Peluang **setiap kelas**, satu kolom per kelas, urut seperti `classes_` | Kolom ke-0: peluang kelas `0`; kolom ke-1: peluang kelas `1` |
+
+Setiap baris `predict_proba` berjumlah 1, karena peluang lulus dan peluang tidak lulus saling melengkapi. Mahasiswa yang belajar 5 jam punya peluang lulus 0,584, jadi ditebak lulus. Yang belajar 12 jam tertulis `1.`, padahal sigmoid tidak pernah tepat 1; angkanya 0,9999… yang dibulatkan.
+
+Biasanya yang kita butuhkan hanya kolom kelas positif, `model.predict_proba(X)[:, 1]`. Kita bisa memastikan bahwa kolom itu memang hasil sigmoid dari `w × x + b`:
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+
+jam = np.array([1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8, 9]).reshape(-1, 1)
+lulus = np.array([0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1])
+model = LogisticRegression().fit(jam, lulus)
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+w = model.coef_[0, 0]
+b = model.intercept_[0]
+baru = np.array([3, 5, 7])
+
+print(np.round(sigmoid(w * baru + b), 3))
+print(np.round(model.predict_proba(baru.reshape(-1, 1))[:, 1], 3))
+```
+
+```txt title="Output"
+[0.146 0.584 0.92 ]
+[0.146 0.584 0.92 ]
+```
+
+Sama persis. Tidak ada keajaiban di dalam `LogisticRegression`: setelah dilatih, ia hanyalah sebuah bobot, sebuah bias, dan fungsi sigmoid.
+
+## Batas keputusan
+
+Dengan ambang 0,5, model menebak lulus tepat saat `z` positif. Titik tempat `z = 0` memisahkan dua daerah: di satu sisi semua ditebak 0, di sisi lain semua ditebak 1. Pemisah ini disebut **batas keputusan** (_decision boundary_).
+
+Untuk satu fitur, batasnya adalah satu titik. Selesaikan `w × x + b = 0`:
+
+```txt
+w × x + b = 0
+x = −b / w = −(−4.93) / 1.054 ≈ 4.68 jam
+```
+
+Mahasiswa yang belajar lebih dari 4,68 jam ditebak lulus, dan yang kurang dari itu ditebak tidak lulus.
+
+### Dua fitur: sebuah garis
+
+Sekarang setiap mahasiswa punya dua fitur: jam belajar per minggu dan persentase kehadiran. Skornya menjadi `z = w1 × jam + w2 × kehadiran + b`, dan batasnya adalah semua pasangan (jam, kehadiran) yang membuat `z = 0`. Jika jam ditaruh di sumbu mendatar dan kehadiran di sumbu tegak, pasangan-pasangan itu membentuk **garis lurus**.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2, 5, 6, 3, 8, 4, 7],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85, 60, 90, 70, 70, 85, 55],
+    "lulus": [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+})
+X = df[["jam_belajar", "kehadiran"]]
+y = df["lulus"]
+
+model = LogisticRegression().fit(X, y)
+w1, w2 = model.coef_[0]
+b = model.intercept_[0]
+print(round(w1, 3), round(w2, 3), round(b, 3))
+
+# Garis batas: w1 × jam + w2 × kehadiran + b = 0
+for jam in [2, 4, 6, 8]:
+    kehadiran_batas = -(w1 * jam + b) / w2
+    print(f"jam {jam}: kehadiran batas {kehadiran_batas:.1f}%")
+```
+
+```txt title="Output"
+1.162 0.209 -20.306
+jam 2: kehadiran batas 85.9%
+jam 4: kehadiran batas 74.8%
+jam 6: kehadiran batas 63.7%
+jam 8: kehadiran batas 52.6%
+```
+
+Garis batasnya didapat dengan memindahkan semua suku lain ke ruas kanan:
+
+```txt
+w1 × jam + w2 × kehadiran + b = 0
+kehadiran = −(w1 × jam + b) / w2
+```
+
+| Jam belajar | Kehadiran minimal agar ditebak lulus |
+| --- | --- |
+| 2 | 85,9% |
+| 4 | 74,8% |
+| 6 | 63,7% |
+| 8 | 52,6% |
+
+Makin banyak jam belajar, makin rendah kehadiran yang dibutuhkan. Model telah menemukan "tukar-menukar" antara kedua fitur: setiap tambahan 2 jam belajar menurunkan kehadiran minimal sekitar 11 poin. Mahasiswa di atas garis ditebak lulus, yang di bawahnya tidak lulus. Mari kita periksa dua mahasiswa baru yang sama-sama belajar 6 jam:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2, 5, 6, 3, 8, 4, 7],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85, 60, 90, 70, 70, 85, 55],
+    "lulus": [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+})
+model = LogisticRegression().fit(df[["jam_belajar", "kehadiran"]], df["lulus"])
+
+baru = pd.DataFrame({"jam_belajar": [6, 6], "kehadiran": [70, 60]})
+print(np.round(model.predict_proba(baru)[:, 1], 3))
+print(model.predict(baru).tolist())
+```
+
+```txt title="Output"
+[0.789 0.316]
+[1, 0]
+```
+
+Kehadiran 70% berada di atas batas 63,7%, sehingga peluangnya di atas 0,5. Kehadiran 60% berada di bawahnya. Makin jauh sebuah titik dari garis, makin yakin modelnya (peluang makin dekat ke 0 atau 1).
+
+Karena `z` adalah kombinasi linear dari fitur, batas keputusan regresi logistik selalu **lurus**: titik untuk satu fitur, garis untuk dua fitur, dan bidang datar untuk tiga fitur. Jika kedua kelas di datamu dipisahkan oleh batas yang melengkung, regresi logistik tidak bisa mengikutinya. Model lain di modul ini, seperti kNN dan decision tree, bisa membuat batas yang berbelok.
+
+## Membaca koefisien
+
+Bobot di regresi logistik dibaca hampir seperti di regresi linear:
+
+- **Tanda** bobot menunjukkan arah. Bobot positif berarti fitur itu menaikkan peluang kelas 1; bobot negatif menurunkannya. Kedua bobot di model kelulusan positif: jam belajar dan kehadiran sama-sama menaikkan peluang lulus.
+- **Besarnya** tidak bisa langsung diartikan sebagai "peluang naik sekian", karena sigmoid tidak lurus. Menambah 1 jam pada mahasiswa yang peluangnya 0,5 mengubah peluangnya jauh lebih banyak daripada pada mahasiswa yang peluangnya sudah 0,99.
+
+Yang konstan bukan perubahan peluangnya, tetapi perubahan **odds**. Odds adalah perbandingan peluang terjadi dengan peluang tidak terjadi: `odds = p / (1 − p)`. Peluang 0,8 sama dengan odds `0.8 / 0.2 = 4`, atau "4 banding 1". Skor `z` di regresi logistik sebenarnya adalah logaritma dari odds, sehingga setiap kenaikan fitur sebesar 1 satuan **mengalikan** odds dengan `e^w`.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2, 5, 6, 3, 8, 4, 7],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85, 60, 90, 70, 70, 85, 55],
+    "lulus": [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+})
+model = LogisticRegression().fit(df[["jam_belajar", "kehadiran"]], df["lulus"])
+
+print(np.round(np.exp(model.coef_), 3))
+
+# Dua mahasiswa yang hanya berbeda 1 jam belajar
+dua = pd.DataFrame({"jam_belajar": [4, 5], "kehadiran": [80, 80]})
+p = model.predict_proba(dua)[:, 1]
+odds = p / (1 - p)
+print(np.round(p, 3), np.round(odds, 2))
+print(round(odds[1] / odds[0], 3))
+```
+
+```txt title="Output"
+[[3.198 1.233]]
+[0.748 0.905] [2.97 9.49]
+3.198
+```
+
+`np.exp(model.coef_)` memberi pengali odds untuk setiap fitur. Satu jam belajar tambahan mengalikan odds lulus sekitar 3,2 kali (dari 2,97 menjadi 9,49), dan satu persen kehadiran tambahan mengalikannya 1,23 kali. Pengali di atas 1 menaikkan peluang, di bawah 1 menurunkan, dan tepat 1 (bobot 0) berarti fitur itu tidak berpengaruh.
+
+<Callout type="warning" title="Bandingkan besar bobot hanya pada fitur yang skalanya sama">
+  Bobot jam belajar (1,162) jauh lebih besar dari bobot kehadiran (0,209), tetapi itu karena 1 jam adalah perubahan besar, sedangkan 1% kehadiran perubahan kecil. Untuk membandingkan fitur mana yang paling berpengaruh, standardisasi fiturnya dulu, lalu bandingkan bobotnya.
+</Callout>
+
+## Log loss: mengukur kualitas peluang
+
+Bagaimana model menemukan `w = 1.054` dan `b = -4.93`? Sama seperti regresi linear: dengan mencari bobot yang membuat sebuah **loss** sekecil mungkin. Tetapi loss-nya bukan MSE.
+
+Bayangkan tiga model menebak empat mahasiswa. Dua yang pertama lulus (`1`), dua yang terakhir tidak (`0`). Angka di tabel adalah peluang lulus yang diberikan model.
+
+| Mahasiswa | Label | Model A | Model B | Model C |
+| --- | --- | --- | --- | --- |
+| 1 | `1` | 0,9 | 0,6 | 0,99 |
+| 2 | `1` | 0,8 | 0,55 | 0,99 |
+| 3 | `0` | 0,2 | 0,45 | 0,01 |
+| 4 | `0` | 0,1 | 0,4 | 0,99 |
+
+Model A dan B sama-sama benar semua dengan ambang 0,5, tetapi A lebih yakin. Model C sangat yakin di semua mahasiswa, dan salah besar di mahasiswa ke-4: ia memberi peluang lulus 0,99 kepada mahasiswa yang tidak lulus. Kita butuh angka yang menghargai A, sedikit menghukum keraguan B, dan menghukum keras keyakinan C yang keliru.
+
+Angka itu adalah **log loss**, yang juga disebut _cross-entropy_. Untuk setiap data, lihat peluang yang diberikan model kepada **jawaban yang benar**, lalu hitung minus logaritmanya:
+
+```txt
+loss satu data = −log(p)        jika label sebenarnya 1   (p = peluang kelas 1)
+               = −log(1 − p)    jika label sebenarnya 0
+log loss       = rata-rata loss semua data
+```
+
+`log` di sini adalah logaritma natural, kebalikan dari `e^x`: `np.log(np.exp(2))` adalah `2`. Di NumPy ditulis `np.log`. Mari lihat seberapa besar hukumannya:
+
+```python run="python"
+import numpy as np
+
+for p_benar in [0.99, 0.9, 0.6, 0.5, 0.1, 0.01]:
+    print(f"peluang untuk jawaban benar {p_benar:<4}: -log = {-np.log(p_benar):.3f}")
+```
+
+```txt title="Output"
+peluang untuk jawaban benar 0.99: -log = 0.010
+peluang untuk jawaban benar 0.9 : -log = 0.105
+peluang untuk jawaban benar 0.6 : -log = 0.511
+peluang untuk jawaban benar 0.5 : -log = 0.693
+peluang untuk jawaban benar 0.1 : -log = 2.303
+peluang untuk jawaban benar 0.01: -log = 4.605
+```
+
+Jika model yakin dan benar (0,99), hukumannya hampir 0. Jika ragu (0,5), hukumannya 0,693. Jika model yakin tetapi salah, yaitu hanya memberi 0,01 kepada jawaban yang benar, hukumannya melonjak ke 4,605. Makin yakin dan makin salah, hukumannya makin besar tanpa batas.
+
+Sekarang hitung log loss ketiga model, dengan tangan dan dengan `log_loss` dari scikit-learn:
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import log_loss
+
+y_asli = np.array([1, 1, 0, 0])
+model_a = np.array([0.9, 0.8, 0.2, 0.1])
+model_b = np.array([0.6, 0.55, 0.45, 0.4])
+model_c = np.array([0.99, 0.99, 0.01, 0.99])
+
+for nama, p in [("A", model_a), ("B", model_b), ("C", model_c)]:
+    # peluang yang diberikan untuk jawaban yang benar
+    p_benar = np.where(y_asli == 1, p, 1 - p)
+    manual = np.mean(-np.log(p_benar))
+    print(nama, np.round(-np.log(p_benar), 3), round(manual, 3), round(log_loss(y_asli, p), 3))
+```
+
+```txt title="Output"
+A [0.105 0.223 0.223 0.105] 0.164 0.164
+B [0.511 0.598 0.598 0.511] 0.554 0.554
+C [0.01  0.01  0.01  4.605] 1.159 1.159
+```
+
+Model A paling baik (0,164). Model C mendapat log loss paling buruk (1,159), walaupun tiga dari empat tebakannya hampir sempurna: satu kesalahan yang sangat yakin sudah cukup merusak nilainya. `log_loss(y_asli, p)` menerima label dan peluang kelas 1 (atau seluruh hasil `predict_proba`), dan hasilnya sama dengan hitungan manual. Untuk log loss, makin kecil makin baik.
+
+<Callout type="info" title="Kenapa tidak memakai MSE?">
+  Dengan MSE, hukuman terbesar hanya `(1 − 0)² = 1`: memberi 0,01 kepada jawaban yang benar dihukum 0,98, tidak jauh dari memberi 0,1 (0,81), sedangkan log loss membedakannya dengan tegas (4,605 dan 2,303). Selain itu, sigmoid yang digabung dengan MSE membuat lembah loss bergelombang dan landai di ujung-ujungnya, sehingga lebih sulit dituruni.
+</Callout>
+
+`LogisticRegression` mencari `w` dan `b` yang membuat log loss di data latih sekecil mungkin. Tidak ada rumus langsung untuk jawabannya, jadi scikit-learn memakai algoritma optimasi bernama `lbfgs` (bawaan). Idenya sama dengan [penurunan gradien](/docs/machine-learning/penurunan-gradien): memakai gradien untuk menentukan arah langkah, hanya dengan cara memilih besar langkah yang lebih cerdik. Karena itu, model ini juga bisa gagal **konvergen** jika fiturnya tidak diskalakan (lihat [kesalahan di bawah](#tidak-menskalakan-fitur)).
+
+## Data yang lebih besar: kanker payudara
+
+Dataset kanker payudara bawaan scikit-learn berisi 569 pasien. Setiap pasien punya 30 fitur yang diukur dari gambar sel jaringan (jari-jari, tekstur, kehalusan, dan lainnya). Labelnya adalah apakah tumornya ganas (_malignant_) atau jinak (_benign_).
+
+Fiturnya berskala sangat berbeda, jadi kita pakai `Pipeline` berisi `StandardScaler` dan `LogisticRegression`, seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data), lalu membandingkannya dengan baseline `DummyClassifier` dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning).
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.dummy import DummyClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X, y = data.data, data.target
+print(X.shape, data.target_names.tolist(), np.bincount(y).tolist())
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LogisticRegression(max_iter=1000)),
+])
+model.fit(X_latih, y_latih)
+baseline = DummyClassifier(strategy="most_frequent").fit(X_latih, y_latih)
+
+print("Akurasi baseline:", round(baseline.score(X_uji, y_uji), 3))
+print("Akurasi model   :", round(model.score(X_uji, y_uji), 3))
+
+print(np.round(model.predict_proba(X_uji[:5]), 3))
+print(model.predict(X_uji[:5]).tolist(), y_uji[:5].tolist())
+```
+
+```txt title="Output"
+(569, 30) ['malignant', 'benign'] [212, 357]
+Akurasi baseline: 0.629
+Akurasi model   : 0.986
+[[0.031 0.969]
+ [1.    0.   ]
+ [0.441 0.559]
+ [0.061 0.939]
+ [0.825 0.175]]
+[1, 0, 1, 1, 0] [1, 0, 1, 1, 0]
+```
+
+Baseline yang selalu menebak kelas terbanyak mendapat 0,629, dan regresi logistik 0,986: dari 143 pasien uji, hanya 2 yang salah tebak. Model sederhana dengan batas lurus ternyata sangat cocok untuk data ini.
+
+Perhatikan `target_names`: kelas `0` adalah `malignant` (ganas) dan kelas `1` adalah `benign` (jinak). Jadi kolom ke-1 `predict_proba` di sini adalah peluang **jinak**, bukan peluang ganas. Pasien ketiga punya peluang jinak 0,559, hanya sedikit di atas ambang. Pasien seperti inilah yang paling layak diperiksa ulang oleh dokter, dan informasi itu hanya terlihat dari peluangnya, bukan dari `predict`.
+
+`max_iter=1000` menaikkan batas iterasi dari bawaannya, 100. Dengan fitur yang sudah distandardisasi, 100 iterasi sebenarnya sudah cukup, tetapi batas yang longgar membuat kita tidak perlu khawatir.
+
+## Lebih dari dua kelas
+
+Regresi logistik juga bisa menebak lebih dari dua kelas. Dataset bunga iris punya tiga jenis: _setosa_, _versicolor_, dan _virginica_. Kodenya tidak berubah sama sekali.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_iris
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+iris = load_iris()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    iris.data, iris.target, test_size=0.25, stratify=iris.target, random_state=42
+)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+print(iris.target_names.tolist(), model.classes_.tolist())
+print("Akurasi:", round(model.score(X_uji, y_uji), 3))
+print(model.coef_.shape)
+
+peluang = model.predict_proba(X_uji[:4])
+print(np.round(peluang, 3))
+print(np.round(peluang.sum(axis=1), 3))
+print(peluang.argmax(axis=1).tolist(), model.predict(X_uji[:4]).tolist())
+```
+
+```txt title="Output"
+['setosa', 'versicolor', 'virginica'] [0, 1, 2]
+Akurasi: 0.947
+(3, 4)
+[[0.987 0.013 0.   ]
+ [0.006 0.662 0.333]
+ [0.027 0.919 0.054]
+ [0.022 0.933 0.045]]
+[1. 1. 1. 1.]
+[0, 1, 1, 1] [0, 1, 1, 1]
+```
+
+Yang berubah:
+
+- `predict_proba` kini punya **tiga kolom**, satu peluang untuk setiap kelas, dan setiap barisnya tetap berjumlah 1.
+- `coef_` berbentuk `(3, 4)`: satu baris bobot untuk setiap kelas, satu kolom untuk setiap fitur. Model menghitung tiga skor `z`, satu per kelas, lalu mengubahnya menjadi tiga peluang dengan **softmax**, versi sigmoid untuk banyak kelas.
+- `predict` memilih kelas dengan peluang **terbesar** (`argmax`), bukan memakai ambang 0,5. Bunga kedua ditebak _versicolor_ dengan peluang 0,662, walaupun _virginica_ masih punya 0,333.
+
+Masalah dengan dua kelas disebut **klasifikasi biner** (_binary classification_), dan dengan lebih dari dua kelas **klasifikasi multikelas** (_multiclass classification_).
+
+## Regularisasi: parameter `C`
+
+Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi), Ridge dan Lasso mencegah overfitting dengan menghukum bobot yang besar. `LogisticRegression` melakukan hal yang sama **secara bawaan**: loss yang diperkecil adalah log loss ditambah hukuman untuk bobot besar.
+
+Kekuatan hukuman itu diatur oleh parameter `C`, bawaannya `1.0`. Hati-hati, arahnya terbalik dari `alpha` di Ridge: `C` adalah **kebalikan** kekuatan regularisasi.
+
+| `C` | Regularisasi | Bobot | Risiko |
+| --- | --- | --- | --- |
+| Kecil (`0.01`) | Kuat | Ditekan mendekati 0 | Underfitting |
+| Besar (`100`) | Lemah | Bebas membesar | Overfitting |
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+for C in [0.01, 1, 100]:
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("model", LogisticRegression(C=C, max_iter=1000)),
+    ]).fit(X_latih, y_latih)
+    total_bobot = np.abs(model.named_steps["model"].coef_).sum()
+    latih = model.score(X_latih, y_latih)
+    uji = model.score(X_uji, y_uji)
+    print(f"C = {C:<5} total |bobot| = {total_bobot:6.2f}  latih = {latih:.3f}  uji = {uji:.3f}")
+```
+
+```txt title="Output"
+C = 0.01  total |bobot| =   3.95  latih = 0.958  uji = 0.937
+C = 1     total |bobot| =  16.79  latih = 0.988  uji = 0.986
+C = 100   total |bobot| = 114.15  latih = 0.998  uji = 0.944
+```
+
+Polanya sama dengan Ridge. `C = 0.01` menekan bobot terlalu kuat, sehingga model terlalu sederhana dan akurasinya turun di kedua data. `C = 100` membiarkan bobot membesar hampir tujuh kali lipat; akurasi latihnya hampir sempurna, tetapi akurasi ujinya turun, tanda overfitting. Di data ini, nilai bawaan `C = 1` kebetulan yang terbaik. Cara memilih `C` secara jujur, tanpa mengintip data uji, dibahas di materi validasi silang.
+
+## Kesalahan yang sering terjadi
+
+### Memakai `predict` saat butuh peluang
+
+Koperasi ingin mengurutkan calon peminjam dari yang paling berisiko, atau dosen wali ingin tahu mahasiswa mana yang paling perlu dibantu. `predict` hanya memberi `0` atau `1`, sehingga dua orang dengan peluang 0,55 dan 0,99 terlihat sama.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2, 5, 6, 3, 8, 4, 7],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85, 60, 90, 70, 70, 85, 55],
+    "lulus": [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+})
+model = LogisticRegression().fit(df[["jam_belajar", "kehadiran"]], df["lulus"])
+
+baru = pd.DataFrame({
+    "nama": ["budi", "dina", "eko"],
+    "jam_belajar": [5, 8, 3],
+    "kehadiran": [70, 90, 95],
+})
+X_baru = baru[["jam_belajar", "kehadiran"]]
+
+print(model.predict(X_baru).tolist())  # ✗ semua 1, tidak tahu siapa yang rawan
+
+baru["peluang_lulus"] = np.round(model.predict_proba(X_baru)[:, 1], 3)  # ✓
+print(baru.sort_values("peluang_lulus")[["nama", "peluang_lulus"]])
+```
+
+```txt title="Output"
+[1, 1, 1]
+   nama  peluang_lulus
+0  budi          0.539
+2   eko          0.955
+1  dina          1.000
+```
+
+Ketiganya ditebak lulus, tetapi peluang budi hanya sedikit di atas 0,5, sedangkan dina hampir pasti. Pakai `predict_proba` setiap kali kamu perlu mengurutkan, memakai ambang selain 0,5, atau melaporkan seberapa yakin model.
+
+### Tidak menskalakan fitur
+
+```python run="python" check="skip"
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+model = LogisticRegression().fit(X_latih, y_latih)  # ✗ fitur mentah, skalanya jauh berbeda
+# ConvergenceWarning: lbfgs failed to converge (status=1):
+# STOP: TOTAL NO. of ITERATIONS REACHED LIMIT.
+print(round(model.score(X_uji, y_uji), 3))
+```
+
+Program ini tetap berjalan dan mencetak akurasi, tetapi scikit-learn memberi **ConvergenceWarning**: algoritmanya kehabisan 100 iterasi sebelum sampai di dasar lembah loss. Salah satu fitur kanker payudara bernilai ribuan, sedangkan yang lain di bawah 1, sehingga langkah yang aman untuk satu fitur terlalu kecil untuk fitur lain, persis seperti di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien#fitur-perlu-diskalakan). Bobot yang dihasilkan belum selesai dicari, dan bisa berbeda di komputer atau versi pustaka lain.
+
+Perbaikan utamanya adalah menskalakan fitur di dalam Pipeline. `max_iter` yang lebih besar boleh ditambahkan, tetapi tanpa scaling ia hanya memperlambat pelatihan.
+
+```python
+model = Pipeline([
+    ("skala", StandardScaler()),                          # ✓ semua fitur sebanding
+    ("model", LogisticRegression(max_iter=1000)),
+])
+```
+
+### Salah memilih kolom `predict_proba`
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LogisticRegression(max_iter=1000)),
+]).fit(X_latih, y_latih)
+
+peluang = model.predict_proba(X_uji[:3])
+print(np.round(peluang[:, 1], 3))  # ✗ dikira peluang ganas, padahal kelas 1 = benign
+
+kolom_ganas = data.target_names.tolist().index("malignant")
+print(kolom_ganas, model.classes_.tolist())
+print(np.round(peluang[:, kolom_ganas], 3))  # ✓ kolom milik kelas malignant
+```
+
+```txt title="Output"
+[0.969 0.    0.559]
+0 [0, 1]
+[0.031 1.    0.441]
+```
+
+Pasien kedua hampir pasti ganas, tetapi versi `✗` memberinya "peluang ganas" 0. Kolom `predict_proba` selalu mengikuti urutan `classes_`, dan kelas positif menurut pertanyaanmu belum tentu kelas `1` di dataset. Periksa `classes_` (dan `target_names` jika ada) sebelum mengambil kolom. Kolom ke-0 adalah peluang kelas pertama di `classes_`, bukan "peluang kelas positif".
+
+### Menganggap peluang 0,9 berarti pasti
+
+Peluang 0,9 berarti "dari banyak kasus seperti ini, sekitar 9 dari 10 masuk kelas itu". Jadi sekitar 1 dari 10 tetap meleset. Kita bisa memeriksanya pada data uji yang cukup besar: kelompokkan tebakan menurut keyakinannya, lalu hitung berapa yang benar.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=4, n_informative=2,
+                           flip_y=0.05, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.5, random_state=42)
+model = LogisticRegression().fit(X_latih, y_latih)
+
+# Keyakinan = peluang kelas yang dipilih model
+yakin = model.predict_proba(X_uji).max(axis=1)
+benar = model.predict(X_uji) == y_uji
+
+for bawah, atas in [(0.5, 0.7), (0.7, 0.9), (0.9, 1.01)]:
+    kelompok = (yakin >= bawah) & (yakin < atas)
+    print(f"keyakinan {bawah}-{min(atas, 1.0)}: {kelompok.sum()} data, "
+          f"rata-rata keyakinan {yakin[kelompok].mean():.3f}, "
+          f"benar {benar[kelompok].mean():.3f}, salah {(~benar[kelompok]).sum()}")
+```
+
+```txt title="Output"
+keyakinan 0.5-0.7: 147 data, rata-rata keyakinan 0.596, benar 0.571, salah 63
+keyakinan 0.7-0.9: 248 data, rata-rata keyakinan 0.818, benar 0.843, salah 39
+keyakinan 0.9-1.0: 605 data, rata-rata keyakinan 0.967, benar 0.955, salah 27
+```
+
+Bahkan di kelompok paling yakin (rata-rata 0,967), 27 tebakan tetap salah. Di sini rata-rata keyakinan dan proporsi benar di setiap kelompok cukup dekat. Model yang peluangnya cocok dengan kenyataan seperti ini disebut **terkalibrasi** (_calibrated_). Regresi logistik biasanya cukup terkalibrasi, tetapi tidak semua model begitu, dan regularisasi yang terlalu kuat atau data yang berubah bisa merusaknya. Peluang adalah perkiraan, bukan janji.
+
+## Rangkuman
+
+- **Klasifikasi** menebak kategori. Regresi linear biasa tidak cocok, karena tebakannya bisa di bawah 0 atau di atas 1.
+- **Regresi logistik** menghitung skor `z = w × x + b` (atau `X @ w + b`), lalu mengubahnya menjadi **peluang** dengan **sigmoid** `1 / (1 + e^(−z))`. Hasilnya selalu antara 0 dan 1, dan `z = 0` menghasilkan 0,5.
+- **Ambang** mengubah peluang menjadi kelas. Bawaannya 0,5 (sama dengan `z` positif); menggeser ambang mengubah keputusan tanpa melatih ulang model.
+- **Batas keputusan** adalah tempat `z = 0`: titik `x = −b / w` untuk satu fitur, garis lurus untuk dua fitur. Batas regresi logistik selalu lurus.
+- Di scikit-learn: `LogisticRegression()`, `fit`, `predict` (kelas), `predict_proba` (peluang setiap kelas, urut seperti `classes_`), `coef_`, dan `intercept_`.
+- Tanda bobot menunjukkan arah pengaruh fitur. `np.exp(coef_)` adalah pengali **odds** untuk setiap kenaikan 1 satuan fitur.
+- Model dilatih dengan memperkecil **log loss**, yang menghukum keras peluang yang yakin tetapi salah. Hitung dengan `log_loss`; makin kecil makin baik.
+- Skalakan fitur dengan `StandardScaler` di dalam Pipeline agar pelatihan konvergen tanpa `ConvergenceWarning`.
+- Untuk lebih dari dua kelas, `predict_proba` memberi satu peluang per kelas yang jumlahnya 1, dan `predict` memilih yang terbesar.
+- `C` adalah kebalikan kekuatan regularisasi: kecil berarti bobot ditekan kuat, besar berarti bebas.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: sigmoid, ambang, batas keputusan, `LogisticRegression`, `predict_proba`, koefisien dan odds, log loss, Pipeline, dan baseline.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Menghitung sigmoid">
+  Tulis fungsi `sigmoid(z)`, lalu hitung nilainya untuk `z = -3, -0.5, 0, 0.5, 3, 10` (3 angka di belakang koma). Cetak juga `sigmoid(-3) + sigmoid(3)`.
+
+  ```txt title="Output"
+  [0.047 0.378 0.5   0.622 0.953 1.   ]
+  1.0
+  ```
+
+  <Petunjuk>
+    `np.exp` bekerja pada seluruh array sekaligus.
+  </Petunjuk>
+
+  <Pembahasan>
+    Rumusnya langsung `1 / (1 + np.exp(-z))`. Nilai untuk `z = 10` adalah 0,99995…, yang dibulatkan menjadi `1.`; sigmoid tidak pernah benar-benar mencapai 1. Jumlah `sigmoid(-z) + sigmoid(z)` selalu 1: kurva sigmoid simetris terhadap titik tengahnya, 0,5.
+
+    ```python run="python"
+    import numpy as np
+
+    def sigmoid(z):
+        return 1 / (1 + np.exp(-z))
+
+    z = np.array([-3, -0.5, 0, 0.5, 3, 10])
+    print(np.round(sigmoid(z), 3))
+    print(round(sigmoid(-3) + sigmoid(3), 3))
+    ```
+
+    ```txt title="Output"
+    [0.047 0.378 0.5   0.622 0.953 1.   ]
+    1.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Peluang dari koefisien">
+  Model kelancaran pinjaman sebuah koperasi punya satu fitur, gaji (juta rupiah per bulan), dengan `w = 0.6` dan `b = -3`. Kelas `1` berarti lancar. Untuk gaji 3, 6, dan 9 juta, hitung skor `z`, peluang lancar, dan kelasnya dengan ambang 0,5.
+
+  ```txt title="Output"
+  gaji 3: z = -1.2, peluang = 0.231, kelas = 0
+  gaji 6: z = 0.6, peluang = 0.646, kelas = 1
+  gaji 9: z = 2.4, peluang = 0.917, kelas = 1
+  ```
+
+  <Pembahasan>
+    Hitung `z = w × gaji + b`, masukkan ke sigmoid, lalu bandingkan dengan 0,5. Karena ambangnya 0,5, kelasnya juga bisa dibaca langsung dari tanda `z`.
+
+    ```python run="python"
+    import numpy as np
+
+    def sigmoid(z):
+        return 1 / (1 + np.exp(-z))
+
+    w, b = 0.6, -3
+    for gaji in [3, 6, 9]:
+        z = w * gaji + b
+        peluang = sigmoid(z)
+        kelas = int(peluang >= 0.5)
+        print(f"gaji {gaji}: z = {z:.1f}, peluang = {peluang:.3f}, kelas = {kelas}")
+    ```
+
+    ```txt title="Output"
+    gaji 3: z = -1.2, peluang = 0.231, kelas = 0
+    gaji 6: z = 0.6, peluang = 0.646, kelas = 1
+    gaji 9: z = 2.4, peluang = 0.917, kelas = 1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Log loss dengan tangan">
+  Tiga mahasiswa berlabel `[1, 0, 1]` diberi peluang lulus `[0.8, 0.3, 0.6]` oleh model. Hitung loss setiap mahasiswa dengan `-log`, rata-ratanya, lalu cocokkan dengan `log_loss` dari scikit-learn.
+
+  ```txt title="Output"
+  [0.223 0.357 0.511]
+  0.364
+  0.364
+  ```
+
+  <Pembahasan>
+    Mahasiswa kedua berlabel 0, jadi peluang untuk jawaban yang benar adalah `1 - 0.3 = 0.7`. Dua mahasiswa lain berlabel 1, jadi peluangnya dipakai apa adanya. Mahasiswa ketiga paling dihukum karena model paling ragu tentangnya (0,6).
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.metrics import log_loss
+
+    y_asli = np.array([1, 0, 1])
+    peluang = np.array([0.8, 0.3, 0.6])
+
+    p_benar = np.where(y_asli == 1, peluang, 1 - peluang)
+    loss = -np.log(p_benar)
+    print(np.round(loss, 3))
+    print(round(loss.mean(), 3))
+    print(round(log_loss(y_asli, peluang), 3))
+    ```
+
+    ```txt title="Output"
+    [0.223 0.357 0.511]
+    0.364
+    0.364
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Menggeser ambang">
+  Model memberi peluang macet untuk 10 pinjaman, dan kita sudah tahu mana yang benar-benar macet. Untuk ambang 0,5, 0,3, dan 0,7, cetak berapa pinjaman yang ditandai macet dan berapa pinjaman macet yang tertangkap.
+
+  ```python
+  peluang_macet = np.array([0.05, 0.62, 0.35, 0.12, 0.81, 0.28, 0.44, 0.09, 0.73, 0.31])
+  macet = np.array([0, 1, 1, 0, 1, 0, 0, 0, 1, 1])
+  ```
+
+  ```txt title="Output"
+  ambang 0.5: ditandai 3, tertangkap 3 dari 5
+  ambang 0.3: ditandai 6, tertangkap 5 dari 5
+  ambang 0.7: ditandai 2, tertangkap 2 dari 5
+  ```
+
+  <Pembahasan>
+    Pinjaman ditandai jika `peluang_macet >= ambang`. Yang tertangkap adalah yang ditandai **dan** memang macet. Ambang 0,3 menangkap semua pinjaman macet, dengan harga menandai satu pinjaman lancar (peluang 0,44). Ambang 0,7 hanya menandai yang sangat yakin, dan melewatkan tiga pinjaman macet.
+
+    ```python run="python"
+    import numpy as np
+
+    peluang_macet = np.array([0.05, 0.62, 0.35, 0.12, 0.81, 0.28, 0.44, 0.09, 0.73, 0.31])
+    macet = np.array([0, 1, 1, 0, 1, 0, 0, 0, 1, 1])
+
+    for ambang in [0.5, 0.3, 0.7]:
+        ditandai = peluang_macet >= ambang
+        tertangkap = (ditandai & (macet == 1)).sum()
+        print(f"ambang {ambang}: ditandai {ditandai.sum()}, tertangkap {tertangkap} dari {macet.sum()}")
+    ```
+
+    ```txt title="Output"
+    ambang 0.5: ditandai 3, tertangkap 3 dari 5
+    ambang 0.3: ditandai 6, tertangkap 5 dari 5
+    ambang 0.7: ditandai 2, tertangkap 2 dari 5
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Skor tryout minimal">
+  Latih `LogisticRegression()` pada skor tryout 14 siswa dan hasil seleksinya (`1` = diterima). Cetak bobot dan bias (3 angka di belakang koma), skor tryout pada batas keputusan (1 angka di belakang koma), dan `predict_proba` di skor batas itu.
+
+  ```python
+  skor = np.array([35, 42, 48, 50, 55, 58, 60, 63, 67, 70, 74, 80, 85, 90])
+  diterima = np.array([0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1])
+  ```
+
+  ```txt title="Output"
+  0.218 -13.58
+  62.2
+  [[0.5 0.5]]
+  ```
+
+  <Petunjuk>
+    Batas keputusan satu fitur ada di `w × x + b = 0`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dari `w × x + b = 0` didapat `x = -b / w`. Di titik itu `z = 0`, sehingga peluang kedua kelas tepat 0,5. Siswa dengan skor di atas 62,2 ditebak diterima.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.linear_model import LogisticRegression
+
+    skor = np.array([35, 42, 48, 50, 55, 58, 60, 63, 67, 70, 74, 80, 85, 90])
+    diterima = np.array([0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1])
+
+    model = LogisticRegression().fit(skor.reshape(-1, 1), diterima)
+    w = model.coef_[0, 0]
+    b = model.intercept_[0]
+    print(round(w, 3), round(b, 3))
+
+    batas = -b / w
+    print(round(batas, 1))
+    print(np.round(model.predict_proba([[batas]]), 3))
+    ```
+
+    ```txt title="Output"
+    0.218 -13.58
+    62.2
+    [[0.5 0.5]]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Membaca koefisien pinjaman">
+  Latih `LogisticRegression()` untuk menebak pinjaman macet (`1`) dari gaji (juta rupiah) dan banyaknya tanggungan. Cetak bobot, bias, dan pengali odds `np.exp(coef_)` (3 angka di belakang koma). Lalu jelaskan arti tanda setiap bobot dan arti kedua pengali odds.
+
+  ```python
+  df = pd.DataFrame({
+      "gaji": [2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 3.0, 5.5],
+      "tanggungan": [4, 3, 5, 2, 4, 1, 3, 2, 4, 1, 1, 5],
+      "macet": [1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1],
+  })
+  ```
+
+  ```txt title="Output"
+  [[-0.837  1.303]] [-0.38]
+  [[0.433 3.681]]
+  ```
+
+  <Pembahasan>
+    - Bobot gaji **negatif**: makin besar gaji, makin kecil peluang macet. Setiap tambahan gaji 1 juta mengalikan odds macet dengan 0,433, artinya odds-nya turun menjadi kurang dari separuhnya.
+    - Bobot tanggungan **positif**: makin banyak tanggungan, makin besar peluang macet. Setiap tambahan satu tanggungan mengalikan odds macet sekitar 3,7 kali.
+
+    Kesimpulan ini hanya berlaku untuk 12 pinjaman ini. Dengan data sesedikit ini, satu pinjaman tambahan bisa mengubah bobotnya cukup banyak.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+
+    df = pd.DataFrame({
+        "gaji": [2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 3.0, 5.5],
+        "tanggungan": [4, 3, 5, 2, 4, 1, 3, 2, 4, 1, 1, 5],
+        "macet": [1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1],
+    })
+
+    model = LogisticRegression().fit(df[["gaji", "tanggungan"]], df["macet"])
+    print(np.round(model.coef_, 3), np.round(model.intercept_, 3))
+    print(np.round(np.exp(model.coef_), 3))
+    ```
+
+    ```txt title="Output"
+    [[-0.837  1.303]] [-0.38]
+    [[0.433 3.681]]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Tiga jenis anggur">
+  Dataset `load_wine` berisi 178 anggur dari tiga kelas. Bagi data dengan `test_size=0.25`, `stratify`, dan `random_state=42`, lalu latih Pipeline `StandardScaler` + `LogisticRegression(max_iter=1000)`. Cetak akurasi uji, peluang 3 anggur uji pertama (3 angka di belakang koma), jumlah peluang setiap baris, dan tebakan `predict` untuk ketiganya.
+
+  ```txt title="Output"
+  Akurasi: 1.0
+  [[0.926 0.072 0.002]
+   [0.004 0.996 0.   ]
+   [0.999 0.    0.   ]]
+  [1. 1. 1.]
+  [0, 1, 0]
+  ```
+
+  <Pembahasan>
+    Kodenya sama dengan klasifikasi biner. Bedanya, `predict_proba` kini punya tiga kolom, satu untuk setiap kelas, dan `predict` memilih kolom dengan peluang terbesar.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_wine
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("model", LogisticRegression(max_iter=1000)),
+    ]).fit(X_latih, y_latih)
+
+    print("Akurasi:", round(model.score(X_uji, y_uji), 3))
+    peluang = model.predict_proba(X_uji[:3])
+    print(np.round(peluang, 3))
+    print(np.round(peluang.sum(axis=1), 3))
+    print(model.predict(X_uji[:3]).tolist())
+    ```
+
+    ```txt title="Output"
+    Akurasi: 1.0
+    [[0.926 0.072 0.002]
+     [0.004 0.996 0.   ]
+     [0.999 0.    0.   ]]
+    [1. 1. 1.]
+    [0, 1, 0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="predict_proba buatan sendiri">
+  Latih `LogisticRegression()` pada data kelulusan dua fitur di bawah. Lalu, **tanpa** memanggil `predict_proba` dan `predict`, hitung peluang lulus dan kelas tebakan semua mahasiswa dari `coef_` dan `intercept_`. Cetak 4 peluang pertama (3 angka di belakang koma), lalu periksa bahwa hasilmu sama dengan `predict_proba` dan `predict`.
+
+  ```python
+  df = pd.DataFrame({
+      "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2, 5, 6, 3, 8, 4, 7],
+      "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85, 60, 90, 70, 70, 85, 55],
+      "lulus": [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+  })
+  ```
+
+  ```txt title="Output"
+  [0.004 1.    0.905 0.   ]
+  True
+  True
+  ```
+
+  <Petunjuk>
+    `coef_[0]` adalah vektor bobot. Skor semua mahasiswa sekaligus: `X @ w + b`. Untuk membandingkan dua array desimal, pakai `np.allclose`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Skor dihitung dengan hasil kali titik setiap baris `X` dengan vektor bobot, ditambah bias. Peluangnya sigmoid dari skor itu, dan dengan ambang 0,5, kelasnya 1 jika skornya positif. `np.allclose` memeriksa apakah dua array sama sampai selisih yang sangat kecil, karena urutan perhitungan yang berbeda bisa menghasilkan selisih galat pembulatan.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+
+    df = pd.DataFrame({
+        "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2, 5, 6, 3, 8, 4, 7],
+        "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85, 60, 90, 70, 70, 85, 55],
+        "lulus": [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1],
+    })
+    X = df[["jam_belajar", "kehadiran"]]
+    model = LogisticRegression().fit(X, df["lulus"])
+
+    w = model.coef_[0]
+    b = model.intercept_[0]
+    z = X.to_numpy() @ w + b
+    peluang = 1 / (1 + np.exp(-z))
+    kelas = (z > 0).astype(int)
+
+    print(np.round(peluang[:4], 3))
+    print(np.allclose(peluang, model.predict_proba(X)[:, 1]))
+    print(bool((kelas == model.predict(X)).all()))
+    ```
+
+    ```txt title="Output"
+    [0.004 1.    0.905 0.   ]
+    True
+    True
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Ambang dengan biaya">
+  Koperasi menolak pinjaman yang peluang macetnya sama dengan atau di atas ambang. Meloloskan pinjaman yang ternyata macet merugikan **10 juta**, sedangkan menolak pinjaman yang sebenarnya lancar merugikan **1 juta** (bunga yang hilang). Untuk ambang 0,1 sampai 0,9 (langkah 0,1), hitung total kerugian, lalu cetak ambang dengan kerugian terkecil. Jika ada yang sama, pilih ambang yang lebih kecil.
+
+  ```python
+  peluang_macet = np.array([0.05, 0.62, 0.35, 0.12, 0.81, 0.28, 0.44, 0.09, 0.73, 0.31,
+                            0.18, 0.55, 0.22, 0.67, 0.15])
+  macet = np.array([0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0])
+  ```
+
+  ```txt title="Output"
+  ambang 0.1: kerugian 6 juta
+  ambang 0.2: kerugian 3 juta
+  ambang 0.3: kerugian 12 juta
+  ambang 0.4: kerugian 32 juta
+  ambang 0.5: kerugian 31 juta
+  ambang 0.6: kerugian 30 juta
+  ambang 0.7: kerugian 50 juta
+  ambang 0.8: kerugian 60 juta
+  ambang 0.9: kerugian 70 juta
+  Ambang terbaik: 0.2
+  ```
+
+  <Pembahasan>
+    Untuk setiap ambang, ada dua jenis kesalahan: pinjaman macet yang diloloskan (peluangnya di bawah ambang) dan pinjaman lancar yang ditolak (peluangnya sama dengan atau di atas ambang). Karena meloloskan pinjaman macet 10 kali lebih mahal, ambang terbaiknya jauh di bawah 0,5. `np.arange(1, 10) / 10` membuat 0,1 sampai 0,9 tanpa galat pembulatan yang aneh.
+
+    ```python run="python"
+    import numpy as np
+
+    peluang_macet = np.array([0.05, 0.62, 0.35, 0.12, 0.81, 0.28, 0.44, 0.09, 0.73, 0.31,
+                              0.18, 0.55, 0.22, 0.67, 0.15])
+    macet = np.array([0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0])
+
+    terbaik, kerugian_terkecil = None, None
+    for ambang in np.arange(1, 10) / 10:
+        ditolak = peluang_macet >= ambang
+        macet_lolos = (~ditolak & (macet == 1)).sum()
+        lancar_ditolak = (ditolak & (macet == 0)).sum()
+        kerugian = 10 * macet_lolos + 1 * lancar_ditolak
+        print(f"ambang {ambang:.1f}: kerugian {kerugian} juta")
+        if kerugian_terkecil is None or kerugian < kerugian_terkecil:
+            terbaik, kerugian_terkecil = ambang, kerugian
+
+    print(f"Ambang terbaik: {terbaik:.1f}")
+    ```
+
+    ```txt title="Output"
+    ambang 0.1: kerugian 6 juta
+    ambang 0.2: kerugian 3 juta
+    ambang 0.3: kerugian 12 juta
+    ambang 0.4: kerugian 32 juta
+    ambang 0.5: kerugian 31 juta
+    ambang 0.6: kerugian 30 juta
+    ambang 0.7: kerugian 50 juta
+    ambang 0.8: kerugian 60 juta
+    ambang 0.9: kerugian 70 juta
+    Ambang terbaik: 0.2
+    ```
+
+    Pemilihan ambang di sini memakai data yang sama dengan yang dinilai. Dalam proyek nyata, ambang dipilih di data validasi, lalu diuji di data uji.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki program skrining">
+  Program berikut seharusnya mencetak rata-rata **peluang ganas** pasien uji, lalu banyaknya pasien yang perlu diperiksa ulang karena peluang ganasnya **0,3 atau lebih** (lebih waspada daripada ambang 0,5). Program berjalan tanpa error, tetapi hasilnya salah.
+
+  ```python run="python"
+  import numpy as np
+  from sklearn.datasets import load_breast_cancer
+  from sklearn.linear_model import LogisticRegression
+  from sklearn.model_selection import train_test_split
+  from sklearn.pipeline import Pipeline
+  from sklearn.preprocessing import StandardScaler
+
+  data = load_breast_cancer()
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+  )
+  model = Pipeline([
+      ("skala", StandardScaler()),
+      ("model", LogisticRegression(max_iter=1000)),
+  ]).fit(X_latih, y_latih)
+
+  peluang_ganas = model.predict_proba(X_uji)[:, 1]
+  periksa_ulang = model.predict(X_uji) == 0
+  print(round(peluang_ganas.mean(), 3))
+  print(periksa_ulang.sum())
+  ```
+
+  ```txt title="Output"
+  0.616
+  53
+  ```
+
+  Ada **dua** kesalahan. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  0.384
+  58
+  ```
+
+  <Petunjuk>
+    Cetak `data.target_names`. Lalu tanyakan: ambang berapa yang dipakai `predict`?
+  </Petunjuk>
+
+  <Pembahasan>
+    1. Di dataset ini kelas `0` adalah `malignant` (ganas), jadi peluang ganas ada di kolom **ke-0**, bukan ke-1. Kolom ke-1 adalah peluang jinak, sehingga rata-ratanya terbalik (0,616 = 1 − 0,384).
+    2. `predict` selalu memakai ambang 0,5, jadi `predict(X_uji) == 0` hanya menghitung pasien yang peluang ganasnya di atas 0,5. Untuk ambang 0,3, bandingkan peluangnya sendiri: `peluang_ganas >= 0.3`. Lima pasien tambahan dengan peluang ganas antara 0,3 dan 0,5 kini ikut diperiksa ulang.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    data = load_breast_cancer()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+    )
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("model", LogisticRegression(max_iter=1000)),
+    ]).fit(X_latih, y_latih)
+
+    kolom_ganas = data.target_names.tolist().index("malignant")
+    peluang_ganas = model.predict_proba(X_uji)[:, kolom_ganas]
+    periksa_ulang = peluang_ganas >= 0.3
+    print(round(peluang_ganas.mean(), 3))
+    print(periksa_ulang.sum())
+    ```
+
+    ```txt title="Output"
+    0.384
+    58
+    ```
+  </Pembahasan>
+</Soal>

@@ -44,9 +44,9 @@ export const subjects: Subject[] = [
     name: 'Machine Learning',
     shortName: 'ML',
     description:
-      'Bagaimana komputer belajar pola dari data: regresi, klasifikasi, dan evaluasi model.',
+      'Komputer belajar pola dari data dengan Python: NumPy dan pandas, regresi, klasifikasi, ensemble, clustering, PCA, sampai evaluasi dan interpretasi model.',
     icon: ChartScatter,
-    status: 'soon',
+    status: 'available',
   },
   {
     slug: 'nlp',

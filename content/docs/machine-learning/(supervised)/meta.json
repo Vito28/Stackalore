@@ -1,0 +1,13 @@
+{
+  "title": "Supervised Learning",
+  "icon": "Target",
+  "pages": [
+    "regresi-linear",
+    "penurunan-gradien",
+    "evaluasi-regresi",
+    "regresi-logistik",
+    "knn",
+    "decision-tree",
+    "evaluasi-klasifikasi"
+  ]
+}

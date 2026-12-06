@@ -1,9 +1,15 @@
 {
   "title": "Machine Learning",
-  "description": "Segera hadir",
+  "description": "Belajar pola dari data",
   "icon": "ChartScatter",
   "root": true,
   "pages": [
-    "index"
+    "index",
+    "(persiapan)",
+    "(dasar)",
+    "(supervised)",
+    "(model-lanjut)",
+    "(unsupervised)",
+    "(diagnosis)"
   ]
 }

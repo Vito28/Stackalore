@@ -1,0 +1,813 @@
+---
+title: Matematika Secukupnya
+description: Rata-rata, median, varians, simpangan baku, vektor, hasil kali titik, jarak, kemiringan, dan korelasi, dijelaskan dengan contoh angka dan NumPy.
+sumber:
+  - ref: islp
+    judul: "Chapter 2, Statistical Learning; Chapter 3.1, Simple Linear Regression"
+    url: https://www.statlearning.com/
+  - ref: mml
+    judul: "Chapter 2, Linear Algebra; Chapter 3, Analytic Geometry; Chapter 5, Vector Calculus; Chapter 6.4, Summary Statistics"
+    url: https://mml-book.github.io/
+  - ref: numpy-docs
+    judul: "numpy.std, numpy.dot, numpy.corrcoef"
+    url: https://numpy.org/doc/stable/reference/routines.statistics.html
+  - ref: pandas-docs
+    judul: "pandas.DataFrame.std"
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.std.html
+---
+
+## Rumus di balik model
+
+Sebuah model ML pada dasarnya adalah rumus. Model yang menebak harga rumah, misalnya, bisa berbentuk "harga = 11 × luas + 50". Proses belajar adalah mencari angka 11 dan 50 yang membuat tebakannya paling dekat dengan data.
+
+Untuk memahami proses itu, kita butuh sedikit matematika: cara meringkas data (rata-rata dan sebarannya), cara menghitung dengan banyak angka sekaligus (vektor), dan cara mengetahui ke arah mana sebuah angka harus diubah (kemiringan). Semuanya bisa dihitung dengan [NumPy](/docs/machine-learning/numpy), jadi setiap rumus di halaman ini langsung disertai kodenya.
+
+## Rata-rata dan median
+
+**Rata-rata** (_mean_) adalah jumlah semua nilai dibagi banyaknya nilai. **Median** adalah nilai tengah setelah data diurutkan; jika banyaknya data genap, median adalah rata-rata dua nilai tengahnya.
+
+Contoh: gaji bulanan lima karyawan sebuah toko (juta rupiah), lalu pemilik toko ikut dihitung.
+
+```python run="python"
+import numpy as np
+
+gaji = np.array([4.5, 5.0, 5.2, 4.8, 5.5])
+print(gaji.mean(), np.median(gaji))
+
+gaji_dengan_pemilik = np.append(gaji, 60.0)
+print(round(gaji_dengan_pemilik.mean(), 2), np.median(gaji_dengan_pemilik))
+```
+
+```txt title="Output"
+5.0 5.0
+14.17 5.1
+```
+
+Tanpa pemilik, rata-rata dan median sama-sama 5 juta. Dengan satu gaji 60 juta, rata-ratanya melonjak menjadi 14,17 juta, padahal tidak ada satu pun karyawan yang bergaji mendekati angka itu. Mediannya hanya bergeser ke 5,1 juta.
+
+Nilai yang jauh berbeda dari sebagian besar data disebut **pencilan** (_outlier_). Rata-rata mudah terseret pencilan, sedangkan median tidak. Itulah sebabnya berita ekonomi sering melaporkan "median pendapatan", bukan rata-ratanya.
+
+## Seberapa menyebar: varians dan simpangan baku
+
+Dua kelas sama-sama punya rata-rata 75. Apakah keduanya serupa?
+
+```python run="python"
+import numpy as np
+
+kelas_a = np.array([73, 75, 74, 77, 76])
+kelas_b = np.array([50, 95, 60, 100, 70])
+
+print(kelas_a.mean(), kelas_b.mean())
+print(kelas_a.min(), kelas_a.max())
+print(kelas_b.min(), kelas_b.max())
+```
+
+```txt title="Output"
+75.0 75.0
+73 77
+50 100
+```
+
+Di kelas A semua nilai berkumpul di dekat 75. Di kelas B nilainya tersebar dari 50 sampai 100. Rata-rata saja tidak bisa membedakan keduanya; kita butuh ukuran **sebaran**.
+
+Idenya: ukur seberapa jauh setiap nilai dari rata-ratanya, lalu rata-ratakan jarak itu. Jarak positif dan negatif akan saling menghapus, jadi setiap selisih dikuadratkan dulu. Hasilnya disebut **varians** (_variance_):
+
+```txt
+varians = rata-rata dari (nilai - rata-rata)²
+```
+
+Karena dikuadratkan, satuan varians juga ikut kuadrat ("poin kuadrat"), yang sulit dibayangkan. Akar dari varians mengembalikan satuannya ke satuan semula, dan hasilnya disebut **simpangan baku** (_standard deviation_). Mari hitung langkah demi langkah untuk kelas B.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([50, 95, 60, 100, 70])
+
+rata = nilai.mean()
+selisih = nilai - rata
+kuadrat = selisih ** 2
+varians = kuadrat.mean()
+simpangan = np.sqrt(varians)
+
+print(selisih)
+print(kuadrat)
+print(varians, round(simpangan, 2))
+print(nilai.var(), round(nilai.std(), 2))
+```
+
+```txt title="Output"
+[-25.  20. -15.  25.  -5.]
+[625. 400. 225. 625.  25.]
+380.0 19.49
+380.0 19.49
+```
+
+| Langkah | Kelas B |
+| --- | --- |
+| Rata-rata | 75 |
+| Selisih dari rata-rata | -25, 20, -15, 25, -5 |
+| Dikuadratkan | 625, 400, 225, 625, 25 |
+| Varians (rata-rata kuadrat) | 380 |
+| Simpangan baku (akar varians) | ≈ 19,49 |
+
+Simpangan baku kelas B sekitar 19,5 poin: secara kasar, nilai-nilainya "biasanya" berjarak sekitar 19,5 poin dari rata-rata. Simpangan baku kelas A hanya sekitar 1,4 poin. Dua angka ini, rata-rata dan simpangan baku, adalah ringkasan paling dasar dari sebuah kolom data, dan keduanya muncul di `describe()` pandas.
+
+<Callout type="warning" title="NumPy dan pandas menghitung std dengan pembagi berbeda">
+  `np.std(x)` membagi dengan `n`, sedangkan `Series.std()` di pandas membagi dengan `n - 1` (simpangan baku **sampel**). Untuk kelas B, NumPy memberi 19,49 dan pandas 21,79. Jika butuh hasil yang sama, tulis `np.std(x, ddof=1)` atau `series.std(ddof=0)`.
+</Callout>
+
+Pembagi `n - 1` dipakai jika data kita hanyalah sampel dari kelompok yang lebih besar, misalnya 5 mahasiswa yang mewakili seluruh angkatan. Untuk data besar, bedanya sangat kecil.
+
+## Vektor: satu data, banyak angka
+
+Sebuah rumah bisa digambarkan dengan beberapa angka: luas 72 m², 3 kamar, dan jarak 5 km ke pusat kota. Deretan angka seperti `[72, 3, 5]` disebut **vektor**. Di NumPy, vektor adalah array satu dimensi.
+
+Setiap angka di dalam vektor adalah satu **fitur** (_feature_), yaitu satu ciri dari data. Dataset dengan 100 rumah dan 3 fitur adalah 100 vektor, yang disusun menjadi array berbentuk `(100, 3)`: satu baris untuk setiap rumah.
+
+Vektor bisa dijumlahkan dan dikalikan dengan angka, per elemen, persis seperti array NumPy:
+
+```python run="python"
+import numpy as np
+
+rumah_a = np.array([72, 3, 5])
+rumah_b = np.array([60, 2, 8])
+
+print(rumah_a + rumah_b)
+print(rumah_a - rumah_b)
+print(2 * rumah_a)
+```
+
+```txt title="Output"
+[132   5  13]
+[12  1 -3]
+[144   6  10]
+```
+
+## Hasil kali titik
+
+Di materi NumPy kita menghitung nilai akhir dengan bobot: kalikan setiap komponen dengan bobotnya, lalu jumlahkan. Operasi "kalikan berpasangan, lalu jumlahkan" ini disebut **hasil kali titik** (_dot product_).
+
+```txt
+[80, 70, 90] · [0.3, 0.3, 0.4] = 80×0.3 + 70×0.3 + 90×0.4 = 24 + 21 + 36 = 81
+```
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([80, 70, 90])
+bobot = np.array([0.3, 0.3, 0.4])
+
+print(round((nilai * bobot).sum(), 2))
+print(round(np.dot(nilai, bobot), 2))
+print(round(nilai @ bobot, 2))
+```
+
+```txt title="Output"
+81.0
+81.0
+81.0
+```
+
+Ketiga baris menghitung hal yang sama. Operator `@` adalah cara singkat menulis hasil kali titik, dan paling sering dipakai di kode ML.
+
+Kenapa operasi ini penting? Karena hampir semua model ML yang akan kita pelajari dimulai dengan hasil kali titik. Model harga rumah bisa berbentuk:
+
+```txt
+harga = 9 × luas + 40 × kamar - 15 × jarak + 100
+      = [9, 40, -15] · [luas, kamar, jarak] + 100
+```
+
+Angka `[9, 40, -15]` disebut **bobot** (_weight_), dan `100` disebut **bias**. Bobot positif berarti fitur itu menaikkan harga, bobot negatif menurunkannya. "Belajar" bagi model ini berarti mencari bobot dan bias yang paling cocok dengan data.
+
+Jika `X` adalah array berisi banyak rumah (satu baris satu rumah), `X @ w` menghitung hasil kali titik untuk **setiap baris** sekaligus:
+
+```python run="python"
+import numpy as np
+
+# kolom: luas (m²), kamar, jarak ke pusat kota (km)
+X = np.array([
+    [72, 3, 5],
+    [60, 2, 8],
+    [120, 4, 12],
+])
+w = np.array([9, 40, -15])
+b = 100
+
+harga = X @ w + b
+print(X.shape, w.shape, harga.shape)
+print(harga)
+```
+
+```txt title="Output"
+(3, 3) (3,) (3,)
+[ 793  600 1160]
+```
+
+Bentuk `(3, 3) @ (3,)` menghasilkan `(3,)`: satu tebakan harga (juta rupiah) untuk setiap rumah. Syaratnya, banyaknya kolom `X` harus sama dengan panjang `w`, karena setiap fitur butuh tepat satu bobot.
+
+## Jarak antara dua data
+
+Seberapa mirip dua rumah? Salah satu caranya adalah mengukur **jarak** antara vektornya. Jarak yang paling umum adalah **jarak Euclidean**, yaitu jarak garis lurus seperti yang diukur dengan penggaris. Untuk dua titik di bidang datar, rumusnya adalah teorema Pythagoras:
+
+```txt
+jarak((1, 2), (4, 6)) = √((4 - 1)² + (6 - 2)²) = √(9 + 16) = √25 = 5
+```
+
+Rumus yang sama berlaku untuk vektor dengan berapa pun banyaknya fitur: kurangkan, kuadratkan, jumlahkan, lalu akarkan.
+
+```python run="python"
+import numpy as np
+
+p = np.array([1, 2])
+q = np.array([4, 6])
+print(np.sqrt(((p - q) ** 2).sum()))
+print(np.linalg.norm(p - q))
+
+rumah_a = np.array([72, 3, 5])
+rumah_b = np.array([60, 2, 8])
+rumah_c = np.array([70, 5, 6])
+print(round(np.linalg.norm(rumah_a - rumah_b), 2))
+print(round(np.linalg.norm(rumah_a - rumah_c), 2))
+```
+
+```txt title="Output"
+5.0
+5.0
+12.41
+3.0
+```
+
+`np.linalg.norm(v)` menghitung panjang vektor `v`, sehingga `norm(p - q)` adalah jarak antara `p` dan `q`. Menurut jarak ini, rumah C jauh lebih mirip rumah A daripada rumah B.
+
+Tetapi perhatikan: selisih luas 12 m² antara A dan B mendominasi jaraknya, sedangkan selisih kamar (1) dan jarak ke pusat kota (3 km) hampir tidak berpengaruh. Fitur dengan angka besar menenggelamkan fitur dengan angka kecil. Masalah **skala** ini akan kita atasi dengan standardisasi sebelum memakai model berbasis jarak seperti kNN.
+
+## Kemiringan: ke mana harus melangkah
+
+Bayangkan kita mencari bobot `w` yang membuat kesalahan model sekecil mungkin. Misalkan kesalahannya bergantung pada `w` seperti ini:
+
+```txt
+kesalahan(w) = (w - 3)² + 2
+```
+
+Kita (diam-diam) tahu jawabannya: kesalahan terkecil terjadi di `w = 3`. Tetapi model tidak bisa "melihat" grafik seperti kita. Yang bisa ia lakukan hanyalah menghitung kesalahan di satu titik, lalu memeriksa: kalau `w` dinaikkan sedikit, kesalahannya naik atau turun?
+
+```python run="python"
+def kesalahan(w):
+    return (w - 3) ** 2 + 2
+
+h = 0.0001
+for w in [0, 2, 3, 5]:
+    miring = (kesalahan(w + h) - kesalahan(w)) / h
+    print(f"w = {w}: kesalahan = {kesalahan(w)}, kemiringan ≈ {miring:.2f}")
+```
+
+```txt title="Output"
+w = 0: kesalahan = 11, kemiringan ≈ -6.00
+w = 2: kesalahan = 3, kemiringan ≈ -2.00
+w = 3: kesalahan = 2, kemiringan ≈ 0.00
+w = 5: kesalahan = 6, kemiringan ≈ 4.00
+```
+
+Angka `(kesalahan(w + h) - kesalahan(w)) / h` adalah **kemiringan** (_slope_): perubahan kesalahan dibagi perubahan `w`, untuk langkah `h` yang sangat kecil. Dalam kalkulus, kemiringan ini disebut **turunan** (_derivative_). Kita tidak perlu rumus turunan untuk memahami artinya:
+
+| Kemiringan | Artinya | Agar kesalahan turun |
+| --- | --- | --- |
+| Negatif (`w = 0`, `w = 2`) | Menaikkan `w` menurunkan kesalahan | Naikkan `w` |
+| Nol (`w = 3`) | Kita di dasar lembah | Berhenti |
+| Positif (`w = 5`) | Menaikkan `w` menaikkan kesalahan | Turunkan `w` |
+
+Semakin jauh dari dasar, semakin curam kemiringannya. Jadi aturannya sederhana: **melangkah berlawanan arah dengan kemiringan**, dengan langkah sebanding kecuramannya.
+
+```python run="python"
+def kesalahan(w):
+    return (w - 3) ** 2 + 2
+
+def kemiringan(w, h=0.0001):
+    return (kesalahan(w + h) - kesalahan(w)) / h
+
+w = 0.0
+for langkah in range(1, 6):
+    w = w - 0.3 * kemiringan(w)
+    print(f"langkah {langkah}: w = {w:.3f}, kesalahan = {kesalahan(w):.3f}")
+```
+
+```txt title="Output"
+langkah 1: w = 1.800, kesalahan = 3.440
+langkah 2: w = 2.520, kesalahan = 2.230
+langkah 3: w = 2.808, kesalahan = 2.037
+langkah 4: w = 2.923, kesalahan = 2.006
+langkah 5: w = 2.969, kesalahan = 2.001
+```
+
+Dalam lima langkah, `w` mendekati 3 tanpa kita pernah memberi tahu jawabannya. Angka `0.3` mengatur besar langkah. Cara mencari nilai terbaik seperti ini disebut **penurunan gradien** (_gradient descent_), dan menjadi inti materi penurunan gradien di modul Supervised Learning.
+
+## Korelasi: apakah dua kolom bergerak bersama
+
+Apakah mahasiswa yang belajar lebih lama cenderung mendapat nilai lebih tinggi? **Korelasi** mengukur seberapa kuat dua kolom angka bergerak bersama dalam garis lurus, dengan angka antara -1 dan 1.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 3, 5, 6, 8, 9],
+    "nilai": [58, 60, 72, 68, 85, 83],
+    "jam_main_game": [9, 8, 5, 6, 2, 1],
+    "nomor_absen": [4, 1, 6, 3, 5, 2],
+})
+
+print(round(np.corrcoef(df["jam_belajar"], df["nilai"])[0, 1], 3))
+print(df.corr().round(2))
+```
+
+```txt title="Output"
+0.955
+               jam_belajar  nilai  jam_main_game  nomor_absen
+jam_belajar           1.00   0.96          -0.97         0.06
+nilai                 0.96   1.00          -0.99         0.26
+jam_main_game        -0.97  -0.99           1.00        -0.15
+nomor_absen           0.06   0.26          -0.15         1.00
+```
+
+`np.corrcoef(a, b)` menghasilkan tabel 2×2, dan korelasi antara `a` dan `b` ada di posisi `[0, 1]`. `df.corr()` menghitung korelasi setiap pasangan kolom sekaligus.
+
+| Korelasi | Artinya | Contoh di tabel |
+| --- | --- | --- |
+| Dekat 1 | Satu naik, yang lain ikut naik | Jam belajar dan nilai (0,96) |
+| Dekat -1 | Satu naik, yang lain turun | Jam main game dan nilai (-0,99) |
+| Dekat 0 | Tidak ada hubungan garis lurus | Nomor absen dan jam belajar (0,06) |
+
+Korelasi adalah alat pertama untuk memilih fitur: kolom yang berkorelasi kuat dengan target biasanya berguna untuk menebaknya.
+
+<Callout type="warning" title="Korelasi bukan sebab-akibat">
+  Penjualan es krim dan kasus tenggelam sama-sama naik di musim panas, sehingga korelasinya tinggi, padahal es krim tidak menyebabkan orang tenggelam. Korelasi hanya menunjukkan bahwa dua kolom bergerak bersama; penyebabnya bisa saja faktor ketiga.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Mengira korelasi 0 berarti tidak ada hubungan
+
+```python run="python"
+import numpy as np
+
+suhu = np.array([-3, -2, -1, 0, 1, 2, 3])
+pemakaian_listrik = suhu ** 2  # listrik naik saat terlalu dingin maupun terlalu panas
+
+print(round(np.corrcoef(suhu, pemakaian_listrik)[0, 1], 3))
+```
+
+```txt title="Output"
+0.0
+```
+
+Pemakaian listrik sepenuhnya ditentukan oleh suhu, tetapi korelasinya 0. Korelasi hanya mengukur hubungan **garis lurus**, sedangkan hubungan ini berbentuk huruf U. Jangan membuang fitur hanya karena korelasinya kecil; periksa juga bentuk hubungannya.
+
+### Hasil kali titik dengan panjang yang berbeda
+
+```python run="python" check="skip"
+import numpy as np
+
+X = np.array([
+    [72, 3, 5],
+    [60, 2, 8],
+])
+w = np.array([9, 40])  # ✗ hanya 2 bobot untuk 3 fitur
+
+print(X @ w)  # ValueError: matmul: Input operand 1 has a mismatch ...
+```
+
+Setiap fitur butuh tepat satu bobot. `X` punya 3 kolom, jadi `w` harus berisi 3 angka. Saat error ini muncul, cetak `X.shape` dan `w.shape`: angka **terakhir** `X.shape` harus sama dengan angka **pertama** `w.shape`.
+
+### Melaporkan rata-rata saat ada pencilan
+
+```python run="python"
+import numpy as np
+
+harga = np.array([450, 520, 480, 610, 550, 12000])  # satu rumah mewah
+
+print(f"Rata-rata: {harga.mean():.0f}")   # ✗ tidak mewakili rumah mana pun
+print(f"Median   : {np.median(harga):.0f}")  # ✓ mewakili rumah pada umumnya
+```
+
+```txt title="Output"
+Rata-rata: 2435
+Median   : 535
+```
+
+Satu rumah mewah menyeret rata-rata menjadi 2,4 miliar, padahal lima dari enam rumah berharga di bawah 650 juta. Saat data punya pencilan, laporkan median, atau laporkan keduanya beserta alasannya.
+
+## Rangkuman
+
+- **Rata-rata** mudah terseret **pencilan**; **median** (nilai tengah) lebih tahan.
+- **Varians** adalah rata-rata kuadrat selisih dari rata-rata. **Simpangan baku** adalah akarnya, dalam satuan data aslinya. `np.std` membagi dengan `n`, `Series.std()` dengan `n - 1`.
+- Satu data dengan beberapa **fitur** adalah sebuah **vektor**; banyak data adalah array `(banyak_data, banyak_fitur)`.
+- **Hasil kali titik** `a @ b` mengalikan berpasangan lalu menjumlahkan. Model ML sering berbentuk `X @ w + b`, dengan **bobot** `w` dan **bias** `b`.
+- **Jarak Euclidean** `np.linalg.norm(a - b)` mengukur kemiripan dua data. Fitur berskala besar mendominasi jarak.
+- **Kemiringan** (**turunan**) menunjukkan arah naiknya kesalahan. Melangkah berlawanan arah kemiringan menurunkan kesalahan: inilah ide **penurunan gradien**.
+- **Korelasi** (-1 sampai 1) mengukur hubungan garis lurus dua kolom. Korelasi bukan sebab-akibat, dan korelasi 0 tidak berarti tidak ada hubungan.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Pakai NumPy dan pandas dari materi sebelumnya; tidak ada pustaka matematika lain yang diperlukan.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Rata-rata atau median">
+  Waktu tempuh (menit) seorang mahasiswa ke kampus selama seminggu: `[25, 22, 27, 24, 95, 23, 26]`. Hari kelima ada kecelakaan di jalan. Tampilkan rata-rata (1 angka di belakang koma) dan mediannya, lalu tampilkan ukuran mana yang lebih mewakili waktu tempuh biasanya.
+
+  ```txt title="Output"
+  Rata-rata: 34.6
+  Median: 25.0
+  Lebih mewakili: median
+  ```
+
+  <Pembahasan>
+    Angka 95 adalah pencilan yang menyeret rata-rata ke atas, sedangkan median tetap di tengah enam hari lainnya.
+
+    ```python run="python"
+    import numpy as np
+
+    waktu = np.array([25, 22, 27, 24, 95, 23, 26])
+
+    print(f"Rata-rata: {waktu.mean():.1f}")
+    print(f"Median: {np.median(waktu):.1f}")
+    print("Lebih mewakili: median")
+    ```
+
+    ```txt title="Output"
+    Rata-rata: 34.6
+    Median: 25.0
+    Lebih mewakili: median
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Hasil kali titik">
+  Sebuah toko menjual teh Rp5.000, kopi Rp12.000, dan roti Rp15.000. Hari ini terjual `[30, 12, 8]` untuk ketiga produk itu. Hitung pendapatan hari ini dengan hasil kali titik.
+
+  ```txt title="Output"
+  414000
+  ```
+
+  <Pembahasan>
+    Pendapatan adalah jumlah dari harga × banyak terjual untuk setiap produk, persis definisi hasil kali titik.
+
+    ```python run="python"
+    import numpy as np
+
+    harga = np.array([5000, 12000, 15000])
+    terjual = np.array([30, 12, 8])
+
+    print(harga @ terjual)
+    ```
+
+    ```txt title="Output"
+    414000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Jarak dua kota di peta">
+  Di sebuah peta berskala km, Kota A di koordinat `(2, 3)` dan Kota B di `(8, 11)`. Hitung jarak garis lurusnya dua kali: dengan rumus Pythagoras manual dan dengan `np.linalg.norm`.
+
+  ```txt title="Output"
+  10.0
+  10.0
+  ```
+
+  <Pembahasan>
+    Selisihnya `(6, 8)`, sehingga jaraknya `√(36 + 64) = √100 = 10`.
+
+    ```python run="python"
+    import numpy as np
+
+    a = np.array([2, 3])
+    b = np.array([8, 11])
+
+    print(np.sqrt(((b - a) ** 2).sum()))
+    print(np.linalg.norm(b - a))
+    ```
+
+    ```txt title="Output"
+    10.0
+    10.0
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Varians langkah demi langkah">
+  Hitung varians dan simpangan baku dari `x = [4, 8, 6, 2]` **tanpa** memakai `var()` atau `std()`: hitung rata-rata, selisih, kuadrat, lalu rata-ratanya. Tampilkan setiap langkah, lalu cocokkan dengan `np.std`.
+
+  ```txt title="Output"
+  rata-rata: 5.0
+  selisih: [-1.  3.  1. -3.]
+  kuadrat: [1. 9. 1. 9.]
+  varians: 5.0
+  simpangan baku: 2.236
+  np.std: 2.236
+  ```
+
+  <Pembahasan>
+    ```python run="python"
+    import numpy as np
+
+    x = np.array([4, 8, 6, 2])
+
+    rata = x.mean()
+    selisih = x - rata
+    kuadrat = selisih ** 2
+    varians = kuadrat.mean()
+
+    print("rata-rata:", rata)
+    print("selisih:", selisih)
+    print("kuadrat:", kuadrat)
+    print("varians:", varians)
+    print(f"simpangan baku: {np.sqrt(varians):.3f}")
+    print(f"np.std: {np.std(x):.3f}")
+    ```
+
+    ```txt title="Output"
+    rata-rata: 5.0
+    selisih: [-1.  3.  1. -3.]
+    kuadrat: [1. 9. 1. 9.]
+    varians: 5.0
+    simpangan baku: 2.236
+    np.std: 2.236
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Mana yang lebih konsisten">
+  Dua pemain basket mencetak poin berikut dalam 6 pertandingan:
+
+  ```python
+  andi = [18, 20, 19, 21, 20, 22]
+  beni = [10, 32, 15, 28, 12, 23]
+  ```
+
+  Tampilkan rata-rata dan simpangan baku (NumPy, 2 angka di belakang koma) setiap pemain, lalu nama pemain yang lebih konsisten.
+
+  ```txt title="Output"
+  andi: rata-rata 20.00, simpangan baku 1.29
+  beni: rata-rata 20.00, simpangan baku 8.23
+  Lebih konsisten: andi
+  ```
+
+  <Pembahasan>
+    Rata-rata keduanya sama, jadi yang membedakan adalah sebarannya. Simpangan baku yang lebih kecil berarti poinnya lebih stabil dari pertandingan ke pertandingan.
+
+    ```python run="python"
+    import numpy as np
+
+    pemain = {
+        "andi": np.array([18, 20, 19, 21, 20, 22]),
+        "beni": np.array([10, 32, 15, 28, 12, 23]),
+    }
+
+    for nama, poin in pemain.items():
+        print(f"{nama}: rata-rata {poin.mean():.2f}, simpangan baku {poin.std():.2f}")
+
+    konsisten = min(pemain, key=lambda n: pemain[n].std())
+    print("Lebih konsisten:", konsisten)
+    ```
+
+    ```txt title="Output"
+    andi: rata-rata 20.00, simpangan baku 1.29
+    beni: rata-rata 20.00, simpangan baku 8.23
+    Lebih konsisten: andi
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Tebakan harga untuk banyak rumah">
+  Sebuah model menebak harga rumah (juta rupiah) dengan bobot `w = [8, 50, -10]` untuk fitur `[luas, kamar, jarak_km]` dan bias `b = 120`. Hitung tebakan harga untuk empat rumah berikut dengan **satu** operasi `@`, lalu tampilkan rumah (nomor mulai 1) dengan tebakan termahal.
+
+  ```python
+  X = np.array([
+      [45, 2, 10],
+      [90, 3, 4],
+      [60, 3, 15],
+      [150, 5, 20],
+  ])
+  ```
+
+  ```txt title="Output"
+  [480 950 600 1370]
+  Termahal: rumah 4
+  ```
+
+  <Pembahasan>
+    `X @ w` menghitung hasil kali titik setiap baris dengan `w`, lalu `+ b` ditambahkan ke semua tebakan lewat broadcasting.
+
+    ```python run="python"
+    import numpy as np
+
+    X = np.array([
+        [45, 2, 10],
+        [90, 3, 4],
+        [60, 3, 15],
+        [150, 5, 20],
+    ])
+    w = np.array([8, 50, -10])
+    b = 120
+
+    tebakan = X @ w + b
+    print(tebakan)
+    print(f"Termahal: rumah {tebakan.argmax() + 1}")
+    ```
+
+    ```txt title="Output"
+    [ 480  950  600 1370]
+    Termahal: rumah 4
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Fitur yang paling berhubungan">
+  Dari data penjualan es teh berikut, tampilkan korelasi setiap kolom dengan `terjual` (2 angka di belakang koma), lalu nama kolom yang korelasinya paling kuat, positif maupun negatif.
+
+  ```python
+  df = pd.DataFrame({
+      "suhu": [27, 30, 33, 29, 35, 31, 28],
+      "hujan_mm": [12, 3, 0, 8, 0, 2, 15],
+      "hari_ke": [1, 2, 3, 4, 5, 6, 7],
+      "terjual": [40, 65, 88, 52, 97, 70, 35],
+  })
+  ```
+
+  ```txt title="Output"
+  suhu        0.98
+  hujan_mm   -0.95
+  hari_ke     0.01
+  Name: terjual, dtype: float64
+  Paling kuat: suhu
+  ```
+
+  <Petunjuk>
+    Ambil kolom `terjual` dari `df.corr()`, buang baris `terjual` itu sendiri, lalu cari yang **nilai mutlaknya** terbesar dengan `abs()` dan `idxmax()`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `df.corr()["terjual"]` berisi korelasi setiap kolom dengan `terjual`, termasuk dirinya sendiri (selalu 1), jadi baris itu dibuang dengan `drop`. "Paling kuat" dinilai dari nilai mutlaknya, karena -0,95 juga hubungan yang kuat. `idxmax()` mengembalikan label (nama baris) dengan nilai terbesar.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "suhu": [27, 30, 33, 29, 35, 31, 28],
+        "hujan_mm": [12, 3, 0, 8, 0, 2, 15],
+        "hari_ke": [1, 2, 3, 4, 5, 6, 7],
+        "terjual": [40, 65, 88, 52, 97, 70, 35],
+    })
+
+    korelasi = df.corr()["terjual"].drop("terjual")
+    print(korelasi.round(2))
+    print("Paling kuat:", korelasi.abs().idxmax())
+    ```
+
+    ```txt title="Output"
+    suhu        0.98
+    hujan_mm   -0.95
+    hari_ke     0.01
+    Name: terjual, dtype: float64
+    Paling kuat: suhu
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Tetangga terdekat">
+  Tiga rumah sudah diketahui harganya. Rumah baru punya fitur `[luas, kamar] = [65, 3]`. Cari rumah lama yang paling dekat (jarak Euclidean) dengan rumah baru, lalu pakai harganya sebagai tebakan harga rumah baru.
+
+  ```python
+  fitur = np.array([[40, 2], [70, 3], [100, 4]])
+  harga = np.array([500, 850, 1300])
+  baru = np.array([65, 3])
+  ```
+
+  ```txt title="Output"
+  [25.02  5.   35.01]
+  Terdekat: rumah 2
+  Tebakan harga: 850
+  ```
+
+  <Petunjuk>
+    `fitur - baru` memakai broadcasting. `np.linalg.norm(..., axis=1)` menghitung panjang setiap baris.
+  </Petunjuk>
+
+  <Pembahasan>
+    `fitur - baru` mengurangi `[65, 3]` dari setiap baris. `norm(..., axis=1)` menghitung jarak untuk setiap baris, dan `argmin` memberi indeks jarak terkecil.
+
+    ```python run="python"
+    import numpy as np
+
+    fitur = np.array([[40, 2], [70, 3], [100, 4]])
+    harga = np.array([500, 850, 1300])
+    baru = np.array([65, 3])
+
+    jarak = np.linalg.norm(fitur - baru, axis=1)
+    print(np.round(jarak, 2))
+
+    terdekat = jarak.argmin()
+    print(f"Terdekat: rumah {terdekat + 1}")
+    print(f"Tebakan harga: {harga[terdekat]}")
+    ```
+
+    ```txt title="Output"
+    [25.02  5.   35.01]
+    Terdekat: rumah 2
+    Tebakan harga: 850
+    ```
+
+    Menebak dengan melihat data yang paling mirip adalah ide dasar model **k-Nearest Neighbors**, yang akan kita pelajari di modul Supervised Learning.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Menuruni lembah">
+  Kesalahan sebuah model bergantung pada `w` dengan rumus `kesalahan(w) = (w + 2)² + 1`. Mulai dari `w = 4`, lakukan 8 langkah penurunan gradien dengan besar langkah `0.25`. Hitung kemiringan dengan cara pendekatan seperti di materi (`h = 0.0001`). Tampilkan `w` dan kesalahan (3 angka di belakang koma) setiap 2 langkah.
+
+  ```txt title="Output"
+  langkah 2: w = -0.500, kesalahan = 3.250
+  langkah 4: w = -1.625, kesalahan = 1.141
+  langkah 6: w = -1.906, kesalahan = 1.009
+  langkah 8: w = -1.977, kesalahan = 1.001
+  ```
+
+  <Pembahasan>
+    Dasar lembahnya di `w = -2`, dengan kesalahan 1. Kemiringan di `w = 4` positif (12), sehingga langkah pertama menurunkan `w`. Setiap langkah, jarak ke -2 berkurang separuhnya.
+
+    ```python run="python"
+    def kesalahan(w):
+        return (w + 2) ** 2 + 1
+
+    def kemiringan(w, h=0.0001):
+        return (kesalahan(w + h) - kesalahan(w)) / h
+
+    w = 4.0
+    for langkah in range(1, 9):
+        w = w - 0.25 * kemiringan(w)
+        if langkah % 2 == 0:
+            print(f"langkah {langkah}: w = {w:.3f}, kesalahan = {kesalahan(w):.3f}")
+    ```
+
+    ```txt title="Output"
+    langkah 2: w = -0.500, kesalahan = 3.250
+    langkah 4: w = -1.625, kesalahan = 1.141
+    langkah 6: w = -1.906, kesalahan = 1.009
+    langkah 8: w = -1.977, kesalahan = 1.001
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Laporan nilai yang keliru">
+  Program berikut membuat laporan nilai, tetapi dua angkanya keliru menurut aturan laporan: simpangan baku harus dihitung dengan pembagi `n` (seperti NumPy), dan ukuran pusat harus tahan terhadap pencilan.
+
+  ```python run="python"
+  import pandas as pd
+
+  nilai = pd.Series([78, 82, 75, 80, 79, 5])  # mahasiswa terakhir tidak ikut ujian
+
+  print(f"Pusat: {nilai.mean():.2f}")
+  print(f"Simpangan baku: {nilai.std():.2f}")
+  ```
+
+  ```txt title="Output"
+  Pusat: 66.50
+  Simpangan baku: 30.22
+  ```
+
+  Perbaiki kedua baris itu. Output yang diharapkan:
+
+  ```txt title="Output yang diharapkan"
+  Pusat: 78.50
+  Simpangan baku: 27.58
+  ```
+
+  <Petunjuk>
+    Ukuran pusat yang tahan pencilan adalah median. Untuk pembagi `n` di pandas, lihat parameter `ddof`.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. Nilai 5 adalah pencilan, sehingga rata-rata (66,5) tidak mewakili mahasiswa yang ikut ujian. Pakai `median()`: nilai tengah dari 5, 75, 78, 79, 80, 82 adalah (78 + 79) / 2 = 78,5.
+    2. `Series.std()` membagi dengan `n - 1`. Tulis `std(ddof=0)` untuk pembagi `n`.
+
+    ```python run="python"
+    import pandas as pd
+
+    nilai = pd.Series([78, 82, 75, 80, 79, 5])  # mahasiswa terakhir tidak ikut ujian
+
+    print(f"Pusat: {nilai.median():.2f}")
+    print(f"Simpangan baku: {nilai.std(ddof=0):.2f}")
+    ```
+
+    ```txt title="Output"
+    Pusat: 78.50
+    Simpangan baku: 27.58
+    ```
+
+    Simpangan baku pun ikut membengkak karena pencilan. Dalam analisis nyata, nilai 5 dari mahasiswa yang tidak ikut ujian sebaiknya ditandai atau dipisahkan, karena ia tidak mengukur hal yang sama dengan nilai lainnya.
+  </Pembahasan>
+</Soal>

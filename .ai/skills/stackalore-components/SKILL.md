@@ -12,7 +12,7 @@ Setiap tampilan **harus** disusun dari komponen yang sudah ada. Komponen baru ad
 | Berkas | Isi |
 | --- | --- |
 | [`references/mdx.md`](references/mdx.md) | Komponen yang bisa ditulis di MDX: Callout, Tabs, Accordion, DeepDive, Term, BackToLesson, Soal, Flowchart, Pipeline, MemoryBoxes, blok kode |
-| [`references/visualisasi.md`](references/visualisasi.md) | 21 visualisasi `<Visualisasi…>` beserta props, dan bagian-bagian untuk membuat visualisasi baru |
+| [`references/visualisasi.md`](references/visualisasi.md) | 22 visualisasi `<Visualisasi…>` beserta props, dan bagian-bagian untuk membuat visualisasi baru |
 | [`references/ui.md`](references/ui.md) | Komponen situs: `Button`, header/footer, Playground, komponen halaman docs |
 | [`references/design-tokens.md`](references/design-tokens.md) | Warna, peran warna visualisasi, radius, tipografi, gerak |
 

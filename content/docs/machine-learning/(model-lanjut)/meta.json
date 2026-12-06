@@ -1,0 +1,11 @@
+{
+  "title": "Model Lanjutan",
+  "icon": "Layers",
+  "pages": [
+    "ensemble",
+    "validasi-silang",
+    "data-tidak-seimbang",
+    "naive-bayes",
+    "svm"
+  ]
+}

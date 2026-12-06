@@ -1,0 +1,1277 @@
+---
+title: Validasi Silang dan Tuning
+description: Mengukur model dengan lebih andal lewat validasi silang k-fold, lalu memilih hiperparameter dengan GridSearchCV tanpa membocorkan data uji.
+sumber:
+  - ref: sklearn-docs
+    judul: "3.1 Cross-validation: evaluating estimator performance"
+    url: https://scikit-learn.org/stable/modules/cross_validation.html
+  - ref: sklearn-docs
+    judul: "3.2 Tuning the hyper-parameters of an estimator"
+    url: https://scikit-learn.org/stable/modules/grid_search.html
+  - ref: sklearn-docs
+    judul: "12. Common pitfalls and recommended practices"
+    url: https://scikit-learn.org/stable/common_pitfalls.html
+  - ref: islp
+    judul: "Chapter 5.1, Cross-Validation"
+    url: https://www.statlearning.com/
+  - ref: google-mlcc
+    judul: "Datasets: Dividing the original dataset"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/dividing-datasets
+---
+
+## Skor yang bergantung pada keberuntungan
+
+Sejak [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning#data-latih-dan-data-uji), kita selalu membagi data menjadi data latih dan data uji, lalu melaporkan satu angka: skor di data uji. Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#memilih-derajat-atau-alpha-dengan-melihat-skor-data-uji) dan [k-Nearest Neighbors](/docs/machine-learning/knn#memilih-k-dengan-melihat-skor-data-uji), kita menambah satu potong lagi, data validasi, untuk memilih `alpha` atau K. Kedua materi itu ditutup dengan janji yang sama: ada cara yang lebih andal.
+
+Kenapa perlu cara lain? Coba latih model yang **sama persis** pada data yang **sama persis**, dan ubah hanya `random_state` pembagiannya.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+
+skor = []
+for acak in range(8):
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=acak
+    )
+    model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+    skor.append(model.score(X_uji, y_uji))
+    print(f"random_state={acak}: akurasi uji {skor[-1]:.3f}")
+
+skor = np.array(skor)
+print(f"terendah {skor.min():.3f}, tertinggi {skor.max():.3f}")
+```
+
+```txt title="Output"
+random_state=0: akurasi uji 0.916
+random_state=1: akurasi uji 0.944
+random_state=2: akurasi uji 0.930
+random_state=3: akurasi uji 0.944
+random_state=4: akurasi uji 0.937
+random_state=5: akurasi uji 0.944
+random_state=6: akurasi uji 0.972
+random_state=7: akurasi uji 0.923
+terendah 0.916, tertinggi 0.972
+```
+
+Modelnya tidak berubah, tetapi akurasinya bisa 0,916 atau 0,972, tergantung pasien mana yang kebetulan masuk data uji. Jika kamu hanya menjalankan satu kali dan mendapat 0,972, kamu akan terlalu senang. Jika mendapat 0,916, kamu mungkin membuang model yang sebenarnya cukup baik.
+
+Masalahnya makin parah saat kita **memilih** sesuatu dengan satu potong data validasi. Selisih dua pilihan bisa lebih kecil daripada selisih akibat keberuntungan pembagian. Materi ini membahas dua hal: cara mengukur yang tidak bergantung pada satu pembagian (validasi silang), dan cara memakainya untuk memilih hiperparameter (tuning).
+
+## Validasi silang k-fold
+
+Idenya sederhana: jangan membagi sekali, tetapi beberapa kali, dan **setiap data mendapat giliran** menjadi data validasi tepat satu kali.
+
+1. Acak data, lalu potong menjadi K bagian yang kira-kira sama besar. Setiap bagian disebut **lipatan** (_fold_).
+2. Putaran 1: lipatan 1 menjadi data validasi, lipatan 2 sampai K menjadi data latih. Latih model, catat skornya.
+3. Putaran 2: lipatan 2 menjadi data validasi, sisanya data latih. Begitu seterusnya sampai putaran K.
+4. Laporkan **rata-rata** K skor itu, beserta **simpangan bakunya**.
+
+Cara ini disebut **validasi silang** (_cross-validation_), atau lengkapnya validasi silang k-fold. Dengan K = 5:
+
+```txt
+             lipatan 1  lipatan 2  lipatan 3  lipatan 4  lipatan 5
+putaran 1    VALIDASI   latih      latih      latih      latih       → skor 1
+putaran 2    latih      VALIDASI   latih      latih      latih       → skor 2
+putaran 3    latih      latih      VALIDASI   latih      latih       → skor 3
+putaran 4    latih      latih      latih      VALIDASI   latih       → skor 4
+putaran 5    latih      latih      latih      latih      VALIDASI    → skor 5
+
+hasil = rata-rata(skor 1..5) ± simpangan baku(skor 1..5)
+```
+
+Setiap putaran melatih model **baru** dari nol. Jadi validasi silang 5-fold berarti melatih 5 model dan menguji masing-masing pada data yang belum pernah dilihatnya.
+
+### Membagi indeks dengan `KFold`
+
+scikit-learn tidak memotong datanya sendiri, tetapi memberi **indeks** baris untuk setiap putaran. Kita lihat dulu pada 10 data bernomor 0 sampai 9.
+
+```python run="python"
+import numpy as np
+from sklearn.model_selection import KFold
+
+data = np.arange(10)  # anggap 10 mahasiswa bernomor 0..9
+
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
+for putaran, (idx_latih, idx_val) in enumerate(kf.split(data), start=1):
+    print(f"putaran {putaran}: latih {idx_latih.tolist()}  validasi {idx_val.tolist()}")
+```
+
+```txt title="Output"
+putaran 1: latih [0, 2, 3, 4, 5, 6, 7, 9]  validasi [1, 8]
+putaran 2: latih [1, 2, 3, 4, 6, 7, 8, 9]  validasi [0, 5]
+putaran 3: latih [0, 1, 3, 4, 5, 6, 8, 9]  validasi [2, 7]
+putaran 4: latih [0, 1, 2, 3, 5, 6, 7, 8]  validasi [4, 9]
+putaran 5: latih [0, 1, 2, 4, 5, 7, 8, 9]  validasi [3, 6]
+```
+
+- `n_splits=5` adalah K, banyaknya lipatan.
+- `shuffle=True` mengacak urutan data sebelum dipotong, dan `random_state=42` membuat acakannya tetap. Tanpa `shuffle`, lipatan 1 selalu berisi data 0 dan 1, lipatan 2 berisi 2 dan 3, dan seterusnya.
+- `kf.split(data)` menghasilkan pasangan `(indeks latih, indeks validasi)` untuk setiap putaran.
+
+Perhatikan kolom validasi: setiap nomor 0 sampai 9 muncul **tepat sekali**. Tidak ada data yang terlewat, dan tidak ada yang divalidasi dua kali.
+
+### Menghitung skor setiap putaran
+
+Sekarang kita pakai indeks itu untuk melatih dan menguji decision tree dari awal materi. Loop-nya sama dengan yang kamu tulis untuk data validasi, hanya diulang K kali.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import KFold
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
+
+skor = []
+for putaran, (idx_latih, idx_val) in enumerate(kf.split(X), start=1):
+    model = DecisionTreeClassifier(max_depth=3, random_state=42)  # model baru setiap putaran
+    model.fit(X[idx_latih], y[idx_latih])
+    skor.append(model.score(X[idx_val], y[idx_val]))
+    print(f"putaran {putaran}: {len(idx_latih)} latih, {len(idx_val)} validasi, akurasi {skor[-1]:.3f}")
+
+skor = np.array(skor)
+print(f"akurasi validasi silang: {skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+putaran 1: 455 latih, 114 validasi, akurasi 0.947
+putaran 2: 455 latih, 114 validasi, akurasi 0.956
+putaran 3: 455 latih, 114 validasi, akurasi 0.912
+putaran 4: 455 latih, 114 validasi, akurasi 0.921
+putaran 5: 456 latih, 113 validasi, akurasi 0.938
+akurasi validasi silang: 0.935 ± 0.016
+```
+
+Hasilnya ditulis **0,935 ± 0,016**: rata-rata akurasi lima putaran, plus-minus simpangan bakunya. Rata-rata adalah perkiraan terbaik kita untuk akurasi model pada data baru. Simpangan baku menunjukkan seberapa besar skor itu bergoyang dari satu potong data ke potong lainnya. Kamu sudah mengenal keduanya di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml).
+
+<Callout title="Selalu laporkan dua angka">
+  Hasil validasi silang ditulis "rata-rata ± simpangan baku", misalnya 0,935 ± 0,016. Jika dua model selisih rata-ratanya jauh lebih kecil daripada simpangan bakunya, belum tentu yang satu lebih baik.
+</Callout>
+
+Validasi silang di sini memakai seluruh 569 pasien, dan itu boleh, karena kita hanya **mengukur** satu model yang sudah ditentukan. Begitu kita mulai **memilih** di antara banyak model, data uji harus disisihkan dulu. Itu dibahas di bagian [tuning](#tuning-hiperparameter).
+
+### Lebih singkat: `cross_val_score`
+
+Loop tadi sangat sering ditulis, sehingga scikit-learn menyediakannya dalam satu fungsi.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
+model = DecisionTreeClassifier(max_depth=3, random_state=42)
+
+skor = cross_val_score(model, X, y, cv=kf)
+print(np.round(skor, 3))
+print(f"{skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+[0.947 0.956 0.912 0.921 0.938]
+0.935 ± 0.016
+```
+
+Lima angkanya sama persis dengan loop manual. `cross_val_score` menerima model **yang belum dilatih**, data lengkap, dan cara membagi di parameter `cv`. Ia menyalin model itu untuk setiap putaran, sehingga `model` milikmu sendiri tetap belum dilatih setelahnya. Skor yang dipakai adalah `model.score`: akurasi untuk klasifikasi, R² untuk regresi.
+
+### Berapa lipatan?
+
+| K | Data latih per putaran | Banyak model dilatih | Catatan |
+| --- | --- | --- | --- |
+| 2 | 50% | 2 | Model dilatih dengan separuh data saja, jadi skornya cenderung lebih rendah dari kenyataan |
+| **5** | 80% | 5 | Pilihan umum; nilai bawaan scikit-learn |
+| **10** | 90% | 10 | Pilihan umum untuk data yang tidak terlalu besar |
+| n (banyak data) | semua kecuali satu | n | Leave-one-out; lihat [bagian akhir](#leave-one-out-dan-deret-waktu) |
+
+K yang lebih besar membuat setiap model dilatih dengan data yang lebih mirip data aslinya, tetapi waktunya ikut berlipat. K = 5 atau 10 adalah kompromi yang dipakai hampir semua orang.
+
+## Stratified k-fold untuk klasifikasi
+
+Di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#bagi-data-dulu), `train_test_split(..., stratify=y)` menjaga proporsi kelas di data latih dan data uji tetap sama. Lipatan validasi silang butuh perlakuan yang sama. Mari hitung proporsi pasien ganas di setiap lipatan validasi.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import KFold, StratifiedKFold
+
+X, y = load_breast_cancer(return_X_y=True)
+y = 1 - y  # di dataset ini 0 = ganas; kita balik agar 1 = ganas
+print("proporsi ganas di seluruh data:", round(float(y.mean()), 3))
+
+for nama, cv in [("KFold", KFold(n_splits=5, shuffle=True, random_state=42)),
+                 ("StratifiedKFold", StratifiedKFold(n_splits=5, shuffle=True, random_state=42))]:
+    proporsi = [round(float(y[idx_val].mean()), 3) for _, idx_val in cv.split(X, y)]
+    print(f"{nama:16} {proporsi}")
+```
+
+```txt title="Output"
+proporsi ganas di seluruh data: 0.373
+KFold            [0.377, 0.325, 0.377, 0.377, 0.407]
+StratifiedKFold  [0.377, 0.377, 0.368, 0.368, 0.372]
+```
+
+Dengan `KFold`, lipatan kedua hanya berisi 32,5% pasien ganas, sedangkan lipatan kelima 40,7%. Model di putaran 2 diuji pada soal yang lebih mudah daripada model di putaran 5. `StratifiedKFold` menjaga setiap lipatan mendekati 37,3%, seperti seluruh data. Cara membagi ini disebut **validasi silang berstrata** (_stratified k-fold_). Perhatikan bahwa `split` di `StratifiedKFold` butuh `y`, karena ia harus tahu kelas setiap baris.
+
+Untuk klasifikasi, selalu pakai `StratifiedKFold`. Selisihnya makin penting saat satu kelas sangat sedikit, seperti yang akan kamu lihat di [Kesalahan yang sering terjadi](#kfold-biasa-pada-kelas-yang-tidak-seimbang).
+
+<Callout type="info" title="Bawaan cv=5 tidak mengacak">
+  Jika kamu menulis `cv=5`, scikit-learn otomatis memakai `StratifiedKFold` untuk model klasifikasi dan `KFold` untuk model regresi, tetapi **tanpa** `shuffle`. Agar data teracak dan hasilnya tetap, tulis lengkap: `cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`.
+</Callout>
+
+## Beberapa metrik sekaligus: `cross_validate`
+
+`cross_val_score` hanya menghitung satu skor. Di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi) kamu sudah tahu bahwa akurasi saja tidak cukup. **`cross_validate`** bisa menghitung beberapa metrik sekaligus, dan juga skor di **data latih** setiap putaran.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+y = 1 - y  # 1 = ganas, kelas positif untuk F1 dan AUC
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+metrik = ["accuracy", "f1", "roc_auc"]
+
+baris = []
+for kedalaman in [None, 3]:
+    hasil = cross_validate(
+        DecisionTreeClassifier(max_depth=kedalaman, random_state=42), X, y, cv=cv,
+        scoring=metrik, return_train_score=True,
+    )
+    for m in metrik:
+        baris.append({
+            "max_depth": str(kedalaman),
+            "metrik": m,
+            "latih": hasil[f"train_{m}"].mean(),
+            "validasi": hasil[f"test_{m}"].mean(),
+        })
+
+print(sorted(hasil.keys()))
+print(pd.DataFrame(baris).round(3).to_string(index=False))
+```
+
+```txt title="Output"
+['fit_time', 'score_time', 'test_accuracy', 'test_f1', 'test_roc_auc', 'train_accuracy', 'train_f1', 'train_roc_auc']
+max_depth   metrik  latih  validasi
+     None accuracy  1.000     0.910
+     None       f1  1.000     0.876
+     None  roc_auc  1.000     0.900
+        3 accuracy  0.972     0.924
+        3       f1  0.961     0.898
+        3  roc_auc  0.984     0.934
+```
+
+Hasil `cross_validate` adalah dict berisi array, satu nilai per putaran:
+
+- `test_<metrik>` adalah skor di lipatan validasi. Walaupun namanya `test`, ini skor validasi, bukan skor data uji akhir.
+- `train_<metrik>` adalah skor di data latih putaran itu. Hanya ada jika `return_train_score=True`.
+- `fit_time` dan `score_time` adalah lama melatih dan menilai, dalam detik. Angkanya berubah setiap kali dijalankan, jadi tidak kita cetak.
+
+Nama metrik di `scoring` sama dengan nama fungsinya di `sklearn.metrics` tanpa akhiran `_score`: `"accuracy"`, `"precision"`, `"recall"`, `"f1"`, `"roc_auc"`. Untuk `"f1"`, `"precision"`, dan `"recall"`, kelas positifnya adalah kelas `1`; itulah sebabnya label dibalik agar ganas menjadi `1`.
+
+Sekarang bandingkan skor latih dan validasi, seperti di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#underfitting-dan-overfitting). Pohon tanpa batas kedalaman mendapat 1,0 di data latih untuk ketiga metrik, tetapi hanya 0,876 F1 di validasi: **overfitting**. Pohon `max_depth=3` sedikit lebih buruk di data latih, tetapi lebih baik di validasi untuk ketiga metrik. Selisih latih–validasi dari validasi silang lebih bisa dipercaya daripada selisih latih–uji dari satu pembagian, karena dirata-ratakan dari lima putaran.
+
+## Tuning hiperparameter
+
+Sebuah model punya dua jenis pengaturan:
+
+| | Parameter | Hiperparameter |
+| --- | --- | --- |
+| Contoh | Bobot dan bias regresi logistik, pertanyaan di setiap node pohon | `C`, `max_depth`, `min_samples_leaf`, K di kNN, `alpha` di Ridge |
+| Ditentukan oleh | `fit`, dipelajari dari data latih | Kita, **sebelum** `fit` dipanggil |
+
+Memilih nilai hiperparameter yang paling baik disebut **tuning hiperparameter** (_hyperparameter tuning_). Sejauh ini kita melakukannya dengan satu potong data validasi. Sekarang kita ganti potongan itu dengan validasi silang: untuk setiap nilai kandidat, hitung skor validasi silangnya, lalu pilih yang rata-ratanya tertinggi.
+
+Satu hal tidak berubah: **data uji disisihkan sejak awal** dan tidak ikut memilih. Validasi silang hanya dijalankan pada data latih.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+for kedalaman in [1, 2, 3, 4, 5, 6, None]:
+    model = DecisionTreeClassifier(max_depth=kedalaman, random_state=42)
+    skor = cross_val_score(model, X_latih, y_latih, cv=cv)
+    print(f"max_depth={str(kedalaman):4}: {skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+max_depth=1   : 0.892 ± 0.019
+max_depth=2   : 0.925 ± 0.035
+max_depth=3   : 0.939 ± 0.022
+max_depth=4   : 0.927 ± 0.019
+max_depth=5   : 0.927 ± 0.022
+max_depth=6   : 0.923 ± 0.018
+max_depth=None: 0.925 ± 0.016
+```
+
+`max_depth=3` mendapat rata-rata tertinggi, 0,939. Perhatikan juga simpangan bakunya: sekitar 0,02. Selisih `max_depth=3` dengan 4 atau 5 hanya ±0,01, lebih kecil dari goyangan antarlipatan. Artinya, kedalaman 3 sampai 5 sebenarnya sama baiknya; kedalaman 3 dipilih karena paling tinggi **dan** paling sederhana.
+
+### `GridSearchCV`
+
+Bagaimana jika ingin mencoba dua hiperparameter sekaligus, misalnya `max_depth` dan `min_samples_leaf`? Kita perlu loop bersarang yang mencoba setiap **kombinasi**. Itulah yang dikerjakan `GridSearchCV`: **pencarian grid** (_grid search_) dengan validasi silang.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+grid = {
+    "max_depth": [2, 3, 4, 5, None],
+    "min_samples_leaf": [1, 5, 10],
+}
+cari = GridSearchCV(DecisionTreeClassifier(random_state=42), grid, cv=cv)
+cari.fit(X_latih, y_latih)  # 5 × 3 = 15 kombinasi, masing-masing 5 putaran
+
+print(cari.best_params_)
+print(round(cari.best_score_, 3))
+print(round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+{'max_depth': 3, 'min_samples_leaf': 5}
+0.939
+0.944
+```
+
+Yang terjadi di kode itu:
+
+1. `grid` adalah dict: kunci berupa nama hiperparameter (sama dengan nama argumen modelnya), nilai berupa list kandidat. GridSearchCV mencoba **semua** 5 × 3 = 15 kombinasi.
+2. `cari.fit(X_latih, y_latih)` menjalankan validasi silang 5-fold untuk setiap kombinasi, jadi 75 kali melatih pohon.
+3. `best_params_` adalah kombinasi dengan rata-rata skor validasi tertinggi, dan `best_score_` adalah rata-rata skor validasi kombinasi itu.
+4. Setelah memilih, GridSearchCV **melatih ulang** model dengan kombinasi terbaik memakai **seluruh** `X_latih` (pengaturan bawaan `refit=True`). Model itu tersimpan di `cari.best_estimator_`, dan `cari.predict` atau `cari.score` langsung memakainya.
+5. Baru setelah semua pilihan selesai, kita mengukur di data uji **satu kali**: 0,944.
+
+Secara bawaan, GridSearchCV memakai `model.score` (akurasi). Untuk memilih dengan metrik lain, tambahkan `scoring`, misalnya `GridSearchCV(model, grid, cv=cv, scoring="f1")`.
+
+### Membaca `cv_results_`
+
+`best_params_` hanya memberi pemenangnya. Untuk melihat semua kombinasi, ubah `cv_results_` menjadi DataFrame. Tabelnya punya banyak kolom, termasuk lama waktu melatih yang berubah setiap kali dijalankan, jadi kita pilih beberapa saja.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+grid = {"max_depth": [2, 3, 4, 5, None], "min_samples_leaf": [1, 5, 10]}
+cari = GridSearchCV(DecisionTreeClassifier(random_state=42), grid, cv=cv).fit(X_latih, y_latih)
+
+hasil = pd.DataFrame(cari.cv_results_)
+tabel = pd.DataFrame({
+    "max_depth": hasil["param_max_depth"].astype(str),
+    "min_leaf": hasil["param_min_samples_leaf"].astype(str),
+    "rata": hasil["mean_test_score"],
+    "std": hasil["std_test_score"],
+    "peringkat": hasil["rank_test_score"],
+})
+print(tabel.sort_values("peringkat", kind="stable").head(6).round(3).to_string(index=False))
+```
+
+```txt title="Output"
+max_depth min_leaf  rata   std  peringkat
+        3        5 0.939 0.020          1
+        3        1 0.939 0.022          2
+        4        5 0.937 0.020          3
+        3       10 0.934 0.023          4
+        4       10 0.934 0.023          4
+        5       10 0.934 0.023          4
+```
+
+Kolom yang kita ambil dari `cv_results_`:
+
+| Kolom asli | Isi |
+| --- | --- |
+| `param_max_depth`, `param_min_samples_leaf` | Nilai hiperparameter kombinasi itu (satu kolom `param_...` per hiperparameter) |
+| `mean_test_score`, `std_test_score` | Rata-rata dan simpangan baku skor validasi lima lipatan |
+| `rank_test_score` | Peringkat; 1 adalah yang terbaik, dan kombinasi yang skornya sama mendapat peringkat yang sama |
+| `split0_test_score` … `split4_test_score` | Skor di setiap lipatan (tidak kita cetak di sini) |
+
+Enam kombinasi teratas semuanya di antara 0,934 dan 0,939, dengan simpangan baku sekitar 0,02. Juara pertama dan kedua hanya berbeda di angka desimal keempat. Tabel seperti ini mengingatkan kita bahwa "kombinasi terbaik" sering hanya sedikit lebih baik daripada beberapa kombinasi lain.
+
+<Callout title="Grid cepat membesar">
+  Banyaknya model yang dilatih = hasil kali banyak kandidat setiap hiperparameter × K. Tiga hiperparameter dengan 10 kandidat masing-masing dan K = 5 berarti 5.000 kali `fit`. Mulailah dengan sedikit kandidat yang jaraknya lebar (misalnya `C` = 0,01, 0,1, 1, 10, 100), lalu persempit di sekitar yang terbaik.
+</Callout>
+
+### `RandomizedSearchCV`
+
+Jika ruang pencariannya besar, mencoba semua kombinasi terlalu mahal. `RandomizedSearchCV` melakukan **pencarian acak** (_random search_): ia hanya mencoba sejumlah kombinasi acak, sebanyak `n_iter` (bawaannya 10). Kandidatnya boleh berupa list, atau sebaran dari `scipy.stats`, misalnya `randint(2, 11)` untuk bilangan bulat 2 sampai 10.
+
+```python run="python"
+from scipy.stats import randint
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+ruang = {
+    "max_depth": randint(2, 11),          # 2 sampai 10
+    "min_samples_leaf": randint(1, 31),   # 1 sampai 30
+}
+cari = RandomizedSearchCV(
+    DecisionTreeClassifier(random_state=42), ruang, n_iter=10, cv=cv, random_state=42
+)
+cari.fit(X_latih, y_latih)
+
+print(len(cari.cv_results_["params"]), "kombinasi dicoba dari", 9 * 30)
+print({nama: int(nilai) for nama, nilai in cari.best_params_.items()})
+print(round(cari.best_score_, 3))
+```
+
+```txt title="Output"
+10 kombinasi dicoba dari 270
+{'max_depth': 5, 'min_samples_leaf': 8}
+0.934
+```
+
+Hanya 10 dari 270 kombinasi yang dicoba, dan hasilnya (0,934) hampir sama dengan grid search tadi (0,939). Dalam praktik, sering hanya satu atau dua hiperparameter yang benar-benar berpengaruh. Pencarian acak mencoba lebih banyak nilai berbeda untuk setiap hiperparameter dengan biaya yang sama, sehingga cocok untuk ruang pencarian yang besar.
+
+## Kebocoran saat tuning
+
+Di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data) kamu belajar bahwa scaler harus di-`fit` hanya pada data latih. Dalam validasi silang, "data latih" berubah di setiap putaran. Lipatan validasi di putaran 1 berperan sebagai data baru, jadi scaler di putaran 1 tidak boleh melihatnya.
+
+kNN butuh scaling, sehingga cocok untuk melihat masalah ini.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+semua_k = [1, 3, 5, 7, 9, 11, 15, 21]
+
+# ✗ scaler belajar dari SEMUA data latih, termasuk lipatan yang nanti jadi validasi
+X_latih_s = StandardScaler().fit_transform(X_latih)
+cari = GridSearchCV(KNeighborsClassifier(), {"n_neighbors": semua_k}, cv=cv)
+cari.fit(X_latih_s, y_latih)
+print("✗", cari.best_params_, round(cari.best_score_, 3))
+
+# ✓ scaler di dalam Pipeline: di-fit ulang pada data latih setiap putaran
+pipa = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+cari = GridSearchCV(pipa, {"model__n_neighbors": semua_k}, cv=cv)
+cari.fit(X_latih, y_latih)
+print("✓", cari.best_params_, round(cari.best_score_, 3))
+print("akurasi uji:", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ {'n_neighbors': 9} 0.969
+✓ {'model__n_neighbors': 9} 0.969
+akurasi uji: 0.965
+```
+
+Di data ini kedua versi kebetulan memilih K yang sama dan skornya pun sama. Scaler hanya mempelajari rata-rata dan simpangan baku, dan kedua angka itu hampir tidak berubah dengan atau tanpa satu lipatan. Tetapi versi ✗ tetap salah: skor validasinya tidak lagi mengukur model pada data yang benar-benar baru, dan pada data lain selisihnya bisa besar.
+
+Saat `Pipeline` diberikan ke `GridSearchCV` atau `cross_val_score`, **seluruh** Pipeline di-`fit` ulang di setiap putaran. Scaler, imputer, encoder, dan model semuanya hanya belajar dari lipatan latih. Ini yang dijanjikan di Menyiapkan Data: kebocoran tidak mungkin terjadi.
+
+### Nama hiperparameter di dalam Pipeline
+
+Perhatikan kunci grid di versi ✓: `"model__n_neighbors"`, bukan `"n_neighbors"`. GridSearchCV mengatur hiperparameter **Pipeline**, dan Pipeline sendiri tidak punya `n_neighbors`. Kita harus menyebut langkahnya: nama langkah, **dua** garis bawah, lalu nama hiperparameter.
+
+| Pipeline | Kunci di grid |
+| --- | --- |
+| `("model", KNeighborsClassifier())` | `"model__n_neighbors"` |
+| `("model", LogisticRegression())` | `"model__C"` |
+| `("knn", KNeighborsClassifier())` | `"knn__n_neighbors"` |
+| `("skala", StandardScaler())` | `"skala__with_mean"` |
+
+Jika lupa, `fit` berhenti dengan `ValueError: Invalid parameter 'n_neighbors' for estimator Pipeline(...)`. Untuk melihat semua nama yang sah, cetak `list(pipa.get_params())`.
+
+### Kebocoran yang jauh lebih parah
+
+Kebocoran dari scaler biasanya kecil. Langkah persiapan yang **melihat label** jauh lebih berbahaya. Contohnya `SelectKBest(k=10)`, yang memilih 10 kolom yang nilainya paling berbeda antara kelas 0 dan kelas 1. Seleksi fitur akan dibahas lengkap di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur); di sini cukup tahu bahwa ia memakai `y` saat `fit`.
+
+Data berikut sengaja dibuat **tanpa pola sama sekali**: 1000 kolom angka acak dan label acak. Model yang jujur seharusnya mendapat akurasi sekitar 0,5, seperti menebak dengan melempar koin.
+
+```python run="python"
+import numpy as np
+from sklearn.feature_selection import SelectKBest
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import Pipeline
+
+rng = np.random.default_rng(42)
+X = rng.normal(size=(100, 1000))   # 1000 kolom angka acak
+y = rng.integers(0, 2, size=100)   # label acak: tidak ada yang bisa dipelajari
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+# ✗ kolom dipilih dengan melihat label SEMUA data, baru divalidasi silang
+X_pilih = SelectKBest(k=10).fit_transform(X, y)
+skor = cross_val_score(LogisticRegression(), X_pilih, y, cv=cv)
+print(f"✗ {skor.mean():.3f} ± {skor.std():.3f}")
+
+# ✓ pemilihan kolom diulang di dalam setiap putaran
+pipa = Pipeline([("pilih", SelectKBest(k=10)), ("model", LogisticRegression())])
+skor = cross_val_score(pipa, X, y, cv=cv)
+print(f"✓ {skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+✗ 0.820 ± 0.051
+✓ 0.570 ± 0.040
+```
+
+Versi ✗ melaporkan akurasi 0,82 pada data yang isinya hanya acak. Dari 1000 kolom acak, pasti ada beberapa yang **kebetulan** cocok dengan label, termasuk label di lipatan validasi. Saat kolom itu dipilih dengan melihat semua label, lipatan validasi sudah ikut menentukan fiturnya. Versi ✓ memilih kolom hanya dari lipatan latih, sehingga kecocokan kebetulan itu tidak terbawa ke validasi. Skornya turun ke 0,57, tidak jauh dari tebakan acak; sisa selisihnya hanyalah goyangan wajar pada data yang cuma 100 baris.
+
+<Callout title="Aturan praktis">
+  Setiap langkah yang memanggil `fit` (scaler, imputer, encoder, seleksi fitur, model) harus berada **di dalam** `Pipeline` yang diberikan ke `cross_val_score` atau `GridSearchCV`.
+</Callout>
+
+## Alur lengkap: data uji disimpan sampai akhir
+
+Sekarang semua bagiannya bisa dirangkai. Kita pilih `C` untuk [regresi logistik](/docs/machine-learning/regresi-logistik#regularisasi-parameter-c) pada data kanker payudara. Karena di skrining kanker yang paling penting adalah tidak meloloskan pasien ganas, kita memilih dengan **recall** (ganas = kelas `1`).
+
+<Pipeline steps={[
+  { label: 'Seluruh data' },
+  { label: 'train_test_split', tool: true },
+  { label: 'Data latih', note: '75%' },
+  { label: 'GridSearchCV', note: 'validasi silang', tool: true },
+  { label: 'Model terbaik', note: 'dilatih ulang' },
+  { label: 'Data uji', note: 'sekali saja', tool: true },
+  { label: 'Skor akhir' },
+]} />
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# 1. Sisihkan data uji, lalu jangan disentuh dulu
+X, y = load_breast_cancer(return_X_y=True)
+y = 1 - y  # 1 = ganas
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+# 2. Tuning dengan validasi silang, hanya pada data latih
+pipa = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LogisticRegression(max_iter=1000)),
+])
+grid = {"model__C": [0.001, 0.01, 0.1, 1, 10, 100]}
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+cari = GridSearchCV(pipa, grid, cv=cv, scoring="recall")
+cari.fit(X_latih, y_latih)
+
+hasil = pd.DataFrame(cari.cv_results_)
+tabel = pd.DataFrame({
+    "C": hasil["param_model__C"].astype(float),
+    "recall_cv": hasil["mean_test_score"],
+    "std": hasil["std_test_score"],
+})
+print(tabel.round(3).to_string(index=False))
+print("terpilih:", cari.best_params_, "recall CV", round(cari.best_score_, 3))
+
+# 3. Ukur sekali di data uji
+print("recall uji:", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+      C  recall_cv   std
+  0.001      0.674 0.115
+  0.010      0.862 0.054
+  0.100      0.918 0.025
+  1.000      0.944 0.036
+ 10.000      0.937 0.034
+100.000      0.931 0.031
+terpilih: {'model__C': 1} recall CV 0.944
+recall uji: 0.925
+```
+
+Membaca hasilnya:
+
+- `C` yang sangat kecil (0,001) menekan bobot terlalu kuat; recall-nya hanya 0,674, dan simpangan bakunya besar.
+- Recall naik sampai `C = 1`, lalu sedikit turun. `C = 1` terpilih dengan recall validasi silang 0,944.
+- Model terpilih dilatih ulang dengan seluruh data latih, lalu diukur sekali di data uji: recall 0,925. Angka inilah yang dilaporkan sebagai kinerja model.
+
+Recall uji sedikit lebih rendah daripada recall validasi silang. Itu wajar, dan justru gunanya data uji: `best_score_` adalah skor **tertinggi** dari enam kandidat, sehingga cenderung sedikit terlalu optimis. Data uji yang tidak pernah ikut memilih memberi angka yang jujur.
+
+<Callout title="Tiga peran data">
+  **Data latih** untuk `fit`. **Lipatan validasi** (di dalam data latih) untuk memilih model dan hiperparameter, boleh dipakai berkali-kali. **Data uji** untuk mengukur model terakhir, dipakai **sekali** di akhir.
+</Callout>
+
+## Leave-one-out dan deret waktu
+
+Dua variasi validasi silang ini jarang dipakai di materi kita, tetapi kamu akan sering menemui namanya.
+
+**Leave-one-out** adalah k-fold dengan K sama dengan banyaknya data: setiap putaran menyisihkan **satu** data sebagai validasi. Setiap skornya 1 (tebakan benar) atau 0 (salah), dan rata-ratanya adalah akurasi.
+
+```python run="python"
+import pandas as pd
+from sklearn.model_selection import LeaveOneOut, cross_val_score
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82, 58, 88],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60, 66, 72],
+    "lulus": [1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1],
+})
+loo = LeaveOneOut()
+print("banyak putaran:", loo.get_n_splits(df))
+
+skor = cross_val_score(KNeighborsClassifier(n_neighbors=3), df[["tugas", "uts"]], df["lulus"], cv=loo)
+print(skor.astype(int).tolist())
+print(round(skor.mean(), 3))
+```
+
+```txt title="Output"
+banyak putaran: 12
+[1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]
+0.917
+```
+
+Hanya data kelima (tugas 70, UTS 64) yang salah ditebak, jadi akurasinya 11/12 = 0,917. Leave-one-out memakai hampir semua data untuk melatih, sehingga cocok untuk data yang sangat kecil seperti ini. Untuk data ratusan baris ke atas, ia mahal (satu model per baris) dan skornya lebih bergoyang; dokumentasi scikit-learn menyarankan 5 atau 10 lipatan.
+
+**Data deret waktu** (_time series_), misalnya penjualan per bulan, tidak boleh diacak. Jika diacak, model dilatih dengan data bulan Desember untuk menebak bulan Maret, sesuatu yang mustahil di dunia nyata. **`TimeSeriesSplit`** selalu melatih dengan masa lalu dan memvalidasi dengan masa sesudahnya.
+
+```python run="python"
+import numpy as np
+from sklearn.model_selection import TimeSeriesSplit
+
+bulan = np.arange(12)  # bulan ke-0 sampai ke-11, sudah urut waktu
+for idx_latih, idx_val in TimeSeriesSplit(n_splits=4).split(bulan):
+    print("latih", idx_latih.tolist(), "validasi", idx_val.tolist())
+```
+
+```txt title="Output"
+latih [0, 1, 2, 3] validasi [4, 5]
+latih [0, 1, 2, 3, 4, 5] validasi [6, 7]
+latih [0, 1, 2, 3, 4, 5, 6, 7] validasi [8, 9]
+latih [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] validasi [10, 11]
+```
+
+Data latih terus bertambah, dan data validasi selalu tepat sesudahnya. Tidak ada putaran yang memakai bulan masa depan untuk menebak masa lalu.
+
+| Pembagi | Kapan dipakai |
+| --- | --- |
+| `KFold(shuffle=True)` | Regresi dengan data yang barisnya saling lepas |
+| `StratifiedKFold(shuffle=True)` | Klasifikasi, terutama jika kelasnya tidak seimbang |
+| `LeaveOneOut` | Data yang sangat kecil (puluhan baris) |
+| `TimeSeriesSplit` | Data berurutan waktu |
+| `GroupKFold` | Satu orang punya banyak baris (misalnya beberapa kali periksa ke dokter); semua baris orang yang sama harus masuk lipatan yang sama |
+
+## Kesalahan yang sering terjadi
+
+### Melaporkan `best_score_` sebagai skor akhir
+
+Data berikut berisi label acak, sehingga akurasi jujur model mana pun sekitar 0,5. Kita coba 20 nilai K.
+
+```python run="python"
+import numpy as np
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+
+rng = np.random.default_rng(7)
+X = rng.normal(size=(300, 5))
+y = rng.integers(0, 2, size=300)  # label acak
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+cari = GridSearchCV(KNeighborsClassifier(), {"n_neighbors": list(range(1, 40, 2))},
+                    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42))
+cari.fit(X_latih, y_latih)
+
+print("rata-rata 20 kandidat:", round(cari.cv_results_["mean_test_score"].mean(), 3))
+print("✗ best_score_:", round(cari.best_score_, 3))
+print("✓ akurasi uji:", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+rata-rata 20 kandidat: 0.508
+✗ best_score_: 0.59
+✓ akurasi uji: 0.522
+```
+
+Rata-rata semua kandidat memang sekitar 0,5. Tetapi dari 20 kandidat, pasti ada satu yang kebetulan paling beruntung di lipatan-lipatan ini, dan `best_score_` melaporkan yang paling beruntung itu: 0,59, seolah model menemukan pola. Data uji membongkarnya. `best_score_` berguna untuk **membandingkan** kandidat; skor akhir yang dilaporkan selalu dari data uji.
+
+### Memakai data uji di grid search
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+grid = {"max_depth": [2, 3, 4, 5, None], "min_samples_leaf": [1, 5, 10]}
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+# ✗ grid search pada SEMUA data, termasuk data uji
+cari = GridSearchCV(DecisionTreeClassifier(random_state=42), grid, cv=cv).fit(X, y)
+print("✗", cari.best_params_, "akurasi uji", round(cari.score(X_uji, y_uji), 3))
+
+# ✓ grid search hanya pada data latih
+cari = GridSearchCV(DecisionTreeClassifier(random_state=42), grid, cv=cv).fit(X_latih, y_latih)
+print("✓", cari.best_params_, "akurasi uji", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ {'max_depth': 5, 'min_samples_leaf': 1} akurasi uji 1.0
+✓ {'max_depth': 3, 'min_samples_leaf': 5} akurasi uji 0.944
+```
+
+Validasi silangnya sendiri tidak salah, tetapi setelah memilih, GridSearchCV melatih ulang model terbaik dengan **semua** data yang diberikan ke `fit`. Pada versi ✗, data uji ikut dipakai melatih, sehingga pohon itu sudah hafal jawabannya dan akurasi "uji"-nya sempurna. Panggil `train_test_split` lebih dulu, dan berikan hanya `X_latih` ke `fit`.
+
+### Tidak mengacak data yang terurut
+
+Dataset anggur (`load_wine`) disusun urut menurut kelas: semua anggur kelas 0, lalu kelas 1, lalu kelas 2.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_wine
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_wine(return_X_y=True)
+print(y[:5].tolist(), y[-5:].tolist())
+model = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+
+# ✗ KFold tanpa acak: lipatan pertama hampir seluruhnya kelas 0
+skor = cross_val_score(model, X, y, cv=KFold(n_splits=3))
+print("✗", np.round(skor, 3))
+
+# ✓ acak dulu (untuk klasifikasi, lebih baik lagi StratifiedKFold)
+skor = cross_val_score(model, X, y, cv=KFold(n_splits=3, shuffle=True, random_state=42))
+print("✓", np.round(skor, 3))
+```
+
+```txt title="Output"
+[0, 0, 0, 0, 0] [2, 2, 2, 2, 2]
+✗ [0.017 0.542 0.136]
+✓ [0.967 0.966 0.949]
+```
+
+Tanpa `shuffle`, lipatan pertama berisi hampir semua anggur kelas 0. Saat lipatan itu menjadi validasi, data latihnya tidak berisi satu pun anggur kelas 0, sehingga model tidak mungkin menebaknya: akurasi 0,017. Masalah yang sama muncul jika data regresi diurutkan menurut harga atau tanggal. Kecuali untuk deret waktu, selalu tulis `shuffle=True, random_state=...`.
+
+### KFold biasa pada kelas yang tidak seimbang
+
+Bayangkan 100 transaksi, dan hanya 9 yang penipuan (kelas 1). Kita ingin mengukur recall: berapa bagian penipuan yang tertangkap.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score
+
+X, y = make_classification(n_samples=100, weights=[0.9], flip_y=0, random_state=0)
+print("penipuan:", int(y.sum()))
+
+for nama, cv in [("✗ KFold", KFold(n_splits=5, shuffle=True, random_state=42)),
+                 ("✓ StratifiedKFold", StratifiedKFold(n_splits=5, shuffle=True, random_state=42))]:
+    positif = [int(y[idx_val].sum()) for _, idx_val in cv.split(X, y)]
+    skor = cross_val_score(LogisticRegression(), X, y, cv=cv, scoring="recall")
+    print(f"{nama:18} penipuan per lipatan {positif}  recall {np.round(skor, 2)}")
+```
+
+```txt title="Output"
+penipuan: 9
+✗ KFold            penipuan per lipatan [0, 4, 4, 0, 1]  recall [0.   0.75 0.5  0.   1.  ]
+✓ StratifiedKFold  penipuan per lipatan [1, 2, 2, 2, 2]  recall [1.  1.  1.  0.5 1. ]
+```
+
+Dengan `KFold` biasa, dua lipatan validasi tidak berisi satu pun penipuan. Recall di lipatan itu tidak terdefinisi (0 dibagi 0); scikit-learn menulisnya 0 dan mengeluarkan peringatan `UndefinedMetricWarning`. Rata-ratanya jadi tidak bermakna. `StratifiedKFold` membagi 9 penipuan serata mungkin, sehingga setiap lipatan punya contoh positif untuk diukur.
+
+## Rangkuman
+
+- Skor dari **satu pembagian** latih/uji bergantung pada keberuntungan. Model yang sama bisa mendapat 0,916 atau 0,972.
+- **Validasi silang k-fold** membagi data menjadi K **lipatan**; setiap lipatan bergantian menjadi data validasi. Laporkan **rata-rata ± simpangan baku** K skornya. K = 5 atau 10.
+- `KFold(n_splits=5, shuffle=True, random_state=42)` memberi indeks; `cross_val_score(model, X, y, cv=...)` menjalankan seluruh putaran sekaligus.
+- Untuk klasifikasi, pakai **`StratifiedKFold`** agar proporsi kelas di setiap lipatan sama. `cv=5` tidak mengacak; tulis pembaginya lengkap.
+- **`cross_validate`** menghitung beberapa metrik (`scoring=[...]`) dan skor latih (`return_train_score=True`) untuk melihat overfitting.
+- **Tuning hiperparameter** memilih nilai seperti `max_depth`, K, atau `C` dengan skor validasi silang di data latih. **`GridSearchCV`** mencoba semua kombinasi; **`RandomizedSearchCV`** mencoba `n_iter` kombinasi acak.
+- `best_params_` adalah kombinasi terbaik, `best_score_` skor validasi silangnya, dan `cv_results_` berisi semua kombinasi. Dengan `refit=True` (bawaan), model terbaik dilatih ulang dengan seluruh data latih.
+- Semua persiapan yang memanggil `fit` masuk ke **`Pipeline`**, dan Pipeline itu yang diberikan ke validasi silang. Kunci grid memakai `langkah__hiperparameter`, misalnya `model__n_neighbors`.
+- Alurnya: **bagi data → GridSearchCV pada data latih → ukur sekali di data uji**. `best_score_` cenderung optimis; skor akhir selalu dari data uji.
+- **Leave-one-out** untuk data yang sangat kecil; **`TimeSeriesSplit`** untuk data deret waktu yang tidak boleh diacak.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah tersedia di setiap soal, kebanyakan dataset bawaan scikit-learn. Pakai alat dari materi ini dan sebelumnya: `KFold`, `StratifiedKFold`, `cross_val_score`, `cross_validate`, `GridSearchCV`, `Pipeline`, `StandardScaler`, dan model-model dari modul Supervised Learning. Bila tidak disebut lain, pakai `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` untuk klasifikasi.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Lipatan tanpa acak">
+  Tanpa menjalankan program, tuliskan indeks latih dan indeks validasi setiap putaran dari `KFold(n_splits=3)` (tanpa `shuffle`) pada 6 data bernomor 0 sampai 5. Lalu periksa dengan program.
+
+  ```txt title="Output"
+  [2, 3, 4, 5] [0, 1]
+  [0, 1, 4, 5] [2, 3]
+  [0, 1, 2, 3] [4, 5]
+  ```
+
+  <Pembahasan>
+    6 data dibagi 3 lipatan, jadi setiap lipatan berisi 2 data. Tanpa `shuffle`, lipatan diambil berurutan: `[0, 1]`, `[2, 3]`, `[4, 5]`. Setiap putaran memakai satu lipatan sebagai validasi dan sisanya sebagai latih.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.model_selection import KFold
+
+    data = np.arange(6)
+    for idx_latih, idx_val in KFold(n_splits=3).split(data):
+        print(idx_latih.tolist(), idx_val.tolist())
+    ```
+
+    ```txt title="Output"
+    [2, 3, 4, 5] [0, 1]
+    [0, 1, 4, 5] [2, 3]
+    [0, 1, 2, 3] [4, 5]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Validasi silang pada iris">
+  Ukur `DecisionTreeClassifier(max_depth=2, random_state=42)` pada dataset iris (`load_iris`) dengan validasi silang 5-fold berstrata. Cetak skor setiap lipatan (3 angka di belakang koma) dan hasilnya dalam bentuk rata-rata ± simpangan baku.
+
+  ```txt title="Output"
+  [0.933 0.967 0.933 0.967 0.9  ]
+  0.940 ± 0.025
+  ```
+
+  <Pembahasan>
+    `cross_val_score` dengan `StratifiedKFold`. Satu kesalahan di lipatan 30 bunga bernilai sekitar 0,033, jadi skor 0,9 sampai 0,967 berarti setiap lipatan salah 1 sampai 3 bunga.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_iris
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_iris(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    skor = cross_val_score(DecisionTreeClassifier(max_depth=2, random_state=42), X, y, cv=cv)
+    print(np.round(skor, 3))
+    print(f"{skor.mean():.3f} ± {skor.std():.3f}")
+    ```
+
+    ```txt title="Output"
+    [0.933 0.967 0.933 0.967 0.9  ]
+    0.940 ± 0.025
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Berapa kali fit?">
+  Berapa kali model dilatih (`fit`) saat menjalankan kode berikut, **termasuk** pelatihan ulang di akhir?
+
+  ```python
+  grid = {
+      "model__n_neighbors": [3, 5, 7, 9],
+      "model__weights": ["uniform", "distance"],
+  }
+  cari = GridSearchCV(pipa, grid, cv=StratifiedKFold(n_splits=10, shuffle=True, random_state=42))
+  cari.fit(X_latih, y_latih)
+  ```
+
+  <Pembahasan>
+    | Langkah | Hitungan | Banyak `fit` |
+    | --- | --- | --- |
+    | Kombinasi | 4 nilai K × 2 nilai `weights` | 8 kombinasi |
+    | Validasi silang | 8 kombinasi × 10 lipatan | 80 |
+    | Latih ulang model terbaik (`refit=True`) | 1 | 1 |
+    | **Total** | | **81** |
+
+    Setiap `fit` pada Pipeline berarti scaler dan kNN sama-sama di-`fit`. Jika banyak lipatan diturunkan dari 10 menjadi 5, totalnya turun menjadi 8 × 5 + 1 = 41.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Diagnosis dari cross_validate">
+  Tiga model diukur dengan `cross_validate(..., return_train_score=True)` pada data kanker payudara. Untuk setiap model, tentukan: underfitting, overfitting, atau pas? Model mana yang kamu pilih?
+
+  ```txt title="Output"
+  model A: latih 0.925  validasi 0.888 ± 0.028
+  model B: latih 1.000  validasi 0.910 ± 0.028
+  model C: latih 0.988  validasi 0.974 ± 0.017
+  ```
+
+  <Pembahasan>
+    | Model | Latih | Validasi | Diagnosis |
+    | --- | --- | --- | --- |
+    | A | 0,925 | 0,888 | Underfitting: skor latih pun rendah, model terlalu sederhana |
+    | B | 1,000 | 0,910 | Overfitting: sempurna di data latih, selisih latih–validasi 0,09 |
+    | C | 0,988 | 0,974 | Pas: validasi tertinggi, selisihnya kecil |
+
+    Pilih **C**. Selisih validasi C dengan B (0,064) jauh lebih besar daripada simpangan bakunya (0,017 dan 0,028), jadi keunggulan C bukan kebetulan. Model aslinya: A adalah pohon `max_depth=1`, B pohon tanpa batas kedalaman, C regresi logistik dengan `StandardScaler`.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold, cross_validate
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_breast_cancer(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    semua_model = [
+        ("A", DecisionTreeClassifier(max_depth=1, random_state=42)),
+        ("B", DecisionTreeClassifier(random_state=42)),
+        ("C", Pipeline([("skala", StandardScaler()), ("model", LogisticRegression(max_iter=1000))])),
+    ]
+    for nama, model in semua_model:
+        h = cross_validate(model, X, y, cv=cv, return_train_score=True)
+        print(f"model {nama}: latih {h['train_score'].mean():.3f}  "
+              f"validasi {h['test_score'].mean():.3f} ± {h['test_score'].std():.3f}")
+    ```
+
+    ```txt title="Output"
+    model A: latih 0.925  validasi 0.888 ± 0.028
+    model B: latih 1.000  validasi 0.910 ± 0.028
+    model C: latih 0.988  validasi 0.974 ± 0.017
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Memilih K untuk anggur">
+  Pada dataset anggur (`load_wine`), bagi data menjadi latih dan uji (`test_size=0.25`, `stratify=y`, `random_state=42`). Cari K terbaik untuk kNN dari `[1, 3, 5, 7, 9, 11, 15, 21]` dengan `GridSearchCV` dan Pipeline (`StandardScaler`, lalu `KNeighborsClassifier` dengan nama langkah `"model"`). Cetak `best_params_`, `best_score_`, dan akurasi uji.
+
+  ```txt title="Output"
+  {'model__n_neighbors': 1}
+  0.978
+  0.956
+  ```
+
+  <Pembahasan>
+    Data uji disisihkan dulu, GridSearchCV hanya melihat data latih, lalu akurasi uji diukur sekali. Kunci grid memakai nama langkah: `model__n_neighbors`.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    pipa = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+    grid = {"model__n_neighbors": [1, 3, 5, 7, 9, 11, 15, 21]}
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cari = GridSearchCV(pipa, grid, cv=cv).fit(X_latih, y_latih)
+
+    print(cari.best_params_)
+    print(round(cari.best_score_, 3))
+    print(round(cari.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    {'model__n_neighbors': 1}
+    0.978
+    0.956
+    ```
+
+    K = 1 menang tipis. Jika kamu mencetak `cv_results_`, K = 3 hanya selisih 0,001, jauh di bawah goyangan antarlipatan. Banyak orang akan memilih K = 3 karena satu tetangga sangat peka terhadap pencilan.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Membandingkan tiga model dengan AUC">
+  Pada data kanker payudara dengan ganas sebagai kelas positif (`y = 1 - y`), bandingkan AUC validasi silang dari tiga model: regresi logistik dan kNN (keduanya dengan `StandardScaler` di Pipeline), serta `DecisionTreeClassifier(max_depth=3, random_state=42)`. Cetak skor setiap lipatan dan rata-rata ± simpangan baku. Apakah regresi logistik benar-benar lebih baik daripada kNN?
+
+  ```txt title="Output"
+  regresi logistik  [0.995 0.998 0.985 1.    0.999]  0.995 ± 0.005
+  kNN               [0.999 0.973 0.968 0.999 0.985]  0.985 ± 0.013
+  decision tree     [0.972 0.887 0.943 0.936 0.933]  0.934 ± 0.027
+  ```
+
+  <Pembahasan>
+    Pakai `scoring="roc_auc"` dan objek `cv` yang **sama** untuk ketiga model, agar semuanya diuji pada lipatan yang sama persis.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_breast_cancer(return_X_y=True)
+    y = 1 - y  # 1 = ganas
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    semua_model = [
+        ("regresi logistik", Pipeline([("skala", StandardScaler()),
+                                       ("model", LogisticRegression(max_iter=1000))])),
+        ("kNN", Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])),
+        ("decision tree", DecisionTreeClassifier(max_depth=3, random_state=42)),
+    ]
+    for nama, model in semua_model:
+        skor = cross_val_score(model, X, y, cv=cv, scoring="roc_auc")
+        print(f"{nama:17} {np.round(skor, 3)}  {skor.mean():.3f} ± {skor.std():.3f}")
+    ```
+
+    ```txt title="Output"
+    regresi logistik  [0.995 0.998 0.985 1.    0.999]  0.995 ± 0.005
+    kNN               [0.999 0.973 0.968 0.999 0.985]  0.985 ± 0.013
+    decision tree     [0.972 0.887 0.943 0.936 0.933]  0.934 ± 0.027
+    ```
+
+    Regresi logistik unggul di 4 dari 5 lipatan dan rata-ratanya lebih tinggi 0,010, tetapi selisih itu tidak jauh dari simpangan baku kNN (0,013). Kesimpulan yang jujur: regresi logistik sedikit lebih baik dan lebih stabil, tetapi keduanya sangat baik. Decision tree jelas tertinggal: rata-ratanya lebih rendah 0,06, dan lipatan terburuknya 0,887.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Perbaiki nama hiperparameter">
+  Program berikut berhenti dengan error. Apa sebabnya, dan bagaimana memperbaikinya? Setelah diperbaiki, cetak `best_params_` dan `best_score_`.
+
+  ```python run="python" check="skip"
+  from sklearn.datasets import load_wine
+  from sklearn.model_selection import GridSearchCV, StratifiedKFold
+  from sklearn.neighbors import KNeighborsClassifier
+  from sklearn.pipeline import Pipeline
+  from sklearn.preprocessing import StandardScaler
+
+  X, y = load_wine(return_X_y=True)
+  pipa = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier())])
+  cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+  cari = GridSearchCV(pipa, {"n_neighbors": [3, 5, 7]}, cv=cv)
+  cari.fit(X, y)  # ValueError: Invalid parameter 'n_neighbors' for estimator Pipeline(...)
+  print(cari.best_params_)
+  ```
+
+  ```txt title="Output yang diharapkan"
+  {'knn__n_neighbors': 7}
+  0.972
+  ```
+
+  <Petunjuk>
+    Langkah kNN di Pipeline ini **tidak** bernama `"model"`.
+  </Petunjuk>
+
+  <Pembahasan>
+    GridSearchCV mengatur hiperparameter milik Pipeline, dan Pipeline tidak punya `n_neighbors`. Sebutkan nama langkahnya, dua garis bawah, lalu nama hiperparameternya. Di sini langkahnya bernama `"knn"`, jadi kuncinya `"knn__n_neighbors"`.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import GridSearchCV, StratifiedKFold
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    pipa = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier())])
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cari = GridSearchCV(pipa, {"knn__n_neighbors": [3, 5, 7]}, cv=cv)
+    cari.fit(X, y)
+    print(cari.best_params_)
+    print(round(cari.best_score_, 3))
+    ```
+
+    ```txt title="Output"
+    {'knn__n_neighbors': 7}
+    0.972
+    ```
+
+    Program ini tidak menyisihkan data uji karena tujuannya hanya memeriksa nama hiperparameter. Dalam proyek sungguhan, bagi data dulu.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Validasi silang tanpa Pipeline">
+  Tulis loop validasi silang **manual** dengan `StratifiedKFold` untuk kNN (K = 5) pada data anggur, **tanpa** Pipeline tetapi tetap tanpa kebocoran: di setiap putaran, scaler hanya boleh belajar dari lipatan latih. Cetak skor setiap lipatan, lalu buktikan hasilnya sama dengan `cross_val_score` memakai Pipeline.
+
+  ```txt title="Output"
+  [0.972 0.972 1.    0.943 0.971]
+  [0.972 0.972 1.    0.943 0.971]
+  ```
+
+  <Petunjuk>
+    Di dalam loop: buat `StandardScaler()` baru, `fit` dengan `X[idx_latih]`, lalu `transform` lipatan latih **dan** lipatan validasi dengan scaler yang sama.
+  </Petunjuk>
+
+  <Pembahasan>
+    Inilah yang dikerjakan Pipeline di balik layar pada setiap putaran: `fit` scaler pada lipatan latih, `transform` keduanya, latih model, nilai di lipatan validasi. Karena `cv` sama, lipatannya sama, sehingga kelima skornya identik.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+    skor = []
+    for idx_latih, idx_val in cv.split(X, y):
+        skala = StandardScaler().fit(X[idx_latih])  # hanya lipatan latih
+        model = KNeighborsClassifier().fit(skala.transform(X[idx_latih]), y[idx_latih])
+        skor.append(model.score(skala.transform(X[idx_val]), y[idx_val]))
+    print(np.round(skor, 3))
+
+    pipa = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+    print(np.round(cross_val_score(pipa, X, y, cv=cv), 3))
+    ```
+
+    ```txt title="Output"
+    [0.972 0.972 1.    0.943 0.971]
+    [0.972 0.972 1.    0.943 0.971]
+    ```
+
+    Versi manual mudah salah: cukup memindahkan baris `StandardScaler().fit(...)` ke luar loop, dan kebocoran terjadi tanpa error apa pun. Karena itu, dalam praktik pakai Pipeline.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Tuning alpha untuk Ridge">
+  Pada dataset diabetes (`load_diabetes`), bagi data (`test_size=0.2`, `random_state=42`). Cari `alpha` terbaik untuk Pipeline `StandardScaler` + `Ridge` dari `[0.01, 0.1, 1, 10, 100, 1000]` dengan `GridSearchCV` dan `KFold(n_splits=5, shuffle=True, random_state=42)`. Cetak R² validasi silang setiap kandidat, `best_params_`, `best_score_`, dan R² uji.
+
+  ```txt title="Output"
+  [0.48  0.48  0.481 0.48  0.47  0.303]
+  {'model__alpha': 1}
+  0.481
+  0.454
+  ```
+
+  <Petunjuk>
+    Ini regresi, jadi pakai `KFold`, bukan `StratifiedKFold`. Skor bawaan `Ridge` adalah R².
+  </Petunjuk>
+
+  <Pembahasan>
+    Target diabetes berupa angka, sehingga tidak ada kelas untuk distratifikasi. R² validasi silang hampir sama untuk `alpha` 0,01 sampai 10, lalu turun di 100 dan anjlok di 1000, karena regularisasi sekuat itu menekan bobot terlalu kecil (underfitting).
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_diabetes
+    from sklearn.linear_model import Ridge
+    from sklearn.model_selection import GridSearchCV, KFold, train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_diabetes(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.2, random_state=42)
+
+    pipa = Pipeline([("skala", StandardScaler()), ("model", Ridge())])
+    grid = {"model__alpha": [0.01, 0.1, 1, 10, 100, 1000]}
+    cari = GridSearchCV(pipa, grid, cv=KFold(n_splits=5, shuffle=True, random_state=42))
+    cari.fit(X_latih, y_latih)
+
+    print(np.round(cari.cv_results_["mean_test_score"], 3))
+    print(cari.best_params_)
+    print(round(cari.best_score_, 3))
+    print(round(cari.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    [0.48  0.48  0.481 0.48  0.47  0.303]
+    {'model__alpha': 1}
+    0.481
+    0.454
+    ```
+
+    Pelajaran dari soal ini: tuning tidak selalu memberi lonjakan. Di sini `alpha` antara 0,01 dan 10 sama saja, dan yang terpenting adalah menghindari `alpha` yang terlalu besar.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki alur tuning">
+  Program berikut memilih K untuk kNN pada data kanker payudara, lalu melaporkan akurasi akhirnya. Program berjalan tanpa error, tetapi ada **tiga** kesalahan yang membuat angka akhirnya tidak jujur.
+
+  ```python run="python"
+  from sklearn.datasets import load_breast_cancer
+  from sklearn.model_selection import GridSearchCV, train_test_split
+  from sklearn.neighbors import KNeighborsClassifier
+  from sklearn.preprocessing import StandardScaler
+
+  X, y = load_breast_cancer(return_X_y=True)
+  X = StandardScaler().fit_transform(X)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      X, y, test_size=0.25, stratify=y, random_state=42
+  )
+  cari = GridSearchCV(KNeighborsClassifier(), {"n_neighbors": [1, 3, 5, 7, 9, 11, 15, 21]}, cv=5)
+  cari.fit(X, y)
+  print(cari.best_params_)
+  print("akurasi akhir:", round(cari.best_score_, 3))
+  ```
+
+  ```txt title="Output"
+  {'n_neighbors': 9}
+  akurasi akhir: 0.968
+  ```
+
+  Setelah diperbaiki (tetap `cv=5`, langkah kNN di Pipeline bernama `"model"`), output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  {'model__n_neighbors': 9}
+  akurasi akhir: 0.965
+  ```
+
+  <Petunjuk>
+    Periksa satu per satu: kapan scaler di-`fit`, data apa yang diberikan ke `cari.fit`, dan angka apa yang dilaporkan sebagai akurasi akhir.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. **Scaler di-`fit` pada seluruh data** sebelum dibagi, sehingga data uji dan setiap lipatan validasi ikut menentukan skala. Pindahkan scaler ke dalam Pipeline.
+    2. **`cari.fit(X, y)`** memakai seluruh data, termasuk data uji, untuk memilih K dan melatih ulang model akhir. Berikan hanya `X_latih, y_latih`.
+    3. **`best_score_` dilaporkan sebagai akurasi akhir.** Itu skor validasi silang kandidat terbaik, yang cenderung optimis. Laporkan `cari.score(X_uji, y_uji)`.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import GridSearchCV, train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_breast_cancer(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    pipa = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+    cari = GridSearchCV(pipa, {"model__n_neighbors": [1, 3, 5, 7, 9, 11, 15, 21]}, cv=5)
+    cari.fit(X_latih, y_latih)
+    print(cari.best_params_)
+    print("akurasi akhir:", round(cari.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    {'model__n_neighbors': 9}
+    akurasi akhir: 0.965
+    ```
+
+    Kedua versi kebetulan memilih K = 9, dan selisih angkanya kecil (0,968 lawan 0,965). Tetapi hanya angka kedua yang diukur pada data yang tidak pernah ikut memilih maupun melatih. `cv=5` sudah otomatis berstrata untuk klasifikasi, walaupun tanpa acak; dataset ini tidak terurut menurut kelas, sehingga aman.
+  </Pembahasan>
+</Soal>

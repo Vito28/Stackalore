@@ -418,7 +418,7 @@ Karena itu, NER dievaluasi per **entitas**: sebuah tebakan dianggap benar hanya 
 - **presisi** (_precision_) = entitas yang benar / semua entitas yang ditebak, yaitu seberapa bisa dipercaya tebakan kita;
 - **recall** = entitas yang benar / semua entitas di label emas, yaitu seberapa banyak entitas yang berhasil ditemukan.
 
-Keduanya digabung menjadi satu angka, **F1**, yaitu rata-rata harmonis: 2 × presisi × recall / (presisi + recall). Pembahasan lengkap ketiga ukuran ini ada di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
+Keduanya digabung menjadi satu angka, **F1**, yaitu rata-rata harmonik: 2 × presisi × recall / (presisi + recall). Pembahasan lengkap ketiga ukuran ini ada di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
 
 ```python run="python"
 def entitas(label):

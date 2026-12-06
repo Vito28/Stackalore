@@ -1,0 +1,1272 @@
+---
+title: k-Nearest Neighbors
+description: Menebak kelas atau angka dari data latih yang paling mirip, yaitu jarak, memilih K, pentingnya scaling, bobot jarak, dan KNeighborsClassifier di scikit-learn.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.6 Nearest Neighbors"
+    url: https://scikit-learn.org/stable/modules/neighbors.html
+  - ref: sklearn-docs
+    judul: "sklearn.neighbors.KNeighborsClassifier"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsClassifier.html
+  - ref: sklearn-docs
+    judul: "sklearn.neighbors.KNeighborsRegressor"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsRegressor.html
+  - ref: islp
+    judul: "Chapter 2.2.3, The Classification Setting (K-Nearest Neighbors)"
+    url: https://www.statlearning.com/
+  - ref: islp
+    judul: "Chapter 3.5, Comparison of Linear Regression with K-Nearest Neighbors"
+    url: https://www.statlearning.com/
+  - ref: islp
+    judul: "Chapter 4.7.6, Lab: K-Nearest Neighbors"
+    url: https://www.statlearning.com/
+---
+
+## Menebak dari yang paling mirip
+
+Di [Regresi Logistik](/docs/machine-learning/regresi-logistik), model belajar bobot `w` dan bias `b`. Setelah dilatih, yang tersisa hanya rumus `z = w × x + b`, dan data latihnya boleh dibuang. Batas keputusannya pun selalu lurus.
+
+Ada cara menebak yang lebih mirip cara manusia. Dosen wali ingin tahu apakah rina, mahasiswa baru di kelasnya, akan lulus. Ia tidak menyusun rumus. Ia mengingat mahasiswa angkatan lalu yang nilai tugas dan UTS-nya **paling mirip** dengan rina, lalu melihat apakah mereka lulus. Pepatahnya: kamu mirip dengan teman-teman terdekatmu.
+
+Kamu sudah pernah melakukan versi paling sederhananya di soal "Tetangga terdekat" pada [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#latihan): mencari satu rumah yang jaraknya paling dekat, lalu memakai harganya sebagai tebakan. Model yang bekerja dengan cara ini disebut **k-Nearest Neighbors** (kNN). Untuk menebak data baru, kNN mencari K data latih yang jaraknya paling dekat, yang disebut **tetangga terdekat** (_nearest neighbors_), lalu:
+
+- untuk klasifikasi, memilih kelas yang paling banyak muncul di antara tetangga itu, yang disebut **suara terbanyak** (_majority vote_);
+- untuk regresi, mengambil rata-rata target tetangga itu.
+
+## Langkah demi langkah dengan tangan
+
+Berikut data 10 mahasiswa angkatan lalu: nilai tugas, nilai UTS, dan hasil akhirnya. Rina punya nilai tugas 72 dan UTS 66. Kita pakai K = 3.
+
+<Pipeline steps={[
+  { label: 'Data baru', note: 'tugas 72, UTS 66' },
+  { label: 'Hitung jarak', note: 'ke semua data latih', tool: true },
+  { label: 'Urutkan', note: 'dari yang terdekat', tool: true },
+  { label: 'Ambil K teratas', tool: true },
+  { label: 'Suara terbanyak', tool: true },
+  { label: 'Tebakan' },
+]} />
+
+Kedua fitur sama-sama bernilai 0 sampai 100, jadi untuk sementara kita belum perlu memikirkan skala. Jarak dihitung dengan jarak Euclidean seperti di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#jarak-antara-dua-data).
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar", "gita", "hana", "indra", "joko"],
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+rina = np.array([72, 66])
+
+# 1. Jarak dari rina ke setiap mahasiswa
+selisih = df[["tugas", "uts"]] - rina
+df["jarak"] = np.sqrt((selisih ** 2).sum(axis=1)).round(2)
+
+# 2. Urutkan dari yang terdekat
+urut = df.sort_values("jarak")
+print(urut)
+
+# 3 dan 4. Ambil 3 teratas, lalu hitung suaranya
+print(urut.head(3)["hasil"].value_counts())
+```
+
+```txt title="Output"
+    nama  tugas  uts  hasil  jarak
+4    eko     70   64  tidak   2.83
+1   budi     78   70  lulus   7.21
+3   dodi     72   75  lulus   9.00
+9   joko     82   60  lulus  11.66
+6   gita     60   58  tidak  14.42
+0    ani     85   80  lulus  19.10
+8  indra     65   45  tidak  22.14
+7   hana     50   62  tidak  22.36
+5  fajar     55   50  tidak  23.35
+2   cici     90   88  lulus  28.43
+hasil
+lulus    2
+tidak    1
+Name: count, dtype: int64
+```
+
+Tiga tetangga terdekat rina adalah eko (tidak lulus), budi (lulus), dan dodi (lulus). Suaranya 2 lawan 1, jadi tebakannya **lulus**. Itulah seluruh algoritmanya: hitung jarak, urutkan, ambil K teratas, lalu hitung suara.
+
+Perhatikan bahwa kita tidak menghitung bobot apa pun. Satu-satunya "pengetahuan" model adalah tabel data latih itu sendiri.
+
+## Dengan scikit-learn: `KNeighborsClassifier`
+
+scikit-learn menyediakan kNN untuk klasifikasi sebagai `KNeighborsClassifier`. Banyaknya tetangga diatur dengan `n_neighbors` (bawaannya 5).
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar", "gita", "hana", "indra", "joko"],
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+
+model = KNeighborsClassifier(n_neighbors=3)
+model.fit(X, y)
+print(model.n_samples_fit_, model.classes_.tolist())
+
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+print(model.predict(rina).tolist())
+
+# Siapa saja tetangganya?
+jarak, posisi = model.kneighbors(rina)
+print(np.round(jarak, 2))
+print(posisi)
+print(df["nama"].iloc[posisi[0]].tolist())
+```
+
+```txt title="Output"
+10 ['lulus', 'tidak']
+['lulus']
+[[2.83 7.21 9.  ]]
+[[4 1 3]]
+['eko', 'budi', 'dodi']
+```
+
+Hasilnya sama dengan hitungan tangan kita. Ada tiga hal yang baru:
+
+- `kneighbors` mengembalikan dua array: **jarak** ke setiap tetangga (terurut dari yang terdekat) dan **posisi** baris tetangga itu di data latih. Posisi `4` berarti baris ke-5, yaitu eko. Karena itu posisi dibaca dengan `iloc`.
+- `n_samples_fit_` adalah banyaknya data yang disimpan model, yaitu seluruh 10 mahasiswa.
+- `classes_` berisi kelas-kelas yang dikenal model, terurut menurut abjad.
+
+### `fit` yang hanya menyimpan
+
+Coba bandingkan dengan regresi logistik. `LogisticRegression.fit` bekerja keras menuruni lembah loss untuk mendapatkan `coef_` dan `intercept_`, sedangkan `predict` hanya menghitung satu rumus. Pada kNN kebalikannya. `fit` hampir tidak melakukan apa-apa selain **menyimpan** data latih (ditambah menyusunnya agar mudah dicari), dan seluruh kerja menghitung jarak baru terjadi saat `predict`.
+
+Model yang menunda semua pekerjaannya sampai ada data yang perlu ditebak disebut **pembelajaran malas** (_lazy learning_). kNN tidak punya bobot untuk dibaca, jadi kita tidak bisa bertanya "fitur mana yang paling berpengaruh" seperti pada koefisien regresi logistik. Sebagai gantinya, setiap tebakan bisa dijelaskan dengan menunjuk tetangganya: "rina ditebak lulus karena budi dan dodi, yang nilainya mirip, lulus".
+
+## Memilih K
+
+Apakah tebakan untuk rina bergantung pada K? Mari coba beberapa nilai.
+
+```python run="python"
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+
+for k in [1, 3, 5, 7, 9]:
+    model = KNeighborsClassifier(n_neighbors=k).fit(X, y)
+    print(f"K = {k}: {model.predict(rina)[0]}")
+```
+
+```txt title="Output"
+K = 1: tidak
+K = 3: lulus
+K = 5: lulus
+K = 7: lulus
+K = 9: tidak
+```
+
+Tebakannya berubah-ubah:
+
+- **K = 1** hanya melihat eko, tetangga paling dekat. Mungkin eko kebetulan sakit saat ujian akhir, sehingga ia pencilan di antara mahasiswa bernilai lumayan. Satu data yang aneh langsung menentukan tebakan.
+- **K = 3 sampai 7** melihat lingkungan sekitar rina yang mayoritas lulus.
+- **K = 9** melibatkan hampir semua mahasiswa, termasuk fajar, hana, dan indra yang nilainya jauh dari rina. Tebakannya tidak lagi menggambarkan mahasiswa yang mirip rina, tetapi seluruh kelas.
+
+Kita bisa melihat efek K pada seluruh bidang sekaligus. Program berikut menebak setiap kombinasi nilai tugas (mendatar) dan UTS (tegak) dengan kelipatan 5, lalu mencetak `L` untuk lulus dan `.` untuk tidak lulus. Batas antara daerah `L` dan `.` adalah batas keputusan kNN.
+
+```python run="python"
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+semua_tugas = list(range(50, 95, 5))
+
+for k in [1, 5]:
+    model = KNeighborsClassifier(n_neighbors=k).fit(X, y)
+    print(f"K = {k}")
+    for uts in range(90, 40, -5):
+        baris = pd.DataFrame({"tugas": semua_tugas, "uts": [uts] * len(semua_tugas)})
+        tanda = ["L" if t == "lulus" else "." for t in model.predict(baris)]
+        print(f"uts {uts}:  " + "  ".join(tanda))
+    print("tugas:  " + " ".join(str(t) for t in semua_tugas))
+```
+
+```txt title="Output"
+K = 1
+uts 90:  L  L  L  L  L  L  L  L  L
+uts 85:  .  L  L  L  L  L  L  L  L
+uts 80:  .  L  L  L  L  L  L  L  L
+uts 75:  .  .  L  L  L  L  L  L  L
+uts 70:  .  .  .  .  L  L  L  L  L
+uts 65:  .  .  .  .  .  .  L  L  L
+uts 60:  .  .  .  .  .  .  L  L  L
+uts 55:  .  .  .  .  .  L  L  L  L
+uts 50:  .  .  .  .  .  .  L  L  L
+uts 45:  .  .  .  .  .  .  .  L  L
+tugas:  50 55 60 65 70 75 80 85 90
+K = 5
+uts 90:  .  L  L  L  L  L  L  L  L
+uts 85:  .  .  L  L  L  L  L  L  L
+uts 80:  .  .  .  L  L  L  L  L  L
+uts 75:  .  .  .  .  L  L  L  L  L
+uts 70:  .  .  .  .  L  L  L  L  L
+uts 65:  .  .  .  .  L  L  L  L  L
+uts 60:  .  .  .  .  L  L  L  L  L
+uts 55:  .  .  .  .  .  .  .  L  L
+uts 50:  .  .  .  .  .  .  .  .  L
+uts 45:  .  .  .  .  .  .  .  .  .
+tugas:  50 55 60 65 70 75 80 85 90
+```
+
+Dengan K = 1, daerah tidak lulus menjorok ke kanan sampai tugas 75 pada UTS 60 dan 65, yaitu daerah eko, padahal kotak tepat di bawahnya (tugas 75, UTS 55) kembali lulus karena dekat joko. Batasnya berkelok mengikuti setiap titik. Dengan K = 5, pengaruh eko ditelan tetangga-tetangganya yang lulus, dan batasnya menjadi lebih rapi. Berbeda dengan regresi logistik, batas kNN tidak harus lurus.
+
+### K kecil, K besar, dan data nyata
+
+Pola yang sama muncul di data sungguhan. Kita pakai dataset kanker payudara dari [Regresi Logistik](/docs/machine-learning/regresi-logistik#data-yang-lebih-besar-kanker-payudara) (kelas `1` adalah jinak), lalu mengukur akurasi latih dan uji untuk beberapa K. Fitur distandardisasi di dalam `Pipeline`; alasannya dibahas di bagian berikutnya.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+print("  K  latih    uji")
+for k in [1, 3, 5, 7, 11, 21, 51, 101, 201]:
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("knn", KNeighborsClassifier(n_neighbors=k)),
+    ])
+    model.fit(X_latih, y_latih)
+    print(f"{k:3}  {model.score(X_latih, y_latih):.3f}  {model.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+  K  latih    uji
+  1  1.000  0.951
+  3  0.977  0.972
+  5  0.969  0.979
+  7  0.974  0.979
+ 11  0.972  0.972
+ 21  0.962  0.944
+ 51  0.948  0.937
+101  0.925  0.937
+201  0.859  0.888
+```
+
+Bacalah tabel ini seperti tabel derajat polinomial di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#underfitting-dan-overfitting):
+
+| K | Latih | Uji | Diagnosis |
+| --- | --- | --- | --- |
+| 1 | 1,000 | 0,951 | **Overfitting**: setiap data latih adalah tetangga terdekat bagi dirinya sendiri (jaraknya 0), jadi akurasi latihnya sempurna |
+| 5–7 | ±0,97 | 0,979 | Pas: selisih latih–uji kecil, skor uji tertinggi |
+| 201 | 0,859 | 0,888 | **Underfitting**: 201 tetangga dari 426 data latih hampir sama dengan menebak kelas terbanyak |
+
+Arah K terbalik dengan arah derajat polinomial. Derajat yang **besar** membuat model rumit, sedangkan K yang **kecil** yang membuat kNN rumit, karena setiap titik latih bisa membentuk "pulau" sendiri. K besar berarti model sederhana yang meratakan semuanya.
+
+<Callout title="Aturan praktis memilih K">
+  Mulailah dari nilai bawaan, 5, lalu coba beberapa nilai di sekitarnya. Untuk dua kelas, pilih K **ganjil** agar suara tidak bisa seri. Bandingkan nilai-nilai K dengan data validasi, bukan dengan data uji.
+</Callout>
+
+Tabel di atas memakai data uji hanya untuk memperlihatkan polanya. Jika K **dipilih** dengan melihat skor uji, skor uji itu tidak lagi jujur (lihat [Kesalahan yang sering terjadi](#memilih-k-dengan-melihat-skor-data-uji)). Cara yang benar adalah memilih dengan data validasi, seperti yang kamu lakukan untuk `alpha` di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#kesalahan-yang-sering-terjadi). Cara yang lebih andal, validasi silang (_cross-validation_), dibahas di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang).
+
+## Scaling itu wajib
+
+Di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kapan-scaling-perlu) kamu sudah melihat akurasi kNN pada data anggur naik dari 0,778 ke 0,933 setelah standardisasi. Sekarang kita lihat **kenapa**, dengan melihat langsung siapa yang terpilih sebagai tetangga.
+
+Data berikut berisi IPK dan uang saku per bulan (rupiah) 8 mahasiswa, serta apakah mereka lulus tepat waktu. Yang menentukan kelulusan jelas IPK: semua yang IPK-nya 3,4 ke atas lulus tepat waktu. Mahasiswa baru punya IPK 3,6 dan uang saku Rp2.000.000.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+mhs = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar", "gita", "hana"],
+    "ipk": [3.7, 2.4, 3.5, 2.6, 3.8, 2.5, 3.4, 2.8],
+    "uang_saku": [1_200_000, 2_050_000, 3_000_000, 1_900_000, 2_600_000, 2_250_000, 1_500_000, 2_800_000],
+    "tepat_waktu": ["ya", "tidak", "ya", "tidak", "ya", "tidak", "ya", "tidak"],
+})
+X = mhs[["ipk", "uang_saku"]]
+y = mhs["tepat_waktu"]
+baru = pd.DataFrame({"ipk": [3.6], "uang_saku": [2_000_000]})
+
+tanpa = KNeighborsClassifier(n_neighbors=3).fit(X, y)
+jarak, posisi = tanpa.kneighbors(baru)
+print("tanpa :", mhs["nama"].iloc[posisi[0]].tolist(), jarak.round(2), tanpa.predict(baru).tolist())
+
+dengan = Pipeline([
+    ("skala", StandardScaler()),
+    ("knn", KNeighborsClassifier(n_neighbors=3)),
+]).fit(X, y)
+baru_s = dengan.named_steps["skala"].transform(baru)
+jarak, posisi = dengan.named_steps["knn"].kneighbors(baru_s)
+print("dengan:", mhs["nama"].iloc[posisi[0]].tolist(), jarak.round(2), dengan.predict(baru).tolist())
+```
+
+```txt title="Output"
+tanpa : ['budi', 'dodi', 'fajar'] [[ 50000. 100000. 250000.]] ['tidak']
+dengan: ['gita', 'eko', 'ani'] [[0.93 1.09 1.38]] ['ya']
+```
+
+Tanpa scaling, jaraknya puluhan ribu, karena selisih uang saku Rp50.000 jauh lebih besar dari selisih IPK yang paling banyak 1,4. Akibatnya tetangga dipilih **hanya berdasarkan uang saku**: budi, dodi, dan fajar, yang uang sakunya mirip tetapi IPK-nya di bawah 2,7. Setelah distandardisasi, kedua fitur diukur dalam satuan "berapa simpangan baku", dan tetangganya menjadi gita, eko, dan ani, yang IPK-nya memang mirip.
+
+`named_steps` dipakai di sini hanya untuk mengintip tetangganya. Untuk menebak, cukup panggil `dengan.predict(baru)`; Pipeline menskalakan data baru dengan rata-rata dan simpangan baku data latih secara otomatis.
+
+Di data kanker payudara, fitur `mean area` bernilai 143 sampai 2501, sedangkan `mean smoothness` hanya 0,05 sampai 0,16. Mari bandingkan akurasinya.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
+data = load_breast_cancer()
+X, y = data.data, data.target
+print(data.feature_names[3], X[:, 3].min(), X[:, 3].max())
+print(data.feature_names[4], X[:, 4].min(), X[:, 4].max())
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+semua_model = {
+    "tanpa scaling ": KNeighborsClassifier(),
+    "StandardScaler": Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier())]),
+    "MinMaxScaler  ": Pipeline([("skala", MinMaxScaler()), ("knn", KNeighborsClassifier())]),
+}
+for nama, model in semua_model.items():
+    model.fit(X_latih, y_latih)
+    print(nama, round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+mean area 143.5 2501.0
+mean smoothness 0.05263 0.1634
+tanpa scaling  0.93
+StandardScaler 0.979
+MinMaxScaler   0.986
+```
+
+Dengan K = 5, akurasi naik dari 0,930 menjadi 0,979 dengan `StandardScaler` dan 0,986 dengan `MinMaxScaler`. Kedua scaler sama-sama menyelesaikan masalahnya; yang penting setiap fitur punya skala yang sebanding. Di data lain bisa saja `StandardScaler` yang lebih baik, jadi keduanya layak dicoba.
+
+<Callout type="warning" title="kNN tanpa scaling tetap berjalan">
+  scikit-learn tidak memberi peringatan apa pun jika fitur kNN berbeda skala. Model tetap menebak, hanya saja jaraknya dikuasai fitur yang angkanya paling besar. Biasakan selalu menulis kNN sebagai `Pipeline` yang diawali scaler.
+</Callout>
+
+## Peluang dan bobot jarak
+
+### `predict_proba`: proporsi tetangga
+
+Seperti regresi logistik, kNN punya `predict_proba`. Isinya sederhana: **proporsi** tetangga dari setiap kelas. Dengan K = 3 dan suara 2 lawan 1, peluang lulus rina adalah 2/3.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+
+for k in [1, 3, 5]:
+    model = KNeighborsClassifier(n_neighbors=k).fit(X, y)
+    print(f"K = {k}:", np.round(model.predict_proba(rina), 3))
+```
+
+```txt title="Output"
+K = 1: [[0. 1.]]
+K = 3: [[0.667 0.333]]
+K = 5: [[0.6 0.4]]
+```
+
+Kolomnya mengikuti `classes_`: kolom pertama `lulus`, kolom kedua `tidak`. Karena hanya menghitung suara, peluang kNN selalu kelipatan 1/K. Dengan K = 1, peluangnya selalu 0 atau 1, tanpa keraguan sedikit pun. Dengan K = 5, nilainya hanya bisa 0; 0,2; 0,4; 0,6; 0,8; atau 1. Peluang sekasar ini masih bisa dipakai dengan ambang seperti di regresi logistik, tetapi jangan dibaca terlalu teliti.
+
+### `weights="distance"`: tetangga dekat bersuara lebih keras
+
+Dengan K = 3, suara eko (jarak 2,83) dihitung sama dengan suara dodi (jarak 9,00), padahal eko jauh lebih mirip rina. Parameter `weights="distance"` memberi setiap tetangga bobot **1 / jarak**: makin dekat, makin besar suaranya. Bawaannya adalah `weights="uniform"`, yaitu semua tetangga bersuara sama.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+
+model = KNeighborsClassifier(n_neighbors=3, weights="distance").fit(X, y)
+print(model.predict(rina).tolist(), np.round(model.predict_proba(rina), 3))
+
+# Hitung ulang dengan tangan
+jarak, posisi = model.kneighbors(rina)
+bobot = 1 / jarak[0]
+hasil_tetangga = y.iloc[posisi[0]].to_numpy()
+print(np.round(bobot, 3), hasil_tetangga.tolist())
+suara_lulus = bobot[hasil_tetangga == "lulus"].sum()
+print(round(suara_lulus / bobot.sum(), 3))
+```
+
+```txt title="Output"
+['tidak'] [[0.414 0.586]]
+[0.354 0.139 0.111] ['tidak', 'lulus', 'lulus']
+0.414
+```
+
+Bobot eko 0,354, sedangkan budi dan dodi bersama-sama hanya 0,250. Tebakannya berbalik menjadi **tidak lulus**, dengan peluang lulus 0,25 / 0,604 ≈ 0,414.
+
+Mana yang benar? Tidak ada jawaban umum. Bobot jarak berguna saat tetangga ke-K jauh lebih jauh dari tetangga pertama, tetapi ia juga membuat model kembali lebih percaya pada satu titik terdekat, seperti K = 1. Anggap `weights` sebagai hiperparameter kedua yang dicoba bersama K.
+
+<Callout type="info" title="Akurasi latih tidak berarti dengan bobot jarak">
+  Saat menebak data latihnya sendiri, setiap titik berjarak 0 dari dirinya, sehingga bobotnya tak terhingga dan suaranya menang mutlak. Akurasi latih kNN dengan `weights="distance"` karena itu hampir selalu 1,0 (kecuali ada data kembar berlabel beda) dan tidak berguna untuk mendeteksi overfitting; lihat skor validasi atau uji.
+</Callout>
+
+### Jarak lain: Manhattan
+
+Jarak Euclidean mengukur garis lurus "terbang burung". **Jarak Manhattan** (_Manhattan distance_) menjumlahkan selisih mutlak setiap fitur, seperti berjalan di kota yang jalannya kotak-kotak dan hanya bisa belok siku.
+
+```txt
+Euclidean((72, 66), (78, 70)) = √(6² + 4²) = √52 ≈ 7,21
+Manhattan((72, 66), (78, 70)) = |6| + |4|  = 10
+```
+
+Di scikit-learn, pilih dengan `metric="manhattan"` (atau `p=1`; bawaannya `p=2`, yaitu Euclidean).
+
+```python run="python"
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar", "gita", "hana", "indra", "joko"],
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+
+for metrik in ["euclidean", "manhattan"]:
+    model = KNeighborsClassifier(n_neighbors=3, metric=metrik).fit(X, y)
+    jarak, posisi = model.kneighbors(rina)
+    print(metrik, df["nama"].iloc[posisi[0]].tolist(), jarak[0].round(2).tolist())
+```
+
+```txt title="Output"
+euclidean ['eko', 'budi', 'dodi'] [2.83, 7.21, 9.0]
+manhattan ['eko', 'dodi', 'budi'] [4.0, 9.0, 10.0]
+```
+
+Dengan Manhattan, dodi (selisih 0 dan 9) menjadi lebih dekat dari budi (selisih 6 dan 4), karena Manhattan tidak "memotong diagonal". Tetangga yang terpilih tetap sama, jadi tebakannya pun sama. Pada kebanyakan data, Euclidean sudah cukup; Manhattan kadang lebih baik saat fiturnya banyak.
+
+## kNN untuk regresi
+
+kNN juga bisa menebak angka. Bedanya hanya di langkah terakhir: alih-alih suara terbanyak, `KNeighborsRegressor` mengambil **rata-rata** target dari K tetangga. Contohnya harga rumah di Medan berdasarkan luasnya.
+
+```python run="python"
+import pandas as pd
+from sklearn.linear_model import LinearRegression
+from sklearn.neighbors import KNeighborsRegressor
+
+rumah = pd.DataFrame({
+    "luas": [36, 45, 54, 60, 72, 90, 100, 120, 150],
+    "harga": [420, 510, 600, 690, 800, 950, 1100, 1300, 1550],  # juta rupiah
+})
+X = rumah[["luas"]]
+y = rumah["harga"]
+baru = pd.DataFrame({"luas": [65, 80, 300]})
+
+knn = KNeighborsRegressor(n_neighbors=3).fit(X, y)
+print(knn.predict(baru).round(1).tolist())
+
+posisi = knn.kneighbors(baru, return_distance=False)
+for luas, p in zip(baru["luas"], posisi):
+    print(luas, rumah["luas"].iloc[p].tolist(), rumah["harga"].iloc[p].tolist())
+
+linear = LinearRegression().fit(X, y)
+print(linear.predict(baru).round(1).tolist())
+```
+
+```txt title="Output"
+[696.7, 813.3, 1316.7]
+65 [60, 72, 54] [690, 800, 600]
+80 [72, 90, 60] [800, 950, 690]
+300 [150, 120, 100] [1550, 1300, 1100]
+[721.2, 872.2, 3086.9]
+```
+
+Rumah 65 m² bertetangga dengan rumah 60, 72, dan 54 m², jadi tebakannya (690 + 800 + 600) / 3 ≈ 696,7 juta. `return_distance=False` membuat `kneighbors` hanya mengembalikan posisinya.
+
+Lihat rumah 300 m². Tetangga terdekatnya adalah tiga rumah terbesar di data, sehingga kNN menebak 1.316,7 juta, rata-rata ketiganya. kNN **tidak bisa menebak di luar rentang** target data latih: tebakannya selalu rata-rata harga yang pernah dilihat. [Regresi linear](/docs/machine-learning/regresi-linear) melanjutkan garisnya dan menebak 3.086,9 juta, yang untuk rumah dua kali lebih luas dari rumah terbesar terdengar lebih masuk akal. Sebaliknya, kNN bisa mengikuti pola yang melengkung tanpa perlu tahu bentuk rumusnya.
+
+`KNeighborsRegressor` punya parameter yang sama dengan versi klasifikasinya: `n_neighbors`, `weights`, dan `metric`. Aturan scaling-nya pun sama.
+
+## Kelemahan kNN
+
+### Lambat saat menebak
+
+Untuk menebak satu data, kNN dasar harus menghitung jarak ke **setiap** data latih. Jika data latih punya `n` baris dan `d` fitur, satu tebakan butuh sekitar `n × d` operasi, yaitu kompleksitas waktu O(n × d). Dengan 1 juta transaksi dan 30 fitur, itu 30 juta selisih untuk **satu** tebakan. Model juga harus membawa seluruh data latih ke mana pun ia dipakai.
+
+scikit-learn mempercepatnya dengan menyusun data latih ke dalam struktur pohon (KD tree atau ball tree) saat `fit`, sehingga banyak titik yang jelas jauh tidak perlu diperiksa. Pilihan bawaan `algorithm="auto"` memilih caranya sendiri. Percepatan ini bekerja baik untuk fitur yang sedikit, tetapi melemah saat fiturnya banyak, karena alasan di bagian berikutnya.
+
+### Kutukan dimensi
+
+kNN bergantung pada gagasan bahwa "dekat" berarti "mirip". Saat fiturnya sangat banyak, gagasan ini mulai rusak. Program berikut menyebar 1000 titik acak di dalam kotak bersisi 1, lalu mengukur jarak dari satu titik acak ke titik terdekat dan terjauhnya, untuk berbagai banyak dimensi `d`.
+
+```python run="python"
+import numpy as np
+
+rng = np.random.default_rng(42)
+print("    d  terdekat  terjauh  rasio")
+for d in [1, 2, 10, 100, 1000]:
+    titik = rng.random((1000, d))
+    pusat = rng.random(d)
+    jarak = np.linalg.norm(titik - pusat, axis=1)
+    rasio = jarak.min() / jarak.max()
+    print(f"{d:5}  {jarak.min():8.3f}  {jarak.max():7.3f}  {rasio:5.3f}")
+```
+
+```txt title="Output"
+    d  terdekat  terjauh  rasio
+    1     0.002    0.937  0.002
+    2     0.009    0.943  0.010
+   10     0.501    1.614  0.310
+  100     3.510    4.752  0.739
+ 1000    12.241   13.633  0.898
+```
+
+Dengan 1 atau 2 dimensi, tetangga terdekat puluhan sampai ratusan kali lebih dekat daripada titik terjauh (rasio mendekati 0). Dengan 1000 dimensi, titik terdekat pun hampir sejauh titik terjauh (rasio 0,898). Semua titik menjadi "sama jauhnya", sehingga tetangga terdekat tidak lagi istimewa. Gejala ini disebut **kutukan dimensi** (_curse of dimensionality_): ruang yang berdimensi banyak begitu luas sehingga data apa pun terasa jarang di dalamnya. Cara mengurangi banyaknya dimensi dibahas di [Reduksi Dimensi dengan PCA](/docs/machine-learning/pca).
+
+### Fitur yang tidak relevan ikut dihitung
+
+kNN menghitung jarak dengan **semua** fitur, termasuk yang sama sekali tidak berhubungan dengan label. Regresi logistik bisa memberi bobot hampir 0 pada fitur yang tidak berguna; kNN tidak bisa. Mari tambahkan kolom acak ke data kanker payudara.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+rng = np.random.default_rng(42)
+
+for tambahan in [0, 10, 30, 100, 300]:
+    acak = rng.normal(0, 1, (len(X), tambahan))  # kolom tanpa arti
+    X_baru = np.hstack([X, acak])
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X_baru, y, test_size=0.25, stratify=y, random_state=42
+    )
+    model = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier())])
+    model.fit(X_latih, y_latih)
+    print(f"{X_baru.shape[1]:3} fitur: {model.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+ 30 fitur: 0.979
+ 40 fitur: 0.972
+ 60 fitur: 0.944
+130 fitur: 0.916
+330 fitur: 0.874
+```
+
+Akurasi turun dari 0,979 menjadi 0,874 hanya karena ada kolom-kolom tak berarti. Setelah distandardisasi, setiap kolom acak menyumbang selisih yang sama besarnya dengan fitur yang berguna, sehingga jarak dipenuhi kebisingan. Karena itu kNN paling cocok untuk data dengan fitur yang tidak terlalu banyak dan sudah dipilih dengan baik; cara memilihnya dibahas di materi seleksi fitur.
+
+| Kelebihan kNN | Kelemahan kNN |
+| --- | --- |
+| Mudah dipahami dan dijelaskan lewat tetangganya | Lambat saat menebak, dan harus menyimpan seluruh data latih |
+| Batas keputusan bisa berkelok sesuai data | Wajib scaling |
+| Hampir tanpa pelatihan; data baru cukup ditambahkan | Melemah saat fitur banyak atau banyak yang tidak relevan |
+| Satu algoritma untuk klasifikasi dan regresi | Tidak bisa menebak di luar rentang data latih (regresi) |
+
+Model berikutnya, [Decision Tree](/docs/machine-learning/decision-tree), juga bisa membuat batas yang berkelok, tetapi dengan cara yang sangat berbeda: ia bertanya tentang satu fitur sekali jalan, sehingga tidak butuh scaling sama sekali. Sejauh ini kita mengukur klasifikasi hanya dengan akurasi; ukuran yang lebih lengkap dibahas di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi).
+
+## Kesalahan yang sering terjadi
+
+### Scaler di-`fit` pada seluruh data
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+
+# ✗ rata-rata dan simpangan baku dihitung dari data latih DAN data uji
+X_s = StandardScaler().fit_transform(X)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X_s, y, test_size=0.25, stratify=y, random_state=42)
+print("✗", round(KNeighborsClassifier().fit(X_latih, y_latih).score(X_uji, y_uji), 3))
+
+# ✓ bagi dulu, lalu scaler di dalam Pipeline hanya belajar dari data latih
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+model = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier())])
+print("✓", round(model.fit(X_latih, y_latih).score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ 0.972
+✓ 0.979
+```
+
+Versi ✗ membiarkan data uji ikut menentukan skala, sebuah **kebocoran data** seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data). Di sini angkanya kebetulan tidak lebih tinggi, tetapi itu bukan intinya: angka ✗ bukan ujian yang jujur, karena data uji seharusnya belum pernah dilihat sama sekali. Pada data lain, kebocoran bisa membuat skor tampak jauh lebih bagus dari kenyataan. Dengan `Pipeline`, kesalahan ini tidak mungkin terjadi.
+
+### Memilih K dengan melihat skor data uji
+
+```python run="python"
+from sklearn.datasets import load_wine
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+
+def buat_model(k):
+    return Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier(n_neighbors=k))])
+
+
+X, y = load_wine(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+semua_k = [1, 3, 5, 7, 9, 11, 15, 21]
+
+# ✗ data uji dipakai untuk memilih, lalu dipakai lagi untuk melapor
+skor_uji = {k: buat_model(k).fit(X_latih, y_latih).score(X_uji, y_uji) for k in semua_k}
+terbaik = max(skor_uji, key=skor_uji.get)
+print("✗ K", terbaik, "akurasi uji", round(skor_uji[terbaik], 3))
+
+# ✓ sisihkan data validasi dari data latih untuk memilih
+X_latih2, X_val, y_latih2, y_val = train_test_split(
+    X_latih, y_latih, test_size=0.25, stratify=y_latih, random_state=0
+)
+skor_val = {k: buat_model(k).fit(X_latih2, y_latih2).score(X_val, y_val) for k in semua_k}
+terpilih = max(skor_val, key=skor_val.get)
+akhir = buat_model(terpilih).fit(X_latih, y_latih)  # latih ulang dengan seluruh data latih
+print("✓ K", terpilih, "akurasi uji", round(akhir.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ K 15 akurasi uji 1.0
+✓ K 5 akurasi uji 0.933
+```
+
+Akurasi 1,0 di versi ✗ terlalu indah. K = 15 dipilih justru karena kebetulan cocok dengan 45 data uji itu, jadi angka itu tidak mengukur seberapa baik model pada data yang benar-benar baru. Versi ✓ memilih K tanpa menyentuh data uji, dan baru mengukurnya **satu kali** di akhir. Angkanya lebih rendah, tetapi jujur. Dengan data sekecil ini pilihan dari satu potong data validasi pun bisa kebetulan; validasi silang mengatasinya dengan mencoba banyak potongan.
+
+### Memakai K genap untuk dua kelas
+
+```python run="python"
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+X = df[["tugas", "uts"]]
+y = df["hasil"]
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+
+# ✗ K = 2: eko (tidak) dan budi (lulus), suaranya seri
+model = KNeighborsClassifier(n_neighbors=2).fit(X, y)
+print("✗", model.predict(rina).tolist(), model.predict_proba(rina).tolist())
+
+# ✓ K ganjil, atau pecahkan seri dengan bobot jarak
+model = KNeighborsClassifier(n_neighbors=3).fit(X, y)
+print("✓", model.predict(rina).tolist())
+model = KNeighborsClassifier(n_neighbors=2, weights="distance").fit(X, y)
+print("✓", model.predict(rina).tolist())
+```
+
+```txt title="Output"
+✗ ['lulus'] [[0.5, 0.5]]
+✓ ['lulus']
+✓ ['tidak']
+```
+
+Saat suara seri 1 lawan 1, `predict` memilih kelas yang **pertama** di `classes_`, yaitu `lulus` karena urut abjad. Tebakannya ditentukan oleh nama kelas, bukan oleh data. Kalau kelasnya diberi nama `"ya"` dan `"belum"`, tebakannya akan berbalik. Pakai K ganjil untuk dua kelas, atau `weights="distance"` agar tetangga yang lebih dekat memecahkan seri. Untuk tiga kelas atau lebih, seri tetap mungkin walaupun K ganjil, sehingga bobot jarak lebih berguna di sana.
+
+### Membaca hasil `kneighbors` sebagai label indeks
+
+```python run="python"
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+
+df = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar", "gita", "hana", "indra", "joko"],
+    "tugas": [85, 78, 90, 72, 70, 55, 60, 50, 65, 82],
+    "uts": [80, 70, 88, 75, 64, 50, 58, 62, 45, 60],
+    "hasil": ["lulus", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak", "tidak", "tidak", "lulus"],
+})
+latih, uji = train_test_split(df, test_size=0.3, random_state=42)
+model = KNeighborsClassifier(n_neighbors=3).fit(latih[["tugas", "uts"]], latih["hasil"])
+
+rina = pd.DataFrame({"tugas": [72], "uts": [66]})
+posisi = model.kneighbors(rina, return_distance=False)[0]
+print(posisi)
+print("✗", df.loc[posisi, "nama"].tolist())     # label indeks df, bukan baris data latih
+print("✓", latih["nama"].iloc[posisi].tolist())  # posisi baris di data latih
+```
+
+```txt title="Output"
+[4 5 3]
+✗ ['eko', 'fajar', 'dodi']
+✓ ['eko', 'dodi', 'joko']
+```
+
+`kneighbors` mengembalikan **posisi** baris di data yang dipakai untuk `fit`, yaitu `latih` yang barisnya sudah diacak oleh `train_test_split`. Di sini posisi pertama kebetulan cocok (eko), tetapi posisi `5` dan `3` di `latih` adalah dodi dan joko, bukan fajar dan dodi. Menafsirkannya sebagai label indeks `df` menghasilkan nama yang salah tanpa error apa pun. Selalu baca posisi itu dengan `.iloc` pada data latih yang sama.
+
+## Rangkuman
+
+- **k-Nearest Neighbors** (kNN) menebak data baru dari K **tetangga terdekat**-nya di data latih: **suara terbanyak** untuk klasifikasi (`KNeighborsClassifier`), rata-rata untuk regresi (`KNeighborsRegressor`).
+- Langkahnya: hitung jarak ke semua data latih, urutkan, ambil K teratas, lalu hitung suara atau rata-rata. `kneighbors` menunjukkan jarak dan posisi tetangganya.
+- kNN adalah **pembelajaran malas**: `fit` hanya menyimpan data, dan pekerjaan menghitung jarak terjadi saat `predict`.
+- **K kecil** membuat batas keputusan berkelok dan sensitif pada pencilan (overfitting; akurasi latih K = 1 hampir selalu 1). **K besar** meratakan semuanya sampai hampir menebak kelas terbanyak (underfitting).
+- Pakai K ganjil untuk dua kelas agar tidak seri. Pilih K dengan data validasi atau validasi silang, **jangan** dengan data uji.
+- **Scaling wajib**: tanpa scaling, jarak dikuasai fitur yang angkanya paling besar. Tulis kNN sebagai `Pipeline` berisi scaler lalu model.
+- `predict_proba` kNN adalah proporsi tetangga per kelas, selalu kelipatan 1/K. `weights="distance"` memberi tetangga dekat suara lebih besar.
+- Jarak bawaan adalah Euclidean (`p=2`); **jarak Manhattan** (`metric="manhattan"`) menjumlahkan selisih mutlak.
+- Kelemahan kNN: lambat saat menebak data besar, **kutukan dimensi** (dengan banyak fitur semua titik menjadi sama jauhnya), fitur tak relevan ikut dihitung, dan regresinya tidak bisa menebak di luar rentang data latih.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: jarak Euclidean, `KNeighborsClassifier`, `KNeighborsRegressor`, `kneighbors`, `predict_proba`, `weights`, `Pipeline` dengan scaler, `train_test_split`, dan data validasi. Validasi silang belum diperlukan.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Apel atau jeruk, dengan tangan">
+  Delapan buah diberi skor kemanisan dan kerenyahan (1 sampai 10). Sebuah buah baru punya skor `[6, 5]`. Dengan NumPy saja, hitung jarak Euclidean buah baru ke setiap buah (2 angka di belakang koma), cetak jenis 3 buah terdekat dari yang paling dekat, lalu tentukan tebakan kNN dengan K = 3.
+
+  ```python
+  manis = np.array([8, 7, 3, 4, 9, 6, 2, 4])
+  renyah = np.array([9, 7, 2, 3, 6, 2, 4, 8])
+  jenis = np.array(["apel", "apel", "jeruk", "jeruk", "apel", "jeruk", "jeruk", "apel"])
+  baru = np.array([6, 5])
+  ```
+
+  ```txt title="Output"
+  [4.47 2.24 4.24 2.83 3.16 3.   4.12 3.61]
+  ['apel', 'jeruk', 'jeruk']
+  Tebakan: jeruk
+  ```
+
+  <Petunjuk>
+    Gabungkan kedua fitur dengan `np.column_stack`. `np.argsort(jarak)` memberi posisi dari jarak terkecil.
+  </Petunjuk>
+
+  <Pembahasan>
+    Jarak dihitung untuk setiap baris dengan broadcasting, lalu `argsort` mengurutkan posisinya. Dari tiga tetangga terdekat, dua jeruk dan satu apel, sehingga tebakannya jeruk. `np.unique(..., return_counts=True)` menghitung suara setiap jenis.
+
+    ```python run="python"
+    import numpy as np
+
+    manis = np.array([8, 7, 3, 4, 9, 6, 2, 4])
+    renyah = np.array([9, 7, 2, 3, 6, 2, 4, 8])
+    jenis = np.array(["apel", "apel", "jeruk", "jeruk", "apel", "jeruk", "jeruk", "apel"])
+    baru = np.array([6, 5])
+
+    fitur = np.column_stack([manis, renyah])
+    jarak = np.linalg.norm(fitur - baru, axis=1)
+    print(np.round(jarak, 2))
+
+    terdekat = np.argsort(jarak)[:3]
+    print(jenis[terdekat].tolist())
+
+    nilai, banyak = np.unique(jenis[terdekat], return_counts=True)
+    print("Tebakan:", nilai[banyak.argmax()])
+    ```
+
+    ```txt title="Output"
+    [4.47 2.24 4.24 2.83 3.16 3.   4.12 3.61]
+    ['apel', 'jeruk', 'jeruk']
+    Tebakan: jeruk
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="K yang berbeda, tebakan yang berbeda">
+  Dengan data buah dari soal 1, pakai `KNeighborsClassifier` untuk menebak buah `[6, 5]` dengan K = 1, 3, dan 5. Cetak tebakan dan `predict_proba`-nya (3 angka di belakang koma). Kenapa tebakannya berubah?
+
+  ```txt title="Output"
+  1 apel [[1. 0.]]
+  3 jeruk [[0.333 0.667]]
+  5 apel [[0.6 0.4]]
+  ```
+
+  <Pembahasan>
+    Tetangga terurut buah baru adalah apel (2,24), jeruk (2,83), jeruk (3,00), apel (3,16), apel (3,61). K = 1 hanya melihat apel terdekat. K = 3 menambah dua jeruk, sehingga jeruk menang 2 lawan 1. K = 5 menambah dua apel lagi, dan apel menang 3 lawan 2. Kolom `predict_proba` mengikuti `classes_`, yaitu `apel` lalu `jeruk`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.neighbors import KNeighborsClassifier
+
+    buah = pd.DataFrame({
+        "manis": [8, 7, 3, 4, 9, 6, 2, 4],
+        "renyah": [9, 7, 2, 3, 6, 2, 4, 8],
+        "jenis": ["apel", "apel", "jeruk", "jeruk", "apel", "jeruk", "jeruk", "apel"],
+    })
+    X = buah[["manis", "renyah"]]
+    y = buah["jenis"]
+    baru = pd.DataFrame({"manis": [6], "renyah": [5]})
+
+    for k in [1, 3, 5]:
+        model = KNeighborsClassifier(n_neighbors=k).fit(X, y)
+        print(k, model.predict(baru)[0], np.round(model.predict_proba(baru), 3))
+    ```
+
+    ```txt title="Output"
+    1 apel [[1. 0.]]
+    3 jeruk [[0.333 0.667]]
+    5 apel [[0.6 0.4]]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Peluang yang kasar">
+  Latih kNN dengan K = 5 (dengan `StandardScaler` di `Pipeline`) pada data kanker payudara, lalu cetak semua nilai **berbeda** yang muncul di kolom peluang jinak (`predict_proba(X_uji)[:, 1]`). Pakai pembagian `test_size=0.25`, `stratify=y`, `random_state=42`. Jelaskan kenapa hanya nilai-nilai itu yang muncul.
+
+  ```txt title="Output"
+  [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+  ```
+
+  <Pembahasan>
+    Peluang kNN adalah proporsi tetangga dari setiap kelas. Dengan 5 tetangga, banyaknya tetangga jinak hanya bisa 0, 1, 2, 3, 4, atau 5, sehingga peluangnya hanya kelipatan 1/5. `np.unique` mengambil nilai-nilai berbeda dan mengurutkannya.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_breast_cancer(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    model = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier(n_neighbors=5))])
+    model.fit(X_latih, y_latih)
+
+    peluang_jinak = model.predict_proba(X_uji)[:, 1]
+    print(np.unique(peluang_jinak).tolist())
+    ```
+
+    ```txt title="Output"
+    [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Membaca tabel K">
+  Untuk data anggur (`load_wine`, `test_size=0.25`, `stratify=y`, `random_state=42`), hitung akurasi latih dan uji kNN dengan `StandardScaler` untuk K = 1, 5, 15, 45, dan 75. Lalu tentukan: K mana yang jelas overfitting, dan mana yang jelas underfitting?
+
+  ```txt title="Output"
+   K  latih    uji
+   1  1.000  0.956
+   5  0.992  0.933
+  15  0.977  1.000
+  45  0.970  0.911
+  75  0.940  0.889
+  ```
+
+  <Pembahasan>
+    K = 1 punya akurasi latih sempurna, tanda khas model yang menghafal. K = 45 dan 75 menurunkan akurasi latih **dan** uji sekaligus: dengan hanya 133 data latih dan tiga kelas, 75 tetangga sudah lebih dari separuh data, sehingga tetangganya tidak lagi mirip. Akurasi uji 1,0 di K = 15 terlihat bagus, tetapi data ujinya hanya 45 botol; satu atau dua botol saja sudah mengubah angkanya, jadi jangan memilih K dari tabel ini (lihat bagian kesalahan).
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+
+    print(" K  latih    uji")
+    for k in [1, 5, 15, 45, 75]:
+        model = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier(n_neighbors=k))])
+        model.fit(X_latih, y_latih)
+        print(f"{k:2}  {model.score(X_latih, y_latih):.3f}  {model.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+     K  latih    uji
+     1  1.000  0.956
+     5  0.992  0.933
+    15  0.977  1.000
+    45  0.970  0.911
+    75  0.940  0.889
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Sewa kos dan satuan meter">
+  Tebak harga sewa kos (ribu rupiah per bulan) untuk kamar seluas 20 m² yang berjarak 1000 meter dari kampus, dengan `KNeighborsRegressor` K = 3. Kerjakan dua kali, tanpa dan dengan `StandardScaler`. Cetak juga luas tetangga yang terpilih di setiap versi. Versi mana yang masuk akal?
+
+  ```python
+  kos = pd.DataFrame({
+      "luas": [9, 12, 16, 9, 20, 12, 16, 25],                  # m²
+      "jarak": [300, 800, 1500, 2000, 400, 2500, 600, 1200],    # meter ke kampus
+      "sewa": [900, 1000, 1200, 600, 1800, 700, 1500, 1700],    # ribu rupiah
+  })
+  ```
+
+  ```txt title="Output"
+  tanpa : [25, 12, 16] [1400.0]
+  dengan: [20, 16, 25] [1666.7]
+  ```
+
+  <Pembahasan>
+    Jarak dalam meter bernilai ratusan sampai ribuan, sedangkan luas hanya belasan. Tanpa scaling, tetangga dipilih hampir hanya dari jarak ke kampus, sehingga kamar sempit 12 m² ikut terpilih. Setelah distandardisasi, tetangganya kamar seluas 16 sampai 25 m² yang juga tidak jauh dari kampus, dan tebakannya naik dari 1.400 menjadi sekitar 1.667 ribu.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.neighbors import KNeighborsRegressor
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    kos = pd.DataFrame({
+        "luas": [9, 12, 16, 9, 20, 12, 16, 25],                  # m²
+        "jarak": [300, 800, 1500, 2000, 400, 2500, 600, 1200],    # meter ke kampus
+        "sewa": [900, 1000, 1200, 600, 1800, 700, 1500, 1700],    # ribu rupiah
+    })
+    X = kos[["luas", "jarak"]]
+    y = kos["sewa"]
+    baru = pd.DataFrame({"luas": [20], "jarak": [1000]})
+
+    tanpa = KNeighborsRegressor(n_neighbors=3).fit(X, y)
+    posisi = tanpa.kneighbors(baru, return_distance=False)[0]
+    print("tanpa :", kos["luas"].iloc[posisi].tolist(), tanpa.predict(baru).round(1).tolist())
+
+    dengan = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsRegressor(n_neighbors=3))])
+    dengan.fit(X, y)
+    baru_s = dengan.named_steps["skala"].transform(baru)
+    posisi = dengan.named_steps["knn"].kneighbors(baru_s, return_distance=False)[0]
+    print("dengan:", kos["luas"].iloc[posisi].tolist(), dengan.predict(baru).round(1).tolist())
+    ```
+
+    ```txt title="Output"
+    tanpa : [25, 12, 16] [1400.0]
+    dengan: [20, 16, 25] [1666.7]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Memecahkan seri dengan bobot jarak">
+  Dengan data buah dari soal 1 dan K = 4, suara untuk buah `[6, 5]` seri 2 lawan 2. Hitung dengan NumPy suara berbobot `1 / jarak` untuk apel dan jeruk, lalu peluang apel (3 angka di belakang koma). Cocokkan dengan `KNeighborsClassifier(n_neighbors=4, weights="distance")`.
+
+  ```txt title="Output"
+  0.763 0.687
+  0.526
+  ['apel'] [[0.526 0.474]]
+  ```
+
+  <Petunjuk>
+    Ambil 4 posisi pertama dari `np.argsort(jarak)`. Bobot apel adalah jumlah `1 / jarak` untuk tetangga yang jenisnya apel.
+  </Petunjuk>
+
+  <Pembahasan>
+    Empat tetangga terdekat adalah apel (2,24), jeruk (2,83), jeruk (3,00), dan apel (3,16). Suara biasa seri, tetapi apel pertama sangat dekat, sehingga total bobot apel (0,447 + 0,316) sedikit lebih besar dari jeruk (0,354 + 0,333). Peluang apel adalah bobot apel dibagi total bobot.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.neighbors import KNeighborsClassifier
+
+    manis = np.array([8, 7, 3, 4, 9, 6, 2, 4])
+    renyah = np.array([9, 7, 2, 3, 6, 2, 4, 8])
+    jenis = np.array(["apel", "apel", "jeruk", "jeruk", "apel", "jeruk", "jeruk", "apel"])
+    baru = np.array([6, 5])
+
+    fitur = np.column_stack([manis, renyah])
+    jarak = np.linalg.norm(fitur - baru, axis=1)
+    terdekat = np.argsort(jarak)[:4]
+    bobot = 1 / jarak[terdekat]
+    bobot_apel = bobot[jenis[terdekat] == "apel"].sum()
+    bobot_jeruk = bobot[jenis[terdekat] == "jeruk"].sum()
+    print(round(bobot_apel, 3), round(bobot_jeruk, 3))
+    print(round(bobot_apel / (bobot_apel + bobot_jeruk), 3))
+
+    X = pd.DataFrame({"manis": manis, "renyah": renyah})
+    model = KNeighborsClassifier(n_neighbors=4, weights="distance").fit(X, jenis)
+    X_baru = pd.DataFrame({"manis": [6], "renyah": [5]})
+    print(model.predict(X_baru).tolist(), np.round(model.predict_proba(X_baru), 3))
+    ```
+
+    ```txt title="Output"
+    0.763 0.687
+    0.526
+    ['apel'] [[0.526 0.474]]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Rata-rata tetangga untuk harga rumah">
+  Tebak harga rumah di Bandung seluas 50 m² dan 110 m² dengan kNN K = 3. Kerjakan dulu dengan NumPy (rata-rata harga 3 rumah yang luasnya paling dekat), lalu cocokkan dengan `KNeighborsRegressor`.
+
+  ```python
+  luas = np.array([30, 42, 55, 60, 75, 88, 100, 125])
+  harga = np.array([350, 480, 610, 650, 820, 900, 1150, 1400])  # juta rupiah
+  ```
+
+  ```txt title="Output"
+  50 [55, 42, 60] 580.0
+  110 [100, 125, 88] 1150.0
+  [580.0, 1150.0]
+  ```
+
+  <Pembahasan>
+    Untuk satu fitur, jarak Euclidean sama dengan selisih mutlak `|luas - 50|`. Tetangga 50 m² adalah 55, 42, dan 60 m², sedangkan tetangga 110 m² adalah 100, 125, dan 88 m².
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.neighbors import KNeighborsRegressor
+
+    luas = np.array([30, 42, 55, 60, 75, 88, 100, 125])
+    harga = np.array([350, 480, 610, 650, 820, 900, 1150, 1400])  # juta rupiah
+
+    for target in [50, 110]:
+        terdekat = np.argsort(np.abs(luas - target))[:3]
+        print(target, luas[terdekat].tolist(), round(harga[terdekat].mean(), 1))
+
+    model = KNeighborsRegressor(n_neighbors=3).fit(luas.reshape(-1, 1), harga)
+    print(model.predict([[50], [110]]).round(1).tolist())
+    ```
+
+    ```txt title="Output"
+    50 [55, 42, 60] 580.0
+    110 [100, 125, 88] 1150.0
+    [580.0, 1150.0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Memilih K dengan data validasi">
+  Pada dataset diabetes (`load_diabetes`), bagi data menjadi latih dan uji (`test_size=0.2`, `random_state=42`), lalu sisihkan 25% data latih sebagai data validasi (`random_state=42`). Untuk K = 1, 3, 5, 10, 20, 40, dan 80, cetak R² validasi dari `KNeighborsRegressor` dengan `StandardScaler`. Pilih K dengan R² validasi tertinggi, latih ulang dengan seluruh data latih, lalu cetak R² ujinya **satu kali**.
+
+  ```txt title="Output"
+  K =  1: R² validasi -0.046
+  K =  3: R² validasi 0.307
+  K =  5: R² validasi 0.410
+  K = 10: R² validasi 0.455
+  K = 20: R² validasi 0.457
+  K = 40: R² validasi 0.426
+  K = 80: R² validasi 0.363
+  K terpilih 20, R² uji 0.425
+  ```
+
+  <Pembahasan>
+    `score` pada model regresi adalah R². K = 1 bahkan lebih buruk daripada menebak rata-rata (R² negatif), karena satu pasien tetangga terlalu acak. R² validasi naik sampai K = 20, lalu turun lagi. Model akhir dilatih ulang dengan semua data latih agar tidak membuang data, lalu diuji sekali.
+
+    ```python run="python"
+    from sklearn.datasets import load_diabetes
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsRegressor
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+
+    def buat_model(k):
+        return Pipeline([("skala", StandardScaler()), ("knn", KNeighborsRegressor(n_neighbors=k))])
+
+
+    X, y = load_diabetes(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_latih2, X_val, y_latih2, y_val = train_test_split(X_latih, y_latih, test_size=0.25, random_state=42)
+
+    skor_val = {}
+    for k in [1, 3, 5, 10, 20, 40, 80]:
+        skor_val[k] = buat_model(k).fit(X_latih2, y_latih2).score(X_val, y_val)
+        print(f"K = {k:2}: R² validasi {skor_val[k]:.3f}")
+
+    terpilih = max(skor_val, key=skor_val.get)
+    akhir = buat_model(terpilih).fit(X_latih, y_latih)
+    print(f"K terpilih {terpilih}, R² uji {akhir.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+    K =  1: R² validasi -0.046
+    K =  3: R² validasi 0.307
+    K =  5: R² validasi 0.410
+    K = 10: R² validasi 0.455
+    K = 20: R² validasi 0.457
+    K = 40: R² validasi 0.426
+    K = 80: R² validasi 0.363
+    K terpilih 20, R² uji 0.425
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="kNN buatan sendiri">
+  Tulis fungsi `knn_tebak(X_latih, y_latih, X_baru, k)` dengan NumPy yang menebak kelas setiap baris `X_baru` dengan suara terbanyak dari K tetangga Euclidean. Uji pada data kanker payudara yang sudah distandardisasi (`test_size=0.25`, `stratify=y`, `random_state=42`, K = 5). Cetak berapa tebakanmu yang sama dengan `KNeighborsClassifier`, dan akurasi tebakanmu.
+
+  ```txt title="Output"
+  sama: 143 dari 143
+  akurasi: 0.979
+  ```
+
+  <Petunjuk>
+    Labelnya bilangan bulat 0 dan 1, jadi `np.bincount(label_tetangga).argmax()` memberi kelas dengan suara terbanyak.
+  </Petunjuk>
+
+  <Pembahasan>
+    Untuk setiap data baru: hitung jarak ke semua baris data latih, ambil K posisi terkecil dengan `argsort`, lalu hitung suara dengan `bincount`. Scaler di-`fit` pada data latih saja, lalu dipakai untuk kedua data. Dengan K ganjil dan dua kelas, tidak pernah ada seri, sehingga hasilnya sama persis dengan scikit-learn.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.preprocessing import StandardScaler
+
+
+    def knn_tebak(X_latih, y_latih, X_baru, k):
+        hasil = []
+        for x in X_baru:
+            jarak = np.linalg.norm(X_latih - x, axis=1)
+            terdekat = np.argsort(jarak)[:k]
+            hasil.append(np.bincount(y_latih[terdekat]).argmax())
+        return np.array(hasil)
+
+
+    X, y = load_breast_cancer(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    skala = StandardScaler().fit(X_latih)
+    X_latih_s = skala.transform(X_latih)
+    X_uji_s = skala.transform(X_uji)
+
+    tebakan_saya = knn_tebak(X_latih_s, y_latih, X_uji_s, 5)
+    tebakan_sklearn = KNeighborsClassifier(n_neighbors=5).fit(X_latih_s, y_latih).predict(X_uji_s)
+    print("sama:", (tebakan_saya == tebakan_sklearn).sum(), "dari", len(X_uji))
+    print("akurasi:", round((tebakan_saya == y_uji).mean(), 3))
+    ```
+
+    ```txt title="Output"
+    sama: 143 dari 143
+    akurasi: 0.979
+    ```
+
+    Fungsi ini menghitung jarak ke seluruh 426 data latih untuk setiap data uji. Inilah alasan kNN lambat saat menebak, dan alasan scikit-learn memakai struktur pohon untuk mempercepatnya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki program kNN anggur">
+  Program berikut melatih kNN untuk menebak jenis anggur, lalu menebak 6 botol baru. Akurasinya terlihat wajar, tetapi semua botol baru ditebak kelas `0`, padahal jenisnya bermacam-macam.
+
+  ```python run="python"
+  from sklearn.datasets import load_wine
+  from sklearn.model_selection import train_test_split
+  from sklearn.neighbors import KNeighborsClassifier
+  from sklearn.preprocessing import StandardScaler
+
+  X, y = load_wine(return_X_y=True)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      X, y, test_size=0.25, stratify=y, random_state=42
+  )
+  botol_baru = X_uji[:6]
+
+  skala = StandardScaler()
+  X_latih_s = skala.fit_transform(X_latih)
+  X_uji_s = skala.fit_transform(X_uji)
+  model = KNeighborsClassifier(n_neighbors=5).fit(X_latih_s, y_latih)
+  print(round(model.score(X_uji_s, y_uji), 3))
+  print(model.predict(botol_baru).tolist())
+  ```
+
+  ```txt title="Output"
+  0.933
+  [0, 0, 0, 0, 0, 0]
+  ```
+
+  Ada **dua** kesalahan. Setelah diperbaiki, output-nya harus seperti ini (baris terakhir adalah jenis sebenarnya):
+
+  ```txt title="Output yang diharapkan"
+  0.933
+  [0, 1, 0, 0, 1, 0]
+  [0, 1, 0, 0, 1, 0]
+  ```
+
+  <Petunjuk>
+    Bandingkan bagaimana `X_uji` dan `botol_baru` diubah sebelum masuk ke model dengan bagaimana `X_latih` diubah.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `skala.fit_transform(X_uji)` menghitung ulang rata-rata dan simpangan baku dari data uji. Data uji harus diukur dengan skala data latih: `skala.transform(X_uji)`. Di sini akurasinya kebetulan sama, karena data uji yang di-`stratify` mirip data latih, tetapi untuk kiriman kecil yang sejenis hasilnya bisa kacau.
+    2. `botol_baru` masuk ke model tanpa diskalakan sama sekali. Angka mentahnya (misalnya `proline` ratusan) sangat jauh dari semua data latih yang sudah berpusat di 0, sehingga tetangganya selalu sama.
+
+    Cara paling aman memperbaiki keduanya sekaligus adalah `Pipeline`: scaler di-`fit` sekali pada data latih, dan setiap data yang masuk ke `score` atau `predict` diskalakan dengan cara yang sama secara otomatis.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    botol_baru = X_uji[:6]
+
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("knn", KNeighborsClassifier(n_neighbors=5)),
+    ])
+    model.fit(X_latih, y_latih)
+    print(round(model.score(X_uji, y_uji), 3))
+    print(model.predict(botol_baru).tolist())
+    print(y_uji[:6].tolist())
+    ```
+
+    ```txt title="Output"
+    0.933
+    [0, 1, 0, 0, 1, 0]
+    [0, 1, 0, 0, 1, 0]
+    ```
+  </Pembahasan>
+</Soal>

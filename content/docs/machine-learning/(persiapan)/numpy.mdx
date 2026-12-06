@@ -1,0 +1,915 @@
+---
+title: NumPy
+description: Mengolah kumpulan angka sekaligus dengan array NumPy, yaitu operasi per elemen, agregasi, boolean mask, sumbu, dan broadcasting.
+sumber:
+  - ref: numpy-docs
+    judul: "NumPy: the absolute basics for beginners"
+    url: https://numpy.org/doc/stable/user/absolute_beginners.html
+  - ref: numpy-docs
+    judul: Broadcasting
+    url: https://numpy.org/doc/stable/user/basics.broadcasting.html
+  - ref: numpy-docs
+    judul: "Indexing on ndarrays"
+    url: https://numpy.org/doc/stable/user/basics.indexing.html
+  - ref: numpy-docs
+    judul: Random Generator
+    url: https://numpy.org/doc/stable/reference/random/generator.html
+---
+
+## Saat list mulai merepotkan
+
+Di [Python untuk ML](/docs/machine-learning/python-untuk-ml) kita menambah 5 poin ke setiap nilai dengan list comprehension. Sekarang bayangkan tugas yang sedikit lebih besar: ada nilai UTS dan nilai UAS untuk setiap mahasiswa, dan nilai akhirnya adalah `0.4 × UTS + 0.6 × UAS`.
+
+```python run="python"
+uts = [70, 85, 60, 92]
+uas = [80, 75, 65, 88]
+
+akhir = [0.4 * a + 0.6 * b for a, b in zip(uts, uas)]
+print(akhir)
+
+print(uts + uas)  # bukan penjumlahan, tetapi penyambungan list
+```
+
+```txt title="Output"
+[76.0, 79.0, 63.0, 89.6]
+[70, 85, 60, 92, 80, 75, 65, 88]
+```
+
+Kode itu benar, tetapi setiap rumus harus dibungkus `zip` dan comprehension. Tanda `+` pada list pun tidak menjumlahkan, melainkan menyambung. Machine learning penuh dengan rumus seperti ini, dijalankan pada ribuan sampai jutaan angka.
+
+**NumPy** adalah pustaka Python untuk mengolah kumpulan angka. Ia menyediakan tipe data **array** yang bisa dihitung seperti satu angka: `0.4 * uts + 0.6 * uas` langsung bekerja untuk semua elemen. Hampir semua pustaka ML, termasuk pandas dan scikit-learn, dibangun di atas array NumPy.
+
+## Membuat array
+
+NumPy biasanya diimpor dengan nama pendek `np`. Fungsi `np.array` mengubah list menjadi array.
+
+```python run="python"
+import numpy as np
+
+uts = np.array([70, 85, 60, 92])
+uas = np.array([80, 75, 65, 88])
+
+akhir = 0.4 * uts + 0.6 * uas
+print(akhir)
+print(uts + uas)
+```
+
+```txt title="Output"
+[76.  79.  63.  89.6]
+[150 160 125 180]
+```
+
+Sekarang `+` menjumlahkan elemen yang posisinya sama, dan `0.4 * uts` mengalikan setiap elemen dengan 0,4. Perhatikan juga tampilannya: array dicetak tanpa koma, dan `76.` berarti `76.0`.
+
+Cara kerja seperti ini disebut **vektorisasi** (_vectorization_): satu operasi ditulis untuk seluruh array, lalu NumPy menjalankan perulangannya di dalam kode C yang jauh lebih cepat daripada perulangan Python.
+
+| | List Python | Array NumPy |
+| --- | --- | --- |
+| `a + b` | Menyambung dua list | Menjumlahkan per elemen |
+| `a * 2` | Mengulang list dua kali | Mengalikan setiap elemen dengan 2 |
+| Isi | Boleh campur tipe | Satu tipe untuk semua elemen |
+| Ukuran | Bisa `append` | Tetap; membuat array baru jika berubah |
+
+<Callout type="info" title="Satu tipe untuk semua elemen">
+  Semua elemen array bertipe sama. Jika ada satu angka desimal, seluruh array menjadi desimal (`float`). Ini yang membuat NumPy cepat: setiap elemen menempati ukuran memori yang sama, berderet seperti [array di C++](/docs/cpp/array-dan-vector).
+</Callout>
+
+## Bentuk array: `shape`
+
+Data ML biasanya berbentuk tabel: setiap baris satu mahasiswa, setiap kolom satu mata kuliah. Array NumPy bisa berdimensi dua, dibuat dari list di dalam list seperti [matriks](/docs/cpp/matriks).
+
+```python run="python"
+import numpy as np
+
+# baris = mahasiswa, kolom = UTS, UAS, tugas
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+    [60, 65, 70],
+    [92, 88, 95],
+])
+
+print(nilai.shape)
+print(nilai.ndim)
+print(nilai.size)
+print(len(nilai))
+```
+
+```txt title="Output"
+(4, 3)
+2
+12
+4
+```
+
+| Atribut | Artinya | Nilai di contoh |
+| --- | --- | --- |
+| `shape` | Ukuran setiap dimensi, sebagai tuple `(baris, kolom)` | `(4, 3)` |
+| `ndim` | Banyaknya dimensi | `2` |
+| `size` | Banyaknya seluruh elemen | `12` |
+| `len(a)` | Panjang dimensi pertama (banyaknya baris) | `4` |
+
+Membaca `shape` adalah kebiasaan penting. Hampir semua error di NumPy dan scikit-learn berbunyi "bentuk tidak cocok", dan cara memeriksanya adalah mencetak `shape`.
+
+Array satu dimensi punya `shape` seperti `(4,)`: tuple dengan satu angka. Koma di belakangnya hanya cara Python menulis tuple berisi satu elemen.
+
+## Indeks dan slicing
+
+Array satu dimensi diakses seperti list. Array dua dimensi memakai `[baris, kolom]` dalam satu kurung siku.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+    [60, 65, 70],
+    [92, 88, 95],
+])
+
+print(nilai[1, 2])   # baris 1, kolom 2
+print(nilai[0])      # seluruh baris 0
+print(nilai[:, 0])   # seluruh kolom 0 (UTS semua mahasiswa)
+print(nilai[1:3, :2])
+```
+
+```txt title="Output"
+80
+[70 80 90]
+[70 85 60 92]
+[[85 75]
+ [60 65]]
+```
+
+Tanda `:` sendirian berarti "semua". Jadi `nilai[:, 0]` dibaca "semua baris, kolom 0". `nilai[1:3, :2]` mengambil baris 1 sampai sebelum 3, dan kolom 0 sampai sebelum 2. Aturan slicing-nya sama dengan list, hanya ditulis untuk setiap dimensi.
+
+## Agregasi: meringkas array menjadi satu angka
+
+Fungsi **agregasi** meringkas banyak angka menjadi satu: jumlah, rata-rata, terbesar, terkecil.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([70, 85, 60, 92, 78])
+
+print(nilai.sum())
+print(nilai.mean())
+print(nilai.max(), nilai.min())
+print(nilai.argmax())  # indeks nilai terbesar
+print(round(nilai.std(), 2))
+```
+
+```txt title="Output"
+385
+77.0
+92 60
+3
+11.21
+```
+
+`argmax` mengembalikan **posisi** nilai terbesar, bukan nilainya. Ini berguna untuk menjawab "siapa yang tertinggi?": jika nama mahasiswa tersimpan di list sejajar, namanya ada di `nama[nilai.argmax()]`. Arti `std` (simpangan baku) kita bahas di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml); untuk sekarang, cukup tahu bahwa ia mengukur seberapa menyebar angka-angka di sekitar rata-ratanya.
+
+## Agregasi per sumbu: `axis`
+
+Pada array dua dimensi, kita sering ingin rata-rata **per kolom** (rata-rata UTS semua mahasiswa) atau **per baris** (rata-rata setiap mahasiswa). Parameter `axis` menentukan arah peringkasannya.
+
+```python run="python"
+import numpy as np
+
+# baris = mahasiswa, kolom = UTS, UAS, tugas
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+    [60, 65, 70],
+    [92, 88, 95],
+])
+
+print(nilai.mean())         # seluruh elemen
+print(nilai.mean(axis=0))   # per kolom: rata-rata UTS, UAS, tugas
+print(nilai.mean(axis=1))   # per baris: rata-rata setiap mahasiswa
+```
+
+```txt title="Output"
+79.16666666666667
+[76.75 77.   83.75]
+[80.         80.         65.         91.66666667]
+```
+
+Cara mudah mengingatnya: `axis` adalah dimensi yang **hilang**. Array berbentuk `(4, 3)`. `axis=0` meringkas 4 baris menjadi satu, sehingga hasilnya berisi 3 angka, satu untuk setiap kolom. `axis=1` meringkas 3 kolom menjadi satu, sehingga hasilnya berisi 4 angka, satu untuk setiap baris.
+
+| Panggilan | Yang diringkas | Bentuk hasil | Artinya di contoh |
+| --- | --- | --- | --- |
+| `nilai.mean()` | Semua elemen | Satu angka | Rata-rata semua nilai |
+| `nilai.mean(axis=0)` | Baris (turun ke bawah) | `(3,)` | Rata-rata setiap komponen nilai |
+| `nilai.mean(axis=1)` | Kolom (ke samping) | `(4,)` | Rata-rata setiap mahasiswa |
+
+## Boolean mask: menyaring dengan syarat
+
+Membandingkan array dengan angka menghasilkan array `True`/`False` yang sama panjangnya. Array ini disebut **boolean mask**, dan bisa dipakai sebagai indeks untuk mengambil elemen yang `True` saja.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([70, 85, 60, 92, 55])
+
+lulus = nilai >= 70
+print(lulus)
+print(nilai[lulus])
+print(nilai[nilai < 70])
+print(lulus.sum(), "mahasiswa lulus")
+print(lulus.mean())
+```
+
+```txt title="Output"
+[ True  True False  True False]
+[70 85 92]
+[60 55]
+3 mahasiswa lulus
+0.6
+```
+
+`nilai[lulus]` sama dengan list comprehension `[n for n in nilai if n >= 70]`, tetapi lebih ringkas. Dua baris terakhir memakai trik yang sangat sering muncul: saat dihitung, `True` bernilai 1 dan `False` bernilai 0. Jadi `sum` menghitung banyaknya yang lulus, dan `mean` memberi **proporsinya**. Akurasi sebuah model dihitung persis dengan cara ini: rata-rata dari array "tebakan benar atau tidak".
+
+### Menggabungkan syarat
+
+Untuk dua syarat sekaligus, pakai `&` (dan), `|` (atau), dan `~` (bukan). Setiap syarat **wajib** dikurung.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([70, 85, 60, 92, 55])
+hadir = np.array([90, 60, 95, 85, 70])  # persentase kehadiran
+
+boleh_ujian = (nilai >= 60) & (hadir >= 75)
+print(boleh_ujian)
+print(nilai[boleh_ujian])
+```
+
+```txt title="Output"
+[ True False  True  True False]
+[70 60 92]
+```
+
+<Callout type="error" title="and dan or tidak bekerja pada array">
+  `(nilai >= 60) and (hadir >= 75)` menghasilkan `ValueError: The truth value of an array ... is ambiguous`, karena Python tidak tahu apakah seluruh array dianggap benar atau salah. Pakai `&` dan `|`, dan kurung setiap syarat: tanpa kurung, `nilai >= 60 & hadir >= 75` dihitung dengan urutan yang salah.
+</Callout>
+
+### `np.where`: memilih nilai per elemen
+
+`np.where(syarat, a, b)` adalah versi array dari `a if syarat else b`.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([70, 85, 60, 92, 55])
+
+print(np.where(nilai >= 70, "lulus", "gagal"))
+print(np.where(nilai > 90, 90, nilai))  # batasi nilai paling tinggi 90
+```
+
+```txt title="Output"
+['lulus' 'lulus' 'gagal' 'lulus' 'gagal']
+[70 85 60 90 55]
+```
+
+## Broadcasting: menghitung array dengan bentuk berbeda
+
+`nilai * 0.4` sudah kita pakai: array dikalikan dengan satu angka, dan angka itu seolah-olah "disebar" ke semua elemen. NumPy menerapkan aturan yang sama untuk array yang bentuknya berbeda tetapi cocok. Aturan ini disebut **broadcasting**.
+
+Contoh: nilai akhir dihitung dengan bobot berbeda untuk setiap kolom, yaitu UTS 30%, UAS 40%, dan tugas 30%.
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+    [60, 65, 70],
+    [92, 88, 95],
+])
+bobot = np.array([0.3, 0.4, 0.3])
+
+print(nilai.shape, bobot.shape)
+berbobot = nilai * bobot
+print(berbobot)
+print(berbobot.sum(axis=1))
+```
+
+```txt title="Output"
+(4, 3) (3,)
+[[21.  32.  27. ]
+ [25.5 30.  24. ]
+ [18.  26.  21. ]
+ [27.6 35.2 28.5]]
+[80.  79.5 65.  91.3]
+```
+
+Array `bobot` berbentuk `(3,)` diperlakukan seolah-olah disalin ke setiap baris, sehingga cocok dengan `nilai` yang berbentuk `(4, 3)`. Setiap baris dikalikan dengan `[0.3, 0.4, 0.3]`, lalu dijumlahkan per baris dengan `sum(axis=1)`.
+
+Pola yang paling sering dipakai di ML adalah **mengurangi rata-rata setiap kolom**, agar setiap kolom berpusat di nol:
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+    [60, 65, 70],
+    [92, 88, 95],
+])
+
+rata_kolom = nilai.mean(axis=0)
+print(rata_kolom)
+print(nilai - rata_kolom)
+```
+
+```txt title="Output"
+[76.75 77.   83.75]
+[[ -6.75   3.     6.25]
+ [  8.25  -2.    -3.75]
+ [-16.75 -12.   -13.75]
+ [ 15.25  11.    11.25]]
+```
+
+Angka positif berarti di atas rata-rata kolomnya, negatif berarti di bawah. Langkah ini adalah setengah dari **standardisasi**, yang akan kita pakai saat menyiapkan data untuk model.
+
+<Callout title="Aturan broadcasting">
+  NumPy mencocokkan bentuk dari dimensi **paling kanan**. Dua dimensi cocok jika ukurannya sama, atau salah satunya 1 (atau tidak ada). `(4, 3)` dengan `(3,)` cocok; `(4, 3)` dengan `(4,)` tidak, dan menghasilkan `ValueError: operands could not be broadcast together`.
+</Callout>
+
+## Membuat array tanpa mengetik isinya
+
+| Fungsi | Hasil | Contoh |
+| --- | --- | --- |
+| `np.zeros(n)` / `np.ones(n)` | Array berisi 0 / 1 | `np.zeros(3)` → `[0. 0. 0.]` |
+| `np.arange(a, b, langkah)` | Seperti `range`, tetapi array | `np.arange(0, 10, 3)` → `[0 3 6 9]` |
+| `np.linspace(a, b, n)` | `n` angka berjarak sama dari `a` sampai `b` (termasuk `b`) | `np.linspace(0, 1, 5)` → `[0. 0.25 0.5 0.75 1.]` |
+| `a.reshape(baris, kolom)` | Isi sama, bentuk baru | `np.arange(6).reshape(2, 3)` |
+
+```python run="python"
+import numpy as np
+
+print(np.arange(0, 10, 3))
+print(np.linspace(0, 1, 5))
+print(np.arange(6).reshape(2, 3))
+print(np.arange(6).reshape(-1, 1).shape)
+```
+
+```txt title="Output"
+[0 3 6 9]
+[0.   0.25 0.5  0.75 1.  ]
+[[0 1 2]
+ [3 4 5]]
+(6, 1)
+```
+
+Angka `-1` di `reshape(-1, 1)` berarti "hitung sendiri ukurannya". Bentuk `(n, 1)`, yaitu satu kolom, sering diminta scikit-learn saat data kita hanya punya satu fitur.
+
+## Angka acak yang bisa diulang
+
+Machine learning sering memakai angka acak: mengacak urutan data, memilih sampel, atau membuat data latihan. Agar hasilnya bisa diulang persis sama, kita memakai **generator** dengan **seed** tetap.
+
+```python run="python"
+import numpy as np
+
+rng = np.random.default_rng(42)
+
+print(rng.integers(50, 100, size=5))  # 5 bilangan bulat 50 sampai 99
+print(np.round(rng.normal(70, 10, size=4), 1))  # 4 angka di sekitar 70
+```
+
+```txt title="Output"
+[54 88 82 71 71]
+[79.4 50.5 57.  71.3]
+```
+
+Seed `42` hanyalah angka awal. Dengan seed yang sama, urutan angka acaknya selalu sama, sehingga hasil yang kamu dapat sama dengan yang tertulis di sini. Ganti seed-nya, dan angkanya akan berbeda.
+
+<Callout type="info" title="default_rng atau np.random.seed?">
+  Banyak tutorial lama memakai `np.random.seed(42)` lalu `np.random.randint(...)`. Cara itu masih jalan, tetapi dokumentasi NumPy menganjurkan `np.random.default_rng(seed)` untuk kode baru. Di scikit-learn, hal yang sama dilakukan lewat parameter `random_state=42`.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Slicing menghasilkan _view_, bukan salinan
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([70, 85, 60, 92])
+
+tiga_awal = nilai[:3]  # ✗ masih menunjuk ke data yang sama
+tiga_awal[0] = 100
+print(nilai)
+
+nilai = np.array([70, 85, 60, 92])
+salinan = nilai[:3].copy()  # ✓ salinan terpisah
+salinan[0] = 100
+print(nilai)
+```
+
+```txt title="Output"
+[100  85  60  92]
+[70 85 60 92]
+```
+
+Berbeda dengan list Python, slicing array tidak menyalin data. Hasilnya adalah _view_: jendela ke data yang sama. Mengubah view berarti mengubah array aslinya. Pakai `.copy()` jika kamu ingin mengubah potongan tanpa menyentuh data asli.
+
+### Menulis perulangan untuk hal yang bisa divektorisasi
+
+```python run="python"
+import numpy as np
+
+harga = np.array([850, 1200, 1100, 975])  # juta rupiah
+
+# ✗ perulangan Python, lambat untuk data besar
+dalam_miliar = np.zeros(len(harga))
+for i in range(len(harga)):
+    dalam_miliar[i] = harga[i] / 1000
+
+# ✓ satu operasi untuk seluruh array
+dalam_miliar = harga / 1000
+print(dalam_miliar)
+```
+
+```txt title="Output"
+[0.85  1.2   1.1   0.975]
+```
+
+Hasil keduanya sama, tetapi perulangan Python bisa ratusan kali lebih lambat pada jutaan data. Jika kamu menulis `for i in range(len(array))`, berhenti sebentar dan cari apakah ada operasi atau fungsi NumPy yang bisa melakukannya sekaligus.
+
+### Bentuk yang tidak cocok
+
+```python run="python" check="skip"
+import numpy as np
+
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+])
+rata_baris = nilai.mean(axis=1)  # bentuk (2,)
+
+print(nilai - rata_baris)  # ✗ (2, 3) dengan (2,): ValueError
+```
+
+Kita ingin mengurangi rata-rata **setiap baris** dari baris itu sendiri. Tetapi broadcasting mencocokkan dimensi paling kanan: 3 kolom dengan 2 angka, sehingga gagal. Ubah `rata_baris` menjadi satu kolom dengan bentuk `(2, 1)`:
+
+```python run="python"
+import numpy as np
+
+nilai = np.array([
+    [70, 80, 90],
+    [85, 75, 80],
+])
+rata_baris = nilai.mean(axis=1).reshape(-1, 1)  # ✓ bentuk (2, 1)
+
+print(rata_baris.shape)
+print(nilai - rata_baris)
+```
+
+```txt title="Output"
+(2, 1)
+[[-10.   0.  10.]
+ [  5.  -5.   0.]]
+```
+
+Saat menemui error bentuk, cetak `shape` kedua array dan cocokkan dari kanan, seperti aturan broadcasting di atas.
+
+## Rangkuman
+
+- **Array** NumPy berisi angka bertipe sama dan bisa dihitung seperti satu angka. `+`, `*`, dan perbandingan bekerja **per elemen** (vektorisasi).
+- `shape` adalah bentuk array, misalnya `(baris, kolom)`. Periksa `shape` setiap kali ada error.
+- Indeks dua dimensi ditulis `a[baris, kolom]`; `:` berarti semua. `a[:, 0]` adalah kolom pertama.
+- Agregasi (`sum`, `mean`, `max`, `argmax`, `std`) meringkas array. `axis=0` meringkas per kolom, `axis=1` per baris.
+- **Boolean mask** seperti `a[a >= 70]` menyaring elemen. `mask.sum()` menghitung banyaknya, `mask.mean()` proporsinya. Gabungkan syarat dengan `&` dan `|`, setiap syarat dikurung.
+- **Broadcasting** menyebar array yang lebih kecil agar cocok, dengan mencocokkan dimensi dari kanan.
+- Slicing array menghasilkan view. Pakai `.copy()` jika perlu salinan.
+- Angka acak dibuat dengan `np.random.default_rng(seed)` agar hasilnya bisa diulang.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Usahakan tanpa perulangan `for`: semua soal bisa diselesaikan dengan operasi array dari halaman ini.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Konversi suhu">
+  Diberikan suhu harian dalam Celsius `c = np.array([28, 31, 30, 27, 33])`. Ubah ke Fahrenheit dengan rumus `F = C × 9/5 + 32`, lalu tampilkan hasilnya dan suhu Fahrenheit tertinggi.
+
+  ```txt title="Output"
+  [82.4 87.8 86.  80.6 91.4]
+  91.4
+  ```
+
+  <Pembahasan>
+    Rumusnya ditulis sekali untuk seluruh array.
+
+    ```python run="python"
+    import numpy as np
+
+    c = np.array([28, 31, 30, 27, 33])
+    f = c * 9 / 5 + 32
+
+    print(f)
+    print(round(f.max(), 1))
+    ```
+
+    ```txt title="Output"
+    [82.4 87.8 86.  80.6 91.4]
+    91.4
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Bentuk dan isi matriks">
+  Buat array berisi angka 1 sampai 12, ubah menjadi 3 baris dan 4 kolom, lalu tampilkan `shape`-nya, baris terakhir, dan kolom kedua (indeks 1).
+
+  ```txt title="Output"
+  (3, 4)
+  [ 9 10 11 12]
+  [ 2  6 10]
+  ```
+
+  <Pembahasan>
+    `np.arange(1, 13)` menghasilkan 1 sampai 12 (13 tidak ikut). Baris terakhir adalah `a[-1]`, dan kolom kedua `a[:, 1]`.
+
+    ```python run="python"
+    import numpy as np
+
+    a = np.arange(1, 13).reshape(3, 4)
+
+    print(a.shape)
+    print(a[-1])
+    print(a[:, 1])
+    ```
+
+    ```txt title="Output"
+    (3, 4)
+    [ 9 10 11 12]
+    [ 2  6 10]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Berapa yang di atas KKM">
+  Diberikan `nilai = np.array([75, 62, 88, 70, 91, 59, 80])` dan KKM 70. Tampilkan banyaknya nilai yang **minimal** 70, persentasenya (1 angka di belakang koma), dan nilai-nilai yang di bawah KKM.
+
+  ```txt title="Output"
+  5
+  71.4%
+  [62 59]
+  ```
+
+  <Pembahasan>
+    Buat mask `nilai >= 70`. `sum` menghitung `True`, `mean` memberi proporsinya, dan `~mask` membalik mask untuk mengambil yang di bawah KKM.
+
+    ```python run="python"
+    import numpy as np
+
+    nilai = np.array([75, 62, 88, 70, 91, 59, 80])
+    lulus = nilai >= 70
+
+    print(lulus.sum())
+    print(f"{lulus.mean():.1%}")
+    print(nilai[~lulus])
+    ```
+
+    ```txt title="Output"
+    5
+    71.4%
+    [62 59]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Toko dengan penjualan tertinggi">
+  Penjualan (unit) tiga toko selama empat minggu tersimpan dalam array: baris = toko, kolom = minggu.
+
+  ```python
+  nama_toko = ["Medan", "Binjai", "Tebing"]
+  jual = np.array([
+      [120, 135, 128, 140],
+      [ 90,  95, 110, 105],
+      [130, 125, 120, 150],
+  ])
+  ```
+
+  Tampilkan total penjualan setiap toko, nama toko dengan total tertinggi, dan rata-rata penjualan setiap minggu.
+
+  ```txt title="Output"
+  [523 400 525]
+  Tebing
+  [113.33 118.33 119.33 131.67]
+  ```
+
+  <Pembahasan>
+    Total per toko berarti meringkas kolom (ke samping), jadi `axis=1`. Rata-rata per minggu meringkas baris, jadi `axis=0`. `argmax` memberi indeks toko yang dipakai untuk mengambil namanya.
+
+    ```python run="python"
+    import numpy as np
+
+    nama_toko = ["Medan", "Binjai", "Tebing"]
+    jual = np.array([
+        [120, 135, 128, 140],
+        [ 90,  95, 110, 105],
+        [130, 125, 120, 150],
+    ])
+
+    total = jual.sum(axis=1)
+    print(total)
+    print(nama_toko[total.argmax()])
+    print(np.round(jual.mean(axis=0), 2))
+    ```
+
+    ```txt title="Output"
+    [523 400 525]
+    Tebing
+    [113.33 118.33 119.33 131.67]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Rumah yang terjangkau">
+  Diberikan data rumah: `harga` (juta rupiah) dan `luas` (m²).
+
+  ```python
+  harga = np.array([450, 800, 620, 1500, 380, 950])
+  luas = np.array([36, 72, 60, 120, 30, 90])
+  ```
+
+  Hitung harga per m² setiap rumah dalam juta rupiah (1 angka di belakang koma). Lalu tampilkan harga rumah yang harganya **di bawah 900 juta dan** luasnya **minimal 50 m²**.
+
+  ```txt title="Output"
+  [12.5 11.1 10.3 12.5 12.7 10.6]
+  [800 620]
+  ```
+
+  <Petunjuk>
+    Harga per m² adalah `harga / luas`. Bulatkan dengan `np.round(..., 1)`. Gabungkan dua syarat dengan `&`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pembagian dua array bekerja per elemen. Kedua syarat dikurung lalu digabung dengan `&`.
+
+    ```python run="python"
+    import numpy as np
+
+    harga = np.array([450, 800, 620, 1500, 380, 950])
+    luas = np.array([36, 72, 60, 120, 30, 90])
+
+    per_m2 = np.round(harga / luas, 1)
+    print(per_m2)
+
+    pilihan = (harga < 900) & (luas >= 50)
+    print(harga[pilihan])
+    ```
+
+    ```txt title="Output"
+    [12.5 11.1 10.3 12.5 12.7 10.6]
+    [800 620]
+    ```
+
+    Hasil `harga / luas` dalam juta rupiah per m². Rumah pertama, misalnya, sekitar 12,5 juta per m².
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Memotong nilai ekstrem">
+  Sensor suhu kadang mengirim angka yang mustahil. Diberikan `suhu = np.array([29.5, 30.1, -99.0, 31.2, 150.0, 28.7])`. Ganti setiap nilai di bawah 0 atau di atas 60 dengan rata-rata nilai yang **wajar** (0 sampai 60). Tampilkan rata-rata wajarnya (2 angka di belakang koma) dan array setelah diperbaiki.
+
+  ```txt title="Output"
+  29.88
+  [29.5  30.1  29.88 31.2  29.88 28.7 ]
+  ```
+
+  <Pembahasan>
+    Buat mask untuk nilai wajar, hitung rata-ratanya dari nilai yang lolos mask saja, lalu pakai `np.where` dengan mask yang dibalik.
+
+    ```python run="python"
+    import numpy as np
+
+    suhu = np.array([29.5, 30.1, -99.0, 31.2, 150.0, 28.7])
+
+    wajar = (suhu >= 0) & (suhu <= 60)
+    rata_wajar = round(suhu[wajar].mean(), 2)
+    print(rata_wajar)
+
+    diperbaiki = np.where(wajar, suhu, rata_wajar)
+    print(diperbaiki)
+    ```
+
+    ```txt title="Output"
+    29.88
+    [29.5  30.1  29.88 31.2  29.88 28.7 ]
+    ```
+
+    Mengganti data yang rusak dengan rata-rata adalah salah satu cara **imputasi** yang akan kita pakai lagi saat menyiapkan data. Perhatikan bahwa rata-ratanya dihitung **tanpa** nilai rusak; jika `-99` dan `150` ikut dihitung, rata-ratanya menjadi kacau.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Nilai akhir berbobot">
+  Nilai empat mahasiswa untuk komponen tugas, UTS, dan UAS:
+
+  ```python
+  nilai = np.array([
+      [80, 70, 75],
+      [90, 85, 88],
+      [60, 72, 65],
+      [75, 60, 58],
+  ])
+  bobot = np.array([0.2, 0.35, 0.45])
+  ```
+
+  Hitung nilai akhir setiap mahasiswa (1 angka di belakang koma) dengan broadcasting, lalu tampilkan banyaknya mahasiswa yang nilai akhirnya minimal 70.
+
+  ```txt title="Output"
+  [74.2 87.4 66.4 62.1]
+  2
+  ```
+
+  <Pembahasan>
+    `nilai * bobot` mengalikan setiap baris dengan bobot (bentuk `(4, 3)` dan `(3,)` cocok dari kanan). Jumlah per baris (`axis=1`) adalah nilai akhirnya.
+
+    ```python run="python"
+    import numpy as np
+
+    nilai = np.array([
+        [80, 70, 75],
+        [90, 85, 88],
+        [60, 72, 65],
+        [75, 60, 58],
+    ])
+    bobot = np.array([0.2, 0.35, 0.45])
+
+    akhir = np.round((nilai * bobot).sum(axis=1), 1)
+    print(akhir)
+    print((akhir >= 70).sum())
+    ```
+
+    ```txt title="Output"
+    [74.2 87.4 66.4 62.1]
+    2
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Standardisasi per kolom">
+  **Standardisasi** mengubah setiap kolom agar rata-ratanya 0 dan simpangan bakunya 1, dengan rumus `(x - rata_kolom) / std_kolom`. Diberikan data rumah dengan kolom luas (m²) dan jumlah kamar:
+
+  ```python
+  data = np.array([
+      [36, 2],
+      [72, 3],
+      [60, 3],
+      [120, 4],
+  ])
+  ```
+
+  Tampilkan hasil standardisasi (2 angka di belakang koma), lalu rata-rata dan simpangan baku setiap kolom hasilnya (dibulatkan ke 2 angka) untuk memeriksanya.
+
+  ```txt title="Output"
+  [[-1.18 -1.41]
+   [ 0.    0.  ]
+   [-0.39  0.  ]
+   [ 1.57  1.41]]
+  [0. 0.]
+  [1. 1.]
+  ```
+
+  <Petunjuk>
+    Hitung `mean(axis=0)` dan `std(axis=0)`, keduanya berbentuk `(2,)`. Broadcasting akan menerapkannya ke setiap baris.
+  </Petunjuk>
+
+  <Pembahasan>
+    Rata-rata dan simpangan baku per kolom berbentuk `(2,)`, cocok dengan data `(4, 2)` dari kanan. Hasil pemeriksaan `0.` dan `1.` menunjukkan standardisasinya berhasil.
+
+    ```python run="python"
+    import numpy as np
+
+    data = np.array([
+        [36, 2],
+        [72, 3],
+        [60, 3],
+        [120, 4],
+    ])
+
+    z = (data - data.mean(axis=0)) / data.std(axis=0)
+    print(np.round(z, 2))
+    print(np.abs(np.round(z.mean(axis=0), 2)))
+    print(np.round(z.std(axis=0), 2))
+    ```
+
+    ```txt title="Output"
+    [[-1.18 -1.41]
+     [ 0.    0.  ]
+     [-0.39  0.  ]
+     [ 1.57  1.41]]
+    [0. 0.]
+    [1. 1.]
+    ```
+
+    Setelah distandardisasi, luas (puluhan sampai ratusan) dan jumlah kamar (2 sampai 4) berada di skala yang sama. Ini penting untuk model yang menghitung jarak, seperti kNN, yang akan kita pelajari nanti. `np.abs` dipakai karena rata-rata hasil hitungan bisa berupa `-0.`, yaitu angka nol yang sangat kecil di bawah nol.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Akurasi tebakan">
+  Sebuah model menebak apakah mahasiswa lulus (`1`) atau tidak (`0`). Bandingkan tebakannya dengan data asli:
+
+  ```python
+  asli    = np.array([1, 0, 1, 1, 0, 1, 0, 1, 1, 0])
+  tebakan = np.array([1, 0, 0, 1, 0, 1, 1, 1, 1, 0])
+  ```
+
+  Tampilkan akurasi (proporsi tebakan yang benar), banyaknya mahasiswa yang sebenarnya lulus tetapi ditebak tidak lulus, dan indeks mahasiswa yang tebakannya salah.
+
+  ```txt title="Output"
+  0.8
+  1
+  [2 6]
+  ```
+
+  <Petunjuk>
+    `asli == tebakan` adalah mask "tebakan benar". Untuk indeks, `np.where(mask)` dengan satu argumen saja mengembalikan posisi elemen yang `True` (dalam tuple; ambil elemen `[0]`-nya).
+  </Petunjuk>
+
+  <Pembahasan>
+    Rata-rata mask "benar" adalah akurasinya. Kasus "lulus tetapi ditebak tidak lulus" adalah gabungan dua syarat: `(asli == 1) & (tebakan == 0)`.
+
+    ```python run="python"
+    import numpy as np
+
+    asli    = np.array([1, 0, 1, 1, 0, 1, 0, 1, 1, 0])
+    tebakan = np.array([1, 0, 0, 1, 0, 1, 1, 1, 1, 0])
+
+    benar = asli == tebakan
+    print(round(benar.mean(), 2))
+    print(((asli == 1) & (tebakan == 0)).sum())
+    print(np.where(~benar)[0])
+    ```
+
+    ```txt title="Output"
+    0.8
+    1
+    [2 6]
+    ```
+
+    Tiga angka ini adalah awal dari evaluasi model klasifikasi. Kesalahan "lulus tetapi ditebak tidak lulus" dan kebalikannya punya nama sendiri, dan kita akan menghitungnya dengan lebih rapi di materi evaluasi klasifikasi.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki program diskon">
+  Program berikut seharusnya memberi diskon 10% untuk barang yang harganya minimal 100 ribu **dan** stoknya lebih dari 5, lalu menampilkan harga baru semua barang. Harga asli tidak boleh berubah. Program ini menghasilkan error.
+
+  ```python run="python" check="skip"
+  import numpy as np
+
+  harga = np.array([150, 80, 120, 200, 95])  # ribu rupiah
+  stok = np.array([10, 20, 3, 8, 7])
+
+  baru = harga
+  diskon = harga >= 100 and stok > 5
+  baru[diskon] = baru[diskon] * 0.9
+
+  print(baru)
+  print(harga)
+  ```
+
+  Ada **dua** kesalahan. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  [135.  80. 120. 180.  95.]
+  [150  80 120 200  95]
+  ```
+
+  <Petunjuk>
+    Error pertama muncul di baris `diskon`. Setelah itu diperbaiki, perhatikan apakah `harga` masih utuh. Ingat juga bahwa array bilangan bulat tidak bisa menyimpan `135.0` tanpa membuang desimalnya.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `and` tidak bekerja pada array. Pakai `(harga >= 100) & (stok > 5)`.
+    2. `baru = harga` tidak menyalin; `baru` dan `harga` menunjuk array yang sama, sehingga harga asli ikut berubah. Pakai `harga.astype(float)`, yang sekaligus membuat salinan bertipe desimal. Dengan `harga.copy()` saja, array tetap bertipe bilangan bulat, sehingga `135.0` dipotong menjadi `135` tanpa peringatan.
+
+    ```python run="python"
+    import numpy as np
+
+    harga = np.array([150, 80, 120, 200, 95])  # ribu rupiah
+    stok = np.array([10, 20, 3, 8, 7])
+
+    baru = harga.astype(float)
+    diskon = (harga >= 100) & (stok > 5)
+    baru[diskon] = baru[diskon] * 0.9
+
+    print(baru)
+    print(harga)
+    ```
+
+    ```txt title="Output"
+    [135.  80. 120. 180.  95.]
+    [150  80 120 200  95]
+    ```
+
+    Barang ketiga (120 ribu) tidak mendapat diskon karena stoknya hanya 3.
+  </Pembahasan>
+</Soal>

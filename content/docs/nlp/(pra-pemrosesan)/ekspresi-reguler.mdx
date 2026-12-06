@@ -289,7 +289,7 @@ Di string biasa, Python mengartikan `\b` sebagai karakter _backspace_ sebelum mo
 import re
 
 pesan = 'Dia bilang "oke" lalu "nanti dulu"'
-print(re.findall(r'"(.*)"', pesan))     # ✗ serakah
+print(re.findall(r'"(.*)"', pesan))     # ✗ greedy
 print(re.findall(r'"(.*?)"', pesan))    # ✓ secukupnya
 ```
 
@@ -298,7 +298,7 @@ print(re.findall(r'"(.*?)"', pesan))    # ✓ secukupnya
 ['oke', 'nanti dulu']
 ```
 
-Kuantor `*` dan `+` bersifat serakah (_greedy_): mengambil sebanyak mungkin, lalu mundur seperlunya. `.*` melompati tanda kutip penutup pertama dan berhenti di tanda kutip terakhir. Tambahkan `?` setelah kuantor (`.*?`, `.+?`) agar ia mengambil sesedikit mungkin.
+Kuantor `*` dan `+` bersifat **greedy** (serakah): mengambil sebanyak mungkin, lalu mundur seperlunya. `.*` melompati tanda kutip penutup pertama dan berhenti di tanda kutip terakhir. Tambahkan `?` setelah kuantor (`.*?`, `.+?`) agar ia mengambil sesedikit mungkin.
 
 ### Grup mengubah isi hasil `findall`
 
@@ -321,7 +321,7 @@ Jika pola punya grup biasa, `findall` mengembalikan **isi grup**, bukan seluruh 
 
 - **Ekspresi reguler** (regex) menuliskan **bentuk** teks yang dicari, bukan teksnya. Tulis polanya sebagai raw string `r"..."`.
 - Kelas karakter memilih satu karakter: `[abc]`, `[a-z]`, `[^0-9]`, `\d`, `\w`, `\s`, `.`.
-- Kuantor menentukan jumlah: `+`, `*`, `?`, `{n}`, `{n,m}`. Kuantor bersifat serakah; tambahkan `?` agar secukupnya.
+- Kuantor menentukan jumlah: `+`, `*`, `?`, `{n}`, `{n,m}`. Kuantor bersifat greedy; tambahkan `?` agar secukupnya.
 - `\b` menandai batas kata, `^` dan `$` menandai awal dan akhir teks.
 - `( )` membuat grup yang bisa diambil dengan `group(1)` atau dirujuk dengan `\1`. `(?: )` hanya mengelompokkan.
 - Fungsi utama: `findall`, `search`, `fullmatch`, `sub`, dan `split`. Urutan langkah pembersihan dengan `re.sub` memengaruhi hasilnya.

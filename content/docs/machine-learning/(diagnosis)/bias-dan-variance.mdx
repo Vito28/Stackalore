@@ -1,0 +1,1137 @@
+---
+title: Bias dan Varians
+description: Mendiagnosis kenapa skor model kurang bagus dengan baseline, bias dan varians, kurva validasi, dan kurva belajar, lalu memilih perbaikan yang sesuai diagnosisnya.
+sumber:
+  - ref: sklearn-docs
+    judul: "3.5 Validation curves: plotting scores to evaluate models"
+    url: https://scikit-learn.org/stable/modules/learning_curve.html
+  - ref: sklearn-docs
+    judul: "sklearn.model_selection.learning_curve"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.learning_curve.html
+  - ref: sklearn-docs
+    judul: "sklearn.model_selection.validation_curve"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.validation_curve.html
+  - ref: islp
+    judul: "Chapter 2.2.2, The Bias-Variance Trade-Off"
+    url: https://www.statlearning.com/
+  - ref: google-mlcc
+    judul: "Overfitting"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/overfitting
+---
+
+## Skornya kurang bagus, lalu apa?
+
+Bayangkan kamu membuat model yang membaca angka tulisan tangan di formulir pendaftaran, misalnya kolom nomor HP. Kamu melatih decision tree dengan `max_depth=4`, mengukurnya dengan [validasi silang](/docs/machine-learning/validasi-silang), dan mendapat akurasi sekitar 0,57. Hampir separuh angka salah dibaca. Model itu belum bisa dipakai.
+
+Pilihan untuk memperbaikinya banyak: kumpulkan lebih banyak formulir, tambah fitur, pakai model yang lebih rumit, atau tambah regularisasi. Masalahnya, setiap pilihan makan waktu, dan sebagian bisa sia-sia. Mengumpulkan dan melabeli 5.000 formulir baru butuh berminggu-minggu. Jika masalah modelnya ternyata terlalu sederhana, data sebanyak itu hampir tidak menaikkan skor.
+
+Dokter yang baik tidak langsung memberi obat. Ia memeriksa dulu: suhu, tekanan darah, hasil lab. Baru setelah tahu penyakitnya, ia memilih obat. Di materi ini kita belajar memeriksa model dengan cara yang sama. Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#underfitting-dan-overfitting) kamu sudah mengenal underfitting dan overfitting dari selisih skor latih dan uji. Sekarang kita membuatnya sistematis dengan empat alat: baseline, bias dan varians, kurva validasi, dan kurva belajar.
+
+## Langkah pertama: bandingkan dengan baseline
+
+Sebelum mendiagnosis apa pun, pastikan model memang belajar sesuatu. Caranya sudah kamu kenal dari [Alur Proyek Machine Learning](/docs/machine-learning/alur-proyek-machine-learning#baseline-dengan-scikit-learn): bandingkan dengan **baseline**, tebakan yang mengabaikan semua fitur.
+
+Data angka tulisan tangan tersedia di scikit-learn sebagai `load_digits`. Setiap gambar berukuran 8 × 8 piksel, jadi ada 64 fitur berisi tingkat kehitaman piksel dari 0 sampai 16. Targetnya angka 0 sampai 9.
+
+```python run="python"
+from sklearn.datasets import load_digits
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_digits(return_X_y=True)
+print(X.shape)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+semua_model = [
+    ("baseline", DummyClassifier(strategy="most_frequent")),
+    ("pohon max_depth=4", DecisionTreeClassifier(max_depth=4, random_state=42)),
+]
+for nama, model in semua_model:
+    skor = cross_val_score(model, X, y, cv=cv)
+    print(f"{nama:17}: {skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+(1797, 64)
+baseline         : 0.101 ± 0.001
+pohon max_depth=4: 0.566 ± 0.012
+```
+
+Ada 1.797 gambar. Baseline selalu menebak angka yang paling banyak, dan karena kesepuluh angka hampir sama banyak, akurasinya hanya sekitar 0,10. Pohon kita jauh di atasnya, jadi fitur piksel memang membawa informasi dan programnya tidak rusak.
+
+Baseline menjawab satu pertanyaan saja: "apakah model belajar?" Jika skor model sama atau di bawah baseline, jangan lanjut mendiagnosis bias dan varians. Cari dulu bug di program, label yang tertukar, atau fitur yang tidak berhubungan dengan target. Jika model sudah di atas baseline tetapi masih kurang, barulah kita bertanya: kenapa kurang?
+
+## Dua sumber kesalahan: bias dan varians
+
+Untuk memahami kenapa model salah, kita pakai contoh yang jawabannya kita ketahui persis. Suhu udara di Medan naik-turun sepanjang hari: paling dingin sekitar 24 °C pukul 02.00, paling panas sekitar 32 °C pukul 14.00. Kita tulis pola itu sebagai fungsi `suhu_asli(jam)`.
+
+Sekarang bayangkan 20 mahasiswa, masing-masing mencatat suhu 30 kali pada jam acak. Termometer mereka tidak sempurna, jadi setiap catatan meleset acak sekitar 1 °C. Setiap mahasiswa melatih model sendiri dari catatannya, lalu menebak suhu pukul 14.00. Karena datanya berbeda-beda, tebakan mereka juga berbeda-beda. Cara tebakan itu menyebar memberi tahu kita sifat modelnya.
+
+Kita coba tiga model: garis lurus (regresi linear), [regresi polinomial](/docs/machine-learning/evaluasi-regresi#regresi-polinomial) derajat 4, dan pohon regresi tanpa batas kedalaman.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.tree import DecisionTreeRegressor
+
+
+def suhu_asli(jam):
+    # terdingin 24 °C pukul 02.00, terpanas 32 °C pukul 14.00
+    return 28 + 4 * np.cos(2 * np.pi * (jam - 14) / 24)
+
+
+def buat_model(nama):
+    if nama == "garis":
+        return LinearRegression()
+    if nama == "derajat 4":
+        return Pipeline([
+            ("skala", StandardScaler()),
+            ("poli", PolynomialFeatures(degree=4)),
+            ("linear", LinearRegression()),
+        ])
+    return DecisionTreeRegressor(random_state=42)  # pohon penuh
+
+
+rng = np.random.default_rng(42)
+semua_data = []
+for _ in range(20):  # 20 mahasiswa, masing-masing 30 catatan
+    jam = rng.uniform(0, 24, 30)
+    suhu = suhu_asli(jam) + rng.normal(0, 1, 30)
+    semua_data.append((jam.reshape(-1, 1), suhu))
+
+jam_14 = np.array([[14.0]])
+print("suhu asli pukul 14.00:", suhu_asli(14.0))
+print("model        rata-rata  simpangan baku  5 tebakan pertama")
+for nama in ["garis", "derajat 4", "pohon penuh"]:
+    tebakan = np.array([buat_model(nama).fit(X, y).predict(jam_14)[0] for X, y in semua_data])
+    print(f"{nama:11}  {tebakan.mean():9.2f}  {tebakan.std():14.2f}  {np.round(tebakan[:5], 1)}")
+```
+
+```txt title="Output"
+suhu asli pukul 14.00: 32.0
+model        rata-rata  simpangan baku  5 tebakan pertama
+garis            28.45            0.42  [28.3 29.6 28.6 28.2 28.5]
+derajat 4        31.89            0.34  [32.2 31.4 32.1 31.5 32.1]
+pohon penuh      31.64            1.00  [32.8 32.6 31.  31.8 31.8]
+```
+
+Ketiga model memperlihatkan tiga perilaku yang berbeda:
+
+- **Garis** menebak sekitar 28,5 °C, meleset 3,5 °C dari 32 °C. Ke-20 mahasiswa melakukan kesalahan yang **sama**: garis lurus memang tidak bisa melengkung naik ke puncak siang hari. Tebakannya rapat, tetapi rapat di tempat yang salah.
+- **Pohon penuh** rata-ratanya hampir tepat, tetapi tebakannya menyebar lebar. Pohon itu menghafal setiap catatan, termasuk melesetnya termometer. Tebakan pukul 14.00 kira-kira sama dengan satu catatan terdekat, yang bisa kebetulan terlalu panas atau terlalu dingin.
+- **Derajat 4** rata-ratanya hampir tepat **dan** simpangan bakunya paling kecil. Model ini cukup lentur untuk mengikuti lengkungan suhu, tetapi tidak cukup lentur untuk mengikuti setiap kesalahan termometer.
+
+Dua besaran ini punya nama:
+
+| Besaran | Arti | Dihitung dari | Di eksperimen |
+| --- | --- | --- | --- |
+| **Bias** | Seberapa jauh tebakan rata-rata dari nilai asli. Kesalahan yang konsisten karena model terlalu sederhana | rata-rata tebakan − nilai asli | Garis: sekitar −3,5 |
+| **Varians** (_variance_) | Seberapa besar tebakan berubah jika data latihnya diganti. Kesalahan karena model terlalu mengikuti data latihnya | varians tebakan (simpangan baku²) | Pohon penuh: simpangan baku paling besar |
+
+Bias tinggi adalah wajah lain dari **underfitting**, dan varians tinggi adalah wajah lain dari **overfitting**. Bedanya, underfitting dan overfitting dilihat dari skor latih dan uji satu model, sedangkan bias dan varians menjelaskan **penyebabnya**.
+
+<Callout type="warning" title="Bias model bukan bias data">
+  Bias di sini adalah kesalahan konsisten karena model terlalu sederhana. Itu berbeda dengan [bias data](/docs/machine-learning/alur-proyek-machine-learning#jenis-jenis-bias-data) seperti bias pengambilan sampel, yang membuat model tidak adil pada kelompok tertentu. Model bias rendah tetap bisa tidak adil jika datanya bias.
+</Callout>
+
+### Analogi papan dart
+
+Bayangkan setiap tebakan adalah satu anak panah, dan nilai asli adalah titik tengah papan dart.
+
+| | Varians rendah: panah rapat | Varians tinggi: panah berserakan |
+| --- | --- | --- |
+| **Bias rendah**: berkumpul di sekitar tengah | Yang kita inginkan (derajat 4) | Rata-ratanya di tengah, tetapi setiap lemparan bisa jauh meleset (pohon penuh) |
+| **Bias tinggi**: berkumpul jauh dari tengah | Rapat, tetapi rapat di tempat yang salah (garis) | Paling buruk: jauh dari tengah dan berserakan |
+
+Dalam praktik, kamu tidak punya 20 data latih yang berbeda; kamu hanya punya satu. Karena itu bias dan varians tidak bisa dihitung langsung di proyek nyata; eksperimen tadi hanya mungkin karena kita sendiri yang membuat `suhu_asli`. Di proyek nyata, kita menduganya dari gejalanya: skor latih dan validasi. Itulah gunanya kurva validasi dan kurva belajar di bagian berikutnya.
+
+## Dekomposisi galat
+
+Eksperimen tadi hanya melihat satu jam. Jika kita ulangi untuk setiap setengah jam dari pukul 00.00 sampai 24.00, lalu rata-ratakan, kita bisa memecah rata-rata kuadrat kesalahan (MSE) model di data baru menjadi tiga bagian:
+
+```txt
+MSE di data baru  ≈  bias²  +  varians  +  galat tak tereduksi
+```
+
+Bagian ketiga, **galat tak tereduksi** (_irreducible error_), berasal dari noise di data itu sendiri: termometer yang meleset. Model sesempurna apa pun tidak bisa menebak kesalahan acak termometer, jadi bagian ini tidak bisa dihapus. Di eksperimen kita, simpangan baku noise-nya 1 °C, sehingga galat tak tereduksi = 1² = 1. Pemecahan ini disebut **dekomposisi galat** (_bias–variance decomposition_).
+
+Kita periksa dengan 100 data latih buatan. Setiap model diuji pada catatan suhu baru yang juga ber-noise, lalu MSE nyatanya dibandingkan dengan jumlah ketiga bagian.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.tree import DecisionTreeRegressor
+
+
+def suhu_asli(jam):
+    return 28 + 4 * np.cos(2 * np.pi * (jam - 14) / 24)
+
+
+def buat_model(nama):
+    if nama == "garis":
+        return LinearRegression()
+    if nama == "derajat 4":
+        return Pipeline([
+            ("skala", StandardScaler()),
+            ("poli", PolynomialFeatures(degree=4)),
+            ("linear", LinearRegression()),
+        ])
+    return DecisionTreeRegressor(random_state=42)
+
+
+rng = np.random.default_rng(42)
+noise = 1.0
+jam_uji = np.linspace(0, 24, 49).reshape(-1, 1)  # setiap setengah jam
+suhu_benar = suhu_asli(jam_uji.ravel())
+
+semua_data = []
+for _ in range(100):
+    jam = rng.uniform(0, 24, 30)
+    semua_data.append((jam.reshape(-1, 1), suhu_asli(jam) + rng.normal(0, noise, 30)))
+
+print("model        bias²  varians  noise  jumlah  MSE nyata")
+for nama in ["garis", "derajat 4", "pohon penuh"]:
+    # baris = satu data latih, kolom = satu jam uji
+    tebakan = np.array([buat_model(nama).fit(X, y).predict(jam_uji) for X, y in semua_data])
+    bias2 = np.mean((tebakan.mean(axis=0) - suhu_benar) ** 2)
+    varians = np.mean(tebakan.var(axis=0))
+    suhu_baru = suhu_benar + rng.normal(0, noise, tebakan.shape)
+    mse = np.mean((suhu_baru - tebakan) ** 2)
+    jumlah = bias2 + varians + noise ** 2
+    print(f"{nama:11}  {bias2:5.2f}  {varians:7.2f}  {noise ** 2:5.2f}  {jumlah:6.2f}  {mse:9.2f}")
+```
+
+```txt title="Output"
+model        bias²  varians  noise  jumlah  MSE nyata
+garis         7.08     0.81   1.00    8.89       8.84
+derajat 4     0.04     0.41   1.00    1.46       1.44
+pohon penuh   0.03     1.19   1.00    2.21       2.26
+```
+
+`tebakan.mean(axis=0)` adalah tebakan rata-rata di setiap jam (rata-rata ke bawah, melintasi 100 data latih), dan `tebakan.var(axis=0)` varians tebakan di setiap jam. Keduanya lalu dirata-ratakan untuk 49 jam.
+
+Kolom "jumlah" dan "MSE nyata" hampir sama untuk ketiga model. Tabel ini juga memperlihatkan **tarik-ulur bias–varians** (_bias–variance trade-off_):
+
+- Garis hampir seluruh kesalahannya dari bias².
+- Pohon penuh hampir tidak punya bias, tetapi variansnya melebihi noise itu sendiri.
+- Derajat 4 menukar sedikit bias dengan varians yang jauh lebih kecil, dan total kesalahannya paling rendah.
+
+Model yang lebih rumit biasanya menurunkan bias tetapi menaikkan varians. Tujuan kita bukan bias nol atau varians nol, melainkan **jumlah** keduanya sekecil mungkin. Galat tak tereduksi menjadi lantai: MSE derajat 4 tidak akan pernah di bawah 1, berapa pun datanya.
+
+<Callout type="info" title="Rumus ini untuk MSE">
+  Pemecahan bias² + varians + noise yang persis seperti ini berlaku untuk MSE pada regresi. Untuk akurasi klasifikasi tidak ada rumus sesederhana itu, tetapi gagasannya sama: kesalahan karena model terlalu kaku, dan kesalahan karena model terlalu mengikuti data latih.
+</Callout>
+
+## Kurva validasi: mencari kerumitan yang pas
+
+Kembali ke angka tulisan tangan. Pohon `max_depth=4` mendapat 0,57. Apakah pohonnya terlalu dangkal (bias) atau justru terlalu dalam (varians)? Satu angka tidak cukup untuk menjawab. Kita perlu melihat bagaimana skor latih dan skor validasi berubah ketika kerumitan model diubah sedikit demi sedikit.
+
+Tabel atau grafik seperti itu disebut **kurva validasi** (_validation curve_). Kamu sebenarnya sudah membuatnya dengan tangan di [Validasi Silang](/docs/machine-learning/validasi-silang#tuning-hiperparameter): mencoba beberapa `max_depth` dengan `cross_val_score`. Fungsi `validation_curve` mengerjakannya sekaligus, dan juga mengembalikan skor latih.
+
+```python run="python"
+from sklearn.datasets import load_digits
+from sklearn.model_selection import StratifiedKFold, validation_curve
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_digits(return_X_y=True)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+kedalaman = [1, 2, 3, 4, 5, 6, 8, 10, 12, None]
+
+skor_latih, skor_val = validation_curve(
+    DecisionTreeClassifier(random_state=42), X, y,
+    param_name="max_depth", param_range=kedalaman, cv=cv,
+)
+print(skor_latih.shape)
+print("max_depth  latih  validasi  selisih")
+for d, latih, val in zip(kedalaman, skor_latih.mean(axis=1), skor_val.mean(axis=1)):
+    print(f"{str(d):>9}  {latih:.3f}  {val:8.3f}  {latih - val:7.3f}")
+```
+
+```txt title="Output"
+(10, 5)
+max_depth  latih  validasi  selisih
+        1  0.198     0.198    0.000
+        2  0.320     0.317    0.003
+        3  0.484     0.468    0.016
+        4  0.592     0.566    0.026
+        5  0.700     0.671    0.030
+        6  0.820     0.767    0.054
+        8  0.935     0.845    0.090
+       10  0.981     0.855    0.126
+       12  0.998     0.855    0.142
+     None  1.000     0.855    0.145
+```
+
+`validation_curve` menerima model, data, dan tiga hal penting:
+
+| Argumen | Isi |
+| --- | --- |
+| `param_name` | Nama hiperparameter yang diubah, sebagai teks. Untuk Pipeline pakai `langkah__hiperparameter`, misalnya `"model__C"` |
+| `param_range` | Daftar nilai yang dicoba |
+| `cv` | Cara membagi data, sama seperti di `cross_val_score` |
+
+Hasilnya dua array berukuran `(banyak nilai, banyak lipatan)`: di sini 10 kedalaman × 5 lipatan. `.mean(axis=1)` merata-ratakan setiap baris, sehingga kita mendapat satu skor latih dan satu skor validasi untuk setiap kedalaman. Agar contohnya singkat, di sini seluruh data dipakai untuk validasi silang. Di proyek sungguhan, sisihkan data uji dulu, seperti di [studi kasus](#studi-kasus-diagnosis-pada-data-kanker-payudara) nanti.
+
+Cara membacanya dari kiri ke kanan:
+
+| Daerah | `max_depth` | Gejala | Diagnosis |
+| --- | --- | --- | --- |
+| Kiri | 1 sampai 5 | Skor latih **dan** validasi sama-sama rendah, selisihnya kecil | Underfitting, bias tinggi |
+| Tengah | 8 sampai 10 | Skor validasi mulai mendatar | Daerah yang paling baik |
+| Kanan | 12 dan `None` | Skor latih hampir 1, skor validasi tidak naik lagi, selisih makin lebar | Overfitting, varians tinggi |
+
+Jadi pohon `max_depth=4` kita jelas ada di daerah kiri. Skor latihnya sendiri hanya sekitar 0,59: model itu bahkan tidak sanggup mempelajari data latihnya. Obatnya adalah model yang **lebih rumit**. Apakah data yang lebih banyak juga bisa membantu? Kurva belajar di bagian berikutnya menjawabnya.
+
+Perhatikan juga bahwa di daerah kanan, skor validasi tidak turun tajam; ia hanya berhenti naik. Overfitting tidak selalu membuat skor validasi anjlok. Tandanya yang paling bisa diandalkan adalah **selisih** yang terus melebar sementara skor validasi tidak membaik.
+
+<Callout type="info" title="Kurva validasi bukan alat tuning">
+  `validation_curve` hanya mengubah satu hiperparameter dan tidak memilih apa pun. Untuk memilih nilai terbaik, tetap pakai `GridSearchCV` pada data latih seperti di [Validasi Silang](/docs/machine-learning/validasi-silang#gridsearchcv). Kurva validasi dipakai untuk memahami di daerah mana model kita berada.
+</Callout>
+
+## Kurva belajar: apakah data tambahan membantu?
+
+Kurva validasi mengubah kerumitan model dengan banyak data yang tetap. **Kurva belajar** (_learning curve_) melakukan kebalikannya: model tetap, banyak data latih yang diubah. Pertanyaan yang dijawabnya: "jika data latihnya ditambah, apakah skor validasinya akan naik?"
+
+Kita tidak bisa menambah data yang belum ada. Yang bisa kita lakukan adalah **mengurangi** data: latih model dengan 10%, 25%, 50%, 75%, dan 100% data latih, lalu lihat arah kurvanya. Fungsi `learning_curve` melakukan itu di setiap lipatan validasi silang.
+
+```python run="python"
+from sklearn.datasets import load_digits
+from sklearn.model_selection import StratifiedKFold, learning_curve
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_digits(return_X_y=True)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+semua_model = [
+    ("pohon max_depth=4", DecisionTreeClassifier(max_depth=4, random_state=42)),
+    ("pohon penuh", DecisionTreeClassifier(random_state=42)),
+]
+for nama, model in semua_model:
+    banyak, skor_latih, skor_val = learning_curve(
+        model, X, y, train_sizes=[0.1, 0.25, 0.5, 0.75, 1.0], cv=cv,
+        shuffle=True, random_state=42,
+    )
+    print(nama)
+    print("  data latih  latih  validasi  selisih")
+    for n, latih, val in zip(banyak, skor_latih.mean(axis=1), skor_val.mean(axis=1)):
+        print(f"  {n:10}  {latih:.3f}  {val:8.3f}  {latih - val:7.3f}")
+```
+
+```txt title="Output"
+pohon max_depth=4
+  data latih  latih  validasi  selisih
+         143  0.713     0.518    0.196
+         359  0.686     0.586    0.100
+         718  0.620     0.555    0.065
+        1077  0.593     0.556    0.037
+        1437  0.591     0.565    0.026
+pohon penuh
+  data latih  latih  validasi  selisih
+         143  1.000     0.696    0.304
+         359  1.000     0.755    0.245
+         718  1.000     0.805    0.195
+        1077  1.000     0.843    0.157
+        1437  1.000     0.859    0.141
+```
+
+`learning_curve` mengembalikan tiga hal: banyak data latih yang benar-benar dipakai, skor latih, dan skor validasi. `train_sizes` berisi pecahan dari data latih setiap lipatan. Setiap lipatan punya sekitar 1.437 data latih (4/5 dari 1.797), jadi 0,1 berarti sekitar 143 gambar. `shuffle=True` mengacak urutan data latih sebelum diambil sebagian, agar 10% pertama tidak hanya berisi data dari awal dataset.
+
+Dua model itu memberi dua bentuk kurva yang sangat berbeda.
+
+**Pohon `max_depth=4`: kedua kurva bertemu di skor rendah.** Skor latih **turun** saat data bertambah, karena makin banyak data makin sulit dihafal pohon kecil. Skor validasi naik sedikit, lalu mendatar sekitar 0,56.
+
+Di 100% data, selisihnya tinggal 0,03. Kedua kurva sudah hampir bertemu, dan titik temunya rendah. Inilah ciri **bias tinggi**: menambah data tidak akan membantu, karena model sudah memakai semua yang bisa ia pelajari.
+
+**Pohon penuh: celah lebar yang menyempit pelan.** Skor latih selalu 1,000, karena pohon penuh menghafal semua data latih. Skor validasi terus naik dari sekitar 0,70 menjadi 0,86 dan belum mendatar.
+
+Celahnya masih 0,14. Inilah ciri **varians tinggi**: data tambahan kemungkinan masih membantu, karena kurva validasinya masih menanjak.
+
+| Bentuk kurva belajar | Diagnosis | Apakah data tambahan membantu? |
+| --- | --- | --- |
+| Latih dan validasi bertemu, keduanya rendah | Bias tinggi | Hampir tidak. Ganti modelnya |
+| Latih tinggi, validasi jauh di bawahnya dan masih naik | Varians tinggi | Ya, kemungkinan besar |
+| Latih dan validasi bertemu, keduanya tinggi | Pas | Sedikit; model sudah baik |
+
+<Callout title="Dua alat, dua pertanyaan">
+  Kurva validasi menjawab "seberapa rumit modelnya seharusnya?". Kurva belajar menjawab "apakah perlu data lagi?". Pakai keduanya sebelum memutuskan obat.
+</Callout>
+
+## Resep: dari diagnosis ke tindakan
+
+Setelah diagnosisnya jelas, pilihan obatnya bisa diambil dari tabel ini. Obat untuk satu penyakit biasanya memperparah penyakit lainnya, jadi jangan dicampur.
+
+| Diagnosis | Tindakan | Dibahas di |
+| --- | --- | --- |
+| **Bias tinggi** (underfitting): latih dan validasi sama-sama rendah | Pakai model yang lebih rumit: pohon lebih dalam, derajat polinomial lebih tinggi, K lebih kecil di kNN | [Decision Tree](/docs/machine-learning/decision-tree#kedalaman-dan-overfitting), [kNN](/docs/machine-learning/knn#memilih-k) |
+| | Tambah fitur yang relevan atau buat fitur baru (rekayasa fitur) | [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#rekayasa-fitur) |
+| | Kurangi regularisasi: `alpha` lebih kecil, `C` lebih besar | [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#regularisasi-menghukum-bobot-yang-besar), [SVM](/docs/machine-learning/svm#soft-margin-dan-parameter-c) |
+| | Boosting: menggabungkan banyak model lemah secara berurutan | [Ensemble](/docs/machine-learning/ensemble#boosting-belajar-dari-kesalahan) |
+| **Varians tinggi** (overfitting): latih jauh di atas validasi | Tambah data latih, jika kurva belajar masih menanjak | Kurva belajar di atas |
+| | Tambah regularisasi: `alpha` lebih besar, `C` lebih kecil, `min_samples_leaf` lebih besar | [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#regularisasi-menghukum-bobot-yang-besar) |
+| | Pakai model yang lebih sederhana: pohon lebih dangkal, K lebih besar | [Decision Tree](/docs/machine-learning/decision-tree#kedalaman-dan-overfitting) |
+| | Buang fitur yang tidak berguna | [Seleksi Fitur](/docs/machine-learning/seleksi-fitur) |
+| | Bagging atau random forest: merata-ratakan banyak model | [Ensemble](/docs/machine-learning/ensemble#bagging-satu-model-banyak-versi-data) |
+| | Penghentian dini pada boosting | [Ensemble](/docs/machine-learning/ensemble#menambah-pohon-boosting-terus-menerus) |
+| **Di bawah baseline** | Cari bug, label yang salah, atau kebocoran data, sebelum menyentuh modelnya | [Analisis Error](/docs/machine-learning/analisis-error) |
+
+Pohon `max_depth=4` untuk angka tulisan tangan didiagnosis bias tinggi, jadi resepnya model yang lebih rumit. Kurva validasi menyarankan pohon yang lebih dalam (sekitar 0,85). Tetapi pohon dalam membawa varians tinggi, dan obat untuk varians tinggi adalah random forest. Kita periksa ketiganya dengan `cross_validate`.
+
+```python run="python"
+from sklearn.datasets import load_digits
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_digits(return_X_y=True)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+semua_model = [
+    ("pohon max_depth=4", DecisionTreeClassifier(max_depth=4, random_state=42)),
+    ("pohon penuh", DecisionTreeClassifier(random_state=42)),
+    ("random forest", RandomForestClassifier(n_estimators=50, random_state=42)),
+]
+print("model              latih  validasi")
+for nama, model in semua_model:
+    hasil = cross_validate(model, X, y, cv=cv, return_train_score=True)
+    print(f"{nama:17}  {hasil['train_score'].mean():.3f}  {hasil['test_score'].mean():8.3f}")
+```
+
+```txt title="Output"
+model              latih  validasi
+pohon max_depth=4  0.592     0.566
+pohon penuh        1.000     0.855
+random forest      1.000     0.974
+```
+
+Dari 0,57 menjadi lebih dari 0,97, tanpa satu pun formulir baru. Random forest tetap mendapat skor latih 1,000, tetapi skor validasinya jauh lebih tinggi daripada satu pohon penuh: merata-ratakan banyak pohon menekan variansnya.
+
+## Studi kasus: diagnosis pada data kanker payudara
+
+Sekarang kita jalankan seluruh alurnya dari awal pada satu masalah: dataset kanker payudara (`load_breast_cancer`) dengan kNN. Ingat dari [kNN](/docs/machine-learning/knn#memilih-k) bahwa K kecil membuat model sangat peka pada setiap tetangga, dan dari [Validasi Silang](/docs/machine-learning/validasi-silang#alur-lengkap-data-uji-disimpan-sampai-akhir) bahwa data uji disisihkan sejak awal dan hanya dipakai sekali di akhir.
+
+### Langkah 1: baseline dan model pertama
+
+Kita mulai dari K = 1, model paling sederhana untuk dipahami: tebak seperti satu tetangga terdekat.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+semua_model = [
+    ("baseline", DummyClassifier(strategy="most_frequent")),
+    ("kNN K=1", Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier(n_neighbors=1))])),
+]
+print("model     latih  validasi")
+for nama, model in semua_model:
+    hasil = cross_validate(model, X_latih, y_latih, cv=cv, return_train_score=True)
+    print(f"{nama:8}  {hasil['train_score'].mean():.3f}  {hasil['test_score'].mean():8.3f}")
+```
+
+```txt title="Output"
+model     latih  validasi
+baseline  0.627     0.627
+kNN K=1   1.000     0.937
+```
+
+Pemeriksaan pertama lolos: kNN jauh di atas baseline. Pemeriksaan kedua memperlihatkan gejala: skor latih sempurna, skor validasi sekitar 0,06 di bawahnya. Untuk K = 1, skor latih 1,000 memang pasti, karena tetangga terdekat setiap titik latih adalah dirinya sendiri. Dugaan kita: varians tinggi.
+
+### Langkah 2: kurva validasi untuk K
+
+Di kNN, kerumitan model berjalan terbalik: K kecil berarti model rumit dan peka, K besar berarti model sederhana yang merata-ratakan banyak tetangga. Kita lihat seluruh rentangnya.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import StratifiedKFold, train_test_split, validation_curve
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+pipa = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+nilai_k = [1, 3, 5, 9, 15, 31, 51, 101, 201]
+
+skor_latih, skor_val = validation_curve(
+    pipa, X_latih, y_latih, param_name="model__n_neighbors", param_range=nilai_k, cv=cv
+)
+print("  K  latih  validasi  selisih")
+for k, latih, val in zip(nilai_k, skor_latih.mean(axis=1), skor_val.mean(axis=1)):
+    print(f"{k:3}  {latih:.3f}  {val:8.3f}  {latih - val:7.3f}")
+```
+
+```txt title="Output"
+  K  latih  validasi  selisih
+  1  1.000     0.937    0.063
+  3  0.978     0.962    0.016
+  5  0.975     0.967    0.008
+  9  0.970     0.969    0.001
+ 15  0.968     0.965    0.003
+ 31  0.957     0.951    0.006
+ 51  0.948     0.944    0.005
+101  0.917     0.920   -0.003
+201  0.826     0.822    0.004
+```
+
+Kurva ini memperlihatkan kedua ujung tarik-ulur sekaligus:
+
+- **K = 1**: selisih paling lebar. Varians tinggi, sesuai dugaan.
+- **K = 9**: skor validasi tertinggi, dan selisihnya hampir nol.
+- **K = 101 dan 201**: skor latih dan validasi turun bersama-sama dengan selisih kecil. Model merata-ratakan begitu banyak tetangga sampai pasien yang jauh berbeda ikut bersuara. Bias tinggi.
+
+Diagnosisnya varians tinggi, jadi obatnya model yang lebih sederhana: K lebih besar. Kita pilih K = 9.
+
+### Langkah 3: kurva belajar dan skor akhir
+
+Sebelum mengukur di data uji, kita periksa kurva belajar K = 1 dan K = 9 untuk memastikan perbaikannya.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import StratifiedKFold, learning_curve, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+
+def buat_knn(k):
+    return Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier(n_neighbors=k))])
+
+
+for k in [1, 9]:
+    banyak, skor_latih, skor_val = learning_curve(
+        buat_knn(k), X_latih, y_latih, train_sizes=[0.1, 0.25, 0.5, 1.0], cv=cv,
+        shuffle=True, random_state=42,
+    )
+    print(f"K = {k}")
+    for n, latih, val in zip(banyak, skor_latih.mean(axis=1), skor_val.mean(axis=1)):
+        print(f"  {n:3} data: latih {latih:.3f}  validasi {val:.3f}")
+
+# hanya sekali, di akhir
+model_akhir = buat_knn(9).fit(X_latih, y_latih)
+baseline = DummyClassifier(strategy="most_frequent").fit(X_latih, y_latih)
+print("akurasi uji baseline:", round(baseline.score(X_uji, y_uji), 3))
+print("akurasi uji K = 9   :", round(model_akhir.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+K = 1
+   34 data: latih 1.000  validasi 0.892
+   85 data: latih 1.000  validasi 0.930
+  170 data: latih 1.000  validasi 0.927
+  340 data: latih 1.000  validasi 0.937
+K = 9
+   34 data: latih 0.941  validasi 0.861
+   85 data: latih 0.958  validasi 0.934
+  170 data: latih 0.969  validasi 0.951
+  340 data: latih 0.970  validasi 0.969
+akurasi uji baseline: 0.629
+akurasi uji K = 9   : 0.965
+```
+
+Untuk K = 1, skor latih tetap 1,000 dan celahnya hanya menyempit pelan, masih sekitar 0,06 di ujung. Untuk K = 9, kedua kurva bertemu di skor yang **tinggi**: bentuk "pas" di tabel kurva belajar. Skor uji akhirnya dekat dengan skor validasi silang, tanda bahwa diagnosis dan pilihan K tidak hanya cocok untuk lipatan-lipatan validasi.
+
+Seluruh alurnya bisa diringkas begini:
+
+<Pipeline steps={[
+  { label: 'Baseline', note: 'apakah model belajar?' },
+  { label: 'Skor latih vs validasi', note: 'cross_validate' },
+  { label: 'Kurva validasi', note: 'kerumitan yang pas', tool: true },
+  { label: 'Kurva belajar', note: 'perlu data lagi?', tool: true },
+  { label: 'Obati', note: 'sesuai resep' },
+  { label: 'Data uji', note: 'sekali, di akhir' },
+]} />
+
+## Kesalahan yang sering terjadi
+
+### Menambah data saat masalahnya bias
+
+Kurva belajar pohon `max_depth=4` sudah mendatar. Menggandakan data tidak mengubah apa pun; mengganti model langsung mengubah banyak hal. Kita bandingkan dengan memakai separuh data sebagai "data lama" dan seluruh data sebagai "data setelah dikumpulkan dua kali lipat".
+
+```python run="python"
+from sklearn.datasets import load_digits
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_digits(return_X_y=True)
+X_separuh, _, y_separuh, _ = train_test_split(X, y, train_size=0.5, stratify=y, random_state=42)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+
+def skor(kedalaman, X, y):
+    model = DecisionTreeClassifier(max_depth=kedalaman, random_state=42)
+    return cross_val_score(model, X, y, cv=cv).mean()
+
+
+# ✗ data digandakan, model tetap: hampir tidak berubah
+print(f"max_depth=4, {len(y_separuh)} data: {skor(4, X_separuh, y_separuh):.3f}")
+print(f"max_depth=4, {len(y)} data: {skor(4, X, y):.3f}")
+# ✓ data tetap, model lebih rumit
+print(f"pohon penuh, {len(y_separuh)} data: {skor(None, X_separuh, y_separuh):.3f}")
+```
+
+```txt title="Output"
+max_depth=4, 898 data: 0.561
+max_depth=4, 1797 data: 0.566
+pohon penuh, 898 data: 0.833
+```
+
+Data dua kali lipat hanya menaikkan skor sekitar 0,005. Pohon yang lebih dalam, dengan data **separuh**, menaikkan skor lebih dari 0,25. Periksa kurva belajar sebelum menghabiskan waktu dan biaya untuk mengumpulkan data.
+
+### Membaca kurva belajar dari satu pembagian saja
+
+Kurva belajar bisa dibuat dengan satu `train_test_split` dan satu loop. Hasilnya terlihat meyakinkan, tetapi setiap titiknya bergantung pada keberuntungan pembagian itu, seperti skor satu pembagian di [Validasi Silang](/docs/machine-learning/validasi-silang#skor-yang-bergantung-pada-keberuntungan).
+
+```python run="python"
+from sklearn.datasets import load_digits
+from sklearn.model_selection import StratifiedKFold, learning_curve, train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_digits(return_X_y=True)
+ukuran = [143, 359, 718, 1077, 1437]
+
+# ✗ satu pembagian, satu skor per ukuran
+X_latih, X_val, y_latih, y_val = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
+satu = [DecisionTreeClassifier(random_state=42).fit(X_latih[:n], y_latih[:n]).score(X_val, y_val) for n in ukuran]
+print("satu pembagian:", [round(s, 3) for s in satu])
+
+# ✓ validasi silang: rata-rata dan simpangan baku dari 5 lipatan
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+banyak, _, skor_val = learning_curve(
+    DecisionTreeClassifier(random_state=42), X, y, train_sizes=ukuran, cv=cv,
+    shuffle=True, random_state=42,
+)
+print("rata-rata     :", skor_val.mean(axis=1).round(3).tolist())
+print("simpangan baku:", skor_val.std(axis=1).round(3).tolist())
+```
+
+```txt title="Output"
+satu pembagian: [0.656, 0.728, 0.819, 0.828, 0.825]
+rata-rata     : [0.696, 0.755, 0.805, 0.843, 0.859]
+simpangan baku: [0.013, 0.031, 0.02, 0.01, 0.018]
+```
+
+Dengan satu pembagian, skor di 1.437 data lebih rendah daripada di 1.077 data. Orang yang membacanya bisa menyimpulkan "data tambahan malah merugikan". Simpangan baku antarlipatan sekitar 0,01 sampai 0,03 menunjukkan bahwa naik-turun sekecil itu hanya goyangan. Selalu buat kurva belajar dan kurva validasi dengan validasi silang, dan perhatikan simpangan bakunya sebelum membaca tren kecil.
+
+### Menilai overfitting dari data uji yang dipakai untuk memilih
+
+Data uji hanya jujur jika belum pernah dipakai mengambil keputusan. Jika K dipilih karena skor ujinya paling tinggi, skor uji itu ikut "dilatih" dan menjadi terlalu optimis. Selisih latih–uji yang dihitung darinya juga terlihat lebih kecil dari yang sebenarnya, sehingga overfitting tersembunyi.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+
+def buat_knn(k):
+    return Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier(n_neighbors=k))])
+
+
+# ✗ memilih K dari skor uji, lalu melaporkan skor uji yang sama
+skor_uji = {k: buat_knn(k).fit(X_latih, y_latih).score(X_uji, y_uji) for k in [1, 3, 5, 7, 9, 11, 15]}
+k_terbaik = max(skor_uji, key=skor_uji.get)
+print("K terbaik menurut data uji:", k_terbaik, "skor", round(skor_uji[k_terbaik], 3))
+```
+
+```txt title="Output"
+K terbaik menurut data uji: 5 skor 0.979
+```
+
+Angka itu lebih tinggi daripada skor uji K = 9 di studi kasus, padahal K = 9 adalah pilihan terbaik menurut validasi silang. Perbedaannya bukan karena K = 5 lebih baik, melainkan karena 143 pasien uji kebetulan cocok dengan K = 5. Perbaikannya sama seperti di studi kasus: pilih dengan `validation_curve` atau `GridSearchCV` pada data latih, lalu ukur data uji **sekali**.
+
+## Rangkuman
+
+- Sebelum memperbaiki model, **diagnosis dulu**. Obat yang salah (misalnya menambah data untuk model yang terlalu sederhana) membuang waktu tanpa menaikkan skor.
+- **Baseline** (`DummyClassifier`, `DummyRegressor`) memeriksa apakah model belajar sama sekali. Di bawah baseline berarti cari bug dulu.
+- **Bias**: kesalahan konsisten karena model terlalu sederhana; tebakan rata-ratanya meleset. **Varians**: tebakan berubah-ubah jika data latih diganti, karena model terlalu mengikuti data latih.
+- **Dekomposisi galat** untuk MSE: bias² + varians + **galat tak tereduksi** (noise). Model rumit menurunkan bias dan menaikkan varians; yang dicari adalah jumlah terkecil.
+- **Kurva validasi** (`validation_curve`, `param_name`, `param_range`) mengubah satu hiperparameter: kiri yang latih dan validasinya sama-sama rendah adalah underfitting, kanan yang selisihnya melebar adalah overfitting.
+- **Kurva belajar** (`learning_curve`, `train_sizes`) mengubah banyak data latih: kurva bertemu di skor rendah berarti bias tinggi dan data tambahan tidak membantu; celah lebar dengan validasi yang masih naik berarti varians tinggi dan data tambahan membantu.
+- Bias tinggi: model lebih rumit, fitur baru, regularisasi lebih lemah, boosting. Varians tinggi: data lebih banyak, regularisasi lebih kuat, model lebih sederhana, seleksi fitur, bagging atau random forest, penghentian dini.
+- Buat semua kurva dengan validasi silang pada data latih. Data uji dipakai sekali, di akhir.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal konsep cukup dijawab dengan tabel atau beberapa kalimat. Soal kode memakai `validation_curve`, `learning_curve`, `cross_validate`, model dari modul sebelumnya, dan NumPy. Bila tidak disebut lain, pakai `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` untuk klasifikasi dan `KFold(n_splits=5, shuffle=True, random_state=42)` untuk regresi.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Papan dart">
+  Setiap model dari empat model berikut dilatih 50 kali, masing-masing dengan data latih yang berbeda, lalu menebak harga satu rumah di Bandung yang harga aslinya Rp500 juta. Untuk setiap model, tentukan apakah biasnya tinggi atau rendah, dan apakah variansnya tinggi atau rendah.
+
+  | Model | Rata-rata tebakan (juta) | Simpangan baku tebakan (juta) |
+  | --- | --- | --- |
+  | A | 498 | 6 |
+  | B | 431 | 5 |
+  | C | 503 | 47 |
+  | D | 440 | 52 |
+
+  <Pembahasan>
+    Bias dilihat dari jarak rata-rata tebakan ke 500; varians dilihat dari simpangan bakunya.
+
+    | Model | Bias (rata-rata − 500) | Bias | Varians | Di papan dart |
+    | --- | --- | --- | --- | --- |
+    | A | −2 | Rendah | Rendah | Rapat di tengah: yang kita inginkan |
+    | B | −69 | Tinggi | Rendah | Rapat, tetapi jauh dari tengah |
+    | C | +3 | Rendah | Tinggi | Rata-ratanya di tengah, tetapi berserakan |
+    | D | −60 | Tinggi | Tinggi | Jauh dari tengah dan berserakan |
+
+    B kemungkinan model yang terlalu sederhana (underfitting); C model yang terlalu rumit (overfitting).
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Menghitung bias dan simpangan baku">
+  Dua model menebak suhu pukul 14.00 (asli 32 °C) dari 10 data latih yang berbeda. Hitung rata-rata tebakan, bias (rata-rata − asli), dan simpangan baku tebakan setiap model, masing-masing 2 angka di belakang koma. Model mana yang biasnya tinggi, dan mana yang variansnya tinggi?
+
+  ```python
+  tebakan_a = [27.9, 28.3, 28.1, 28.6, 28.0, 28.4, 28.2, 27.8, 28.5, 28.2]
+  tebakan_b = [33.1, 30.2, 32.8, 31.0, 34.0, 30.5, 32.2, 31.4, 33.5, 31.3]
+  ```
+
+  ```txt title="Output"
+  A: rata-rata 28.20  bias -3.80  simpangan baku 0.24
+  B: rata-rata 32.00  bias 0.00  simpangan baku 1.24
+  ```
+
+  <Pembahasan>
+    Ubah list menjadi array NumPy, lalu pakai `mean` dan `std`. Bias adalah selisih rata-rata dengan nilai asli.
+
+    ```python run="python"
+    import numpy as np
+
+    asli = 32
+    tebakan_a = np.array([27.9, 28.3, 28.1, 28.6, 28.0, 28.4, 28.2, 27.8, 28.5, 28.2])
+    tebakan_b = np.array([33.1, 30.2, 32.8, 31.0, 34.0, 30.5, 32.2, 31.4, 33.5, 31.3])
+
+    for nama, tebakan in [("A", tebakan_a), ("B", tebakan_b)]:
+        rata = tebakan.mean()
+        print(f"{nama}: rata-rata {rata:.2f}  bias {rata - asli:.2f}  simpangan baku {tebakan.std():.2f}")
+    ```
+
+    ```txt title="Output"
+    A: rata-rata 28.20  bias -3.80  simpangan baku 0.24
+    B: rata-rata 32.00  bias 0.00  simpangan baku 1.24
+    ```
+
+    A meleset hampir 4 °C secara konsisten dengan sebaran kecil: **bias tinggi**, seperti garis lurus di materi. B rata-ratanya hampir tepat tetapi sebarannya lebih dari 1 °C: **varians tinggi**.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Perlu data lagi?">
+  Tim kamu punya dua model untuk data yang sama, dengan kurva belajar berikut (akurasi). Untuk setiap model, apa diagnosisnya, dan apakah tim perlu mengumpulkan data tambahan untuk model itu?
+
+  | Data latih | P latih | P validasi | Q latih | Q validasi |
+  | --- | --- | --- | --- | --- |
+  | 100 | 1,00 | 0,70 | 0,80 | 0,66 |
+  | 300 | 1,00 | 0,76 | 0,74 | 0,70 |
+  | 600 | 1,00 | 0,81 | 0,72 | 0,71 |
+  | 900 | 1,00 | 0,84 | 0,72 | 0,71 |
+
+  <Pembahasan>
+    | Model | Gejala | Diagnosis | Data tambahan? |
+    | --- | --- | --- | --- |
+    | P | Latih selalu 1,00; validasi masih naik 0,03 sampai 0,05 setiap penambahan; celah di 900 data masih 0,16 | Varians tinggi | Ya, kurva validasinya belum mendatar |
+    | Q | Latih turun, validasi mendatar di 0,71; celah tinggal 0,01 | Bias tinggi | Tidak; dari 600 ke 900 data skornya tidak berubah. Pakai model yang lebih rumit atau tambah fitur |
+
+    Perhatikan bahwa P saat ini lebih baik daripada Q (0,84 lawan 0,71). Diagnosis tidak berkata model mana yang lebih baik, tetapi obat apa yang cocok untuk masing-masing.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Kurva belajar Naive Bayes">
+  Buat kurva belajar `GaussianNB()` pada `load_digits` dengan `train_sizes=[0.1, 0.25, 0.5, 0.75, 1.0]` (dengan `shuffle=True, random_state=42`). Cetak banyak data, skor latih, dan skor validasi rata-rata (3 angka di belakang koma). Apa diagnosisnya, dan apakah data tambahan akan banyak membantu?
+
+  ```txt title="Output"
+   143  0.972  0.771
+   359  0.907  0.822
+   718  0.879  0.835
+  1077  0.869  0.849
+  1437  0.850  0.845
+  ```
+
+  <Pembahasan>
+    Polanya sama dengan pohon `max_depth=4` di materi, hanya di skor yang lebih tinggi.
+
+    ```python run="python"
+    from sklearn.datasets import load_digits
+    from sklearn.model_selection import StratifiedKFold, learning_curve
+    from sklearn.naive_bayes import GaussianNB
+
+    X, y = load_digits(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    banyak, skor_latih, skor_val = learning_curve(
+        GaussianNB(), X, y, train_sizes=[0.1, 0.25, 0.5, 0.75, 1.0], cv=cv,
+        shuffle=True, random_state=42,
+    )
+    for n, latih, val in zip(banyak, skor_latih.mean(axis=1), skor_val.mean(axis=1)):
+        print(f"{n:4}  {latih:.3f}  {val:.3f}")
+    ```
+
+    ```txt title="Output"
+     143  0.972  0.771
+     359  0.907  0.822
+     718  0.879  0.835
+    1077  0.869  0.849
+    1437  0.850  0.845
+    ```
+
+    Skor latih turun dan skor validasi naik sampai keduanya hampir bertemu: selisih di 1.437 data tinggal 0,005. Titik temunya sekitar 0,85, di bawah random forest (lebih dari 0,97). Diagnosisnya **bias tinggi**: asumsi naif bahwa setiap piksel saling bebas dan bersebaran normal terlalu sederhana untuk gambar angka. Dari 1.077 ke 1.437 data, skor validasi bahkan tidak naik (0,849 lalu 0,845, masih di dalam goyangan antarlipatan); data tambahan tidak akan banyak membantu.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Tebakan di jam terdingin">
+  Ubah eksperimen 20 mahasiswa di materi agar menebak suhu pukul 02.00 (suhu asli 24 °C), bukan pukul 14.00. Data latihnya dibuat dengan cara yang sama persis (`default_rng(42)`, 20 data latih, 30 catatan, noise 1 °C). Cetak rata-rata dan simpangan baku tebakan ketiga model. Apakah kesimpulannya sama?
+
+  ```txt title="Output"
+  suhu asli pukul 02.00: 24.0
+  garis        rata-rata 26.02  simpangan baku 0.69
+  derajat 4    rata-rata 23.78  simpangan baku 0.49
+  pohon penuh  rata-rata 24.05  simpangan baku 0.82
+  ```
+
+  <Pembahasan>
+    Cukup ganti titik yang ditebak menjadi `[[2.0]]`. Data latihnya sama, jadi model-modelnya pun sama dengan di materi.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.linear_model import LinearRegression
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+    from sklearn.tree import DecisionTreeRegressor
+
+
+    def suhu_asli(jam):
+        return 28 + 4 * np.cos(2 * np.pi * (jam - 14) / 24)
+
+
+    def buat_model(nama):
+        if nama == "garis":
+            return LinearRegression()
+        if nama == "derajat 4":
+            return Pipeline([
+                ("skala", StandardScaler()),
+                ("poli", PolynomialFeatures(degree=4)),
+                ("linear", LinearRegression()),
+            ])
+        return DecisionTreeRegressor(random_state=42)
+
+
+    rng = np.random.default_rng(42)
+    semua_data = []
+    for _ in range(20):
+        jam = rng.uniform(0, 24, 30)
+        suhu = suhu_asli(jam) + rng.normal(0, 1, 30)
+        semua_data.append((jam.reshape(-1, 1), suhu))
+
+    jam_2 = np.array([[2.0]])
+    print("suhu asli pukul 02.00:", suhu_asli(2.0))
+    for nama in ["garis", "derajat 4", "pohon penuh"]:
+        tebakan = np.array([buat_model(nama).fit(X, y).predict(jam_2)[0] for X, y in semua_data])
+        print(f"{nama:11}  rata-rata {tebakan.mean():.2f}  simpangan baku {tebakan.std():.2f}")
+    ```
+
+    ```txt title="Output"
+    suhu asli pukul 02.00: 24.0
+    garis        rata-rata 26.02  simpangan baku 0.69
+    derajat 4    rata-rata 23.78  simpangan baku 0.49
+    pohon penuh  rata-rata 24.05  simpangan baku 0.82
+    ```
+
+    Kesimpulannya sama. Garis meleset sekitar +2 °C secara konsisten: ia tidak bisa turun ke titik terdingin, jadi **biasnya tinggi**. Pohon penuh rata-ratanya paling dekat ke 24 °C, tetapi simpangan bakunya paling besar: **varians tinggi**. Derajat 4 punya bias kecil (sekitar −0,2 °C) dan simpangan baku terkecil.
+
+    Besar bias garis berbeda di setiap jam (−3,5 °C pukul 14.00, +2 °C pukul 02.00). Itulah sebabnya dekomposisi galat di materi merata-ratakan bias² di 49 jam, bukan hanya satu jam.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Semua baris sama">
+  Program ini dimaksudkan mencetak kurva belajar pohon penuh pada data kanker payudara, satu baris untuk setiap banyak data. Hasilnya aneh: skor latih dan validasi sama di setiap baris. Temukan kesalahannya dan perbaiki.
+
+  ```python run="python"
+  from sklearn.datasets import load_breast_cancer
+  from sklearn.model_selection import StratifiedKFold, learning_curve
+  from sklearn.tree import DecisionTreeClassifier
+
+  X, y = load_breast_cancer(return_X_y=True)
+  cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+  banyak, skor_latih, skor_val = learning_curve(
+      DecisionTreeClassifier(random_state=42), X, y, train_sizes=[0.25, 0.5, 1.0], cv=cv,
+      shuffle=True, random_state=42,
+  )
+  for i in range(len(banyak)):
+      print(banyak[i], round(skor_latih.mean(), 3), round(skor_val.mean(), 3))
+  ```
+
+  ```txt title="Output"
+  113 1.0 0.905
+  227 1.0 0.905
+  455 1.0 0.905
+  ```
+
+  ```txt title="Output yang diharapkan"
+  113 1.0 0.889
+  227 1.0 0.916
+  455 1.0 0.91
+  ```
+
+  <Pembahasan>
+    `skor_latih` dan `skor_val` berukuran `(3, 5)`: 3 banyak data × 5 lipatan. `.mean()` tanpa `axis` merata-ratakan **ke-15** angka sekaligus, jadi setiap baris mencetak angka yang sama. Rata-rata yang dibutuhkan adalah per baris: `.mean(axis=1)`, lalu ambil elemen ke-`i`.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import StratifiedKFold, learning_curve
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_breast_cancer(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    banyak, skor_latih, skor_val = learning_curve(
+        DecisionTreeClassifier(random_state=42), X, y, train_sizes=[0.25, 0.5, 1.0], cv=cv,
+        shuffle=True, random_state=42,
+    )
+    rata_latih = skor_latih.mean(axis=1)
+    rata_val = skor_val.mean(axis=1)
+    for i in range(len(banyak)):
+        print(banyak[i], round(rata_latih[i], 3), round(rata_val[i], 3))
+    ```
+
+    ```txt title="Output"
+    113 1.0 0.889
+    227 1.0 0.916
+    455 1.0 0.91
+    ```
+
+    Hasil yang benar memperlihatkan gejala varians tinggi: skor latih selalu 1,0, dan skor validasi sekitar 0,09 di bawahnya. Turunnya validasi dari 0,916 ke 0,91 terlalu kecil untuk dibaca sebagai tren; lihat [kesalahan membaca kurva dari satu pembagian](#membaca-kurva-belajar-dari-satu-pembagian-saja).
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Memilih obat">
+  Untuk setiap situasi, tuliskan diagnosisnya dan dua tindakan yang paling masuk akal.
+
+  1. Regresi harga rumah di Medan dengan `LinearRegression` dan tiga fitur. R² latih 0,62, R² validasi 0,60. Kurva belajar sudah mendatar sejak 2.000 data.
+  2. Pohon keputusan tanpa batas kedalaman untuk menebak kelulusan mahasiswa. Akurasi latih 1,00, validasi 0,78. Kurva belajarnya: validasi masih naik di ujung.
+  3. Regresi logistik dengan `C=0.001` pada data dengan 30 fitur. Akurasi latih 0,81, validasi 0,80. Regresi logistik yang sama dengan `C` bawaan mencapai 0,95 di tempat lain untuk data serupa.
+  4. Model klasifikasi dua kelas mendapat akurasi validasi 0,52, sedangkan `DummyClassifier(strategy="most_frequent")` mendapat 0,55.
+
+  <Pembahasan>
+    | No | Diagnosis | Tindakan |
+    | --- | --- | --- |
+    | 1 | Bias tinggi: R² latih dan validasi sama-sama rendah dan berdekatan, kurva belajar sudah mendatar | Tambah fitur (luas tanah, lokasi, jumlah kamar) atau rekayasa fitur; pakai model yang lebih lentur seperti regresi polinomial atau random forest. Jangan mengumpulkan data lagi |
+    | 2 | Varians tinggi: selisih 0,22, validasi masih naik | Batasi pohon (`max_depth`, `min_samples_leaf`) atau ganti dengan random forest; tambah data jika mudah didapat |
+    | 3 | Bias tinggi karena regularisasi terlalu kuat (`C` kecil berarti denda besar) | Naikkan `C`, lalu buat kurva validasi untuk `C` |
+    | 4 | Di bawah baseline: model tidak belajar apa pun yang berguna | Jangan diagnosis bias dan varians dulu. Periksa bug, label, kebocoran, dan apakah fiturnya berhubungan dengan target |
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Kurva validasi untuk alpha">
+  Pada `load_diabetes`, buat Pipeline: `StandardScaler`, `PolynomialFeatures(degree=2, include_bias=False)`, `StandardScaler` lagi, lalu `Ridge`. Buat kurva validasi untuk `alpha` di `[0.01, 0.1, 1, 10, 100, 1000, 10000]` dengan skor bawaan Ridge (R²). Cetak R² latih dan validasi rata-rata (3 angka di belakang koma). Tentukan daerah overfitting, daerah underfitting, dan `alpha` terbaik.
+
+  ```txt title="Output"
+     0.01  0.608  0.377
+      0.1  0.606  0.388
+        1  0.604  0.419
+       10  0.595  0.453
+      100  0.566  0.469
+     1000  0.404  0.341
+    10000  0.109  0.077
+  ```
+
+  <Petunjuk>
+    Nama hiperparameter di dalam Pipeline memakai `langkah__hiperparameter`. Ingat bahwa di Ridge, `alpha` yang besar berarti model yang **lebih sederhana**, jadi arah kurvanya terbalik dibanding `max_depth`.
+  </Petunjuk>
+
+  <Pembahasan>
+    ```python run="python"
+    from sklearn.datasets import load_diabetes
+    from sklearn.linear_model import Ridge
+    from sklearn.model_selection import KFold, validation_curve
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+    X, y = load_diabetes(return_X_y=True)
+    pipa = Pipeline([
+        ("skala", StandardScaler()),
+        ("poli", PolynomialFeatures(degree=2, include_bias=False)),
+        ("skala_poli", StandardScaler()),
+        ("model", Ridge()),
+    ])
+    nilai_alpha = [0.01, 0.1, 1, 10, 100, 1000, 10000]
+    skor_latih, skor_val = validation_curve(
+        pipa, X, y, param_name="model__alpha", param_range=nilai_alpha,
+        cv=KFold(n_splits=5, shuffle=True, random_state=42),
+    )
+    for a, latih, val in zip(nilai_alpha, skor_latih.mean(axis=1), skor_val.mean(axis=1)):
+        print(f"{a:>7}  {latih:.3f}  {val:.3f}")
+    ```
+
+    ```txt title="Output"
+       0.01  0.608  0.377
+        0.1  0.606  0.388
+          1  0.604  0.419
+         10  0.595  0.453
+        100  0.566  0.469
+       1000  0.404  0.341
+      10000  0.109  0.077
+    ```
+
+    | `alpha` | Gejala | Diagnosis |
+    | --- | --- | --- |
+    | 0,01 sampai 1 | R² latih sekitar 0,61, validasi hanya 0,38 sampai 0,42; selisih sekitar 0,2 | Overfitting: 65 fitur pangkat dua dan perkalian terlalu banyak untuk sekitar 350 pasien latih di setiap lipatan |
+    | 10 sampai 100 | Selisih menyempit, validasi naik ke 0,469 | Daerah terbaik; `alpha = 100` |
+    | 1000 dan 10000 | Latih dan validasi turun bersama | Underfitting: bobot ditekan terlalu kuat |
+
+    Arah kurvanya terbalik dibanding `max_depth`: overfitting di kiri (`alpha` kecil), underfitting di kanan. Perhatikan juga bahwa R² validasi terbaik hanya 0,47. Sisa kesalahannya tidak bisa diobati dengan `alpha`; sebagian kemungkinan galat tak tereduksi, karena perkembangan diabetes dipengaruhi banyak hal yang tidak ada di 10 fitur ini.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Data tambahan mengobati varians, bukan bias">
+  Ulangi dekomposisi galat di materi untuk dua model, garis (`LinearRegression`) dan regresi polinomial derajat 8 (`StandardScaler`, `PolynomialFeatures(degree=8)`, `LinearRegression`), dengan banyak catatan per data latih 20, 80, dan 320. Pakai 50 data latih untuk setiap ukuran, satu `default_rng(42)` untuk semuanya, dan jam uji yang sama seperti di materi. Cetak bias² dan varians (2 angka di belakang koma). Apa yang terjadi pada bias dan varians setiap model saat data bertambah?
+
+  ```txt title="Output"
+    n  model       bias²  varians
+   20  garis        6.99     1.02
+   20  derajat 8   12.77   963.85
+   80  garis        7.00     0.25
+   80  derajat 8    0.00     0.19
+  320  garis        6.97     0.06
+  320  derajat 8    0.00     0.04
+  ```
+
+  <Pembahasan>
+    ```python run="python"
+    import numpy as np
+    from sklearn.linear_model import LinearRegression
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+
+    def suhu_asli(jam):
+        return 28 + 4 * np.cos(2 * np.pi * (jam - 14) / 24)
+
+
+    def buat_model(nama):
+        if nama == "garis":
+            return LinearRegression()
+        return Pipeline([
+            ("skala", StandardScaler()),
+            ("poli", PolynomialFeatures(degree=8)),
+            ("linear", LinearRegression()),
+        ])
+
+
+    rng = np.random.default_rng(42)
+    jam_uji = np.linspace(0, 24, 49).reshape(-1, 1)
+    suhu_benar = suhu_asli(jam_uji.ravel())
+
+    print("  n  model       bias²  varians")
+    for n in [20, 80, 320]:
+        semua_data = []
+        for _ in range(50):
+            jam = rng.uniform(0, 24, n)
+            semua_data.append((jam.reshape(-1, 1), suhu_asli(jam) + rng.normal(0, 1, n)))
+        for nama in ["garis", "derajat 8"]:
+            tebakan = np.array([buat_model(nama).fit(X, y).predict(jam_uji) for X, y in semua_data])
+            bias2 = np.mean((tebakan.mean(axis=0) - suhu_benar) ** 2)
+            varians = np.mean(tebakan.var(axis=0))
+            print(f"{n:3}  {nama:9}  {bias2:6.2f}  {varians:7.2f}")
+    ```
+
+    ```txt title="Output"
+      n  model       bias²  varians
+     20  garis        6.99     1.02
+     20  derajat 8   12.77   963.85
+     80  garis        7.00     0.25
+     80  derajat 8    0.00     0.19
+    320  garis        6.97     0.06
+    320  derajat 8    0.00     0.04
+    ```
+
+    | Model | Bias² saat data bertambah | Varians saat data bertambah |
+    | --- | --- | --- |
+    | Garis | Tetap sekitar 7 | Turun dari 1,02 ke 0,06 |
+    | Derajat 8 | Turun ke 0,00 | Anjlok dari 963,85 ke 0,04 |
+
+    Bias² garis sama sekali tidak bergerak: garis lurus tetap tidak bisa melengkung, berapa pun datanya. Data tambahan hanya menurunkan variansnya. Sebaliknya, derajat 8 dengan 20 catatan sangat liar. Di ujung-ujung hari yang catatannya jarang, beberapa kurva melonjak jauh sekali, sampai rata-ratanya pun ikut meleset (bias² 12,77). Dengan 80 catatan atau lebih, variansnya jatuh dan derajat 8 jauh lebih baik daripada garis. Inilah inti kurva belajar: **data tambahan mengobati varians, bukan bias**.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Diagnosis lengkap pada data wine">
+  Pada `load_wine`, bandingkan baseline `DummyClassifier(strategy="most_frequent")`, pohon `max_depth=1`, pohon penuh, dan `RandomForestClassifier(n_estimators=100, random_state=42)` dengan `cross_validate(..., return_train_score=True)`. Cetak akurasi latih, akurasi validasi, dan simpangan baku validasi (3 angka di belakang koma). Beri diagnosis setiap model dan jelaskan kenapa random forest adalah obat yang tepat untuk pohon penuh, tetapi bukan untuk pohon `max_depth=1`.
+
+  ```txt title="Output"
+  baseline           latih 0.399  validasi 0.399 ± 0.015
+  pohon max_depth=1  latih 0.678  validasi 0.623 ± 0.055
+  pohon penuh        latih 1.000  validasi 0.893 ± 0.038
+  random forest      latih 1.000  validasi 0.977 ± 0.021
+  ```
+
+  <Pembahasan>
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.dummy import DummyClassifier
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.model_selection import StratifiedKFold, cross_validate
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_wine(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    semua_model = [
+        ("baseline", DummyClassifier(strategy="most_frequent")),
+        ("pohon max_depth=1", DecisionTreeClassifier(max_depth=1, random_state=42)),
+        ("pohon penuh", DecisionTreeClassifier(random_state=42)),
+        ("random forest", RandomForestClassifier(n_estimators=100, random_state=42)),
+    ]
+    for nama, model in semua_model:
+        hasil = cross_validate(model, X, y, cv=cv, return_train_score=True)
+        print(f"{nama:17}  latih {hasil['train_score'].mean():.3f}  "
+              f"validasi {hasil['test_score'].mean():.3f} ± {hasil['test_score'].std():.3f}")
+    ```
+
+    ```txt title="Output"
+    baseline           latih 0.399  validasi 0.399 ± 0.015
+    pohon max_depth=1  latih 0.678  validasi 0.623 ± 0.055
+    pohon penuh        latih 1.000  validasi 0.893 ± 0.038
+    random forest      latih 1.000  validasi 0.977 ± 0.021
+    ```
+
+    | Model | Gejala | Diagnosis |
+    | --- | --- | --- |
+    | Baseline | 0,399 | Lantai pembanding: kelas terbanyak |
+    | Pohon `max_depth=1` | Di atas baseline, tetapi latih (0,678) dan validasi (0,623) sama-sama rendah | Bias tinggi: satu pertanyaan tidak cukup untuk tiga jenis wine |
+    | Pohon penuh | Latih 1,000, validasi 0,893; selisih sekitar 0,11 | Varians tinggi |
+    | Random forest | Latih 1,000, validasi 0,977 | Paling baik; varians pohon penuh sudah ditekan |
+
+    Random forest merata-ratakan banyak pohon yang dilatih pada sampel bootstrap berbeda. Rata-rata itu menghapus kesalahan yang **berbeda-beda** antarpohon, yaitu varians. Seratus stump akan membuat kesalahan yang **sama**, karena masing-masing hanya bisa mengajukan satu pertanyaan; merata-ratakan kesalahan yang sama tidak menghapusnya. Untuk bias tinggi, obatnya model yang lebih rumit (pohon lebih dalam) atau boosting, yang menambal kesalahan stump satu demi satu.
+  </Pembahasan>
+</Soal>

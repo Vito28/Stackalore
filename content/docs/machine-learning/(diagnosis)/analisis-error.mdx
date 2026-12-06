@@ -1,0 +1,1479 @@
+---
+title: Analisis Error
+description: Mencari di mana dan kenapa model salah dengan membaca contoh yang salah, memotong metrik per subgrup, memeriksa label dan kebocoran, lalu mengubah temuan menjadi tindakan dan laporan error.
+sumber:
+  - ref: google-mlcc
+    judul: "Fairness: Evaluating for bias"
+    url: https://developers.google.com/machine-learning/crash-course/fairness/evaluating-for-bias
+  - ref: sklearn-docs
+    judul: "12. Common pitfalls and recommended practices"
+    url: https://scikit-learn.org/stable/common_pitfalls.html
+  - ref: pandas-docs
+    judul: "pandas.cut"
+    url: https://pandas.pydata.org/docs/reference/api/pandas.cut.html
+  - ref: pandas-docs
+    judul: "pandas.DataFrame.merge"
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.merge.html
+---
+
+## Satu angka, banyak cerita
+
+Di [Bias dan Varians](/docs/machine-learning/bias-dan-variance), learning curve memberi tahu **apakah** model underfitting atau overfitting. Di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi), matriks kebingungan memberi tahu **berapa** kesalahan dari setiap jenis. Keduanya masih meringkas seluruh data menjadi beberapa angka. Pertanyaan berikutnya belum terjawab: **di mana** model salah, dan **kenapa**?
+
+Bayangkan model peringatan dini kampus dengan akurasi 85%. Kedengarannya lumayan. Tetapi bisa saja model itu 91% benar untuk mahasiswa biasa dan hanya 64% benar untuk mahasiswa yang kuliah sambil bekerja, yaitu kelompok yang justru paling butuh bantuan. Angka 85% menyembunyikan perbedaan itu.
+
+**Analisis error** (_error analysis_) adalah pemeriksaan sistematis atas kesalahan model: membaca contoh yang salah, mengelompokkannya, menghitung metrik per kelompok, dan memeriksa apakah data atau labelnya yang bermasalah. Hasilnya bukan sekadar angka, tetapi daftar tindakan: data apa yang perlu dikumpulkan, label mana yang perlu diperbaiki, dan fitur apa yang perlu ditambah.
+
+<Pipeline steps={[
+  { label: 'Model', note: 'sudah dilatih' },
+  { label: 'Baca yang salah', note: 'cari pola', tool: true },
+  { label: 'Potong per subgrup', note: 'ukur pola', tool: true },
+  { label: 'Periksa label dan data', tool: true },
+  { label: 'Tindakan', note: 'urut dampak' },
+]} />
+
+### Data untuk seluruh materi
+
+Kita pakai satu data buatan: 2.000 mahasiswa, dan targetnya `terlambat` (`1` jika tidak lulus dalam 8 semester). Model memakai tiga fitur yang tercatat di sistem akademik: IPK tahun pertama, persen kehadiran, dan apakah mahasiswa bekerja. Ada dua hal yang sengaja disembunyikan di dalam data, dan sepanjang materi ini kita akan melihat bagaimana analisis error menemukannya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+# 2.000 mahasiswa buatan; terlambat = 1 jika tidak lulus dalam 8 semester
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)  # jam kerja per minggu, tidak tercatat di df
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),                  # IPK tahun pertama
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),  # persen
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04  # sekitar 4% label salah catat
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+
+# latih 60%, validasi 20%, uji 20%; data uji disimpan sampai akhir
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+print(df.head())
+print("Latih, validasi, uji:", len(latih), len(val), len(uji))
+print("Proporsi terlambat:", round(float(df["terlambat"].mean()), 3))
+print("Akurasi validasi  :", round(model.score(val[fitur], val["terlambat"]), 3))
+```
+
+```txt title="Output"
+     nim fakultas    jalur   ipk  hadir  bekerja  terlambat
+0  M0000    Hukum     SNBP  1.98     91        0          1
+1  M0001  Ekonomi     SNBT  2.84     74        0          0
+2  M0002   Teknik  Mandiri  2.45     91        0          0
+3  M0003  Ekonomi     SNBP  2.91     74        0          1
+4  M0004   Teknik     SNBP  3.08     77        1          1
+Latih, validasi, uji: 1200 400 400
+Proporsi terlambat: 0.257
+Akurasi validasi  : 0.855
+```
+
+Agar kamu bisa menilai apakah analisis kita nanti berhasil, inilah dua hal yang disembunyikan:
+
+- **Jam kerja.** Mahasiswa yang bekerja lebih dari 20 jam seminggu cenderung terlambat, sedangkan yang bekerja sedikit tidak. Kolom `bekerja` hanya berisi ya atau tidak, sehingga model tidak bisa membedakan keduanya.
+- **Label salah catat.** Sekitar 4% label sengaja dibalik, seperti kesalahan input di sistem akademik.
+
+Di proyek nyata kamu tidak tahu apa yang tersembunyi. Karena itu analisis error selalu dimulai dari contoh yang salah, bukan dari dugaan. Perhatikan juga bahwa semua analisis di materi ini memakai **data validasi**. Data uji tidak disentuh sampai penilaian akhir, dengan alasan yang dibahas di [Kesalahan yang sering terjadi](#menganalisis-error-di-data-uji).
+
+## Membaca contoh yang salah
+
+Langkah pertama terdengar sepele: kumpulkan baris yang salah ditebak, lalu **baca**. Kita gabungkan fitur, label asli, tebakan, dan peluang ke satu DataFrame. Lalu kita hitung seberapa yakin model pada tebakannya: peluang kelas yang ia pilih.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+# satu tabel berisi fitur, label asli, tebakan, dan peluang terlambat
+hasil = val.copy()
+hasil["tebakan"] = model.predict(val[fitur])
+hasil["peluang"] = model.predict_proba(val[fitur])[:, 1].round(2)
+hasil["benar"] = hasil["tebakan"] == hasil["terlambat"]
+
+salah = hasil[~hasil["benar"]].copy()
+# keyakinan = peluang kelas yang dipilih model
+salah["yakin"] = np.where(salah["tebakan"] == 1, salah["peluang"], 1 - salah["peluang"]).round(2)
+print("Banyak yang salah:", len(salah), "dari", len(hasil))
+
+kolom = ["nim", "ipk", "hadir", "bekerja", "terlambat", "tebakan", "yakin"]
+urut = salah.sort_values("yakin", ascending=False, kind="stable")
+print(urut[kolom].head(10).to_string(index=False))
+```
+
+```txt title="Output"
+Banyak yang salah: 58 dari 400
+  nim  ipk  hadir  bekerja  terlambat  tebakan  yakin
+M1531 3.83     85        1          1        0   0.99
+M1093 2.99     99        0          1        0   0.98
+M0696 3.19     90        0          1        0   0.97
+M1570 3.20     89        0          1        0   0.96
+M1970 3.46     80        0          1        0   0.95
+M1213 2.81     95        0          1        0   0.94
+M1039 2.93     64        1          0        1   0.89
+M1123 2.43     77        1          0        1   0.88
+M1481 2.80     68        1          0        1   0.88
+M0050 2.81     69        1          0        1   0.86
+```
+
+Kita urutkan dari yang **paling yakin**, karena kesalahan "salah tapi sangat yakin" paling banyak bercerita. Model ragu di dekat ambang itu wajar. Model yang 99% yakin lalu salah berarti ada sesuatu yang benar-benar tidak cocok. Sekarang baca baris-barisnya seperti detektif:
+
+- **Enam baris teratas** adalah mahasiswa dengan IPK dan kehadiran bagus (M1531: IPK 3,83, hadir 85%) yang tercatat terlambat. Model hampir pasti mereka tepat waktu. Mungkin ada alasan yang tidak terlihat di data, tetapi mungkin juga **labelnya yang salah**. Ini patut dicek ke bagian akademik.
+- **Empat baris berikutnya** semuanya mahasiswa bekerja dengan kehadiran rendah yang ternyata lulus tepat waktu. Model menebak mereka terlambat. Sepertinya status "bekerja" saja tidak cukup untuk menilai mereka.
+
+Dua dugaan dari sepuluh baris. Belum bukti, tetapi sudah jauh lebih berguna daripada "akurasi 85%".
+
+### Mengelompokkan kesalahan
+
+Setelah membaca, beri setiap kesalahan **kategori penyebab** yang kamu buat sendiri, lalu hitung banyaknya per kategori. Di proyek nyata kategori ini diisi dengan tangan saat membaca 50–100 contoh. Di sini kita tiru dengan aturan sederhana dari dugaan tadi, plus satu kategori untuk kesalahan yang memang dekat ambang (model ragu).
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+hasil = val.copy()
+hasil["tebakan"] = model.predict(val[fitur])
+hasil["peluang"] = model.predict_proba(val[fitur])[:, 1].round(2)
+salah = hasil[hasil["tebakan"] != hasil["terlambat"]].copy()
+salah["yakin"] = np.where(salah["tebakan"] == 1, salah["peluang"], 1 - salah["peluang"]).round(2)
+
+# kondisi diperiksa berurutan; kategori pertama yang cocok yang dipakai
+salah["kategori"] = np.select(
+    [salah["yakin"] >= 0.9, salah["bekerja"] == 1, salah["yakin"] < 0.6],
+    ["label patut dicek", "mahasiswa bekerja", "dekat ambang"],
+    default="lainnya",
+)
+tabel = salah.groupby("kategori").agg(jumlah=("nim", "size"))
+tabel["persen"] = (100 * tabel["jumlah"] / len(salah)).round(1)
+print(tabel.sort_values("jumlah", ascending=False, kind="stable"))
+```
+
+```txt title="Output"
+                   jumlah  persen
+kategori
+mahasiswa bekerja      27    46.6
+dekat ambang           14    24.1
+lainnya                11    19.0
+label patut dicek       6    10.3
+```
+
+`np.select` memeriksa daftar kondisi dari kiri ke kanan dan memberi label dari kondisi pertama yang `True`; jika tidak ada yang cocok, dipakai `default`. Hasilnya: hampir separuh kesalahan berasal dari mahasiswa bekerja, padahal mereka hanya sekitar 20% data. Itu petunjuk paling kuat sejauh ini.
+
+Kategori "lainnya" yang cukup besar juga merupakan informasi: kategorimu belum menjelaskan semua kesalahan. Baca lagi baris-baris di kategori itu untuk mencari pola berikutnya.
+
+<Callout title="Tabel kategori menjawab: perbaiki yang mana dulu?">
+  Jika kategori "mahasiswa bekerja" menyumbang 47% kesalahan, memperbaikinya sempurna bisa menghapus hampir separuh kesalahan. Kategori yang hanya 5% paling banyak menghapus 5%, sebagus apa pun perbaikannya. Hitung dulu, baru kerjakan.
+</Callout>
+
+## Pemotongan error: metrik per subgrup
+
+Membaca contoh menghasilkan dugaan. Untuk mengukurnya, kita pakai **pemotongan error** (_error slicing_): bagi data validasi menjadi beberapa **subgrup** (_subgroup_, _slice_) menurut satu kolom, lalu hitung metrik di setiap subgrup. Caranya `groupby`, yang sudah kamu pakai di [Memahami Data](/docs/machine-learning/memahami-data#kategorikal-dan-numerik-groupby).
+
+Kita hitung tiga hal per subgrup: banyaknya data, akurasi, dan recall kelas `terlambat` (berapa bagian mahasiswa yang benar-benar terlambat yang tertangkap model). Recall dihitung sebagai jumlah tertangkap dibagi jumlah yang terlambat, keduanya dijumlahkan per subgrup.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+hasil = val.copy()
+hasil["tebakan"] = model.predict(val[fitur])
+hasil["benar"] = hasil["tebakan"] == hasil["terlambat"]
+hasil["tertangkap"] = (hasil["terlambat"] == 1) & (hasil["tebakan"] == 1)
+hasil["bekerja"] = hasil["bekerja"].map({0: "tidak", 1: "ya"})
+
+def per_subgrup(hasil, kolom):
+    ringkas = hasil.groupby(kolom).agg(
+        jumlah=("benar", "size"),
+        akurasi=("benar", "mean"),
+        terlambat=("terlambat", "sum"),
+        tertangkap=("tertangkap", "sum"),
+    )
+    ringkas["recall"] = ringkas["tertangkap"] / ringkas["terlambat"]
+    return ringkas.round(3)
+
+print("Akurasi keseluruhan:", round(hasil["benar"].mean(), 3))
+for kolom in ["bekerja", "fakultas", "jalur"]:
+    print()
+    print(per_subgrup(hasil, kolom))
+```
+
+```txt title="Output"
+Akurasi keseluruhan: 0.855
+
+         jumlah  akurasi  terlambat  tertangkap  recall
+bekerja
+tidak       322    0.907         63          37   0.587
+ya           78    0.641         39          26   0.667
+
+            jumlah  akurasi  terlambat  tertangkap  recall
+fakultas
+Ekonomi        122    0.852         31          19   0.613
+Hukum           73    0.918          8           6   0.750
+Kedokteran      12    0.667          6           3   0.500
+Teknik         193    0.845         57          35   0.614
+
+         jumlah  akurasi  terlambat  tertangkap  recall
+jalur
+Mandiri     125    0.880         34          24   0.706
+SNBP        114    0.868         31          19   0.613
+SNBT        161    0.826         37          20   0.541
+```
+
+Tiga pemotongan, tiga cerita:
+
+- **Bekerja.** Akurasi 0,907 untuk yang tidak bekerja, tetapi 0,641 untuk yang bekerja. Selisih 27 poin ini tidak terlihat dari akurasi keseluruhan 0,855. Dugaan dari membaca contoh sekarang terukur.
+- **Fakultas.** Teknik, Ekonomi, dan Hukum mirip. Kedokteran terlihat paling buruk (0,667), tetapi lihat kolom `jumlah`: hanya 12 mahasiswa.
+- **Jalur.** Ketiga jalur masuk berbeda beberapa poin saja. Dengan 114–161 mahasiswa per jalur, selisih sekecil itu bisa saja kebetulan.
+
+<Callout type="warning" title="Subgrup kecil, angka goyah">
+  Di subgrup 12 mahasiswa, satu kesalahan menggeser akurasi lebih dari 8 poin, jadi 0,667 di Kedokteran bisa saja menjadi 0,833 jika datanya diambil ulang. Selalu cetak `jumlah` di samping metrik, dan jangan menyimpulkan apa pun dari subgrup dengan puluhan data atau kurang; tandai saja sebagai "perlu data lebih banyak".
+</Callout>
+
+Pilih kolom untuk dipotong berdasarkan pengetahuan tentang masalahnya: kelompok yang mungkin diperlakukan berbeda (jalur masuk, wilayah, jenis kelamin), kondisi yang mungkin lebih sulit (mahasiswa bekerja), atau waktu (angkatan). Kolom yang tidak dipakai model pun boleh dipotong, seperti `fakultas` dan `jalur` di sini.
+
+### Subgrup dari kolom numerik: `pd.cut`
+
+Kolom numerik seperti IPK punya terlalu banyak nilai berbeda untuk langsung di-`groupby`. Kita kelompokkan dulu menjadi beberapa rentang dengan **`pd.cut`**, yaitu binning yang kamu kenal dari [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#rekayasa-fitur). Parameter `bins` berisi batas rentang, dan `labels` memberi nama setiap rentang.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+hasil = val.copy()
+hasil["benar"] = model.predict(val[fitur]) == hasil["terlambat"]
+
+# IPK sudah dibulatkan 2 angka, jadi rentang (2.50, 2.75] = 2.51 sampai 2.75
+hasil["rentang_ipk"] = pd.cut(
+    hasil["ipk"],
+    bins=[1.8, 2.5, 2.75, 3.0, 3.25, 4.0],
+    labels=["1.80-2.50", "2.51-2.75", "2.76-3.00", "3.01-3.25", "3.26-4.00"],
+    include_lowest=True,
+)
+per_ipk = hasil.groupby("rentang_ipk", observed=False).agg(
+    jumlah=("benar", "size"),
+    akurasi=("benar", "mean"),
+    persen_terlambat=("terlambat", "mean"),
+)
+print(per_ipk.round(3))
+```
+
+```txt title="Output"
+             jumlah  akurasi  persen_terlambat
+rentang_ipk
+1.80-2.50        49    0.878             0.633
+2.51-2.75        62    0.758             0.435
+2.76-3.00        96    0.771             0.281
+3.01-3.25        95    0.884             0.137
+3.26-4.00        98    0.959             0.041
+```
+
+`pd.cut` memakai rentang yang tertutup di kanan: `(2.5, 2.75]` berisi nilai lebih dari 2,5 sampai 2,75. `include_lowest=True` membuat nilai terkecil (1,80) ikut masuk rentang pertama. Hasilnya kolom bertipe kategori, sehingga `groupby` perlu `observed=False` agar rentang yang kosong pun tetap tampil (dan agar tidak muncul peringatan di pandas versi lama).
+
+Polanya berbeda dari pemotongan "bekerja". Akurasi terendah ada di IPK 2,51–3,00. Di IPK tinggi hampir semua tepat waktu (4% terlambat), di IPK rendah kebanyakan terlambat (63%); di tengah, kedua kelompok bercampur dan memang sulit dibedakan. Subgrup seperti ini **wajar** lebih buruk, karena kesalahannya berasal dari ketidakpastian yang memang ada. Bandingkan dengan subgrup "bekerja": kesalahannya berasal dari informasi yang **hilang**, dan itu bisa diperbaiki.
+
+## Residual per subgrup untuk regresi
+
+Untuk regresi, gantinya akurasi adalah residual. Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#analisis-residual-mencari-pola-kesalahan), kita mengurutkan residual menurut tebakan untuk mencari pola melengkung. Sekarang kita potong residual per subgrup, dengan dua angka per subgrup:
+
+- **Rata-rata residual**: tanda dan besar **kesalahan yang searah**. Jika jauh dari 0, model selalu menebak terlalu rendah (positif) atau terlalu tinggi (negatif) untuk subgrup itu.
+- **MAE**: besar kesalahan rata-rata, tanpa melihat arah.
+
+Contohnya data lama pengiriman 600 paket dari gudang di Medan ke lima kota. Model hanya tahu jarak dan berat paket.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+
+# 600 paket dari gudang di Medan; target: lama pengiriman (jam)
+rng = np.random.default_rng(42)
+n = 600
+jarak_dasar = {"Medan": 8, "Binjai": 25, "Pematangsiantar": 130, "Sibolga": 340, "Gunungsitoli": 360}
+kota = rng.choice(list(jarak_dasar), n, p=[0.4, 0.2, 0.2, 0.12, 0.08])
+paket = pd.DataFrame({
+    "kota": kota,
+    "jarak_km": (np.array([jarak_dasar[k] for k in kota]) + rng.uniform(0, 30, n)).round().astype(int),
+    "berat_kg": rng.uniform(0.5, 20, n).round(1),
+})
+# paket ke Gunungsitoli (Pulau Nias) harus menunggu kapal: tambahan sekitar 18 jam
+paket["lama_jam"] = (6 + 0.08 * paket["jarak_km"] + 0.3 * paket["berat_kg"]
+                     + 18 * (paket["kota"] == "Gunungsitoli") + rng.normal(0, 3, n)).round(1)
+
+latih, val = train_test_split(paket, test_size=0.3, random_state=42)
+fitur = ["jarak_km", "berat_kg"]
+model = LinearRegression().fit(latih[fitur], latih["lama_jam"])
+
+val = val.copy()
+val["tebakan"] = model.predict(val[fitur]).round(1)
+val["residual"] = (val["lama_jam"] - val["tebakan"]).round(1)
+val["galat_mutlak"] = val["residual"].abs()
+print("MAE keseluruhan:", round(val["galat_mutlak"].mean(), 2))
+
+per_kota = val.groupby("kota").agg(
+    jumlah=("residual", "size"),
+    rata_residual=("residual", "mean"),
+    mae=("galat_mutlak", "mean"),
+)
+print(per_kota.sort_values("mae", ascending=False, kind="stable").round(1))
+
+kolom = ["kota", "jarak_km", "lama_jam", "tebakan", "residual"]
+terbesar = val.sort_values("galat_mutlak", ascending=False, kind="stable")
+print(terbesar[kolom].head(5).to_string(index=False))
+```
+
+```txt title="Output"
+MAE keseluruhan: 3.48
+                 jumlah  rata_residual   mae
+kota
+Gunungsitoli         11           11.1  11.1
+Sibolga              19           -5.2   5.4
+Pematangsiantar      46           -2.4   3.0
+Medan                71            1.2   2.8
+Binjai               33            0.8   2.1
+        kota  jarak_km  lama_jam  tebakan  residual
+Gunungsitoli       368      67.2     47.2      20.0
+Gunungsitoli       390      65.0     49.7      15.3
+Gunungsitoli       379      62.0     48.6      13.4
+Gunungsitoli       366      56.9     43.9      13.0
+Gunungsitoli       382      57.5     45.1      12.4
+```
+
+MAE keseluruhan 3,5 jam terdengar baik. Pemotongan per kota menunjukkan Gunungsitoli dengan rata-rata residual +11,1 jam: model **selalu** menebak terlalu cepat, karena tidak tahu soal kapal. Lima residual terbesar pun semuanya ke Gunungsitoli.
+
+Perhatikan juga Sibolga, yang rata-rata residualnya −5,2 jam. Model menebak terlalu lama untuk Sibolga, padahal tidak ada yang aneh dengan pengiriman ke sana. Penyebabnya, garis regresi ikut dimiringkan oleh paket-paket Gunungsitoli yang jaraknya mirip tetapi jauh lebih lama. Satu subgrup yang bermasalah bisa merusak tebakan untuk subgrup lain. Perbaikannya bukan model yang lebih rumit, tetapi fitur yang menjelaskan penyebabnya, misalnya kolom `lewat_laut`.
+
+## Memeriksa label dan data
+
+Tidak semua kesalahan adalah kesalahan model. Sebelum mengubah model, periksa tiga hal di data: label yang salah, data yang bocor lewat duplikat, dan fitur yang terlalu bagus.
+
+### Label yang salah
+
+Ingat enam baris teratas di [Membaca contoh yang salah](#membaca-contoh-yang-salah): mahasiswa ber-IPK bagus yang tercatat terlambat. Di proyek nyata, kamu akan mencocokkan baris-baris itu ke sumber aslinya, misalnya tanggal yudisium di sistem akademik. Karena datanya buatan, kita bisa langsung melihat array `dibalik` untuk memeriksa dugaan itu.
+
+Label yang sebagian salah seperti ini disebut **label berisik** (_noisy label_). Penyebabnya bisa salah ketik, definisi yang berbeda antarpetugas (mirip bias label di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#jenis-jenis-bias-data)), atau data yang belum diperbarui.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+df["label_salah"] = dibalik  # hanya kita yang tahu, karena datanya buatan
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+hasil = val.copy()
+hasil["tebakan"] = model.predict(val[fitur])
+peluang = model.predict_proba(val[fitur])[:, 1]
+hasil["yakin"] = np.where(hasil["tebakan"] == 1, peluang, 1 - peluang)
+salah = hasil[hasil["tebakan"] != hasil["terlambat"]]
+paling_yakin = salah.sort_values("yakin", ascending=False, kind="stable").head(10)
+
+print("Label salah di seluruh validasi :", int(hasil["label_salah"].sum()), "dari", len(hasil))
+print("Label salah di antara kesalahan :", int(salah["label_salah"].sum()), "dari", len(salah))
+print("Label salah di 10 paling yakin  :", int(paling_yakin["label_salah"].sum()), "dari 10")
+
+# jika label validasi diperbaiki, berapa akurasi model yang sama?
+label_benar = np.where(hasil["label_salah"], 1 - hasil["terlambat"], hasil["terlambat"])
+print("Akurasi dengan label tercatat   :", round(float((hasil["tebakan"] == hasil["terlambat"]).mean()), 3))
+print("Akurasi dengan label diperbaiki :", round(float((hasil["tebakan"] == label_benar).mean()), 3))
+```
+
+```txt title="Output"
+Label salah di seluruh validasi : 15 dari 400
+Label salah di antara kesalahan : 14 dari 58
+Label salah di 10 paling yakin  : 7 dari 10
+Akurasi dengan label tercatat   : 0.855
+Akurasi dengan label diperbaiki : 0.887
+```
+
+Hanya sekitar 4% data validasi yang labelnya salah, tetapi di antara kesalahan model porsinya jauh lebih besar, dan di sepuluh kesalahan yang paling yakin, tujuh di antaranya ternyata label yang salah. Untuk baris-baris itu, **model benar dan labelnya yang keliru**. Setelah label diperbaiki, model yang sama persis mendapat akurasi lebih tinggi.
+
+Itulah sebabnya kesalahan "salah tapi sangat yakin" dibaca lebih dulu: di sanalah label berisik paling sering bersembunyi. Memperbaiki label di data latih biasanya juga membuat model lebih baik, karena model tidak lagi belajar dari contoh yang keliru.
+
+<Callout type="warning" title='Jangan buang semua yang "salah tapi yakin"'>
+  Tidak semua kesalahan yang yakin adalah label salah; tiga dari sepuluh di atas memang kasus yang sulit. Periksa setiap baris ke sumber aslinya atau ke orang yang paham datanya, lalu perbaiki yang terbukti salah. Membuang otomatis semua yang tidak cocok dengan model sama saja dengan mengajari model untuk setuju dengan dirinya sendiri.
+</Callout>
+
+### Duplikat antara data latih dan data validasi
+
+Di [Memahami Data](/docs/machine-learning/memahami-data#duplikat) kamu mencari duplikat di dalam satu tabel. Duplikat yang lebih berbahaya adalah yang **terbelah**: satu salinan di data latih, satu lagi di data validasi atau uji. Model sudah melihat jawabannya, sehingga skor validasi menjadi terlalu optimis. Ini sering terjadi saat data dari beberapa sumber digabung, misalnya data semester ganjil dan genap yang sama-sama memuat mahasiswa yang sama.
+
+`merge` menggabungkan dua DataFrame berdasarkan kolom yang sama nilainya. Baris yang muncul di hasil `merge` adalah baris yang ada di kedua tabel.
+
+```python run="python"
+import pandas as pd
+
+latih = pd.DataFrame({
+    "nim": ["M001", "M002", "M003", "M004", "M005", "M006"],
+    "ipk": [3.10, 2.45, 3.62, 2.90, 3.05, 2.71],
+    "hadir": [88, 70, 95, 81, 84, 77],
+})
+val = pd.DataFrame({
+    "nim": ["M007", "M003", "M008", "M009", "M010"],
+    "ipk": [2.80, 3.62, 3.33, 2.90, 3.48],
+    "hadir": [79, 95, 90, 81, 92],
+})
+
+# 1) nim yang sama di kedua tabel
+sama_nim = latih.merge(val, on="nim")
+print("Duplikat menurut nim:", sama_nim["nim"].tolist())
+
+# 2) isi fitur yang sama persis walaupun nim berbeda (misalnya nim salah ketik)
+sama_isi = latih.merge(val, on=["ipk", "hadir"], suffixes=("_latih", "_val"))
+print(sama_isi)
+
+# buang duplikat dari validasi
+dobel = set(sama_nim["nim"]) | set(sama_isi["nim_val"])
+val_bersih = val[~val["nim"].isin(dobel)]
+print("Validasi:", len(val), "->", len(val_bersih))
+```
+
+```txt title="Output"
+Duplikat menurut nim: ['M003']
+  nim_latih   ipk  hadir nim_val
+0      M003  3.62     95    M003
+1      M004  2.90     81    M009
+Validasi: 5 -> 3
+```
+
+Pemeriksaan pertama menemukan M003 yang ada di kedua tabel. Pemeriksaan kedua menemukan M009 di validasi yang isinya sama persis dengan M004 di data latih: mungkin mahasiswa yang sama dengan nim salah ketik, mungkin juga kebetulan. Periksa ke sumbernya sebelum membuang. `suffixes` memberi akhiran pada kolom yang namanya bentrok, agar kita tahu `nim` mana dari tabel mana.
+
+Satu mahasiswa yang punya beberapa baris (misalnya satu baris per semester) juga harus berada seluruhnya di satu sisi pembagian. Jika tidak, model belajar mengenali mahasiswanya, bukan polanya.
+
+### Fitur yang terlalu bagus
+
+Skor yang terlalu bagus juga sebuah temuan. Di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#fitur-yang-mengandung-jawaban) kamu melihat fitur yang mengandung jawaban membuat akurasi melompat ke 1,0. Saat fiturnya banyak, cara cepat menemukan pelakunya adalah melatih model dengan **satu fitur saja**, bergantian, lalu membandingkan skornya dengan baseline.
+
+Misalkan seseorang menambahkan kolom `skripsi_selesai` (apakah skripsi sudah disidangkan sebelum semester 9). Kolom ini baru terisi setelah semester 8 berakhir, padahal model peringatan dini dipakai di tahun kedua.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+
+# fitur bocor: hampir selalu kebalikan dari target (3% berbeda)
+beda = rng.random(n) < 0.03
+df["skripsi_selesai"] = np.where(beda, df["terlambat"], 1 - df["terlambat"])
+
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+
+baseline = max(val["terlambat"].mean(), 1 - val["terlambat"].mean())
+print("Baseline kelas terbanyak:", round(float(baseline), 3))
+for kolom in ["ipk", "hadir", "bekerja", "skripsi_selesai"]:
+    model = LogisticRegression(max_iter=1000).fit(latih[[kolom]], latih["terlambat"])
+    akurasi = model.score(val[[kolom]], val["terlambat"])
+    tanda = "  <- curigai!" if akurasi > 0.95 else ""
+    print(f"{kolom:16} {akurasi:.3f}{tanda}")
+```
+
+```txt title="Output"
+Baseline kelas terbanyak: 0.745
+ipk              0.780
+hadir            0.777
+bekerja          0.745
+skripsi_selesai  0.963  <- curigai!
+```
+
+IPK sendirian hanya sedikit di atas baseline, begitu juga kehadiran. `skripsi_selesai` sendirian langsung di atas 0,95, lebih tinggi dari model tiga fitur kita. Satu kolom yang bisa menebak target hampir sempurna, padahal masalahnya sulit, adalah tanda bahaya. Tanyakan pertanyaan dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#fitur-yang-sah-tersedia-saat-keputusan-diambil): apakah nilai ini sudah ada pada saat prediksi dibuat? Untuk `skripsi_selesai`, jawabannya tidak, jadi kolom itu dibuang.
+
+<Callout type="info" title="Batas 0,95 hanya contoh">
+  Tidak ada angka batas yang berlaku untuk semua masalah. Yang dicari adalah fitur yang skornya jauh di atas fitur lain dan di atas apa yang masuk akal untuk masalahnya. Untuk tugas yang memang mudah, akurasi 0,99 bisa wajar.
+</Callout>
+
+## Dari temuan ke tindakan
+
+Analisis error baru berguna jika berakhir dengan tindakan. Setiap jenis temuan punya tindakan yang berbeda, dan sebagian besar **bukan** mengganti model:
+
+| Temuan | Tindakan |
+| --- | --- |
+| Subgrup buruk dan kecil di data latih | Kumpulkan lebih banyak data dari subgrup itu |
+| Subgrup buruk karena informasinya tidak ada di fitur | Tambah fitur yang menjelaskan penyebabnya (jam kerja, `lewat_laut`) |
+| Label berisik | Periksa dan perbaiki label, perjelas definisi label untuk petugas |
+| Duplikat antara latih dan validasi/uji | Buang duplikat, bagi data per mahasiswa, ukur ulang |
+| Fitur yang terlalu bagus | Buang fitur yang tidak tersedia saat prediksi, ukur ulang |
+| Recall rendah di satu subgrup, dan melewatkan kasus itu mahal | Geser ambang sesuai biaya ([Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang#cara-3-menggeser-ambang)) |
+| Kesalahan menumpuk di dekat ambang | Wajar; tambahkan fitur baru jika ada, atau serahkan kasus ragu ke manusia |
+| Kesalahan merata, tanpa pola | Saatnya mencoba model atau hiperparameter lain ([Bias dan Varians](/docs/machine-learning/bias-dan-variance)) |
+
+### Mengurutkan berdasarkan dampak
+
+Waktu terbatas, jadi kerjakan yang dampaknya paling besar dulu. Dampak bukan hanya **banyaknya** kesalahan, tetapi juga **biayanya**. Untuk peringatan dini, mahasiswa terlambat yang tidak terdeteksi (negatif palsu) jauh lebih mahal daripada mahasiswa tepat waktu yang dipanggil konselor tanpa perlu (positif palsu). Misalkan kampus menilai satu negatif palsu 5 kali lebih mahal.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+fitur = ["ipk", "hadir", "bekerja"]
+model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+
+hasil = val.copy()
+hasil["tebakan"] = model.predict(val[fitur])
+hasil["peluang"] = model.predict_proba(val[fitur])[:, 1].round(2)
+salah = hasil[hasil["tebakan"] != hasil["terlambat"]].copy()
+salah["yakin"] = np.where(salah["tebakan"] == 1, salah["peluang"], 1 - salah["peluang"]).round(2)
+salah["kategori"] = np.select(
+    [salah["yakin"] >= 0.9, salah["bekerja"] == 1, salah["yakin"] < 0.6],
+    ["label patut dicek", "mahasiswa bekerja", "dekat ambang"],
+    default="lainnya",
+)
+
+# negatif palsu (terlambat tapi tidak terdeteksi) dinilai 5, positif palsu 1
+salah["biaya"] = np.where(salah["terlambat"] == 1, 5, 1)
+dampak = salah.groupby("kategori").agg(
+    jumlah=("biaya", "size"),
+    negatif_palsu=("terlambat", "sum"),
+    dampak=("biaya", "sum"),
+)
+dampak["persen_dampak"] = (100 * dampak["dampak"] / dampak["dampak"].sum()).round(1)
+print(dampak.sort_values("dampak", ascending=False, kind="stable"))
+```
+
+```txt title="Output"
+                   jumlah  negatif_palsu  dampak  persen_dampak
+kategori
+mahasiswa bekerja      27             12      75           35.0
+lainnya                11             11      55           25.7
+dekat ambang           14             10      54           25.2
+label patut dicek       6              6      30           14.0
+```
+
+"Mahasiswa bekerja" tetap di urutan pertama, tetapi porsinya turun dari 47% kesalahan menjadi 35% dampak, karena lebih dari separuh kesalahannya positif palsu yang murah. Sebaliknya, "lainnya" naik melewati "dekat ambang": kesebelas isinya negatif palsu yang mahal. Jika hanya menghitung banyaknya kesalahan, kamu akan meremehkan kategori itu.
+
+### Mencoba satu perbaikan
+
+Temuan teratas adalah mahasiswa bekerja, dan dugaan kita: informasi yang hilang adalah **berapa jam** mereka bekerja. Misalkan kampus mulai menanyakannya lewat survei saat registrasi. Kita tambahkan kolom `jam_kerja` sebagai fitur, latih ulang, lalu ukur ulang **di data validasi**, per subgrup.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 2000
+bekerja = (rng.random(n) < 0.2).astype(int)
+jam_kerja = bekerja * rng.integers(4, 41, n)
+df = pd.DataFrame({
+    "nim": [f"M{i:04d}" for i in range(n)],
+    "fakultas": rng.choice(["Teknik", "Ekonomi", "Hukum", "Kedokteran"], n, p=[0.45, 0.32, 0.2, 0.03]),
+    "jalur": rng.choice(["SNBP", "SNBT", "Mandiri"], n, p=[0.3, 0.4, 0.3]),
+    "ipk": np.clip(rng.normal(3.0, 0.4, n), 1.8, 4.0).round(2),
+    "hadir": np.clip(rng.normal(86, 7, n) - 8 * bekerja, 50, 100).round().astype(int),
+    "bekerja": bekerja,
+})
+skor = (3 * (df["ipk"] - 2.75) + 0.12 * (df["hadir"] - 80)
+        - 0.15 * bekerja * (jam_kerja - 20) + rng.normal(0, 0.5, n))
+terlambat = (skor < 0).astype(int)
+dibalik = rng.random(n) < 0.04
+df["terlambat"] = np.where(dibalik, 1 - terlambat, terlambat)
+df["jam_kerja"] = jam_kerja  # data baru dari survei registrasi
+sisa, uji = train_test_split(df, test_size=0.2, stratify=df["terlambat"], random_state=42)
+latih, val = train_test_split(sisa, test_size=0.25, stratify=sisa["terlambat"], random_state=42)
+
+for nama, fitur in [("tanpa jam_kerja", ["ipk", "hadir", "bekerja"]),
+                    ("dengan jam_kerja", ["ipk", "hadir", "bekerja", "jam_kerja"])]:
+    model = LogisticRegression(max_iter=1000).fit(latih[fitur], latih["terlambat"])
+    benar = model.predict(val[fitur]) == val["terlambat"]
+    per_kelompok = benar.groupby(val["bekerja"]).mean()
+    print(f"{nama:16} keseluruhan {benar.mean():.3f}, "
+          f"tidak bekerja {per_kelompok[0]:.3f}, bekerja {per_kelompok[1]:.3f}")
+```
+
+```txt title="Output"
+tanpa jam_kerja  keseluruhan 0.855, tidak bekerja 0.907, bekerja 0.641
+dengan jam_kerja keseluruhan 0.905, tidak bekerja 0.913, bekerja 0.872
+```
+
+Akurasi untuk mahasiswa bekerja naik dari 0,641 ke 0,872, dan subgrup lain tidak menjadi lebih buruk. Perbaikan ini datang dari **data**, bukan dari model yang lebih canggih: regresi logistiknya tetap sama.
+
+Setelah satu perbaikan, ulangi siklusnya: baca lagi kesalahan yang tersisa, potong lagi per subgrup, lalu pilih tindakan berikutnya. Baru setelah kamu selesai memperbaiki, model terakhir dinilai **satu kali** di data uji.
+
+## Laporan error
+
+Hasil analisis perlu disampaikan ke orang yang memutuskan, misalnya wakil rektor bidang akademik atau tim konselor, yang tidak membaca kode. Laporan error yang baik singkat, memakai bahasa masalahnya (bukan istilah ML), dan selalu menyertakan jumlah data. Contoh untuk model peringatan dini kita (versi tiga fitur):
+
+```txt title="Laporan error: model peringatan dini kelulusan, versi 1"
+Data       : 400 mahasiswa (data validasi), 102 di antaranya terlambat lulus
+Kinerja    : benar 85,5% (baseline tanpa model 74,5%)
+             menangkap 63 dari 102 mahasiswa yang terlambat (recall 0,62)
+
+Di mana model lemah
+  Subgrup                 Jumlah  Benar   Catatan
+  Tidak bekerja             322   90,7%
+  Bekerja                    78   64,1%   hampir separuh dari semua kesalahan
+  IPK 2,51-3,00             158   76,6%   wajar: mahasiswa di tengah sulit dibedakan
+  Fakultas Kedokteran        12   66,7%   terlalu sedikit data untuk disimpulkan
+
+Penyebab dan tindakan (urut dampak)
+  1. Mahasiswa bekerja: jam kerja tidak tercatat.
+     -> Tambahkan pertanyaan jam kerja di registrasi. Uji coba: benar 64% -> 87%.
+  2. Label: 7 dari 10 kesalahan paling yakin ternyata salah catat.
+     -> Cocokkan ulang status kelulusan dengan data yudisium.
+  3. Kedokteran: hanya 12 mahasiswa di validasi.
+     -> Kumpulkan data angkatan sebelumnya sebelum menilai.
+
+Belum diperiksa: perbedaan antarangkatan.
+```
+
+Laporan ini menjawab tiga pertanyaan pembaca: seberapa bagus modelnya, untuk siapa ia tidak bekerja dengan baik, dan apa yang akan dilakukan. Bagian "belum diperiksa" sama pentingnya: ia mencegah pembaca mengira semua sudah aman.
+
+## Keadilan: siapa yang dirugikan model
+
+Pemotongan error tidak hanya mencari tempat untuk memperbaiki skor. Saat subgrupnya adalah **kelompok orang**, perbedaan kinerja bisa berarti model memperlakukan satu kelompok lebih buruk. Ini menyangkut **keadilan** (_fairness_) model.
+
+Lihat lagi model kita. Mahasiswa yang kuliah sambil bekerja sering berasal dari keluarga yang secara ekonomi lebih sulit. Model versi pertama paling sering salah justru pada mereka. Jika negatif palsunya menumpuk di kelompok ini, mahasiswa yang paling butuh bantuan malah tidak dipanggil konselor. Jika positif palsunya yang menumpuk, mereka dicap "berisiko" tanpa alasan. Keduanya merugikan kelompok yang sama.
+
+Ini sambungan langsung dari [bias data di Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#etika-dan-bias-data): data yang kurang mewakili atau kurang lengkap untuk satu kelompok membuat model lebih buruk untuk kelompok itu. Analisis error adalah alat untuk **melihat** ketimpangan itu dengan angka. Tiga kebiasaan sederhana sudah banyak membantu:
+
+- Potong metrik menurut kelompok yang mungkin dirugikan, bahkan jika kolom itu tidak dipakai sebagai fitur.
+- Bandingkan bukan hanya akurasi, tetapi juga recall dan presisi per kelompok, karena kerugian dari negatif palsu dan positif palsu berbeda.
+- Tulis perbedaannya di laporan error, beserta jumlah datanya, agar pengambil keputusan tahu risikonya.
+
+<Callout type="info" title="Adil punya banyak definisi">
+  Ada beberapa definisi keadilan dalam ML, misalnya "proporsi yang ditebak positif sama di semua kelompok" atau "recall sama di semua kelompok", dan keduanya sering tidak bisa dipenuhi sekaligus. Memilih definisinya adalah keputusan bersama pemangku kepentingan, bukan keputusan teknis semata.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Membandingkan model hanya dengan metrik keseluruhan
+
+Dua model diuji pada 20 mahasiswa yang sama. Model B lebih akurat secara keseluruhan.
+
+```python run="python"
+import pandas as pd
+
+hasil = pd.DataFrame({
+    "bekerja": ["tidak"] * 16 + ["ya"] * 4,
+    "asli":    [0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0,   1, 0, 1, 0],
+    "model_a": [0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,   1, 0, 1, 1],
+    "model_b": [0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0,   0, 0, 0, 0],
+})
+for model in ["model_a", "model_b"]:
+    benar = hasil[model] == hasil["asli"]
+    print(model, "keseluruhan:", round(benar.mean(), 3))                               # ✗ hanya ini
+    print("  per subgrup:", benar.groupby(hasil["bekerja"]).mean().round(3).to_dict())  # ✓
+```
+
+```txt title="Output"
+model_a keseluruhan: 0.85
+  per subgrup: {'tidak': 0.875, 'ya': 0.75}
+model_b keseluruhan: 0.9
+  per subgrup: {'tidak': 1.0, 'ya': 0.5}
+```
+
+Dari angka keseluruhan, model B menang (0,9 lawan 0,85). Tetapi model B gagal menangkap kedua mahasiswa bekerja yang terlambat; ia hanya benar untuk separuh mahasiswa bekerja. Selalu potong per subgrup penting sebelum memilih model, terutama saat selisih angka keseluruhannya kecil.
+
+### Menyimpulkan dari subgrup yang sangat kecil
+
+```python run="python"
+import pandas as pd
+
+ringkas = pd.DataFrame({
+    "fakultas": ["Ekonomi", "Hukum", "Kedokteran", "Teknik"],
+    "jumlah": [122, 73, 12, 193],
+    "akurasi": [0.852, 0.918, 0.667, 0.845],
+})
+
+# ✗ langsung mencari subgrup terburuk
+print("Terburuk:", ringkas.loc[ringkas["akurasi"].idxmin(), "fakultas"])
+
+# ✓ pisahkan subgrup yang terlalu kecil untuk disimpulkan
+cukup = ringkas[ringkas["jumlah"] >= 30]
+print("Terburuk (jumlah >= 30):", cukup.loc[cukup["akurasi"].idxmin(), "fakultas"])
+print("Perlu data lebih banyak:", ringkas.loc[ringkas["jumlah"] < 30, "fakultas"].tolist())
+```
+
+```txt title="Output"
+Terburuk: Kedokteran
+Terburuk (jumlah >= 30): Teknik
+Perlu data lebih banyak: ['Kedokteran']
+```
+
+Akurasi 0,667 dari 12 mahasiswa berarti 4 kesalahan; satu atau dua kesalahan lebih sedikit akan mengubah ceritanya sama sekali. Batas 30 di sini hanya aturan praktis. Yang penting, ukuran subgrup selalu dicetak dan subgrup kecil diberi label "perlu data", bukan "terburuk".
+
+### Menganalisis error di data uji
+
+```python
+# ✗ siklus analisis error memakai data uji
+hasil = uji.copy()                          # baca kesalahan, potong per subgrup di uji
+model_baru = latih_dengan_fitur_tambahan()  # perbaikan dipilih karena bagus di uji
+print(model_baru.score(uji[fitur], uji["terlambat"]))  # skor ini terlalu optimis
+
+# ✓ analisis dan pemilihan perbaikan di data validasi, uji sekali di akhir
+hasil = val.copy()
+model_baru = latih_dengan_fitur_tambahan()  # dipilih karena bagus di validasi
+print(model_baru.score(uji[fitur], uji["terlambat"]))  # dilakukan sekali saja
+```
+
+Setiap kali kamu melihat kesalahan di data uji lalu mengubah sesuatu agar kesalahan itu hilang, data uji ikut "melatih" keputusanmu. Setelah beberapa putaran, skor uji tidak lagi mengukur kinerja pada data baru. Ini kebocoran yang sama dengan [memilih hiperparameter di data uji](/docs/machine-learning/validasi-silang#memakai-data-uji-di-grid-search), hanya lebih halus karena yang "belajar" adalah kamu. Lakukan analisis error di data validasi (atau di tebakan validasi silang), dan simpan data uji untuk penilaian terakhir.
+
+### Memperbaiki model padahal labelnya yang salah
+
+```python
+# ✗ kesalahan paling yakin dianggap tanda model kurang kuat
+model = GradientBoostingClassifier(n_estimators=1000, max_depth=8)  # model makin rumit
+model.fit(latih[fitur], latih["terlambat"])  # ia belajar menghafal label yang salah juga
+
+# ✓ periksa dulu baris yang "salah tapi sangat yakin"
+salah = hasil[hasil["tebakan"] != hasil["terlambat"]]
+dicek = salah.sort_values("yakin", ascending=False, kind="stable").head(20)
+# cocokkan ke sumber asli, perbaiki label yang terbukti salah, baru latih ulang
+```
+
+Model yang lebih rumit memang bisa membuat "kesalahan" di data latih hilang, tetapi caranya dengan menghafal label yang keliru, sehingga ia overfitting dan makin buruk untuk data baru. Jika kesalahan yang paling yakin terlihat tidak masuk akal, curigai labelnya lebih dulu. Seperti di [Label yang salah](#label-yang-salah), memperbaiki label bisa menaikkan skor tanpa mengubah model sama sekali.
+
+## Rangkuman
+
+- Satu angka metrik menyembunyikan **di mana** model salah. **Analisis error** memeriksa kesalahan secara sistematis untuk menemukan pola dan penyebabnya.
+- Mulai dengan **membaca contoh yang salah**: kumpulkan fitur, label, tebakan, dan peluang ke satu DataFrame, lalu urutkan dari yang **paling yakin**. Beri setiap kesalahan **kategori penyebab** dan hitung banyaknya per kategori.
+- **Pemotongan error** (_error slicing_): hitung metrik per **subgrup** dengan `groupby`, untuk kolom kategori langsung, untuk kolom numerik setelah `pd.cut` (`observed=False`). Selalu sertakan **jumlah** data; subgrup kecil memberi angka yang goyah.
+- Untuk regresi, potong **rata-rata residual** dan MAE per subgrup. Rata-rata residual jauh dari 0 berarti model selalu salah ke satu arah untuk subgrup itu.
+- Tidak semua kesalahan adalah kesalahan model. Periksa **label berisik** (sering ada di kesalahan yang paling yakin), **duplikat antara data latih dan validasi/uji** (`merge`), dan **fitur yang terlalu bagus** (latih model satu fitur bergantian).
+- Ubah temuan menjadi **tindakan**: kumpulkan data, tambah fitur, perbaiki label, buang fitur bocor, atau geser ambang. Urutkan menurut **dampak** = banyaknya kesalahan × biayanya.
+- **Laporan error** memuat kinerja keseluruhan, subgrup yang lemah beserta jumlahnya, penyebab, tindakan, dan apa yang belum diperiksa.
+- Perbedaan kinerja antar**kelompok orang** adalah soal **keadilan** (_fairness_): potong metrik per kelompok yang mungkin dirugikan dan laporkan.
+- Analisis error dilakukan di **data validasi**. Data uji hanya dipakai sekali di akhir.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai pandas, NumPy, dan scikit-learn sampai materi ini: `groupby` dan `agg`, `pd.cut`, `merge`, `np.where`, `np.select`, serta model dan metrik dari materi sebelumnya.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Akurasi per kota">
+  Sebuah model menebak apakah pelanggan akan berlangganan lagi. Hitung akurasi keseluruhan (3 angka di belakang koma), lalu jumlah data dan akurasi per kota.
+
+  ```python
+  hasil = pd.DataFrame({
+      "kota": ["Medan", "Medan", "Binjai", "Medan", "Bandung", "Binjai",
+               "Medan", "Bandung", "Binjai", "Medan", "Bandung", "Medan"],
+      "asli":    [1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1],
+      "tebakan": [1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1],
+  })
+  ```
+
+  ```txt title="Output"
+  Akurasi keseluruhan: 0.667
+           jumlah  akurasi
+  kota
+  Bandung       3    0.667
+  Binjai        3    0.000
+  Medan         6    1.000
+  ```
+
+  <Pembahasan>
+    Buat kolom `benar`, lalu rata-ratanya adalah akurasi. `groupby("kota").agg` menghitung jumlah dan akurasi per kota sekaligus.
+
+    ```python run="python"
+    import pandas as pd
+
+    hasil = pd.DataFrame({
+        "kota": ["Medan", "Medan", "Binjai", "Medan", "Bandung", "Binjai",
+                 "Medan", "Bandung", "Binjai", "Medan", "Bandung", "Medan"],
+        "asli":    [1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1],
+        "tebakan": [1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1],
+    })
+    hasil["benar"] = hasil["asli"] == hasil["tebakan"]
+
+    print("Akurasi keseluruhan:", round(hasil["benar"].mean(), 3))
+    print(hasil.groupby("kota").agg(jumlah=("benar", "size"), akurasi=("benar", "mean")).round(3))
+    ```
+
+    ```txt title="Output"
+    Akurasi keseluruhan: 0.667
+             jumlah  akurasi
+    kota
+    Bandung       3    0.667
+    Binjai        3    0.000
+    Medan         6    1.000
+    ```
+
+    Model sempurna untuk Medan, tetapi belum sekali pun benar untuk Binjai. Ingat bahwa setiap kota hanya punya 3–6 pelanggan, jadi ini baru dugaan.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Salah tapi sangat yakin">
+  Kolom `peluang` adalah peluang kelas `1` dari model. Tebakan adalah `1` jika peluang minimal 0,5. Tampilkan baris yang salah ditebak beserta keyakinan model (peluang kelas yang dipilih), diurutkan dari yang paling yakin.
+
+  ```python
+  data = pd.DataFrame({
+      "nama": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko"],
+      "asli": [1, 0, 1, 0, 1, 0, 0, 1],
+      "peluang": [0.91, 0.08, 0.35, 0.97, 0.62, 0.55, 0.12, 0.04],
+  })
+  ```
+
+  ```txt title="Output"
+   nama  asli  peluang  tebakan  yakin
+  fajar     0     0.97        1   0.97
+   joko     1     0.04        0   0.96
+    eko     1     0.35        0   0.65
+   hana     0     0.55        1   0.55
+  ```
+
+  <Pembahasan>
+    Keyakinan adalah `peluang` jika tebakannya `1`, dan `1 - peluang` jika tebakannya `0`. `np.where` memilih salah satunya per baris.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+    data = pd.DataFrame({
+        "nama": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko"],
+        "asli": [1, 0, 1, 0, 1, 0, 0, 1],
+        "peluang": [0.91, 0.08, 0.35, 0.97, 0.62, 0.55, 0.12, 0.04],
+    })
+    data["tebakan"] = (data["peluang"] >= 0.5).astype(int)
+    data["yakin"] = np.where(data["tebakan"] == 1, data["peluang"], 1 - data["peluang"]).round(2)
+
+    salah = data[data["tebakan"] != data["asli"]]
+    print(salah.sort_values("yakin", ascending=False, kind="stable").to_string(index=False))
+    ```
+
+    ```txt title="Output"
+     nama  asli  peluang  tebakan  yakin
+    fajar     0     0.97        1   0.97
+     joko     1     0.04        0   0.96
+      eko     1     0.35        0   0.65
+     hana     0     0.55        1   0.55
+    ```
+
+    fajar dan joko adalah kesalahan yang paling yakin (di atas 0,95). Merekalah yang pertama dicek labelnya. Kesalahan hana (0,55) dekat ambang dan wajar.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Subgrup mana yang bisa dipercaya">
+  Tim membuat ringkasan akurasi per angkatan di bawah. Tampilkan angkatan yang jumlahnya minimal 30 diurutkan dari akurasi terendah, lalu daftar angkatan yang terlalu kecil untuk disimpulkan. Angkatan mana yang paling perlu diperhatikan?
+
+  ```python
+  ringkas = pd.DataFrame({
+      "angkatan": [2019, 2020, 2021, 2022, 2023],
+      "jumlah": [8, 112, 135, 97, 21],
+      "akurasi": [0.5, 0.857, 0.874, 0.773, 0.952],
+  })
+  ```
+
+  ```txt title="Output"
+   angkatan  jumlah  akurasi
+       2022      97    0.773
+       2020     112    0.857
+       2021     135    0.874
+  Terlalu kecil: [2019, 2023]
+  ```
+
+  <Pembahasan>
+    Saring dengan `jumlah >= 30`, lalu urutkan. Angkatan 2019 punya akurasi terendah, tetapi hanya 8 mahasiswa: satu kesalahan menggeser akurasi 12,5 poin. Angkatan yang paling perlu diperhatikan adalah **2022**: 0,773 dari 97 mahasiswa.
+
+    ```python run="python"
+    import pandas as pd
+
+    ringkas = pd.DataFrame({
+        "angkatan": [2019, 2020, 2021, 2022, 2023],
+        "jumlah": [8, 112, 135, 97, 21],
+        "akurasi": [0.5, 0.857, 0.874, 0.773, 0.952],
+    })
+    cukup = ringkas[ringkas["jumlah"] >= 30]
+    print(cukup.sort_values("akurasi", kind="stable").to_string(index=False))
+    print("Terlalu kecil:", ringkas.loc[ringkas["jumlah"] < 30, "angkatan"].tolist())
+    ```
+
+    ```txt title="Output"
+     angkatan  jumlah  akurasi
+         2022      97    0.773
+         2020     112    0.857
+         2021     135    0.874
+    Terlalu kecil: [2019, 2023]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Akurasi per kelompok umur">
+  Data berikut berisi umur 300 pelanggan dan apakah tebakan model untuk mereka benar. Kelompokkan umur menjadi `17-25`, `26-35`, `36-50`, dan `51-70` dengan `pd.cut`, lalu tampilkan jumlah dan akurasi per kelompok (3 angka di belakang koma).
+
+  ```python
+  rng = np.random.default_rng(42)
+  umur = rng.integers(17, 71, 300)
+  # model lebih sering salah untuk pelanggan tua
+  benar = rng.random(300) < np.where(umur > 50, 0.65, 0.9)
+  ```
+
+  ```txt title="Output"
+            jumlah  akurasi
+  kelompok
+  17-25         49    0.857
+  26-35         49    0.878
+  36-50         90    0.922
+  51-70        112    0.562
+  ```
+
+  <Petunjuk>
+    Batas `bins` adalah `[16, 25, 35, 50, 70]`, karena `pd.cut` menutup rentang di kanan: `(16, 25]` berisi 17 sampai 25.
+  </Petunjuk>
+
+  <Pembahasan>
+    Umur berupa bilangan bulat, jadi rentang `(16, 25]` tepat berisi 17–25. Hasil `pd.cut` bertipe kategori, sehingga `observed=False` ditulis eksplisit.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(42)
+    umur = rng.integers(17, 71, 300)
+    benar = rng.random(300) < np.where(umur > 50, 0.65, 0.9)
+
+    hasil = pd.DataFrame({"umur": umur, "benar": benar})
+    hasil["kelompok"] = pd.cut(hasil["umur"], bins=[16, 25, 35, 50, 70],
+                               labels=["17-25", "26-35", "36-50", "51-70"])
+    print(hasil.groupby("kelompok", observed=False).agg(
+        jumlah=("benar", "size"), akurasi=("benar", "mean")).round(3))
+    ```
+
+    ```txt title="Output"
+              jumlah  akurasi
+    kelompok
+    17-25         49    0.857
+    26-35         49    0.878
+    36-50         90    0.922
+    51-70        112    0.562
+    ```
+
+    Kelompok 51–70 jelas lebih buruk, dan jumlahnya cukup besar untuk dipercaya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Recall per jalur masuk">
+  Kelas positif `1` berarti mahasiswa terlambat lulus. Untuk setiap jalur, tampilkan banyaknya mahasiswa yang terlambat, banyaknya yang tertangkap model, dan recall-nya (3 angka di belakang koma). Jalur mana yang paling banyak dilewatkan?
+
+  ```python
+  hasil = pd.DataFrame({
+      "jalur": ["SNBP", "SNBT", "Mandiri", "SNBP", "SNBT", "Mandiri", "SNBP", "SNBT",
+                "Mandiri", "SNBT", "Mandiri", "SNBP", "SNBT", "Mandiri", "SNBT", "Mandiri"],
+      "asli":    [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1],
+      "tebakan": [1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0],
+  })
+  ```
+
+  ```txt title="Output"
+           terlambat  tertangkap  recall
+  jalur
+  Mandiri          5           1    0.20
+  SNBP             2           2    1.00
+  SNBT             4           3    0.75
+  ```
+
+  <Pembahasan>
+    Recall subgrup = tertangkap / terlambat di subgrup itu. Buat kolom `tertangkap` (asli 1 **dan** tebakan 1), jumlahkan keduanya per jalur, lalu bagi.
+
+    ```python run="python"
+    import pandas as pd
+
+    hasil = pd.DataFrame({
+        "jalur": ["SNBP", "SNBT", "Mandiri", "SNBP", "SNBT", "Mandiri", "SNBP", "SNBT",
+                  "Mandiri", "SNBT", "Mandiri", "SNBP", "SNBT", "Mandiri", "SNBT", "Mandiri"],
+        "asli":    [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1],
+        "tebakan": [1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0],
+    })
+    hasil["tertangkap"] = (hasil["asli"] == 1) & (hasil["tebakan"] == 1)
+
+    ringkas = hasil.groupby("jalur").agg(terlambat=("asli", "sum"), tertangkap=("tertangkap", "sum"))
+    ringkas["recall"] = (ringkas["tertangkap"] / ringkas["terlambat"]).round(3)
+    print(ringkas)
+    ```
+
+    ```txt title="Output"
+             terlambat  tertangkap  recall
+    jalur
+    Mandiri          5           1    0.20
+    SNBP             2           2    1.00
+    SNBT             4           3    0.75
+    ```
+
+    Jalur Mandiri paling banyak dilewatkan: hanya 1 dari 5 mahasiswa terlambat yang tertangkap.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Rumah yang tercatat dua kali">
+  Data harga rumah dikumpulkan dari dua situs iklan, lalu dibagi menjadi latih dan uji. Temukan rumah di data uji yang juga ada di data latih: pertama menurut `id`, lalu menurut isi `kota`, `luas`, dan `harga` yang sama persis. Buang semuanya dari data uji dan tampilkan `id` yang tersisa.
+
+  ```python
+  latih = pd.DataFrame({
+      "id": ["R01", "R02", "R03", "R04", "R05", "R06"],
+      "kota": ["Medan", "Bandung", "Medan", "Binjai", "Bandung", "Medan"],
+      "luas": [90, 120, 72, 60, 150, 100],
+      "harga": [850, 1400, 620, 410, 2100, 980],
+  })
+  uji = pd.DataFrame({
+      "id": ["R07", "R02", "R08", "X11", "R09"],
+      "kota": ["Binjai", "Bandung", "Medan", "Medan", "Bandung"],
+      "luas": [80, 120, 110, 72, 95],
+      "harga": [520, 1400, 1050, 620, 900],
+  })
+  ```
+
+  ```txt title="Output"
+  Menurut id : ['R02']
+  Menurut isi: ['R02', 'X11']
+  Sisa uji   : ['R07', 'R08', 'R09']
+  ```
+
+  <Pembahasan>
+    `merge` pada `id` menemukan R02. `merge` pada tiga kolom isi menemukan X11, yang isinya sama dengan R03 (iklan yang sama dengan id dari situs lain). R02 juga muncul lagi di pemeriksaan kedua, tetapi gabungan `set` membuatnya hanya dihitung sekali.
+
+    ```python run="python"
+    import pandas as pd
+
+    latih = pd.DataFrame({
+        "id": ["R01", "R02", "R03", "R04", "R05", "R06"],
+        "kota": ["Medan", "Bandung", "Medan", "Binjai", "Bandung", "Medan"],
+        "luas": [90, 120, 72, 60, 150, 100],
+        "harga": [850, 1400, 620, 410, 2100, 980],
+    })
+    uji = pd.DataFrame({
+        "id": ["R07", "R02", "R08", "X11", "R09"],
+        "kota": ["Binjai", "Bandung", "Medan", "Medan", "Bandung"],
+        "luas": [80, 120, 110, 72, 95],
+        "harga": [520, 1400, 1050, 620, 900],
+    })
+
+    sama_id = latih.merge(uji, on="id")
+    sama_isi = latih.merge(uji, on=["kota", "luas", "harga"], suffixes=("_latih", "_uji"))
+    print("Menurut id :", sama_id["id"].tolist())
+    print("Menurut isi:", sama_isi["id_uji"].tolist())
+
+    dobel = set(sama_id["id"]) | set(sama_isi["id_uji"])
+    uji_bersih = uji[~uji["id"].isin(dobel)]
+    print("Sisa uji   :", uji_bersih["id"].tolist())
+    ```
+
+    ```txt title="Output"
+    Menurut id : ['R02']
+    Menurut isi: ['R02', 'X11']
+    Sisa uji   : ['R07', 'R08', 'R09']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Mana yang dikerjakan dulu?">
+  Tim menemukan empat kategori kesalahan di model deteksi penipuan dompet digital. Satu negatif palsu (penipuan lolos) dinilai Rp500 ribu, satu positif palsu (transaksi wajar diblokir) Rp50 ribu. Hitung dampak setiap kategori dalam ribu rupiah, urutkan dari yang terbesar, dan tentukan kategori yang dikerjakan lebih dulu.
+
+  ```python
+  temuan = pd.DataFrame({
+      "kategori": ["transaksi malam hari", "pengguna baru", "label salah", "nominal kecil"],
+      "negatif_palsu": [4, 12, 2, 1],
+      "positif_palsu": [70, 5, 3, 90],
+  })
+  ```
+
+  ```txt title="Output"
+              kategori  negatif_palsu  positif_palsu  jumlah  dampak
+         pengguna baru             12              5      17    6250
+  transaksi malam hari              4             70      74    5500
+         nominal kecil              1             90      91    5000
+           label salah              2              3       5    1150
+  ```
+
+  <Pembahasan>
+    Dampak = negatif palsu × 500 + positif palsu × 50. "Nominal kecil" punya kesalahan terbanyak (91), tetapi hampir semuanya positif palsu yang murah. "Pengguna baru" hanya 17 kesalahan, tetapi 12 di antaranya penipuan yang lolos, sehingga dampaknya terbesar dan dikerjakan lebih dulu.
+
+    ```python run="python"
+    import pandas as pd
+
+    temuan = pd.DataFrame({
+        "kategori": ["transaksi malam hari", "pengguna baru", "label salah", "nominal kecil"],
+        "negatif_palsu": [4, 12, 2, 1],
+        "positif_palsu": [70, 5, 3, 90],
+    })
+    temuan["jumlah"] = temuan["negatif_palsu"] + temuan["positif_palsu"]
+    temuan["dampak"] = 500 * temuan["negatif_palsu"] + 50 * temuan["positif_palsu"]
+    print(temuan.sort_values("dampak", ascending=False, kind="stable").to_string(index=False))
+    ```
+
+    ```txt title="Output"
+                kategori  negatif_palsu  positif_palsu  jumlah  dampak
+           pengguna baru             12              5      17    6250
+    transaksi malam hari              4             70      74    5500
+           nominal kecil              1             90      91    5000
+             label salah              2              3       5    1150
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Mencari fitur yang bocor">
+  Data pengajuan pinjaman berikut punya enam fitur `f0` sampai `f5`. Salah satunya bocor. Latih regresi logistik dengan setiap fitur **sendirian**, ukur akurasinya di data validasi, dan tandai fitur yang akurasinya lebih dari 0,95. Bandingkan juga dengan baseline kelas terbanyak.
+
+  ```python
+  X, y = make_classification(n_samples=800, n_features=5, n_informative=3,
+                             n_redundant=0, random_state=42)
+  rng = np.random.default_rng(42)
+  data = pd.DataFrame(X, columns=["f0", "f1", "f2", "f3", "f4"])
+  # f5: status penagihan, baru diketahui setelah pinjaman berjalan
+  data["f5"] = np.where(rng.random(800) < 0.02, 1 - y, y)
+  data["macet"] = y
+  latih, val = train_test_split(data, test_size=0.25, stratify=data["macet"], random_state=42)
+  ```
+
+  ```txt title="Output"
+  Baseline: 0.5
+  f0 0.475
+  f1 0.630
+  f2 0.670
+  f3 0.680
+  f4 0.920
+  f5 0.990  <- curigai!
+  ```
+
+  <Pembahasan>
+    Perulangan atas nama kolom; `latih[[kolom]]` (dua kurung siku) menghasilkan DataFrame satu kolom, bentuk yang diminta `fit`. Fitur `f0` sampai `f4` sendirian mencapai 0,475 sampai 0,920. `f4` cukup kuat, tetapi masih masuk akal; `f5` hampir sempurna (0,990). Cara ini bekerja karena fitur bocor biasanya sangat kuat **sendirian**.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+
+    X, y = make_classification(n_samples=800, n_features=5, n_informative=3,
+                               n_redundant=0, random_state=42)
+    rng = np.random.default_rng(42)
+    data = pd.DataFrame(X, columns=["f0", "f1", "f2", "f3", "f4"])
+    data["f5"] = np.where(rng.random(800) < 0.02, 1 - y, y)
+    data["macet"] = y
+    latih, val = train_test_split(data, test_size=0.25, stratify=data["macet"], random_state=42)
+
+    baseline = max(val["macet"].mean(), 1 - val["macet"].mean())
+    print("Baseline:", round(float(baseline), 3))
+    for kolom in ["f0", "f1", "f2", "f3", "f4", "f5"]:
+        model = LogisticRegression(max_iter=1000).fit(latih[[kolom]], latih["macet"])
+        akurasi = model.score(val[[kolom]], val["macet"])
+        print(kolom, f"{akurasi:.3f}" + ("  <- curigai!" if akurasi > 0.95 else ""))
+    ```
+
+    ```txt title="Output"
+    Baseline: 0.5
+    f0 0.475
+    f1 0.630
+    f2 0.670
+    f3 0.680
+    f4 0.920
+    f5 0.990  <- curigai!
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Rumah yang selalu ditebak terlalu murah">
+  Model regresi menebak harga rumah (juta rupiah) dari luas dan jumlah kamar. Hitung jumlah data, rata-rata residual, dan MAE per kota di data validasi (1 angka di belakang koma, urut MAE terbesar), lalu tampilkan 3 rumah dengan residual mutlak terbesar. Kota mana yang selalu ditebak terlalu murah, dan apa tindakan yang masuk akal?
+
+  ```python
+  rng = np.random.default_rng(42)
+  n = 400
+  rumah = pd.DataFrame({
+      "kota": rng.choice(["Medan", "Binjai", "Bandung", "Denpasar"], n, p=[0.4, 0.25, 0.25, 0.1]),
+      "luas": rng.integers(36, 200, n),
+      "kamar": rng.integers(1, 6, n),
+  })
+  # harga per m² di Denpasar jauh lebih tinggi; model tidak tahu kotanya
+  per_m2 = np.where(rumah["kota"] == "Denpasar", 14, 8)
+  rumah["harga"] = (per_m2 * rumah["luas"] + 40 * rumah["kamar"] + rng.normal(0, 60, n)).round().astype(int)
+  latih, val = train_test_split(rumah, test_size=0.3, random_state=42)
+  ```
+
+  ```txt title="Output"
+            jumlah  rata_residual    mae
+  kota
+  Denpasar      14          668.4  668.4
+  Bandung       35          -52.3   67.3
+  Medan         39          -50.1   63.6
+  Binjai        32          -58.8   61.1
+      kota  luas  harga  tebakan  residual
+  Denpasar   188   2770     1665      1105
+  Denpasar   174   2675     1635      1040
+  Denpasar   174   2449     1502       947
+  ```
+
+  <Pembahasan>
+    Residual = harga asli − tebakan. Rata-rata residual Denpasar sangat positif: model selalu menebak terlalu murah, karena harga per m² di sana jauh lebih tinggi dan model tidak punya kolom kota. Kota lain sedikit negatif, karena garisnya ikut terangkat oleh Denpasar. Tindakannya: tambahkan kota sebagai fitur (one-hot encoding), lalu ukur ulang per kota.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LinearRegression
+    from sklearn.model_selection import train_test_split
+
+    rng = np.random.default_rng(42)
+    n = 400
+    rumah = pd.DataFrame({
+        "kota": rng.choice(["Medan", "Binjai", "Bandung", "Denpasar"], n, p=[0.4, 0.25, 0.25, 0.1]),
+        "luas": rng.integers(36, 200, n),
+        "kamar": rng.integers(1, 6, n),
+    })
+    per_m2 = np.where(rumah["kota"] == "Denpasar", 14, 8)
+    rumah["harga"] = (per_m2 * rumah["luas"] + 40 * rumah["kamar"] + rng.normal(0, 60, n)).round().astype(int)
+    latih, val = train_test_split(rumah, test_size=0.3, random_state=42)
+
+    fitur = ["luas", "kamar"]
+    model = LinearRegression().fit(latih[fitur], latih["harga"])
+    val = val.copy()
+    val["tebakan"] = model.predict(val[fitur]).round().astype(int)
+    val["residual"] = val["harga"] - val["tebakan"]
+    val["galat_mutlak"] = val["residual"].abs()
+
+    per_kota = val.groupby("kota").agg(
+        jumlah=("residual", "size"),
+        rata_residual=("residual", "mean"),
+        mae=("galat_mutlak", "mean"),
+    )
+    print(per_kota.sort_values("mae", ascending=False, kind="stable").round(1))
+    kolom = ["kota", "luas", "harga", "tebakan", "residual"]
+    print(val.sort_values("galat_mutlak", ascending=False, kind="stable")[kolom].head(3).to_string(index=False))
+    ```
+
+    ```txt title="Output"
+              jumlah  rata_residual    mae
+    kota
+    Denpasar      14          668.4  668.4
+    Bandung       35          -52.3   67.3
+    Medan         39          -50.1   63.6
+    Binjai        32          -58.8   61.1
+        kota  luas  harga  tebakan  residual
+    Denpasar   188   2770     1665      1105
+    Denpasar   174   2675     1635      1040
+    Denpasar   174   2449     1502       947
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Recall subgrup yang terlalu kecil">
+  Program berikut ingin menghitung recall kelas `1` (mahasiswa terlambat) per fakultas. Hasilnya terlihat terlalu kecil. Temukan kesalahannya dan perbaiki.
+
+  ```python run="python"
+  import pandas as pd
+
+  hasil = pd.DataFrame({
+      "fakultas": ["Teknik"] * 6 + ["Hukum"] * 6,
+      "asli":    [1, 1, 0, 0, 0, 1,   1, 0, 1, 1, 0, 0],
+      "tebakan": [1, 1, 0, 1, 0, 0,   1, 0, 1, 1, 0, 0],
+  })
+  hasil["tertangkap"] = (hasil["asli"] == 1) & (hasil["tebakan"] == 1)
+  recall = hasil.groupby("fakultas")["tertangkap"].mean()
+  print(recall.round(3))
+  ```
+
+  ```txt title="Output"
+  fakultas
+  Hukum     0.500
+  Teknik    0.333
+  Name: tertangkap, dtype: float64
+  ```
+
+  ```txt title="Output yang diharapkan"
+  fakultas
+  Hukum     1.000
+  Teknik    0.667
+  dtype: float64
+  ```
+
+  <Pembahasan>
+    `mean()` membagi banyaknya yang tertangkap dengan **semua** mahasiswa di fakultas itu, termasuk yang tepat waktu. Itu bukan recall. Recall dibagi banyaknya mahasiswa yang **benar-benar terlambat**. Di Teknik ada 2 yang tertangkap dari 3 yang terlambat, jadi recall-nya 0,667, bukan 2/6 = 0,333. Di Hukum ketiganya tertangkap, jadi recall-nya 1,0, bukan 0,5. Perbaikannya: jumlahkan `tertangkap` dan `asli` per fakultas, lalu bagi.
+
+    ```python run="python"
+    import pandas as pd
+
+    hasil = pd.DataFrame({
+        "fakultas": ["Teknik"] * 6 + ["Hukum"] * 6,
+        "asli":    [1, 1, 0, 0, 0, 1,   1, 0, 1, 1, 0, 0],
+        "tebakan": [1, 1, 0, 1, 0, 0,   1, 0, 1, 1, 0, 0],
+    })
+    hasil["tertangkap"] = (hasil["asli"] == 1) & (hasil["tebakan"] == 1)
+    jumlah = hasil.groupby("fakultas")[["tertangkap", "asli"]].sum()
+    recall = jumlah["tertangkap"] / jumlah["asli"]
+    print(recall.round(3))
+    ```
+
+    ```txt title="Output"
+    fakultas
+    Hukum     1.000
+    Teknik    0.667
+    dtype: float64
+    ```
+
+    Cara lain yang sama benarnya: saring baris `asli == 1` lebih dulu, lalu hitung rata-rata `tebakan` per fakultas.
+  </Pembahasan>
+</Soal>

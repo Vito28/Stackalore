@@ -1,0 +1,1363 @@
+---
+title: Decision Tree
+description: Model berupa serangkaian pertanyaan ya/tidak, yaitu impuritas Gini, memilih pemisahan terbaik, kedalaman dan overfitting, kepentingan fitur, pohon regresi, dan DecisionTreeClassifier di scikit-learn.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.10 Decision Trees"
+    url: https://scikit-learn.org/stable/modules/tree.html
+  - ref: sklearn-docs
+    judul: "sklearn.tree.DecisionTreeClassifier"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.tree.DecisionTreeClassifier.html
+  - ref: sklearn-docs
+    judul: "sklearn.tree.DecisionTreeRegressor"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.tree.DecisionTreeRegressor.html
+  - ref: sklearn-docs
+    judul: "sklearn.tree.export_text"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.tree.export_text.html
+  - ref: islp
+    judul: "Chapter 8.1, The Basics of Decision Trees"
+    url: https://www.statlearning.com/
+---
+
+## Keputusan yang bisa dijelaskan
+
+Di [Regresi Logistik](/docs/machine-learning/regresi-logistik) kamu menebak kelas dari peluang yang dihitung dengan bobot dan sigmoid. Di [k-Nearest Neighbors](/docs/machine-learning/knn) kamu menebak dari tetangga terdekat. Keduanya bisa akurat, tetapi coba bayangkan petugas Koperasi Sejahtera harus menjelaskan penolakan kepada seorang anggota. "Skor Bapak `-1,3` setelah dikali bobot" atau "Bapak mirip lima peminjam yang macet" bukan penjelasan yang memuaskan.
+
+Petugas kredit yang berpengalaman biasanya berpikir dengan pertanyaan: "Sudah berapa lama dia bekerja? Kalau baru sebentar, berapa gajinya?" Setiap jawaban ya/tidak membawanya ke pertanyaan berikutnya, sampai ia cukup yakin untuk memutuskan. Itu persis [percabangan](/docs/cpp/percabangan) `if`/`else` yang kamu tulis di seri C++, dan bisa digambar sebagai flowchart:
+
+<Flowchart
+  caption="Aturan satu pertanyaan untuk pengajuan pinjaman"
+  nodes={[
+    { type: 'terminal', label: 'Mulai' },
+    { type: 'io', label: 'Input gaji dan lama kerja' },
+    { type: 'decision', label: 'Lama kerja\n≤ 2,5 tahun?', yes: [{ type: 'io', label: 'Tebak "macet"' }], no: [{ type: 'io', label: 'Tebak "lancar"' }] },
+    { type: 'terminal', label: 'Selesai' },
+  ]}
+/>
+
+**Decision tree** (pohon keputusan) adalah model yang **menemukan sendiri** pertanyaan-pertanyaan seperti itu dari data: fitur mana yang ditanyakan, dengan ambang berapa, dan dalam urutan apa. Kamu sudah memakainya sebagai kotak hitam sejak [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning#mengintip-aturan-yang-ditemukan). Di materi ini kita membuka kotak itu.
+
+## Bagian-bagian pohon
+
+Satu pertanyaan saja sering belum cukup. Pohon berikut menambahkan pertanyaan kedua untuk pemohon yang masa kerjanya pendek. Gambarnya memakai gaya tree dari [seri C++](/docs/cpp/tree#istilah-pada-tree), dengan root di atas:
+
+```txt
+               lama_kerja <= 2.5 ?               kedalaman 0 (root)
+                /               \
+              ya                tidak
+              /                   \
+        gaji <= 7.0 ?            lancar           kedalaman 1
+          /       \
+        ya        tidak
+        /           \
+     macet        lancar                          kedalaman 2
+```
+
+Istilahnya sama dengan tree biasa, ditambah satu nama untuk node yang bertanya:
+
+| Bagian | Isi | Pada gambar |
+| --- | --- | --- |
+| Root | Pertanyaan pertama; semua data masuk lewat sini | `lama_kerja <= 2.5 ?` |
+| **Node keputusan** (_decision node_) | Node yang berisi pertanyaan dan punya dua anak. Root juga node keputusan | `lama_kerja <= 2.5 ?`, `gaji <= 7.0 ?` |
+| **Daun** (_leaf_) | Node tanpa anak, berisi tebakan akhir | `macet`, `lancar`, `lancar` |
+| **Kedalaman** (_depth_) | Banyak sisi dari root ke node itu, sama dengan banyak pertanyaan yang sudah dijawab | Daun `macet` ada di kedalaman 2 |
+
+Setiap pertanyaan berbentuk "fitur `<=` ambang?", dan jawabannya hanya ya (ke kiri) atau tidak (ke kanan). Satu pertanyaan seperti ini disebut **pemisahan** (_split_), karena ia memisahkan data di node itu menjadi dua kelompok. Pohon yang setiap node keputusannya punya tepat dua anak adalah binary tree.
+
+Menebak dengan pohon berarti berjalan dari root ke sebuah daun. Dalam Python, pohon di atas sama dengan `if`/`else` bersarang:
+
+```python run="python"
+def tebak(gaji, lama_kerja):
+    if lama_kerja <= 2.5:
+        if gaji <= 7.0:
+            return "macet"
+        return "lancar"
+    return "lancar"
+
+
+print(tebak(gaji=5.0, lama_kerja=2))
+print(tebak(gaji=9.0, lama_kerja=1))
+print(tebak(gaji=4.0, lama_kerja=6))
+```
+
+```txt title="Output"
+macet
+lancar
+lancar
+```
+
+Pemohon kedua baru bekerja setahun, tetapi gajinya 9 juta, sehingga ditebak lancar. Petugas bisa menjelaskan setiap tebakan dengan menyebut jalur yang dilewati: "masa kerja Ibu masih pendek, tetapi gaji Ibu di atas 7 juta". Pertanyaannya sekarang: bagaimana algoritma memilih `lama_kerja`, `2.5`, `gaji`, dan `7.0`?
+
+## Impuritas Gini: seberapa campur sebuah node
+
+Pertanyaan yang baik memisahkan data menjadi kelompok yang **seragam**: satu kelompok isinya hampir semua lancar, kelompok lain hampir semua macet. Jadi kita butuh angka yang mengukur seberapa campur isi sebuah kelompok.
+
+Bayangkan empat keranjang berisi 10 pengajuan:
+
+| Keranjang | Lancar | Macet | Kesan |
+| --- | --- | --- | --- |
+| A | 10 | 0 | Seragam sempurna |
+| B | 9 | 1 | Hampir seragam |
+| C | 6 | 4 | Campur |
+| D | 5 | 5 | Paling campur |
+
+**Impuritas Gini** (_Gini impurity_) memberi angka untuk kesan itu. Hitung proporsi setiap kelas di keranjang, kuadratkan, jumlahkan, lalu kurangkan dari 1:
+
+```txt
+Gini = 1 − (p₁² + p₂² + ...)
+
+Keranjang C: p_lancar = 6/10 = 0,6   p_macet = 4/10 = 0,4
+Gini = 1 − (0,6² + 0,4²) = 1 − (0,36 + 0,16) = 0,48
+```
+
+Arti angkanya: ambil satu pengajuan secara acak dari keranjang, lalu tebak labelnya secara acak menurut proporsi keranjang itu (60% "lancar", 40% "macet"). Gini adalah peluang tebakan itu salah. Keranjang yang isinya satu kelas saja punya Gini 0 dan disebut **murni** (_pure_). Untuk dua kelas, Gini paling besar 0,5, yaitu saat isinya setengah-setengah.
+
+```python run="python"
+import numpy as np
+
+
+def gini(label):
+    _, jumlah = np.unique(label, return_counts=True)
+    p = jumlah / len(label)
+    return 1 - np.sum(p ** 2)
+
+
+print(round(gini(["lancar"] * 10), 3))
+print(round(gini(["lancar"] * 9 + ["macet"] * 1), 3))
+print(round(gini(["lancar"] * 6 + ["macet"] * 4), 3))
+print(round(gini(["lancar"] * 5 + ["macet"] * 5), 3))
+```
+
+```txt title="Output"
+0.0
+0.18
+0.48
+0.5
+```
+
+`np.unique(..., return_counts=True)` mengembalikan daftar kelas yang berbeda beserta banyaknya masing-masing. Fungsi ini berlaku untuk berapa pun banyaknya kelas; untuk tiga kelas yang sama banyak, Gini-nya `1 − 3 × (1/3)² ≈ 0,667`.
+
+## Memilih pertanyaan terbaik
+
+Sekarang kita pakai data sungguhan: 10 pengajuan pinjaman lama di koperasi. Gaji dalam juta rupiah per bulan, lama kerja dalam tahun.
+
+| nama | gaji | lama_kerja | status |
+| --- | --- | --- | --- |
+| budi | 3,0 | 1 | macet |
+| dina | 3,5 | 6 | lancar |
+| eko | 4,0 | 2 | macet |
+| fajar | 4,5 | 1 | macet |
+| gita | 5,0 | 8 | lancar |
+| hana | 6,0 | 1 | macet |
+| indra | 7,0 | 3 | lancar |
+| joko | 8,0 | 2 | lancar |
+| kiki | 9,0 | 5 | lancar |
+| lina | 10,0 | 4 | lancar |
+
+Sebelum bertanya apa pun, semua data ada di root: 6 lancar dan 4 macet, Gini 0,48. Kita coba tiga pertanyaan dan lihat seberapa campur kelompok yang dihasilkan.
+
+**Pertanyaan 1: `gaji <= 5.5`?** Kelompok "ya" berisi budi, dina, eko, fajar, gita (2 lancar, 3 macet). Kelompok "tidak" berisi hana, indra, joko, kiki, lina (4 lancar, 1 macet).
+
+```txt
+Gini ya    = 1 − (0,4² + 0,6²) = 0,48
+Gini tidak = 1 − (0,8² + 0,2²) = 0,32
+```
+
+Kedua kelompok punya Gini sendiri-sendiri, padahal kita butuh satu angka per pertanyaan. Caranya: rata-rata yang **dibobot** banyaknya data di setiap kelompok. Kelompok besar lebih berpengaruh, karena lebih banyak data yang ikut menanggung campurnya.
+
+```txt
+Gini setelah dipisah = 5/10 × 0,48 + 5/10 × 0,32 = 0,40
+Penurunan Gini       = 0,48 − 0,40 = 0,08
+```
+
+**Pertanyaan 2: `gaji <= 6.5`?** "Ya": budi sampai hana (2 lancar, 4 macet), Gini `1 − (2/6)² − (4/6)² ≈ 0,444`. "Tidak": indra, joko, kiki, lina (semua lancar), Gini 0.
+
+```txt
+Gini setelah dipisah = 6/10 × 0,444 + 4/10 × 0 ≈ 0,267
+Penurunan Gini       = 0,48 − 0,267 = 0,213
+```
+
+**Pertanyaan 3: `lama_kerja <= 2.5`?** "Ya": budi, eko, fajar, hana, joko (1 lancar, 4 macet), Gini `1 − 0,2² − 0,8² = 0,32`. "Tidak": dina, gita, indra, kiki, lina (semua lancar), Gini 0.
+
+```txt
+Gini setelah dipisah = 5/10 × 0,32 + 5/10 × 0 = 0,16
+Penurunan Gini       = 0,48 − 0,16 = 0,32
+```
+
+| Pertanyaan | Gini "ya" | Gini "tidak" | Gini setelah dipisah | Penurunan |
+| --- | --- | --- | --- | --- |
+| `gaji <= 5.5` | 0,48 | 0,32 | 0,40 | 0,08 |
+| `gaji <= 6.5` | 0,444 | 0 | 0,267 | 0,213 |
+| `lama_kerja <= 2.5` | 0,32 | 0 | 0,16 | **0,32** |
+
+Pertanyaan tentang lama kerja menurunkan Gini paling banyak, jadi itulah yang dipilih untuk root. Tentu kita belum mencoba semua kemungkinan. Komputer melakukannya: untuk setiap fitur, urutkan nilainya, lalu coba ambang di **titik tengah** setiap dua nilai berurutan. Lama kerja bernilai 1, 2, 3, ..., jadi ambangnya 1,5, 2,5, 3,5, dan seterusnya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+
+def gini(label):
+    _, jumlah = np.unique(label, return_counts=True)
+    p = jumlah / len(label)
+    return 1 - np.sum(p ** 2)
+
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "gaji": [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],  # juta rupiah per bulan
+    "lama_kerja": [1, 6, 2, 1, 8, 1, 3, 2, 5, 4],  # tahun
+    "status": ["macet", "lancar", "macet", "macet", "lancar",
+               "macet", "lancar", "lancar", "lancar", "lancar"],
+})
+
+n = len(df)
+calon = []
+for fitur in ["gaji", "lama_kerja"]:
+    nilai = np.sort(df[fitur].unique())
+    for a, b in zip(nilai[:-1], nilai[1:]):
+        ambang = (a + b) / 2  # titik tengah dua nilai berurutan
+        ya = df[df[fitur] <= ambang]["status"]
+        tidak = df[df[fitur] > ambang]["status"]
+        g = len(ya) / n * gini(ya) + len(tidak) / n * gini(tidak)
+        calon.append((round(float(g), 3), fitur, float(ambang)))
+
+calon.sort(key=lambda c: c[0])
+print("Gini root:", round(float(gini(df["status"])), 3))
+for g, fitur, ambang in calon[:5]:
+    print(f"{fitur} <= {ambang}: Gini setelah dipisah {g}")
+```
+
+```txt title="Output"
+Gini root: 0.48
+lama_kerja <= 2.5: Gini setelah dipisah 0.16
+lama_kerja <= 1.5: Gini setelah dipisah 0.171
+gaji <= 6.5: Gini setelah dipisah 0.267
+lama_kerja <= 3.5: Gini setelah dipisah 0.267
+gaji <= 4.75: Gini setelah dipisah 0.317
+```
+
+Dari 15 kemungkinan pemisahan, `lama_kerja <= 2.5` tetap juara. Setelah root terpilih, langkah yang **sama** diulang di setiap anak, hanya dengan data yang masuk ke anak itu:
+
+- Anak "tidak" (dina, gita, indra, kiki, lina) sudah murni. Tidak ada yang perlu ditanyakan lagi, jadi ia menjadi daun "lancar".
+- Anak "ya" (budi, eko, fajar, hana, joko) masih campur: 1 lancar, 4 macet. Di antara kelima orang ini, pemisahan terbaiknya `gaji <= 7.0` (titik tengah gaji hana 6 dan joko 8). Kedua kelompok hasilnya murni, sehingga keduanya menjadi daun.
+
+Begitulah pohon di bagian sebelumnya terbentuk. Algoritma ini bersifat **greedy** (rakus): di setiap node ia memilih pertanyaan yang paling bagus **saat itu**, tanpa melihat apakah pilihan lain akan menghasilkan pohon yang lebih bagus beberapa langkah kemudian. Mencari pohon terbaik secara keseluruhan terlalu mahal, sedangkan cara greedy cepat dan hasilnya biasanya cukup baik. Pertumbuhan berhenti jika node sudah murni atau jika batas yang kita pasang tercapai.
+
+### Entropi: ukuran lain untuk campur
+
+Gini bukan satu-satunya ukuran. **Entropi** (_entropy_) berasal dari teori informasi dan juga bernilai 0 untuk node murni:
+
+```txt
+Entropi = −(p₁ × log₂ p₁ + p₂ × log₂ p₂ + ...)
+
+Root (0,6 lancar, 0,4 macet): −(0,6 × log₂ 0,6 + 0,4 × log₂ 0,4) ≈ 0,971
+```
+
+Untuk dua kelas, entropi paling besar 1 (saat setengah-setengah). Penurunan entropi setelah pemisahan disebut **perolehan informasi** (_information gain_). Di scikit-learn, entropi dipakai dengan `criterion="entropy"`; bawaannya `criterion="gini"`. Dalam praktik keduanya hampir selalu memilih pemisahan yang mirip. Untuk data pinjaman ini, pohonnya bahkan sama persis.
+
+## Mencocokkan dengan scikit-learn
+
+`DecisionTreeClassifier` menjalankan proses tadi untuk kita. `export_text` mencetak pohonnya sebagai teks, dan `feature_names` memberi nama fitur agar mudah dibaca.
+
+```python run="python"
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+df = pd.DataFrame({
+    "gaji": [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+    "lama_kerja": [1, 6, 2, 1, 8, 1, 3, 2, 5, 4],
+    "status": ["macet", "lancar", "macet", "macet", "lancar",
+               "macet", "lancar", "lancar", "lancar", "lancar"],
+})
+fitur = ["gaji", "lama_kerja"]
+model = DecisionTreeClassifier(random_state=42)
+model.fit(df[fitur], df["status"])
+
+print(export_text(model, feature_names=fitur))
+print(export_text(model, feature_names=fitur, show_weights=True))
+print(model.classes_.tolist(), model.get_depth(), model.get_n_leaves())
+```
+
+```txt title="Output"
+|--- lama_kerja <= 2.50
+|   |--- gaji <= 7.00
+|   |   |--- class: macet
+|   |--- gaji >  7.00
+|   |   |--- class: lancar
+|--- lama_kerja >  2.50
+|   |--- class: lancar
+
+|--- lama_kerja <= 2.50
+|   |--- gaji <= 7.00
+|   |   |--- weights: [0.00, 4.00] class: macet
+|   |--- gaji >  7.00
+|   |   |--- weights: [1.00, 0.00] class: lancar
+|--- lama_kerja >  2.50
+|   |--- weights: [5.00, 0.00] class: lancar
+
+['lancar', 'macet'] 2 3
+```
+
+Pohonnya sama dengan hasil hitungan kita: root `lama_kerja <= 2.50`, lalu `gaji <= 7.00` di cabang kiri. Cara membaca `export_text`:
+
+- Setiap `|---` adalah satu cabang. Makin menjorok ke kanan, makin dalam node-nya.
+- Satu pertanyaan muncul dua kali: baris `<=` adalah cabang "ya", dan baris `>` di bawahnya (dengan kedalaman indentasi yang sama) adalah cabang "tidak".
+- `class:` menandai daun dan tebakannya.
+- Dengan `show_weights=True`, daun juga menampilkan banyaknya data latih setiap kelas, urut seperti `classes_`. `[0.00, 4.00]` berarti 0 lancar dan 4 macet.
+
+`get_depth()` mengembalikan kedalaman pohon (2) dan `get_n_leaves()` banyaknya daun (3).
+
+<Callout type="info" title="Ambang selalu di titik tengah">
+  scikit-learn menaruh ambang di tengah dua nilai data latih yang berurutan, seperti yang kita lakukan. Karena itu ambangnya bisa berupa angka yang tidak pernah muncul di data, misalnya 2,5 tahun atau 7,0 juta di antara gaji 6 dan 8.
+</Callout>
+
+Pohon ini juga memperlihatkan sesuatu yang sulit dilakukan model sebelumnya. Gaji hanya ditanyakan untuk pemohon yang masa kerjanya pendek; untuk yang sudah lama bekerja, gaji tidak dipedulikan. Pengaruh satu fitur yang bergantung pada nilai fitur lain disebut **interaksi fitur** (_feature interaction_). Regresi linear dan regresi logistik memberi setiap fitur satu bobot yang sama untuk semua orang, sehingga tidak bisa menangkapnya tanpa bantuan rekayasa fitur. Decision tree mendapatkannya dengan sendirinya.
+
+## Peluang dari daun: `predict_proba`
+
+Pohon tadi tumbuh sampai setiap daun murni. Bagaimana jika kita membatasinya, misalnya `max_depth=1` (hanya satu pertanyaan)? Daun kiri lalu berisi 1 lancar dan 4 macet. Tebakannya kelas terbanyak, yaitu macet, dan `predict_proba` mengembalikan **proporsi kelas di daun itu**.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+df = pd.DataFrame({
+    "gaji": [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+    "lama_kerja": [1, 6, 2, 1, 8, 1, 3, 2, 5, 4],
+    "status": ["macet", "lancar", "macet", "macet", "lancar",
+               "macet", "lancar", "lancar", "lancar", "lancar"],
+})
+fitur = ["gaji", "lama_kerja"]
+model = DecisionTreeClassifier(max_depth=1, random_state=42)
+model.fit(df[fitur], df["status"])
+print(export_text(model, feature_names=fitur, show_weights=True))
+
+baru = pd.DataFrame({"gaji": [5.0, 9.0, 4.0], "lama_kerja": [2, 1, 6]})
+print(model.predict(baru).tolist())
+print(np.round(model.predict_proba(baru), 2))
+```
+
+```txt title="Output"
+|--- lama_kerja <= 2.50
+|   |--- weights: [1.00, 4.00] class: macet
+|--- lama_kerja >  2.50
+|   |--- weights: [5.00, 0.00] class: lancar
+
+['macet', 'macet', 'lancar']
+[[0.2 0.8]
+ [0.2 0.8]
+ [1.  0. ]]
+```
+
+Daun kiri berisi `[1, 4]`, jadi setiap pemohon yang jatuh ke sana mendapat peluang `[1/5, 4/5] = [0.2, 0.8]`, urut seperti `classes_` (lancar, macet). Pemohon pertama dan kedua mendapat peluang yang **persis sama**, walaupun gajinya 5 juta dan 9 juta, karena keduanya jatuh di daun yang sama. Berbeda dengan regresi logistik, peluang pohon hanya punya sebanyak daunnya nilai yang berbeda.
+
+<Callout type="warning" title="Pohon tanpa batas terlalu yakin">
+  Jika pohon tumbuh sampai semua daun murni, setiap daun berisi satu kelas saja, sehingga `predict_proba` hanya bernilai 0 atau 1. Peluang seperti itu tidak bisa dipakai untuk mengurutkan risiko atau menggeser ambang. Batasi pertumbuhan pohon (bagian berikutnya) jika kamu butuh peluang yang bermakna.
+</Callout>
+
+## Kedalaman dan overfitting
+
+Pohon tanpa batas terus bertanya sampai setiap daun murni. Dengan data yang cukup banyak, ia bisa membuat satu daun untuk hampir setiap kasus aneh di data latih. Itu menghafal, bukan belajar, persis seperti overfitting di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#underfitting-dan-overfitting).
+
+Kita coba pada dataset kanker payudara dari [Regresi Logistik](/docs/machine-learning/regresi-logistik#data-yang-lebih-besar-kanker-payudara) (kelas `0` = ganas, `1` = jinak). Dua hiperparameter yang paling sering dipakai untuk membatasi pohon:
+
+| Hiperparameter | Arti | Bawaan |
+| --- | --- | --- |
+| `max_depth` | Kedalaman maksimum pohon | `None` (tanpa batas) |
+| `min_samples_leaf` | Banyak data latih minimum di setiap daun. Pemisahan yang menyisakan lebih sedikit dari ini di salah satu sisinya tidak dipakai | `1` |
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+print("max_depth  latih    uji  daun")
+for kedalaman in [1, 2, 3, 4, 5, None]:
+    model = DecisionTreeClassifier(max_depth=kedalaman, random_state=42)
+    model.fit(X_latih, y_latih)
+    print(f"{str(kedalaman):>9}  {model.score(X_latih, y_latih):.3f}  "
+          f"{model.score(X_uji, y_uji):.3f}  {model.get_n_leaves():4}")
+
+print()
+print("min_samples_leaf  latih    uji  daun")
+for minimum in [1, 5, 10, 20, 50]:
+    model = DecisionTreeClassifier(min_samples_leaf=minimum, random_state=42)
+    model.fit(X_latih, y_latih)
+    print(f"{minimum:16}  {model.score(X_latih, y_latih):.3f}  "
+          f"{model.score(X_uji, y_uji):.3f}  {model.get_n_leaves():4}")
+```
+
+```txt title="Output"
+max_depth  latih    uji  daun
+        1  0.923  0.923     2
+        2  0.958  0.909     4
+        3  0.977  0.944     7
+        4  0.988  0.944    11
+        5  0.995  0.937    15
+     None  1.000  0.923    18
+
+min_samples_leaf  latih    uji  daun
+               1  1.000  0.923    18
+               5  0.977  0.930    12
+              10  0.962  0.951    10
+              20  0.946  0.916     8
+              50  0.923  0.923     5
+```
+
+Pohon tanpa batas (`max_depth=None`, sama dengan `min_samples_leaf=1`) mencapai akurasi latih **1.000**: setiap pasien latih ditebak benar. Di data uji akurasinya 0,923, sama dengan pohon yang hanya mengajukan **satu** pertanyaan. Ke-16 daun tambahan itu hampir tidak menambah apa pun yang berguna; sebagian besar hanya menghafal pasien-pasien yang tidak biasa.
+
+Polanya sama dengan derajat polinomial di Evaluasi Regresi:
+
+| Pohon | Latih | Uji | Diagnosis |
+| --- | --- | --- | --- |
+| Terlalu dangkal (`max_depth=1`, `min_samples_leaf=50`) | Rendah | Rendah | Underfitting |
+| Sedang (`max_depth=3` atau `4`, `min_samples_leaf=10`) | Tinggi | Paling tinggi | Pas |
+| Tanpa batas | 1.000 | Lebih rendah | Overfitting: selisih latih–uji besar |
+
+Kedua hiperparameter bekerja dengan cara berbeda. `max_depth` memotong semua cabang di kedalaman yang sama. `min_samples_leaf` membiarkan cabang yang datanya banyak tumbuh lebih dalam, tetapi melarang daun yang hanya berisi satu atau dua pasien. Daun kecil seperti itulah yang paling sering berisi hafalan.
+
+<Callout type="warning" title="Jangan memilih hiperparameter dari skor uji">
+  Tabel ini memakai data uji agar mudah dibandingkan, sama seperti di Evaluasi Regresi. Dalam proyek sungguhan, memilih `max_depth` karena skor ujinya paling tinggi membuat skor uji itu terlalu optimis. Pilih dengan data validasi (dicoba di Soal 10) atau [validasi silang](/docs/machine-learning/validasi-silang).
+</Callout>
+
+### Pemangkasan
+
+Cara lain adalah membiarkan pohon tumbuh penuh, lalu memotong cabang yang sumbangannya kecil. Proses ini disebut **pemangkasan** (_pruning_), istilah yang sama dengan pemangkasan di runut-balik: membuang cabang yang tidak layak diteruskan. scikit-learn memakai _cost-complexity pruning_ lewat parameter `ccp_alpha` (bawaannya `0.0`, tanpa pemangkasan). Makin besar `ccp_alpha`, makin mahal "harga" setiap daun, sehingga makin banyak cabang yang dipangkas.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+for alpha in [0.0, 0.005, 0.01, 0.02]:
+    model = DecisionTreeClassifier(ccp_alpha=alpha, random_state=42).fit(X_latih, y_latih)
+    print(f"ccp_alpha={alpha}: latih {model.score(X_latih, y_latih):.3f}, "
+          f"uji {model.score(X_uji, y_uji):.3f}, daun {model.get_n_leaves()}")
+```
+
+```txt title="Output"
+ccp_alpha=0.0: latih 1.000, uji 0.923, daun 18
+ccp_alpha=0.005: latih 0.986, uji 0.944, daun 9
+ccp_alpha=0.01: latih 0.972, uji 0.944, daun 5
+ccp_alpha=0.02: latih 0.958, uji 0.909, daun 4
+```
+
+Dengan `ccp_alpha=0.01`, pohon tinggal 5 daun, tetapi akurasi ujinya lebih tinggi dari pohon 18 daun. Untuk sekarang, cukup ingat bahwa `max_depth`, `min_samples_leaf`, dan `ccp_alpha` adalah tiga cara mencegah pohon menghafal.
+
+## Membaca pohon yang lebih besar
+
+Pohon `max_depth=3` untuk data kanker payudara masih cukup kecil untuk dibaca. `data.feature_names` memberi nama 30 fiturnya.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+print(export_text(model, feature_names=data.feature_names.tolist(), show_weights=True))
+```
+
+```txt title="Output"
+|--- worst radius <= 16.80
+|   |--- worst concave points <= 0.14
+|   |   |--- area error <= 91.56
+|   |   |   |--- weights: [3.00, 248.00] class: 1
+|   |   |--- area error >  91.56
+|   |   |   |--- weights: [1.00, 0.00] class: 0
+|   |--- worst concave points >  0.14
+|   |   |--- worst texture <= 25.62
+|   |   |   |--- weights: [3.00, 9.00] class: 1
+|   |   |--- worst texture >  25.62
+|   |   |   |--- weights: [18.00, 2.00] class: 0
+|--- worst radius >  16.80
+|   |--- texture error <= 0.47
+|   |   |--- weights: [0.00, 5.00] class: 1
+|   |--- texture error >  0.47
+|   |   |--- worst concavity <= 0.19
+|   |   |   |--- weights: [2.00, 3.00] class: 1
+|   |   |--- worst concavity >  0.19
+|   |   |   |--- weights: [132.00, 0.00] class: 0
+```
+
+Baca dari atas. Jari-jari terbesar sel (`worst radius`) menjadi pertanyaan pertama. Jika jari-jarinya paling besar 16,80 **dan** titik cekung terbesarnya (`worst concave points`) paling besar 0,14, hampir semua pasien jinak: daun pertama berisi 3 ganas dan 248 jinak. Di sisi lain, jari-jari besar dengan kecekungan di atas 0,19 berakhir di daun berisi 132 ganas dan tidak ada yang jinak.
+
+Beberapa daun kecil terlihat mencurigakan. Daun kedua hanya berisi **satu** pasien, dan daun `[2.00, 3.00]` hanya berisi lima. Aturan yang didukung data sesedikit itu kemungkinan besar hafalan. Inilah yang dicegah `min_samples_leaf`.
+
+Peluang setiap pasien uji juga bisa dibaca dari sini. Pasien yang jatuh ke daun `[18.00, 2.00]` mendapat `predict_proba` `[0.9, 0.1]`: 18 dari 20 pasien latih di daun itu ganas.
+
+## Kepentingan fitur
+
+Pohon juga bisa melaporkan seberapa banyak setiap fitur dipakai. **Kepentingan fitur** (_feature importance_) di `feature_importances_` adalah jumlah penurunan Gini yang dihasilkan pemisahan dengan fitur itu, dibobot banyaknya data di node-nya, lalu dinormalkan agar jumlah semua fitur 1.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+
+penting = model.feature_importances_
+urut = np.argsort(penting)[::-1]  # dari yang terbesar
+for i in urut[:6]:
+    print(f"{data.feature_names[i]:22} {penting[i]:.3f}")
+print("jumlah:", round(float(penting.sum()), 3))
+
+nama = data.feature_names.tolist()
+radius = nama.index("worst radius")
+perimeter = nama.index("worst perimeter")
+print("worst perimeter:", round(float(penting[perimeter]), 3))
+print("korelasi radius-perimeter:",
+      round(float(np.corrcoef(X_latih[:, radius], X_latih[:, perimeter])[0, 1]), 3))
+```
+
+```txt title="Output"
+worst radius           0.758
+worst concave points   0.127
+texture error          0.050
+worst texture          0.035
+worst concavity        0.019
+area error             0.011
+jumlah: 1.0
+worst perimeter: 0.0
+korelasi radius-perimeter: 0.993
+```
+
+`worst radius` menyumbang 76% penurunan Gini, karena ia dipakai di root, tempat data paling banyak. Sebanyak 24 fitur lain mendapat 0, termasuk `worst perimeter` (keliling sel terbesar). Apakah keliling sel tidak berguna? Sama sekali tidak. Keliling dan jari-jari berkorelasi 0,993, sehingga keduanya membawa informasi yang hampir sama. Di root, `worst perimeter <= 112.80` memisahkan pasien latih **persis** sama dengan `worst radius <= 16.80`, dengan Gini yang sama. Pohon hanya perlu satu, dan yang lain mendapat 0.
+
+<Callout type="warning" title="Kepentingan fitur hanya menggambarkan pohon ini">
+  `feature_importances_` menjawab "fitur mana yang paling banyak dipakai pohon ini", bukan "fitur mana yang paling berpengaruh di dunia nyata". Fitur yang berkorelasi saling berebut kepentingan, dan dokumentasi scikit-learn juga memperingatkan bahwa ukuran ini cenderung melebih-lebihkan fitur yang nilai uniknya sangat banyak. Cara memeriksa kepentingan yang lebih andal (misalnya _permutation importance_) dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
+</Callout>
+
+## Sifat-sifat decision tree
+
+### Tidak perlu scaling
+
+Di [kNN](/docs/machine-learning/knn), fitur wajib diskalakan karena jarak dihitung dari semua fitur sekaligus. Decision tree tidak pernah menggabungkan dua fitur dalam satu hitungan. Setiap pertanyaan hanya membandingkan **satu** fitur dengan ambangnya, dan scaling tidak mengubah urutan nilai di dalam satu kolom. Gaji dalam juta atau dalam rupiah penuh menghasilkan pemisahan yang sama; hanya angka ambangnya yang ikut berubah (7,0 menjadi 7.000.000). Kamu sudah melihat buktinya di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kapan-scaling-perlu): akurasi decision tree sama persis dengan atau tanpa standardisasi.
+
+### Interaksi fitur dan batas berbentuk kotak
+
+Karena setiap pertanyaan berbentuk "fitur `<=` ambang", setiap pemisahan adalah garis lurus yang **tegak** atau **mendatar** pada bidang dua fitur. Batas keputusan pohon adalah gabungan potongan-potongan seperti itu, sehingga bentuknya seperti tangga atau kotak-kotak. Batas seperti ini disebut **sejajar sumbu** (_axis-aligned_).
+
+Bentuk ini membawa kelebihan dan kekurangan. Kita uji pada dua data buatan berisi titik acak di persegi `-1` sampai `1`:
+
+- **Data kuadran**: kelas `1` jika `x1` dan `x2` berbeda tanda (kuadran kiri atas dan kanan bawah). Ini interaksi murni: `x1` saja tidak berguna tanpa tahu `x2`.
+- **Data diagonal**: kelas `1` jika `x2 > x1`. Batasnya satu garis miring.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+X = rng.uniform(-1, 1, size=(400, 2))
+y_kuadran = ((X[:, 0] > 0) != (X[:, 1] > 0)).astype(int)  # beda tanda
+y_diagonal = (X[:, 1] > X[:, 0]).astype(int)
+
+for nama, y in [("kuadran", y_kuadran), ("diagonal", y_diagonal)]:
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+    logistik = LogisticRegression().fit(X_latih, y_latih)
+    print(f"{nama}: regresi logistik {logistik.score(X_uji, y_uji):.3f}")
+    for kedalaman in [2, 4, None]:
+        pohon = DecisionTreeClassifier(max_depth=kedalaman, random_state=42).fit(X_latih, y_latih)
+        print(f"  pohon max_depth={kedalaman}: {pohon.score(X_uji, y_uji):.3f}, "
+              f"{pohon.get_n_leaves()} daun")
+```
+
+```txt title="Output"
+kuadran: regresi logistik 0.530
+  pohon max_depth=2: 0.520, 4 daun
+  pohon max_depth=4: 0.860, 8 daun
+  pohon max_depth=None: 1.000, 11 daun
+diagonal: regresi logistik 0.970
+  pohon max_depth=2: 0.900, 4 daun
+  pohon max_depth=4: 0.950, 14 daun
+  pohon max_depth=None: 0.920, 19 daun
+```
+
+Di data kuadran, regresi logistik tidak lebih baik dari melempar koin (0,530), karena tidak ada satu garis lurus yang bisa memisahkan dua kuadran yang bersilangan. Pohon yang cukup dalam menebak semuanya dengan benar: "apakah `x1 <= 0`? lalu apakah `x2 <= 0`?" adalah pertanyaan kotak yang pas.
+
+Perhatikan juga `max_depth=2`, yang secara teori cukup untuk data kuadran, tetapi hanya mendapat 0,520. Pertanyaan pertama "`x1 <= 0`?" sendirian hampir tidak menurunkan Gini, karena kedua sisinya tetap kira-kira setengah-setengah. Algoritma greedy tidak melihat bahwa pertanyaan itu akan sangat berguna **setelah** ditambah pertanyaan kedua, sehingga ia memilih ambang lain yang kebetulan sedikit lebih baik.
+
+Di data diagonal, keadaannya terbalik. Regresi logistik hampir sempurna, sedangkan pohon harus menyusun garis miring dari banyak anak tangga kecil (14 daun) dan tetap kalah. Tidak ada model yang paling baik untuk semua bentuk data.
+
+## Decision tree untuk regresi
+
+Pohon juga bisa menebak angka. `DecisionTreeRegressor` bertanya dengan cara yang sama, tetapi daunnya berisi **rata-rata** target data latih di daun itu, bukan kelas terbanyak. Ukuran campurnya juga diganti: alih-alih Gini, setiap pemisahan dinilai dengan MSE dari [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#mse-dan-rmse), yaitu rata-rata kuadrat selisih setiap data dengan rata-rata kelompoknya. Bawaannya `criterion="squared_error"`.
+
+```python run="python"
+import pandas as pd
+from sklearn.tree import DecisionTreeRegressor, export_text
+
+rumah = pd.DataFrame({
+    "luas": [36, 45, 54, 60, 72, 90, 100, 120],               # m²
+    "harga": [450, 520, 600, 700, 800, 1000, 1050, 1300],     # juta rupiah
+})
+model = DecisionTreeRegressor(max_depth=2, random_state=42)
+model.fit(rumah[["luas"]], rumah["harga"])
+print(export_text(model, feature_names=["luas"]))
+
+baru = pd.DataFrame({"luas": [40, 50, 58, 66, 80, 110, 150, 300]})
+print([round(float(h), 1) for h in model.predict(baru)])
+```
+
+```txt title="Output"
+|--- luas <= 81.00
+|   |--- luas <= 57.00
+|   |   |--- value: [523.33]
+|   |--- luas >  57.00
+|   |   |--- value: [750.00]
+|--- luas >  81.00
+|   |--- luas <= 110.00
+|   |   |--- value: [1025.00]
+|   |--- luas >  110.00
+|   |   |--- value: [1300.00]
+
+[523.3, 523.3, 750.0, 750.0, 750.0, 1025.0, 1300.0, 1300.0]
+```
+
+Daun pertama berisi rumah 36, 45, dan 54 m², jadi tebakannya rata-rata harga ketiganya: `(450 + 520 + 600) / 3 ≈ 523,33`. Tebakan untuk berbagai luas membentuk **tangga**:
+
+| Luas (m²) | Tebakan (juta rupiah) |
+| --- | --- |
+| sampai 57 | 523,3 |
+| 57 sampai 81 | 750,0 |
+| 81 sampai 110 | 1.025,0 |
+| di atas 110 | 1.300,0 |
+
+Rumah 58 m² dan 80 m² mendapat harga yang sama, walaupun luasnya jauh berbeda. Rumah 300 m² ditebak 1.300 juta, sama dengan rumah 120 m², karena pohon tidak pernah menebak di luar rata-rata daunnya. Regresi linear setidaknya meneruskan garisnya (walaupun itu juga berisiko, seperti di [Regresi Linear](/docs/machine-learning/regresi-linear#menebak-jauh-di-luar-rentang-data)); pohon regresi sama sekali tidak bisa menebak harga yang lebih tinggi dari yang pernah dilihatnya.
+
+## Kelemahan: pohon yang tidak stabil
+
+Pohon itu mudah dibaca, tetapi ada harganya. Mari kita latih pohon yang sama lima kali, masing-masing dengan pembagian data latih yang sedikit berbeda (`random_state` pada `train_test_split` saja yang diganti), lalu lihat pertanyaan di root-nya.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+for acak in range(5):
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=acak
+    )
+    model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+    root = model.tree_.feature[0]        # nomor fitur yang ditanyakan di root
+    ambang = model.tree_.threshold[0]    # ambangnya
+    print(f"pembagian {acak}: {data.feature_names[root]} <= {ambang:.2f}, "
+          f"uji {model.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+pembagian 0: worst perimeter <= 106.10, uji 0.916
+pembagian 1: worst concave points <= 0.15, uji 0.944
+pembagian 2: worst radius <= 16.80, uji 0.930
+pembagian 3: worst concave points <= 0.15, uji 0.944
+pembagian 4: worst perimeter <= 105.95, uji 0.937
+```
+
+`model.tree_` menyimpan isi pohon sebagai array: `tree_.feature[0]` adalah nomor fitur yang ditanyakan di node 0 (root), dan `tree_.threshold[0]` ambangnya. Dari lima pembagian, pertanyaan root berganti-ganti di antara tiga fitur. Karena setiap node di bawahnya bergantung pada root, seluruh pohonnya ikut berubah, dan aturan yang tadinya kita jelaskan ke anggota koperasi bisa berganti hanya karena beberapa baris data berbeda.
+
+Sifat ini disebut **tidak stabil** (_unstable_): perubahan kecil pada data bisa menghasilkan pohon yang sangat berbeda. Pohon tunggal juga mudah overfitting jika tidak dibatasi. Kedua kelemahan ini menjadi alasan lahirnya **random forest**: latih ratusan pohon, masing-masing pada versi data yang sedikit berbeda, lalu gabungkan suara mereka. Pohon-pohon yang masing-masing tidak stabil, jika dirata-rata, menghasilkan tebakan yang jauh lebih stabil dan akurat. Itulah topik [Ensemble](/docs/machine-learning/ensemble), setelah kita belajar mengukur model klasifikasi dengan lebih teliti di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi).
+
+## Kesalahan yang sering terjadi
+
+### Membiarkan kedalaman tak terbatas
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_classification(n_samples=400, n_features=6, n_informative=3,
+                           flip_y=0.1, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+model = DecisionTreeClassifier(random_state=42).fit(X_latih, y_latih)  # ✗ tumbuh tanpa batas
+print("latih", round(model.score(X_latih, y_latih), 3), "uji", round(model.score(X_uji, y_uji), 3),
+      "daun", model.get_n_leaves())
+
+model = DecisionTreeClassifier(min_samples_leaf=20, random_state=42).fit(X_latih, y_latih)  # ✓
+print("latih", round(model.score(X_latih, y_latih), 3), "uji", round(model.score(X_uji, y_uji), 3),
+      "daun", model.get_n_leaves())
+```
+
+```txt title="Output"
+latih 1.0 uji 0.79 daun 38
+latih 0.84 uji 0.84 daun 11
+```
+
+`flip_y=0.1` membalik label sekitar 10% data secara acak, seperti kesalahan pencatatan di data nyata. Pohon tanpa batas membuat 38 daun untuk ikut menghafal label-label yang salah itu, sehingga akurasi latihnya sempurna tetapi akurasi ujinya hanya 0,79. Selalu pasang batas (`max_depth`, `min_samples_leaf`, atau `ccp_alpha`) dan bandingkan skor latih dengan skor uji. Akurasi latih 1.0 pada decision tree hampir selalu tanda menghafal, bukan tanda model yang bagus.
+
+### Menafsirkan `feature_importances_` sebagai sebab
+
+Data tiruan berikut berisi 300 mahasiswa. Kelulusan sebenarnya ditentukan oleh **motivasi**, yang tidak tercatat di data. Mahasiswa yang termotivasi juga lebih lama di perpustakaan.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+n = 300
+motivasi = rng.uniform(0, 10, n)                                       # tidak tercatat
+jam_perpustakaan = (motivasi * 0.6 + rng.normal(0, 0.8, n)).round(1)  # ikut naik bersama motivasi
+umur = rng.integers(18, 25, n)
+lulus = (motivasi + rng.normal(0, 1.5, n) > 5).astype(int)
+
+X = pd.DataFrame({"jam_perpustakaan": jam_perpustakaan, "umur": umur})
+model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X, lulus)
+print(dict(zip(X.columns, np.round(model.feature_importances_, 3).tolist())))
+
+# ✗ "Wajibkan semua mahasiswa ke perpustakaan, pasti lebih banyak yang lulus."
+# ✓ "Model paling banyak memakai jam perpustakaan untuk MENEBAK kelulusan."
+```
+
+```txt title="Output"
+{'jam_perpustakaan': 0.987, 'umur': 0.013}
+```
+
+Jam perpustakaan mendapat kepentingan 0,987, padahal memaksa mahasiswa duduk di perpustakaan tidak mengubah motivasinya. Kepentingan fitur hanya mengatakan fitur mana yang berguna **untuk menebak**. Sama seperti koefisien di [Regresi Linear](/docs/machine-learning/regresi-linear#membaca-koefisien-sebagai-sebab-akibat), hubungan sebab-akibat butuh percobaan atau pengetahuan di luar model.
+
+### Lupa `random_state`
+
+Di bagian kepentingan fitur, `worst radius <= 16.80` dan `worst perimeter <= 112.80` sama-sama terbaik untuk root, dengan Gini yang sama persis. Saat ada yang seri, scikit-learn memilih secara acak, karena urutan fitur diacak di setiap node. Tanpa `random_state`, pohonmu bisa berbeda setiap kali program dijalankan. Kode berikut meniru beberapa kali menjalankan program dengan mengganti `random_state` model:
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+for acak in range(6):
+    model = DecisionTreeClassifier(max_depth=3, random_state=acak).fit(X_latih, y_latih)
+    root = model.tree_.feature[0]
+    print(acak, data.feature_names[root], round(float(model.tree_.threshold[0]), 2))
+```
+
+```txt title="Output"
+0 worst radius 16.8
+1 worst perimeter 112.8
+2 worst radius 16.8
+3 worst perimeter 112.8
+4 worst perimeter 112.8
+5 worst radius 16.8
+```
+
+Data latihnya sama persis, tetapi root-nya berganti antara jari-jari dan keliling. Laporan yang berbunyi "fitur terpenting adalah `worst radius`" bisa berubah menjadi `worst perimeter` saat program dijalankan ulang. Selalu tulis `DecisionTreeClassifier(random_state=42)` (atau angka tetap lain), seperti `random_state` di `train_test_split`.
+
+### Encoding ordinal untuk kategori nominal
+
+Kota tidak punya urutan. Jika diberi nomor dengan `OrdinalEncoder`, nomornya mengikuti abjad: Binjai 0, Medan 1, Siantar 2. Pohon lalu hanya bisa bertanya "nomor kota `<=` ambang", yang selalu memisahkan kota-kota yang **bersebelahan di abjad**.
+
+```python run="python"
+import pandas as pd
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+pinjaman = pd.DataFrame({
+    "kota": ["Medan", "Binjai", "Siantar", "Medan", "Binjai", "Siantar",
+             "Medan", "Binjai", "Siantar", "Medan", "Binjai", "Siantar"],
+    "status": ["lancar", "macet", "macet", "lancar", "macet", "macet",
+               "lancar", "lancar", "macet", "lancar", "macet", "macet"],
+})
+
+ordinal = OrdinalEncoder()  # ✗ Binjai=0, Medan=1, Siantar=2: urutan buatan
+X_ord = ordinal.fit_transform(pinjaman[["kota"]])
+pohon = DecisionTreeClassifier(max_depth=1, random_state=42).fit(X_ord, pinjaman["status"])
+print(export_text(pohon, feature_names=["kota"]))
+print("akurasi:", round(pohon.score(X_ord, pinjaman["status"]), 3))
+
+onehot = OneHotEncoder(sparse_output=False)  # ✓ satu kolom 0/1 per kota
+X_oh = onehot.fit_transform(pinjaman[["kota"]])
+nama_kolom = onehot.get_feature_names_out().tolist()
+pohon = DecisionTreeClassifier(max_depth=1, random_state=42).fit(X_oh, pinjaman["status"])
+print(export_text(pohon, feature_names=nama_kolom))
+print("akurasi:", round(pohon.score(X_oh, pinjaman["status"]), 3))
+```
+
+```txt title="Output"
+|--- kota <= 1.50
+|   |--- class: lancar
+|--- kota >  1.50
+|   |--- class: macet
+
+akurasi: 0.75
+|--- kota_Medan <= 0.50
+|   |--- class: macet
+|--- kota_Medan >  0.50
+|   |--- class: lancar
+
+akurasi: 0.917
+```
+
+Pola sebenarnya adalah "Medan lancar, kota lain macet". Dengan nomor ordinal, Medan (1) terjepit di tengah, sehingga satu pertanyaan tidak bisa memisahkannya; pohon terpaksa menggabungkan Binjai dengan Medan. Aturan `kota <= 1.50` juga sulit dijelaskan ke siapa pun. Dengan one-hot, satu pertanyaan `kota_Medan <= 0.50` langsung tepat. Pohon yang lebih dalam bisa saja memisahkan kota ordinal dengan dua pertanyaan, tetapi itu memboroskan kedalaman dan membuat aturannya bergantung pada urutan abjad. Pakai `OneHotEncoder` untuk kategori nominal, dan `OrdinalEncoder(categories=[...])` hanya untuk kategori yang memang berurutan, seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kategori-yang-berurutan-ordinalencoder).
+
+## Rangkuman
+
+- **Decision tree** menebak dengan serangkaian pertanyaan ya/tidak berbentuk "fitur `<=` ambang", seperti `if`/`else` bersarang. Root adalah pertanyaan pertama, **node keputusan** berisi pertanyaan, dan **daun** berisi tebakan akhir.
+- **Impuritas Gini** `1 − Σ p²` mengukur seberapa campur sebuah node: 0 berarti **murni**, 0,5 berarti setengah-setengah (untuk dua kelas). **Entropi** adalah ukuran lain dengan sifat serupa (`criterion="entropy"`).
+- Setiap **pemisahan** dinilai dengan Gini anak-anaknya yang **dirata-rata dibobot** banyaknya data. Ambang dicoba di titik tengah setiap dua nilai berurutan, dan yang dipilih adalah penurunan Gini terbesar. Prosesnya **greedy** dan diulang di setiap anak sampai node murni atau batas tercapai.
+- `DecisionTreeClassifier(random_state=42)` dan `export_text(model, feature_names=...)` menampilkan aturan yang ditemukan; `show_weights=True` menampilkan isi setiap daun.
+- `predict_proba` pohon adalah **proporsi kelas di daun**. Pohon tanpa batas hanya memberi peluang 0 atau 1.
+- Pohon tanpa batas menghafal data latih (akurasi latih 1.0). Batasi dengan `max_depth`, `min_samples_leaf`, atau **pemangkasan** `ccp_alpha`, dan pilih nilainya dengan data validasi, bukan data uji.
+- Pohon **tidak perlu scaling**, menangkap **interaksi fitur** dengan sendirinya, dan punya batas keputusan **sejajar sumbu** (kotak-kotak), sehingga lemah untuk batas miring.
+- `feature_importances_` menunjukkan fitur yang paling banyak dipakai pohon, bukan penyebab. Fitur yang berkorelasi saling berebut kepentingan.
+- `DecisionTreeRegressor` menebak **rata-rata target di daun** dengan kriteria MSE, sehingga tebakannya berbentuk tangga dan tidak pernah keluar dari rentang data latih.
+- Pohon tunggal **tidak stabil**: data sedikit berubah, pohonnya bisa berubah total. Random forest di [Ensemble](/docs/machine-learning/ensemble) mengatasinya dengan menggabungkan banyak pohon.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai materi sampai halaman ini: impuritas Gini, penurunan Gini, `DecisionTreeClassifier`, `DecisionTreeRegressor`, `export_text`, `predict_proba`, `max_depth`, `min_samples_leaf`, `feature_importances_`, dan `tree_`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Gini beberapa node">
+  Tulis fungsi `gini_dari_jumlah(jumlah)` yang menerima list banyaknya data setiap kelas di sebuah node, lalu mengembalikan impuritas Gini-nya. Cetak Gini untuk node-node berikut (3 angka di belakang koma).
+
+  ```python
+  node = [[10, 0], [7, 3], [5, 5], [2, 8], [4, 4, 4], [6, 3, 3]]
+  ```
+
+  ```txt title="Output"
+  [0.0, 0.42, 0.5, 0.32, 0.667, 0.625]
+  ```
+
+  <Pembahasan>
+    Ubah jumlah menjadi proporsi dengan membaginya dengan total, lalu `1 − Σ p²`. Node `[7, 3]` dan `[3, 7]` punya Gini yang sama, karena Gini tidak peduli kelas mana yang lebih banyak. `[2, 8]` lebih murni dari `[7, 3]`, sehingga Gini-nya lebih kecil. Untuk tiga kelas, Gini bisa melebihi 0,5; nilai terbesarnya `1 − 1/3 ≈ 0,667` saat ketiganya sama banyak.
+
+    ```python run="python"
+    import numpy as np
+
+
+    def gini_dari_jumlah(jumlah):
+        p = np.array(jumlah) / sum(jumlah)
+        return 1 - np.sum(p ** 2)
+
+
+    node = [[10, 0], [7, 3], [5, 5], [2, 8], [4, 4, 4], [6, 3, 3]]
+    print([round(float(gini_dari_jumlah(j)), 3) for j in node])
+    ```
+
+    ```txt title="Output"
+    [0.0, 0.42, 0.5, 0.32, 0.667, 0.625]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Membaca export_text">
+  Ini pohon dari [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning#mengintip-aturan-yang-ditemukan), dilatih dengan data 10 mahasiswa:
+
+  ```txt
+  |--- kehadiran <= 67.50
+  |   |--- class: tidak
+  |--- kehadiran >  67.50
+  |   |--- jam_belajar <= 2.50
+  |   |   |--- class: tidak
+  |   |--- jam_belajar >  2.50
+  |   |   |--- class: lulus
+  ```
+
+  Jawab tanpa menjalankan kode:
+
+  1. Fitur apa yang ditanyakan di root? Berapa kedalaman pohon dan berapa banyak daunnya?
+  2. Apa tebakan pohon untuk mahasiswa berikut?
+
+  | Mahasiswa | `jam_belajar` | `kehadiran` |
+  | --- | --- | --- |
+  | rina | 9 | 60 |
+  | sandi | 2,5 | 90 |
+  | tia | 3 | 67,5 |
+  | udin | 4 | 80 |
+
+  <Pembahasan>
+    1. Root menanyakan `kehadiran`. Pertanyaan terdalam (`jam_belajar`) ada di kedalaman 1, dan daunnya di kedalaman 2, jadi kedalaman pohon 2. Ada 3 baris `class:`, jadi 3 daun.
+    2. Ikuti jalurnya dari root. Perhatikan bahwa `<=` termasuk nilai yang sama dengan ambang.
+
+    | Mahasiswa | Jalur | Tebakan |
+    | --- | --- | --- |
+    | rina | kehadiran 60 `<=` 67,5 | tidak |
+    | sandi | kehadiran 90 `>` 67,5, lalu jam 2,5 `<=` 2,5 | tidak |
+    | tia | kehadiran 67,5 `<=` 67,5 | tidak |
+    | udin | kehadiran 80 `>` 67,5, lalu jam 4 `>` 2,5 | lulus |
+
+    Rina belajar 9 jam, tetapi tidak pernah ditanya jam belajarnya, karena kehadirannya sudah membawanya ke daun di cabang pertama. Pohon tidak memakai semua fitur untuk setiap orang.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Peluang dari isi daun">
+  Sebuah pohon untuk data kanker payudara (kelas `0` = ganas, `1` = jinak) dicetak dengan `show_weights=True`. Tiga daunnya:
+
+  ```txt
+  daun A: weights: [3.00, 248.00] class: 1
+  daun B: weights: [18.00, 2.00] class: 0
+  daun C: weights: [2.00, 3.00] class: 1
+  ```
+
+  Berapa `predict_proba` untuk pasien yang jatuh di setiap daun? Daun mana yang tebakannya paling meyakinkan, dan daun mana yang paling layak dicurigai sebagai hafalan?
+
+  <Pembahasan>
+    `predict_proba` adalah isi daun dibagi totalnya, urut seperti `classes_` (`[0, 1]`).
+
+    | Daun | Isi | Total | `predict_proba` |
+    | --- | --- | --- | --- |
+    | A | 3 ganas, 248 jinak | 251 | `[0.012, 0.988]` |
+    | B | 18 ganas, 2 jinak | 20 | `[0.9, 0.1]` |
+    | C | 2 ganas, 3 jinak | 5 | `[0.4, 0.6]` |
+
+    Daun A paling meyakinkan: peluangnya hampir 1, dan didukung 251 pasien latih. Daun C paling mencurigakan: peluangnya hanya 0,6 dan aturannya dibuat dari 5 pasien saja. Satu pasien tambahan bisa membalik tebakannya. `min_samples_leaf` yang lebih besar akan mencegah daun sekecil itu.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Pertanyaan mana yang lebih baik">
+  Delapan mahasiswa berikut punya data jam belajar, kehadiran, dan kelulusan. Hitung dengan tangan penurunan Gini dari root untuk dua pertanyaan, `jam_belajar <= 3.5` dan `kehadiran <= 75`, lalu tentukan mana yang dipilih decision tree. Periksa jawabanmu dengan program.
+
+  ```python
+  df = pd.DataFrame({
+      "jam_belajar": [1, 2, 3, 4, 5, 6, 7, 8],
+      "kehadiran": [90, 60, 70, 95, 55, 85, 80, 65],
+      "lulus": [0, 0, 0, 1, 0, 1, 1, 1],
+  })
+  ```
+
+  ```txt title="Output"
+  root 0.5
+  jam_belajar <= 3.5: 0.2, penurunan 0.3
+  kehadiran <= 75: 0.375, penurunan 0.125
+  ```
+
+  <Petunjuk>
+    Tulis dulu siapa saja yang masuk ke kelompok "ya" dan "tidak" untuk setiap pertanyaan, beserta kelulusannya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Root berisi 4 lulus dan 4 tidak, Gini 0,5.
+
+    - `jam_belajar <= 3.5`: "ya" = jam 1, 2, 3 (semua tidak lulus), Gini 0. "Tidak" = jam 4 sampai 8 (4 lulus, 1 tidak), Gini `1 − 0,8² − 0,2² = 0,32`. Gini setelah dipisah `3/8 × 0 + 5/8 × 0,32 = 0,2`, penurunan 0,3.
+    - `kehadiran <= 75`: "ya" = kehadiran 60, 70, 55, 65 (1 lulus, 3 tidak), Gini `1 − 0,25² − 0,75² = 0,375`. "Tidak" = 90, 95, 85, 80 (3 lulus, 1 tidak), Gini 0,375. Gini setelah dipisah 0,375, penurunan 0,125.
+
+    Decision tree memilih `jam_belajar <= 3.5`, karena penurunannya lebih besar.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+
+    def gini(label):
+        _, jumlah = np.unique(label, return_counts=True)
+        p = jumlah / len(label)
+        return 1 - np.sum(p ** 2)
+
+
+    def gini_setelah_dipisah(df, fitur, ambang):
+        ya = df[df[fitur] <= ambang]["lulus"]
+        tidak = df[df[fitur] > ambang]["lulus"]
+        n = len(df)
+        return len(ya) / n * gini(ya) + len(tidak) / n * gini(tidak)
+
+
+    df = pd.DataFrame({
+        "jam_belajar": [1, 2, 3, 4, 5, 6, 7, 8],
+        "kehadiran": [90, 60, 70, 95, 55, 85, 80, 65],
+        "lulus": [0, 0, 0, 1, 0, 1, 1, 1],
+    })
+
+    root = gini(df["lulus"])
+    print("root", round(float(root), 3))
+    for fitur, ambang in [("jam_belajar", 3.5), ("kehadiran", 75)]:
+        g = gini_setelah_dipisah(df, fitur, ambang)
+        print(f"{fitur} <= {ambang}: {round(float(g), 3)}, penurunan {round(float(root - g), 3)}")
+    ```
+
+    ```txt title="Output"
+    root 0.5
+    jam_belajar <= 3.5: 0.2, penurunan 0.3
+    kehadiran <= 75: 0.375, penurunan 0.125
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Mencari ambang terbaik satu fitur">
+  Tulis fungsi `ambang_terbaik(nilai, label)` yang mencoba semua titik tengah dua nilai berurutan dari **satu** fitur, lalu mengembalikan ambang dengan Gini setelah dipisah terkecil beserta Gini-nya. Jika ada yang seri, ambil ambang yang lebih kecil. Uji pada fitur `gaji` dan `lama_kerja` data pinjaman di materi.
+
+  ```python
+  gaji = [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
+  lama_kerja = [1, 6, 2, 1, 8, 1, 3, 2, 5, 4]
+  status = ["macet", "lancar", "macet", "macet", "lancar",
+            "macet", "lancar", "lancar", "lancar", "lancar"]
+  ```
+
+  ```txt title="Output"
+  gaji: (6.5, 0.267)
+  lama_kerja: (2.5, 0.16)
+  ```
+
+  <Pembahasan>
+    Ubah semuanya menjadi array NumPy agar bisa memakai boolean mask. `np.unique` sekaligus mengurutkan dan membuang nilai kembar, sehingga titik tengahnya selalu berada di antara dua nilai yang berbeda. Perbandingan `<` (bukan `<=`) membuat ambang pertama yang ditemukan tetap dipakai saat seri.
+
+    ```python run="python"
+    import numpy as np
+
+
+    def gini(label):
+        _, jumlah = np.unique(label, return_counts=True)
+        p = jumlah / len(label)
+        return 1 - np.sum(p ** 2)
+
+
+    def ambang_terbaik(nilai, label):
+        nilai = np.array(nilai)
+        label = np.array(label)
+        n = len(label)
+        terbaik = None
+        unik = np.unique(nilai)
+        for a, b in zip(unik[:-1], unik[1:]):
+            ambang = (a + b) / 2
+            ya = nilai <= ambang
+            g = ya.sum() / n * gini(label[ya]) + (~ya).sum() / n * gini(label[~ya])
+            if terbaik is None or g < terbaik[1]:
+                terbaik = (float(ambang), float(g))
+        return terbaik[0], round(terbaik[1], 3)
+
+
+    gaji = [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
+    lama_kerja = [1, 6, 2, 1, 8, 1, 3, 2, 5, 4]
+    status = ["macet", "lancar", "macet", "macet", "lancar",
+              "macet", "lancar", "lancar", "lancar", "lancar"]
+
+    print("gaji:", ambang_terbaik(gaji, status))
+    print("lama_kerja:", ambang_terbaik(lama_kerja, status))
+    ```
+
+    ```txt title="Output"
+    gaji: (6.5, 0.267)
+    lama_kerja: (2.5, 0.16)
+    ```
+
+    Menjalankan fungsi ini untuk setiap fitur, lalu memilih yang terkecil, adalah cara decision tree memilih root.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Diagnosis pohon anggur">
+  Dengan dataset `load_wine` (`test_size=0.25`, `stratify=y`, `random_state=42`), latih `DecisionTreeClassifier(random_state=42)` dengan `max_depth` 1, 2, 3, 4, dan `None`. Tampilkan akurasi latih, akurasi uji (3 angka di belakang koma), dan banyaknya daun. Lalu jawab: pohon mana yang underfitting, mana yang menghafal, dan mengapa `max_depth=4` dan `None` menghasilkan pohon yang sama?
+
+  ```txt title="Output"
+  max_depth=1: latih 0.662, uji 0.600, daun 2
+  max_depth=2: latih 0.940, uji 0.867, daun 4
+  max_depth=3: latih 0.992, uji 0.956, daun 7
+  max_depth=4: latih 1.000, uji 0.956, daun 8
+  max_depth=None: latih 1.000, uji 0.956, daun 8
+  ```
+
+  <Pembahasan>
+    Dataset anggur punya **tiga** kelas, sehingga pohon `max_depth=1` dengan dua daun mustahil menebak ketiganya; akurasi latih dan ujinya sama-sama rendah, tanda underfitting. Pohon `max_depth=4` dan `None` mencapai akurasi latih 1.000: daun ke-8 dibuat hanya untuk menebak benar satu anggur latih terakhir, tanpa menaikkan akurasi uji. Pohon tanpa batas berhenti di kedalaman 4 karena semua daunnya sudah murni, jadi batas `max_depth=4` tidak pernah tersentuh dan kedua pohon identik. Pohon `max_depth=3` memberi akurasi uji yang sama dengan daun lebih sedikit, jadi ia pilihan yang lebih sederhana.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    for kedalaman in [1, 2, 3, 4, None]:
+        model = DecisionTreeClassifier(max_depth=kedalaman, random_state=42).fit(X_latih, y_latih)
+        print(f"max_depth={kedalaman}: latih {model.score(X_latih, y_latih):.3f}, "
+              f"uji {model.score(X_uji, y_uji):.3f}, daun {model.get_n_leaves()}")
+    ```
+
+    ```txt title="Output"
+    max_depth=1: latih 0.662, uji 0.600, daun 2
+    max_depth=2: latih 0.940, uji 0.867, daun 4
+    max_depth=3: latih 0.992, uji 0.956, daun 7
+    max_depth=4: latih 1.000, uji 0.956, daun 8
+    max_depth=None: latih 1.000, uji 0.956, daun 8
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Tebakan pohon regresi">
+  Enam mahasiswa punya data jam belajar per minggu dan nilai ujian. Pohon regresi `max_depth=1` memilih ambang `jam <= 3.5`. Tanpa menjalankan kode dulu, tentukan nilai di setiap daun dan tebakan untuk jam belajar 2, 3,5, 4, dan 20. Lalu periksa dengan `DecisionTreeRegressor(max_depth=1, random_state=42)`.
+
+  ```python
+  jam = [1, 2, 3, 4, 5, 6]
+  nilai = [50, 55, 60, 80, 85, 90]
+  ```
+
+  ```txt title="Output"
+  |--- jam <= 3.50
+  |   |--- value: [55.00]
+  |--- jam >  3.50
+  |   |--- value: [85.00]
+
+  [55.0, 55.0, 85.0, 85.0]
+  ```
+
+  <Pembahasan>
+    Daun kiri berisi jam 1, 2, 3 dengan rata-rata nilai `(50 + 55 + 60) / 3 = 55`. Daun kanan berisi jam 4, 5, 6 dengan rata-rata `(80 + 85 + 90) / 3 = 85`. Jam 2 dan 3,5 (sama dengan ambang, jadi masuk kiri) ditebak 55; jam 4 dan 20 ditebak 85. Mahasiswa yang belajar 20 jam tidak ditebak lebih tinggi dari 85, karena pohon regresi tidak pernah keluar dari rata-rata daunnya.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.tree import DecisionTreeRegressor, export_text
+
+    df = pd.DataFrame({
+        "jam": [1, 2, 3, 4, 5, 6],
+        "nilai": [50, 55, 60, 80, 85, 90],
+    })
+    model = DecisionTreeRegressor(max_depth=1, random_state=42).fit(df[["jam"]], df["nilai"])
+    print(export_text(model, feature_names=["jam"]))
+
+    baru = pd.DataFrame({"jam": [2, 3.5, 4, 20]})
+    print([float(t) for t in model.predict(baru)])
+    ```
+
+    ```txt title="Output"
+    |--- jam <= 3.50
+    |   |--- value: [55.00]
+    |--- jam >  3.50
+    |   |--- value: [85.00]
+
+    [55.0, 55.0, 85.0, 85.0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Perbaiki pemilih pemisahan">
+  Program berikut seharusnya mencari pemisahan terbaik untuk root data pinjaman, tetapi hasilnya tidak sama dengan scikit-learn (`lama_kerja <= 2.5`). Temukan kesalahannya dan perbaiki.
+
+  ```python run="python"
+  import numpy as np
+  import pandas as pd
+
+
+  def gini(label):
+      _, jumlah = np.unique(label, return_counts=True)
+      p = jumlah / len(label)
+      return 1 - np.sum(p ** 2)
+
+
+  df = pd.DataFrame({
+      "gaji": [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+      "lama_kerja": [1, 6, 2, 1, 8, 1, 3, 2, 5, 4],
+      "status": ["macet", "lancar", "macet", "macet", "lancar",
+                 "macet", "lancar", "lancar", "lancar", "lancar"],
+  })
+
+  terbaik = None
+  for fitur in ["gaji", "lama_kerja"]:
+      nilai = np.sort(df[fitur].unique())
+      for a, b in zip(nilai[:-1], nilai[1:]):
+          ambang = (a + b) / 2
+          ya = df[df[fitur] <= ambang]["status"]
+          tidak = df[df[fitur] > ambang]["status"]
+          g = (gini(ya) + gini(tidak)) / 2
+          if terbaik is None or g < terbaik[0]:
+              terbaik = (g, fitur, float(ambang))
+
+  print(terbaik[1], terbaik[2], round(float(terbaik[0]), 3))
+  ```
+
+  ```txt title="Output"
+  lama_kerja 1.5 0.122
+  ```
+
+  ```txt title="Output yang diharapkan"
+  lama_kerja 2.5 0.16
+  ```
+
+  <Petunjuk>
+    Bandingkan baris `g = ...` dengan cara menghitung Gini setelah dipisah di materi. Berapa banyak data di setiap kelompok untuk `lama_kerja <= 1.5`?
+  </Petunjuk>
+
+  <Pembahasan>
+    Program merata-ratakan Gini kedua kelompok **tanpa bobot**. Pemisahan `lama_kerja <= 1.5` menghasilkan kelompok "ya" berisi 3 orang (budi, fajar, hana, semuanya macet, Gini 0) dan kelompok "tidak" berisi 7 orang (6 lancar, 1 macet, Gini ≈ 0,245). Rata-rata biasa `(0 + 0,245) / 2 ≈ 0,122` memperlakukan kelompok 3 orang sama pentingnya dengan kelompok 7 orang, sehingga pemisahan yang memotong kelompok kecil yang murni terlihat terlalu bagus. Dengan bobot, nilainya `3/10 × 0 + 7/10 × 0,245 ≈ 0,171`, kalah dari `lama_kerja <= 2.5` (0,16).
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+
+    def gini(label):
+        _, jumlah = np.unique(label, return_counts=True)
+        p = jumlah / len(label)
+        return 1 - np.sum(p ** 2)
+
+
+    df = pd.DataFrame({
+        "gaji": [3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+        "lama_kerja": [1, 6, 2, 1, 8, 1, 3, 2, 5, 4],
+        "status": ["macet", "lancar", "macet", "macet", "lancar",
+                   "macet", "lancar", "lancar", "lancar", "lancar"],
+    })
+
+    n = len(df)
+    terbaik = None
+    for fitur in ["gaji", "lama_kerja"]:
+        nilai = np.sort(df[fitur].unique())
+        for a, b in zip(nilai[:-1], nilai[1:]):
+            ambang = (a + b) / 2
+            ya = df[df[fitur] <= ambang]["status"]
+            tidak = df[df[fitur] > ambang]["status"]
+            g = len(ya) / n * gini(ya) + len(tidak) / n * gini(tidak)  # dibobot ukuran kelompok
+            if terbaik is None or g < terbaik[0]:
+                terbaik = (g, fitur, float(ambang))
+
+    print(terbaik[1], terbaik[2], round(float(terbaik[0]), 3))
+    ```
+
+    ```txt title="Output"
+    lama_kerja 2.5 0.16
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Root buatan sendiri untuk data kanker">
+  Bagi `load_breast_cancer` (`test_size=0.25`, `stratify=y`, `random_state=42`). Dengan data latih saja, cari pemisahan root terbaik di antara **10 fitur `worst`** (kolom 20 sampai 29) dengan mencoba semua titik tengah. Tampilkan 3 pemisahan terbaik (Gini 4 angka di belakang koma, ambang 2 angka), lalu bandingkan dengan root pohon `DecisionTreeClassifier(max_depth=1, random_state=42)` lewat `tree_.feature[0]` dan `tree_.threshold[0]`. Apa yang kamu perhatikan?
+
+  ```txt title="Output"
+  0.1425 worst radius 16.8
+  0.1425 worst perimeter 112.8
+  0.1457 worst area 884.75
+  sklearn: worst radius 16.8
+  ```
+
+  <Petunjuk>
+    Pakai fungsi `gini` dari materi dengan boolean mask NumPy. Kumpulkan semua calon sebagai tuple `(gini, nomor_fitur, ambang)`, lalu urutkan berdasarkan Gini.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dua pemisahan terbaik **seri**: `worst radius <= 16.8` dan `worst perimeter <= 112.8` membagi pasien latih menjadi dua kelompok yang persis sama, karena jari-jari dan keliling sel hampir selalu naik bersama. scikit-learn memilih salah satunya secara acak menurut `random_state`, dan dengan `random_state=42` yang terpilih `worst radius`. Itulah sebabnya `worst perimeter` mendapat kepentingan 0 di bagian Kepentingan fitur, dan root-nya bisa berganti saat `random_state` diganti. Pencarian kita memakai urutan kolom, jadi pada yang seri, `sort` yang stabil menaruh `worst radius` (kolom 20) lebih dulu.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+
+    def gini(label):
+        _, jumlah = np.unique(label, return_counts=True)
+        p = jumlah / len(label)
+        return 1 - np.sum(p ** 2)
+
+
+    data = load_breast_cancer()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+    )
+
+    n = len(y_latih)
+    calon = []
+    for j in range(20, 30):  # 10 fitur "worst"
+        unik = np.unique(X_latih[:, j])
+        for a, b in zip(unik[:-1], unik[1:]):
+            ambang = (a + b) / 2
+            ya = X_latih[:, j] <= ambang
+            g = ya.sum() / n * gini(y_latih[ya]) + (~ya).sum() / n * gini(y_latih[~ya])
+            calon.append((round(float(g), 4), j, round(float(ambang), 2)))
+
+    calon.sort(key=lambda c: c[0])
+    for g, j, ambang in calon[:3]:
+        print(g, data.feature_names[j], ambang)
+
+    model = DecisionTreeClassifier(max_depth=1, random_state=42).fit(X_latih, y_latih)
+    root = model.tree_.feature[0]
+    print("sklearn:", data.feature_names[root], round(float(model.tree_.threshold[0]), 2))
+    ```
+
+    ```txt title="Output"
+    0.1425 worst radius 16.8
+    0.1425 worst perimeter 112.8
+    0.1457 worst area 884.75
+    sklearn: worst radius 16.8
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Memilih min_samples_leaf dengan data validasi">
+  Bagi `load_breast_cancer` menjadi data latih dan uji (`test_size=0.25`, `stratify=y`, `random_state=42`). Lalu bagi lagi data latih menjadi data latih kecil dan **data validasi** (`test_size=0.25`, `stratify`, `random_state=42`). Untuk `min_samples_leaf` 1, 5, 10, 20, dan 40, latih pohon (`random_state=42`) di data latih kecil dan ukur akurasi validasinya. Pilih nilai dengan akurasi validasi tertinggi; jika seri, pilih `min_samples_leaf` yang **lebih besar** (pohon lebih sederhana). Terakhir, latih ulang dengan nilai itu di seluruh data latih dan laporkan akurasi uji.
+
+  ```txt title="Output"
+  min_samples_leaf=1: validasi 0.907
+  min_samples_leaf=5: validasi 0.935
+  min_samples_leaf=10: validasi 0.935
+  min_samples_leaf=20: validasi 0.916
+  min_samples_leaf=40: validasi 0.869
+  terpilih: 10
+  akurasi uji: 0.951
+  ```
+
+  <Petunjuk>
+    Simpan pasangan `(akurasi, min_samples_leaf)` dalam list. `max` pada tuple membandingkan elemen pertama dulu, lalu elemen kedua jika elemen pertama sama.
+  </Petunjuk>
+
+  <Pembahasan>
+    Data uji tidak disentuh sama sekali selama memilih, sehingga akurasi uji 0,951 di akhir adalah perkiraan yang jujur untuk data baru. `min_samples_leaf=5` dan `10` seri di validasi; aturan seri memilih 10, karena daun yang lebih besar berarti pohon lebih sederhana dan lebih kecil kemungkinannya menghafal. Membagi data seperti ini menyisakan data latih yang lebih sedikit; [validasi silang](/docs/machine-learning/validasi-silang) mengatasinya dengan memakai setiap bagian data bergantian sebagai validasi.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_breast_cancer(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    X_kecil, X_val, y_kecil, y_val = train_test_split(
+        X_latih, y_latih, test_size=0.25, stratify=y_latih, random_state=42
+    )
+
+    hasil = []
+    for minimum in [1, 5, 10, 20, 40]:
+        model = DecisionTreeClassifier(min_samples_leaf=minimum, random_state=42).fit(X_kecil, y_kecil)
+        akurasi = round(model.score(X_val, y_val), 3)
+        hasil.append((akurasi, minimum))
+        print(f"min_samples_leaf={minimum}: validasi {akurasi:.3f}")
+
+    _, terpilih = max(hasil)  # akurasi tertinggi; jika seri, minimum terbesar
+    print("terpilih:", terpilih)
+
+    model = DecisionTreeClassifier(min_samples_leaf=terpilih, random_state=42).fit(X_latih, y_latih)
+    print("akurasi uji:", round(model.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    min_samples_leaf=1: validasi 0.907
+    min_samples_leaf=5: validasi 0.935
+    min_samples_leaf=10: validasi 0.935
+    min_samples_leaf=20: validasi 0.916
+    min_samples_leaf=40: validasi 0.869
+    terpilih: 10
+    akurasi uji: 0.951
+    ```
+  </Pembahasan>
+</Soal>

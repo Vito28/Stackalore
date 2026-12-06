@@ -1,0 +1,1587 @@
+---
+title: Seleksi Fitur
+description: Memilih sebagian kolom asli yang benar-benar berguna dengan metode filter, wrapper, dan embedded, lalu memeriksa kepentingan fitur dengan kepentingan permutasi.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.13 Feature selection"
+    url: https://scikit-learn.org/stable/modules/feature_selection.html
+  - ref: sklearn-docs
+    judul: "5.2 Permutation feature importance"
+    url: https://scikit-learn.org/stable/modules/permutation_importance.html
+  - ref: islp
+    judul: "Chapter 6.1, Subset Selection"
+    url: https://www.statlearning.com/
+  - ref: molnar-iml
+    judul: "Chapter 23, Permutation Feature Importance"
+    url: https://christophm.github.io/interpretable-ml-book/feature-importance.html
+---
+
+## Lebih banyak fitur, belum tentu lebih baik
+
+Sejauh ini kita hampir selalu memberi model **semua** kolom yang ada. Beberapa materi sudah memberi tanda bahwa itu tidak selalu bijak. Di [k-Nearest Neighbors](/docs/machine-learning/knn#fitur-yang-tidak-relevan-ikut-dihitung), kolom acak menurunkan akurasi kNN. Di [Decision Tree](/docs/machine-learning/decision-tree#kepentingan-fitur), jari-jari dan keliling sel ternyata membawa informasi yang hampir sama. Di [PCA](/docs/machine-learning/pca), kita meringkas kolom-kolom yang saling mengulang menjadi kolom baru.
+
+Mari kita ukur masalahnya dengan validasi silang. Data kanker payudara punya 30 fitur yang memang diukur dokter. Kita tambahkan 20 dan 50 kolom angka acak, yang sama sekali tidak berhubungan dengan diagnosis.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+rng = np.random.default_rng(42)
+acak = rng.normal(size=(len(X), 50))  # 50 kolom tanpa arti
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+print("fitur  kNN    regresi logistik")
+for tambahan in [0, 20, 50]:
+    X_baru = np.hstack([X, acak[:, :tambahan]])
+    knn = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+    logreg = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression(max_iter=1000))])
+    s1 = cross_val_score(knn, X_baru, y, cv=cv).mean()
+    s2 = cross_val_score(logreg, X_baru, y, cv=cv).mean()
+    print(f"{X_baru.shape[1]:5}  {s1:.3f}  {s2:.3f}")
+```
+
+```txt title="Output"
+fitur  kNN    regresi logistik
+   30  0.963  0.974
+   50  0.951  0.953
+   80  0.926  0.953
+```
+
+Kedua model memburuk walaupun informasi yang berguna tidak berkurang sedikit pun. kNN turun dari 0,963 ke 0,926 karena jaraknya dipenuhi selisih acak. Regresi logistik turun dari 0,974 ke 0,953 karena dengan lebih banyak bobot, ia lebih mudah mempelajari kecocokan kebetulan di data latih.
+
+Kolom acak hanyalah satu masalah. Secara umum, fitur yang terlalu banyak membawa beberapa kerugian:
+
+- **Kebisingan.** Fitur yang tidak berhubungan dengan target memberi model kesempatan untuk menghafal kebetulan, yaitu overfitting.
+- **Fitur kembar.** Fitur yang hampir sama (jari-jari, keliling, luas) tidak menambah informasi, tetapi membuat koefisien dan kepentingan fitur sulit dibaca.
+- **Kutukan dimensi.** Seperti di [kNN](/docs/machine-learning/knn#kutukan-dimensi), makin banyak dimensi, makin "jarang" data di dalamnya, dan makin banyak data yang dibutuhkan.
+- **Lambat dan mahal.** Setiap kolom harus dikumpulkan, disimpan, dibersihkan, dan dihitung, untuk setiap data baru.
+- **Sulit dijelaskan.** Model dengan 8 fitur bermakna jauh lebih mudah diterangkan ke dokter atau dosen daripada model dengan 200 fitur.
+
+**Seleksi fitur** (_feature selection_) adalah memilih sebagian fitur asli yang benar-benar berguna dan membuang sisanya. Materi ini membahas tiga keluarga caranya, lalu satu cara memeriksa seberapa penting sebuah fitur bagi model yang sudah jadi.
+
+## Seleksi fitur atau reduksi dimensi?
+
+PCA juga mengurangi banyaknya kolom, tetapi dengan cara yang berbeda. PCA **membuat kolom baru**, masing-masing campuran semua fitur. Seleksi fitur **memilih kolom lama** apa adanya.
+
+| | Seleksi fitur | Reduksi dimensi (PCA) |
+| --- | --- | --- |
+| Hasilnya | Sebagian kolom asli, misalnya `worst area` dan `worst texture` | Kolom baru, misalnya PC1 = campuran 30 fitur |
+| Bisa dijelaskan? | Ya, namanya tetap | Sulit, setiap komponen campuran |
+| Memakai label? | Biasanya ya | Tidak |
+| Data baru tetap perlu semua kolom? | Tidak, cukup kolom terpilih | Ya, semua kolom diperlukan untuk menghitung komponen |
+| Cocok saat | Banyak fitur tidak berguna, atau model harus bisa dijelaskan | Banyak fitur berguna tetapi saling berkorelasi |
+
+Baris keempat sering terlupakan. Jika rumah sakit hanya perlu mengukur 8 hal dari setiap pasien, biaya pemeriksaan ikut turun. Dengan PCA, ke-30 hal itu tetap harus diukur.
+
+## Tiga keluarga metode
+
+Ada banyak cara memilih fitur, tetapi semuanya masuk ke salah satu dari tiga keluarga.
+
+| Keluarga | Cara kerja | Melihat model? | Biaya | Contoh di scikit-learn |
+| --- | --- | --- | --- | --- |
+| **Metode filter** (_filter method_) | Menilai setiap fitur dengan ukuran statistik, tanpa melatih model | Tidak | Sangat murah | `VarianceThreshold`, `SelectKBest` dengan `f_classif` atau `mutual_info_classif` |
+| **Metode wrapper** (_wrapper method_) | Mencoba banyak himpunan fitur, melatih model untuk setiap himpunan, memilih yang skornya terbaik | Ya | Mahal | `RFE`, `RFECV`, `SequentialFeatureSelector` |
+| **Metode embedded** (_embedded method_) | Seleksi terjadi sebagai bagian dari pelatihan model | Ya | Sedang | L1 (Lasso), `SelectFromModel` dengan random forest |
+
+Nama "wrapper" berasal dari cara kerjanya: model dibungkus di dalam proses pencarian, dan dipanggil berulang-ulang. "Embedded" berarti tertanam: pemilihannya sudah terjadi di dalam model itu sendiri.
+
+## Metode filter
+
+Metode filter melihat data saja. Ia memberi setiap fitur sebuah skor, lalu menyimpan yang skornya bagus.
+
+### Kolom yang hampir tidak berubah: `VarianceThreshold`
+
+Filter paling sederhana bahkan tidak melihat label. Kolom yang isinya sama untuk semua baris tidak bisa membedakan apa pun. Kita buat data 40 mahasiswa yang semuanya semester 3, dan 38 di antaranya punya laptop.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.feature_selection import VarianceThreshold
+
+rng = np.random.default_rng(42)
+n = 40
+mahasiswa = pd.DataFrame({
+    "nilai_uts": rng.integers(50, 100, n),
+    "jam_belajar": rng.integers(0, 15, n),
+    "semester": np.full(n, 3),                       # semua mahasiswa semester 3
+    "punya_laptop": np.where(np.arange(n) < 38, 1, 0),  # 38 dari 40 punya laptop
+    "asal_medan": rng.integers(0, 2, n),
+})
+print(mahasiswa.var(ddof=0).round(4))  # varians populasi, seperti VarianceThreshold
+
+pilih = VarianceThreshold()          # bawaan: buang kolom yang variansnya 0
+pilih.fit(mahasiswa)
+print(pilih.get_feature_names_out().tolist())
+
+pilih = VarianceThreshold(threshold=0.05)
+pilih.fit(mahasiswa)
+print(pilih.get_feature_names_out().tolist())
+```
+
+```txt title="Output"
+nilai_uts       184.2194
+jam_belajar      16.4444
+semester          0.0000
+punya_laptop      0.0475
+asal_medan        0.2475
+dtype: float64
+['nilai_uts', 'jam_belajar', 'punya_laptop', 'asal_medan']
+['nilai_uts', 'jam_belajar', 'asal_medan']
+```
+
+`VarianceThreshold` menghitung varians setiap kolom dan membuang kolom yang variansnya tidak lebih dari `threshold`. Bawaannya 0, sehingga hanya kolom yang benar-benar konstan (`semester`) yang dibuang. Dengan `threshold=0.05`, `punya_laptop` ikut dibuang. Untuk kolom 0/1, varians sama dengan `p × (1 − p)`, dengan `p` bagian yang bernilai 1: `0.95 × 0.05 = 0.0475`.
+
+<Callout type="warning" title="Ambang varians bergantung pada satuan">
+  Varians `nilai_uts` (184) jauh lebih besar dari `jam_belajar` (16) hanya karena rentang angkanya lebih lebar, bukan karena lebih berguna. Ambang selain 0 masuk akal untuk kolom 0/1 atau kolom yang satuannya sama; untuk kolom lain, pakai ambang 0 saja.
+</Callout>
+
+### Fitur kembar: matriks korelasi
+
+Di [Memahami Data](/docs/machine-learning/memahami-data#numerik-dan-numerik-korelasi), kamu membaca matriks korelasi untuk melihat kolom mana yang bergerak bersama. Kita bisa memakainya untuk menyaring: jika dua fitur berkorelasi lebih dari 0,95, buang salah satunya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+
+data = load_breast_cancer()
+df = pd.DataFrame(data.data, columns=data.feature_names)
+
+korelasi = df.corr().abs()
+# ambil segitiga atas saja agar setiap pasangan dihitung sekali
+atas = korelasi.where(np.triu(np.ones(korelasi.shape, dtype=bool), k=1))
+buang = [kolom for kolom in atas.columns if (atas[kolom] > 0.95).any()]
+
+print(len(buang), "kolom dibuang:")
+for kolom in buang:
+    kembaran = atas[kolom].idxmax()
+    print(f"  {kolom:22} kembar dengan {kembaran:22} ({atas[kolom].max():.3f})")
+print("tersisa", df.shape[1] - len(buang), "kolom")
+```
+
+```txt title="Output"
+7 kolom dibuang:
+  mean perimeter         kembar dengan mean radius            (0.998)
+  mean area              kembar dengan mean radius            (0.987)
+  perimeter error        kembar dengan radius error           (0.973)
+  area error             kembar dengan radius error           (0.952)
+  worst radius           kembar dengan mean radius            (0.970)
+  worst perimeter        kembar dengan worst radius           (0.994)
+  worst area             kembar dengan worst radius           (0.984)
+tersisa 23 kolom
+```
+
+Langkahnya:
+
+1. `df.corr().abs()` memberi korelasi setiap pasangan kolom. Tanda tidak penting: korelasi −0,97 juga berarti kembar.
+2. `np.triu(..., k=1)` adalah segitiga atas matriks, tanpa diagonal. Pasangan (A, B) dan (B, A) bernilai sama, jadi kita cukup melihat salah satunya. Diagonal selalu 1 (korelasi kolom dengan dirinya sendiri).
+3. Untuk setiap kolom, jika ada kolom **di sebelah kirinya** yang korelasinya di atas 0,95, kolom ini dibuang. Kolom yang lebih dulu muncul yang disimpan.
+
+Tujuh kolom ukuran (keliling, luas, dan versi `worst`-nya) dibuang, dan `mean radius` serta `radius error` mewakili mereka. Perhatikan bahwa cara ini **tidak melihat label** sama sekali. Ia hanya membuang pengulangan, bukan memilih fitur yang berguna untuk menebak.
+
+### Seberapa berbeda antarkelas: skor F
+
+Sekarang kita memakai label. Bayangkan 10 mahasiswa: 5 tidak lulus, 5 lulus. Fitur yang berguna untuk menebak kelulusan adalah fitur yang nilainya **jelas berbeda** antara dua kelompok itu.
+
+| | Jam belajar | Umur |
+| --- | --- | --- |
+| Tidak lulus | 2, 3, 4, 3, 5 (rata-rata 3,4) | 19, 21, 20, 22, 19 (rata-rata 20,2) |
+| Lulus | 8, 9, 7, 10, 8 (rata-rata 8,4) | 20, 22, 19, 21, 20 (rata-rata 20,4) |
+
+Rata-rata jam belajar kedua kelompok berselisih jauh (3,4 dan 8,4), sementara di dalam setiap kelompok angkanya cukup rapat. Rata-rata umur hampir sama. Ukuran yang menangkap gagasan ini disebut **skor F** dari uji ANOVA (_ANOVA F-test_):
+
+```txt
+antar = Σ (banyak data kelas) × (rata-rata kelas − rata-rata semua)²
+dalam = Σ Σ (nilai − rata-rata kelasnya)²
+
+F = (antar / (banyak kelas − 1)) / (dalam / (banyak data − banyak kelas))
+```
+
+`antar` mengukur seberapa jauh rata-rata setiap kelas dari rata-rata keseluruhan. `dalam` mengukur seberapa menyebar data di dalam kelasnya masing-masing. F besar berarti kelas-kelasnya terpisah jelas dibanding sebarannya sendiri.
+
+```python run="python"
+import numpy as np
+from sklearn.feature_selection import f_classif
+
+# 10 mahasiswa: jam belajar per minggu dan umur, label lulus (1) / tidak (0)
+jam_belajar = np.array([2, 3, 4, 3, 5, 8, 9, 7, 10, 8])
+umur = np.array([19, 21, 20, 22, 19, 20, 22, 19, 21, 20])
+lulus = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+
+def skor_f(x, y):
+    rata_semua = x.mean()
+    antar, dalam = 0.0, 0.0
+    for kelas in np.unique(y):
+        bagian = x[y == kelas]
+        antar += len(bagian) * (bagian.mean() - rata_semua) ** 2  # jarak rata-rata kelas ke rata-rata total
+        dalam += ((bagian - bagian.mean()) ** 2).sum()             # sebaran di dalam kelas
+    k, n = len(np.unique(y)), len(x)
+    return (antar / (k - 1)) / (dalam / (n - k))
+
+print("manual  jam_belajar:", round(skor_f(jam_belajar, lulus), 2), " umur:", round(skor_f(umur, lulus), 2))
+
+X = np.column_stack([jam_belajar, umur])
+f, p = f_classif(X, lulus)
+print("f_classif:", np.round(f, 2).tolist())
+```
+
+```txt title="Output"
+manual  jam_belajar: 48.08  umur: 0.07
+f_classif: [48.08, 0.07]
+```
+
+Untuk jam belajar: rata-rata semua 5,9, sehingga `antar = 5 × 2,5² + 5 × 2,5² = 62,5`. Setiap kelas punya jumlah kuadrat simpangan 5,2, sehingga `dalam = 10,4`. Jadi `F = (62,5 / 1) / (10,4 / 8) = 48,08`. `f_classif` menghitung hal yang sama untuk setiap kolom sekaligus. Ia juga mengembalikan angka kedua, _p-value_, yang tidak kita pakai di sini.
+
+### `SelectKBest`
+
+`SelectKBest` menghitung skor setiap fitur dengan fungsi yang kita berikan, lalu menyimpan `k` fitur dengan skor tertinggi. Ia belajar dari label, jadi `fit` hanya pada data latih.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+pilih = SelectKBest(score_func=f_classif, k=5)
+pilih.fit(X_latih, y_latih)                      # skor dihitung dari data latih saja
+
+skor = pilih.scores_
+for i in np.argsort(skor)[::-1][:8]:
+    tanda = "dipilih" if pilih.get_support()[i] else ""
+    print(f"{data.feature_names[i]:22} {skor[i]:7.1f}  {tanda}")
+print("terendah:", data.feature_names[np.argmin(skor)], round(float(skor.min()), 2))
+
+X_latih_5 = pilih.transform(X_latih)
+print(X_latih.shape, "->", X_latih_5.shape)
+```
+
+```txt title="Output"
+worst concave points     736.8  dipilih
+mean concave points      675.7  dipilih
+worst perimeter          661.4  dipilih
+worst radius             634.1  dipilih
+mean perimeter           530.7  dipilih
+worst area               499.1
+mean radius              491.4
+mean area                441.4
+terendah: symmetry error 0.01
+(426, 30) -> (426, 5)
+```
+
+| Atribut / metode | Isinya |
+| --- | --- |
+| `scores_` | Skor setiap fitur, urut sesuai kolom |
+| `get_support()` | Array `True`/`False`: fitur mana yang dipilih |
+| `transform(X)` | `X` yang hanya berisi kolom terpilih |
+
+Lihat lima fitur terpilih: `worst perimeter`, `worst radius`, dan `mean perimeter` adalah ukuran sel yang hampir kembar. Metode filter menilai setiap fitur **sendiri-sendiri**, sehingga tiga fitur yang membawa informasi sama mendapat skor tinggi bersama-sama dan menghabiskan tiga dari lima tempat. Ini kelemahan utama metode filter.
+
+### Hubungan yang tidak lurus: informasi bersama
+
+Skor F hanya membandingkan **rata-rata**. Bagaimana jika fiturnya berguna, tetapi rata-ratanya sama? Bayangkan server kampus yang bermasalah jika ruangannya terlalu dingin (berembun) **atau** terlalu panas.
+
+```python run="python"
+import numpy as np
+from sklearn.feature_selection import f_classif, mutual_info_classif
+
+rng = np.random.default_rng(42)
+n = 300
+suhu = rng.uniform(15, 45, n)              # suhu ruang server (°C)
+kipas = rng.uniform(0, 100, n)             # kolom acak, tidak berhubungan
+# server bermasalah jika terlalu dingin (embun) ATAU terlalu panas
+bermasalah = ((suhu < 20) | (suhu > 38)).astype(int)
+
+X = np.column_stack([suhu, kipas])
+f, _ = f_classif(X, bermasalah)
+mi = mutual_info_classif(X, bermasalah, random_state=42)
+print("rata-rata suhu: normal", round(float(suhu[bermasalah == 0].mean()), 1),
+      "| bermasalah", round(float(suhu[bermasalah == 1].mean()), 1))
+print("skor F :", np.round(f, 2).tolist())
+print("skor MI:", np.round(mi, 3).tolist())
+```
+
+```txt title="Output"
+rata-rata suhu: normal 29.0 | bermasalah 30.3
+skor F : [1.59, 2.94]
+skor MI: [0.673, 0.048]
+```
+
+Suhu menentukan label **sepenuhnya**, tetapi rata-rata suhu server normal (29,0) dan bermasalah (30,3) hampir sama, karena kelompok bermasalah berisi suhu rendah dan suhu tinggi sekaligus. Skor F suhu malah lebih kecil dari kolom acak `kipas`.
+
+**Informasi bersama** (_mutual information_, MI) mengukur hal yang lebih umum: seberapa banyak ketidakpastian tentang label berkurang setelah kita tahu nilai fitur. Gagasannya sama dengan [perolehan informasi](/docs/machine-learning/decision-tree#entropi-ukuran-lain-untuk-campur) di decision tree. MI bernilai 0 jika fitur dan label tidak berhubungan sama sekali, dan makin besar makin informatif, apa pun bentuk hubungannya. Suhu mendapat 0,673, kipas hanya 0,048.
+
+<Callout type="info" title="Kenapa MI butuh random_state?">
+  Untuk fitur kontinu, scikit-learn memperkirakan MI dari tetangga terdekat setiap titik, dan menambahkan sedikit gangguan acak agar nilai yang kembar tidak membingungkan perhitungannya. Karena itu hasilnya sedikit berubah setiap kali dijalankan, kecuali `random_state` diisi. Kolom acak pun jarang mendapat tepat 0.
+</Callout>
+
+Pada data kanker payudara, kedua skor sebagian besar sepakat:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.feature_selection import f_classif, mutual_info_classif
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+f, _ = f_classif(X_latih, y_latih)
+mi = mutual_info_classif(X_latih, y_latih, random_state=42)
+skor = pd.DataFrame({"F": f, "MI": mi}, index=data.feature_names)
+skor["peringkat_F"] = skor["F"].rank(ascending=False).astype(int)
+skor["peringkat_MI"] = skor["MI"].rank(ascending=False).astype(int)
+print(skor.sort_values("MI", ascending=False).head(6).round(3))
+```
+
+```txt title="Output"
+                            F     MI  peringkat_F  peringkat_MI
+worst perimeter       661.445  0.474            3             1
+worst radius          634.139  0.462            4             2
+worst area            499.119  0.449            6             3
+mean concave points   675.650  0.444            2             4
+worst concave points  736.818  0.441            1             5
+mean perimeter        530.657  0.402            5             6
+```
+
+Enam fitur teratas menurut MI sama dengan enam teratas menurut F, hanya urutannya berbeda. Hubungan ukuran sel dengan diagnosis memang hampir lurus: sel ganas lebih besar. Pada data seperti ini, F yang jauh lebih cepat sudah cukup. MI berguna saat kamu curiga ada hubungan yang berbentuk U atau berkelok.
+
+| Fungsi skor | Fitur | Target | Menangkap |
+| --- | --- | --- | --- |
+| `f_classif` | Numerik | Kategori (klasifikasi) | Beda rata-rata antarkelas |
+| `f_regression` | Numerik | Angka (regresi) | Hubungan lurus (dari korelasi) |
+| `mutual_info_classif` | Numerik atau diskrit | Kategori | Hubungan apa pun |
+| `mutual_info_regression` | Numerik atau diskrit | Angka | Hubungan apa pun |
+| `chi2` | Tidak negatif (frekuensi, 0/1) | Kategori | Ketergantungan antara frekuensi dan kelas |
+
+Pasangkan fungsi `_classif` dengan klasifikasi dan `_regression` dengan regresi. `SelectKBest(f_regression)` pada label kelas tetap berjalan tanpa error, tetapi skornya tidak bermakna.
+
+## Metode wrapper
+
+Metode filter cepat, tetapi menilai setiap fitur sendirian dan tidak tahu model apa yang akan memakainya. Metode wrapper mengambil jalan sebaliknya: ia bertanya langsung ke model.
+
+### Eliminasi fitur rekursif (RFE)
+
+**Eliminasi fitur rekursif** (_recursive feature elimination_, RFE) bekerja seperti ini:
+
+1. Latih model dengan semua fitur.
+2. Lihat bobot setiap fitur (`coef_`) atau kepentingannya (`feature_importances_`). Buang fitur yang paling lemah.
+3. Latih ulang dengan fitur yang tersisa, buang yang terlemah lagi.
+4. Ulangi sampai tersisa `n_features_to_select` fitur.
+
+Kenapa tidak langsung membuang 25 fitur terlemah sekaligus dari model pertama? Karena bobot berubah setelah sebuah fitur dibuang. Jika `worst radius` dan `worst perimeter` kembar, model pertama bisa membagi bobot di antara keduanya sehingga keduanya tampak lemah. Begitu salah satunya dibuang, bobot kembarannya naik.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.feature_selection import RFE
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+skala = StandardScaler().fit(X_latih)  # koefisien hanya bisa dibandingkan jika skalanya sama
+X_latih_s = skala.transform(X_latih)
+
+rfe = RFE(LogisticRegression(max_iter=1000), n_features_to_select=5, step=1)
+rfe.fit(X_latih_s, y_latih)
+
+print("dipilih:", data.feature_names[rfe.support_].tolist())
+urut = np.argsort(rfe.ranking_, kind="stable")
+for i in urut[:9]:
+    print(f"{data.feature_names[i]:22} peringkat {rfe.ranking_[i]}")
+print("dibuang pertama:", data.feature_names[np.argmax(rfe.ranking_)])
+```
+
+```txt title="Output"
+dipilih: ['radius error', 'worst radius', 'worst texture', 'worst area', 'worst concave points']
+radius error           peringkat 1
+worst radius           peringkat 1
+worst texture          peringkat 1
+worst area             peringkat 1
+worst concave points   peringkat 1
+worst perimeter        peringkat 2
+area error             peringkat 3
+worst smoothness       peringkat 4
+mean area              peringkat 5
+dibuang pertama: worst compactness
+```
+
+- `step=1` membuang satu fitur setiap putaran. Dari 30 menjadi 5, berarti 25 kali latih ulang.
+- `support_` menandai fitur yang tersisa, dan `ranking_` memberi peringkat: 1 untuk semua fitur terpilih, 2 untuk fitur yang dibuang paling akhir, dan seterusnya. Fitur yang dibuang pertama mendapat peringkat terbesar (26).
+- Fitur harus distandardisasi dulu. RFE dengan regresi logistik membandingkan besar bobot, dan seperti di [Regresi Linear](/docs/machine-learning/regresi-linear#satuan-menentukan-besar-koefisien), besar bobot bergantung pada satuan.
+
+Bandingkan dengan `SelectKBest`: RFE memilih `worst texture` dan `radius error`, yang skor F-nya tidak termasuk lima besar. Kedua fitur itu membawa informasi yang **belum** dibawa fitur ukuran sel. Itulah keunggulan wrapper: ia menilai fitur **bersama-sama**, melalui model.
+
+### `RFECV`: berapa banyak fitur?
+
+RFE butuh angka `n_features_to_select` dari kita. `RFECV` memilih angka itu sendiri dengan [validasi silang](/docs/machine-learning/validasi-silang): untuk setiap banyak fitur, ia mencatat skor rata-rata lipatan, lalu memilih yang terbaik.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.feature_selection import RFECV
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+# scaler ikut di dalam: di-fit ulang setiap putaran dan setiap kali fitur dibuang
+pipa = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression(max_iter=1000))])
+rfecv = RFECV(pipa, step=1, cv=cv, importance_getter="named_steps.model.coef_")
+rfecv.fit(X_latih, y_latih)
+
+rata = rfecv.cv_results_["mean_test_score"]  # indeks 0 = 1 fitur, indeks 1 = 2 fitur, ...
+simpangan = rfecv.cv_results_["std_test_score"]
+for banyak in [1, 2, 3, 5, 8, 10, 15, 22, 30]:
+    print(f"{banyak:2} fitur: {rata[banyak - 1]:.3f} ± {simpangan[banyak - 1]:.3f}")
+print("terbaik:", rfecv.n_features_, "fitur")
+print("akurasi uji:", round(rfecv.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+ 1 fitur: 0.908 ± 0.014
+ 2 fitur: 0.946 ± 0.019
+ 3 fitur: 0.946 ± 0.012
+ 5 fitur: 0.969 ± 0.009
+ 8 fitur: 0.972 ± 0.009
+10 fitur: 0.974 ± 0.016
+15 fitur: 0.977 ± 0.013
+22 fitur: 0.981 ± 0.009
+30 fitur: 0.979 ± 0.009
+terbaik: 22 fitur
+akurasi uji: 0.979
+```
+
+Kali ini scaler kita masukkan ke Pipeline, supaya ia hanya belajar dari lipatan latih di setiap putaran. Pipeline sendiri tidak punya `coef_`, jadi kita beri tahu RFECV di mana bobotnya berada: `importance_getter="named_steps.model.coef_"`, yaitu `coef_` milik langkah bernama `"model"`.
+
+`cv_results_["mean_test_score"]` berisi skor untuk 1, 2, ..., 30 fitur. RFECV memilih 22 fitur (0,981), tetapi lihat tabelnya: 5 fitur sudah mendapat 0,969 ± 0,009, dan 8 fitur 0,972. Selisih 0,01 itu kira-kira sebesar simpangan bakunya sendiri. Jika model harus dijelaskan ke dokter, 5 atau 8 fitur bisa menjadi pilihan yang lebih masuk akal daripada 22. Angka "terbaik" dari RFECV adalah titik awal untuk memutuskan, bukan keputusan akhir.
+
+### Seleksi maju dan mundur
+
+RFE butuh model yang punya `coef_` atau `feature_importances_`. kNN tidak punya keduanya. Untuk model seperti itu, ada **seleksi berurutan** (_sequential feature selection_):
+
+- **Seleksi maju** (_forward selection_): mulai dari 0 fitur. Di setiap langkah, coba tambahkan setiap fitur yang belum terpilih satu per satu, ukur skornya dengan validasi silang, dan simpan yang paling menaikkan skor.
+- **Eliminasi mundur** (_backward elimination_): mulai dari semua fitur, dan di setiap langkah buang fitur yang paling sedikit menurunkan skor.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_wine
+from sklearn.feature_selection import SequentialFeatureSelector
+from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_wine()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+knn = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+
+# mulai dari 0 fitur; setiap langkah tambahkan satu fitur yang paling menaikkan skor validasi silang
+sfs = SequentialFeatureSelector(knn, n_features_to_select=3, direction="forward", cv=cv)
+sfs.fit(X_latih, y_latih)
+print("dipilih:", np.array(data.feature_names)[sfs.get_support()].tolist())
+
+semua = knn.fit(X_latih, y_latih).score(X_uji, y_uji)
+tiga = knn.fit(sfs.transform(X_latih), y_latih).score(sfs.transform(X_uji), y_uji)
+print(f"13 fitur: akurasi uji {semua:.3f}")
+print(f" 3 fitur: akurasi uji {tiga:.3f}")
+```
+
+```txt title="Output"
+dipilih: ['flavanoids', 'color_intensity', 'proline']
+13 fitur: akurasi uji 0.933
+ 3 fitur: akurasi uji 0.933
+```
+
+Pada data anggur, 3 fitur pilihan seleksi maju menghasilkan akurasi uji yang sama dengan ke-13 fitur. Harganya: di langkah pertama ada 13 calon, di langkah kedua 12, di langkah ketiga 11. Dengan validasi silang 5 lipatan, itu `(13 + 12 + 11) × 5 = 180` kali melatih kNN, hanya untuk memilih 3 fitur.
+
+<Callout type="warning" title="Wrapper bisa overfitting ke data validasi">
+  Makin banyak himpunan fitur yang dicoba, makin besar peluang salah satunya menang hanya karena kebetulan, persis seperti `best_score_` di [Validasi Silang](/docs/machine-learning/validasi-silang#melaporkan-best_score_-sebagai-skor-akhir). Karena itu skor akhir selalu diukur di data uji yang tidak ikut dipakai memilih fitur.
+</Callout>
+
+## Metode embedded
+
+Metode embedded tidak butuh pencarian terpisah. Model dilatih sekali, dan hasil pelatihannya sudah memberi tahu fitur mana yang dipakai.
+
+### L1: bobot yang menjadi nol
+
+Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#ridge-dan-lasso-pada-data-diabetes), Lasso membuat sebagian koefisien **tepat 0**. Fitur dengan koefisien 0 sama saja dengan dibuang, jadi denda L1 sekaligus memilih fitur. Untuk klasifikasi, kita bisa memakai denda yang sama pada `LinearSVC` dari materi [SVM](/docs/machine-learning/svm): `penalty="l1"` dengan `dual=False`. Seperti `C` di regresi logistik, `C` kecil berarti denda kuat, sehingga makin banyak bobot yang menjadi 0.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import LinearSVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+print("     C  fitur dipakai  akurasi validasi silang")
+for C in [0.005, 0.02, 0.03, 0.1, 1]:
+    pipa = Pipeline([
+        ("skala", StandardScaler()),
+        ("model", LinearSVC(penalty="l1", dual=False, C=C, max_iter=5000)),
+    ])
+    skor = cross_val_score(pipa, X_latih, y_latih, cv=cv)
+    pipa.fit(X_latih, y_latih)
+    bobot = pipa.named_steps["model"].coef_[0]
+    print(f"{C:6}  {int((bobot != 0).sum()):13}  {skor.mean():.3f}")
+
+pipa = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LinearSVC(penalty="l1", dual=False, C=0.03, max_iter=5000)),
+]).fit(X_latih, y_latih)
+bobot = pipa.named_steps["model"].coef_[0]
+print("C = 0.03 memakai:", data.feature_names[bobot != 0].tolist())
+```
+
+```txt title="Output"
+     C  fitur dipakai  akurasi validasi silang
+ 0.005              3  0.934
+  0.02              7  0.972
+  0.03              9  0.979
+   0.1             11  0.979
+     1             21  0.969
+C = 0.03 memakai: ['mean texture', 'mean concave points', 'radius error', 'worst radius', 'worst texture', 'worst area', 'worst smoothness', 'worst concave points', 'worst symmetry']
+```
+
+Dengan `C = 0.03`, model hanya memakai 9 dari 30 fitur, dan akurasi validasi silangnya (0,979) malah lebih tinggi daripada dengan 21 fitur di `C = 1`. Satu kali pelatihan memberi kita model **dan** daftar fiturnya. `C` sendiri dipilih dengan validasi silang, seperti hiperparameter lain.
+
+<Callout type="info" title="Bagaimana dengan regresi logistik L1?">
+  `LogisticRegression` juga bisa memakai denda L1, tetapi cara menuliskannya berubah di scikit-learn 1.8: parameter `penalty` menjadi usang dan diganti `l1_ratio=1`. Agar contoh di sini berjalan sama di semua versi, kita memakai `LinearSVC`, yang dendanya bekerja dengan cara yang sama. Untuk regresi, pakai `Lasso`.
+</Callout>
+
+### `SelectFromModel`
+
+`SelectFromModel` membungkus model apa pun yang punya `coef_` atau `feature_importances_`. Ia melatih model itu, lalu menyimpan fitur yang kepentingannya paling sedikit sebesar `threshold`. Untuk model L1, ambang bawaannya hampir 0 (`1e-5`), jadi yang disimpan adalah fitur yang bobotnya tidak nol. Untuk model lain, bawaannya rata-rata kepentingan (`"mean"`). Kita juga bisa menulis `"median"` untuk menyimpan separuh fitur.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.feature_selection import SelectFromModel
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+hutan = RandomForestClassifier(n_estimators=100, random_state=42)
+pilih = SelectFromModel(hutan, threshold="median")  # simpan fitur yang kepentingannya ≥ median
+pilih.fit(X_latih, y_latih)
+
+dipilih = data.feature_names[pilih.get_support()].tolist()
+print("ambang:", round(float(pilih.threshold_), 4))
+print("banyak fitur:", len(dipilih))
+print("jari-jari, keliling, luas yang ikut:")
+print([k for k in dipilih if "radius" in k or "perimeter" in k or "area" in k])
+print(pilih.transform(X_uji).shape)
+```
+
+```txt title="Output"
+ambang: 0.015
+banyak fitur: 15
+jari-jari, keliling, luas yang ikut:
+['mean radius', 'mean perimeter', 'mean area', 'radius error', 'area error', 'worst radius', 'worst perimeter', 'worst area']
+(143, 15)
+```
+
+`threshold_` adalah ambang yang dipakai, di sini median kepentingan fitur random forest. Seperti yang kamu lihat di [Ensemble](/docs/machine-learning/ensemble#kepentingan-fitur-yang-lebih-stabil), random forest membagi kepentingan di antara fitur kembar. Akibatnya, keenam fitur ukuran sel (jari-jari, keliling, dan luas, versi `mean` dan `worst`) ikut lolos bersama-sama. Metode embedded berbasis pohon tidak membuang fitur kembar; untuk itu, pakai filter korelasi lebih dulu.
+
+## Kepentingan permutasi
+
+Sejak [Decision Tree](/docs/machine-learning/decision-tree#kepentingan-fitur), kita dijanjikan cara yang lebih andal untuk mengukur kepentingan fitur. `feature_importances_` dihitung dari data latih dan dari cara pohon memisahkan data, sehingga ia bisa tertipu. Di [Ensemble](/docs/machine-learning/ensemble#menafsirkan-feature_importances_-hutan-sebagai-sebab), kolom `nim` yang hanya nomor acak mendapat kepentingan besar, karena nilainya unik untuk setiap mahasiswa sehingga mudah dipakai menghafal.
+
+Gagasan **kepentingan permutasi** (_permutation importance_) sangat sederhana. Jika sebuah fitur penting, merusaknya akan membuat model banyak salah. Cara merusaknya: **kocok** isi kolom itu di data uji, sehingga setiap baris mendapat nilai milik baris lain. Sebaran nilainya tetap sama, tetapi hubungannya dengan label putus. Lalu lihat seberapa besar skor turun.
+
+| Langkah | Jam belajar dikocok | NIM dikocok |
+| --- | --- | --- |
+| Skor asli | 0,78 | 0,78 |
+| Skor setelah dikocok | jauh lebih rendah | hampir sama |
+| Kepentingan = selisihnya | besar | sekitar 0 |
+
+### Menghitung dengan tangan
+
+Kita pakai data NIM dari materi Ensemble, kali ini dengan 500 mahasiswa dan data uji yang disisihkan.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 500
+jam_belajar = rng.integers(0, 15, n)
+nim = rng.permutation(n) + 220001                          # nomor acak, tanpa makna
+lulus = (jam_belajar + rng.normal(0, 3, n) > 7).astype(int)
+X = pd.DataFrame({"jam_belajar": jam_belajar, "nim": nim})
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, lulus, test_size=0.3, stratify=lulus, random_state=42
+)
+hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
+print("feature_importances_:", dict(zip(X.columns, np.round(hutan.feature_importances_, 3).tolist())))
+
+skor_asli = hutan.score(X_uji, y_uji)
+print("akurasi uji asli:", round(skor_asli, 3))
+
+kocok = np.random.default_rng(0)
+for kolom in X.columns:
+    turun = []
+    for ulang in range(10):
+        X_kocok = X_uji.copy()
+        X_kocok[kolom] = kocok.permutation(X_kocok[kolom].to_numpy())  # kocok satu kolom saja
+        turun.append(skor_asli - hutan.score(X_kocok, y_uji))
+    print(f"{kolom:12} turun {np.mean(turun):.3f} ± {np.std(turun):.3f}")
+```
+
+```txt title="Output"
+feature_importances_: {'jam_belajar': 0.585, 'nim': 0.415}
+akurasi uji asli: 0.78
+jam_belajar  turun 0.299 ± 0.043
+nim          turun -0.016 ± 0.020
+```
+
+`feature_importances_` memberi `nim` 0,415, hampir sama pentingnya dengan jam belajar. Kepentingan permutasi menceritakan hal yang sangat berbeda. Mengocok jam belajar menurunkan akurasi uji sekitar 0,3. Mengocok NIM tidak menurunkan apa-apa; angkanya bahkan sedikit negatif, artinya model kebetulan sedikit lebih benar saat NIM diacak. Angka sekecil itu, yang lebih kecil dari simpangan bakunya sendiri, kita baca sebagai 0.
+
+Pengocokan diulang 10 kali karena satu kali kocok bisa kebetulan beruntung atau sial. Rata-ratanya adalah kepentingan, dan simpangan bakunya menunjukkan seberapa yakin kita.
+
+### `permutation_importance`
+
+scikit-learn menyediakan perhitungan yang sama di `sklearn.inspection`.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 500
+jam_belajar = rng.integers(0, 15, n)
+nim = rng.permutation(n) + 220001
+lulus = (jam_belajar + rng.normal(0, 3, n) > 7).astype(int)
+X = pd.DataFrame({"jam_belajar": jam_belajar, "nim": nim})
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, lulus, test_size=0.3, stratify=lulus, random_state=42
+)
+hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
+
+hasil = permutation_importance(hutan, X_uji, y_uji, n_repeats=10, random_state=42)
+for i, kolom in enumerate(X.columns):
+    print(f"{kolom:12} {hasil.importances_mean[i]:.3f} ± {hasil.importances_std[i]:.3f}")
+print(hasil.importances.shape)  # (banyak fitur, n_repeats)
+```
+
+```txt title="Output"
+jam_belajar  0.299 ± 0.037
+nim          -0.021 ± 0.019
+(2, 10)
+```
+
+Jam belajar 0,299, sama dengan hitungan tangan kita. NIM −0,021, sedikit berbeda dari −0,016 karena urutan kocokannya berbeda, tetapi kesimpulannya sama: sekitar 0.
+
+| Parameter / atribut | Artinya |
+| --- | --- |
+| `n_repeats` | Berapa kali setiap kolom dikocok (bawaan 5) |
+| `random_state` | Membuat kocokan bisa diulang |
+| `scoring` | Metrik yang dipakai; bawaannya `model.score` (akurasi atau R²) |
+| `importances_mean` / `importances_std` | Rata-rata dan simpangan baku penurunan skor |
+| `importances` | Semua penurunan, satu baris per fitur, satu kolom per ulangan |
+
+Kepentingan permutasi tidak peduli jenis modelnya. Ia hanya butuh `score`, jadi bisa dipakai untuk kNN, SVM dengan kernel, atau Pipeline apa pun. Ia juga diukur di data yang tidak dipakai melatih, sehingga yang diukur adalah fitur yang membantu model **menebak data baru**, bukan fitur yang dipakai untuk menghafal.
+
+### Fitur kembar saling menutupi
+
+Kepentingan permutasi juga punya titik buta. Coba hitung untuk random forest pada data kanker payudara.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.model_selection import train_test_split
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+hutan = RandomForestClassifier(n_estimators=50, random_state=42).fit(X_latih, y_latih)
+print("akurasi uji:", round(hutan.score(X_uji, y_uji), 3))
+
+hasil = permutation_importance(hutan, X_uji, y_uji, n_repeats=5, random_state=42)
+rata = hasil.importances_mean
+print("permutation importance terbesar:", round(float(rata.max()), 3))
+print("fitur yang skornya turun saat dikocok:", int((rata > 0).sum()), "dari 30")
+print("feature_importances_ terbesar:", round(float(hutan.feature_importances_.max()), 3))
+```
+
+```txt title="Output"
+akurasi uji: 0.951
+permutation importance terbesar: 0.0
+fitur yang skornya turun saat dikocok: 0 dari 30
+feature_importances_ terbesar: 0.147
+```
+
+Model ini benar 95% di data uji, tetapi **tidak satu pun** dari 30 fiturnya menurunkan skor saat dikocok. Apakah semuanya tidak berguna? Tentu tidak. Saat `worst radius` dikocok, hutan masih punya `worst perimeter`, `worst area`, `mean radius`, dan kembaran lainnya yang membawa informasi yang sama. Model cukup berpaling ke kembarannya, sehingga skornya tidak turun.
+
+Dokumentasi scikit-learn menyarankan dua jalan keluar: kelompokkan fitur yang berkorelasi tinggi dan simpan satu wakil per kelompok (seperti filter korelasi di awal materi), atau kocok satu kelompok kembar **bersama-sama** (Latihan nomor 10).
+
+<Callout title="Ringkasan: dua ukuran kepentingan">
+  `feature_importances_`: cepat, dari data latih, hanya untuk model pohon, condong ke fitur yang nilai uniknya banyak. Kepentingan permutasi: lebih lambat, dari data uji, untuk model apa pun, tetapi fitur kembar saling menutupi. Keduanya mengukur kepentingan **bagi model ini**, bukan pengaruh di dunia nyata.
+</Callout>
+
+Kepentingan permutasi juga dipakai untuk menjelaskan model kepada orang lain. Itu dibahas lebih jauh di [Interpretasi Model](/docs/machine-learning/interpretasi-model).
+
+## Seleksi fitur di dalam Pipeline
+
+Semua penyeleksi di materi ini, kecuali `VarianceThreshold` dan filter korelasi, belajar dari label saat `fit`. Di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang#kebocoran-yang-jauh-lebih-parah), kamu sudah melihat akibatnya jika `SelectKBest` di-`fit` pada semua data sebelum validasi silang: data yang isinya acak pun mendapat akurasi 0,82. Aturannya sama dengan scaler: seleksi fitur adalah satu langkah di dalam Pipeline.
+
+<Pipeline steps={[
+  { label: '30 fitur' },
+  { label: 'StandardScaler', tool: true },
+  { label: 'SelectKBest', note: 'k fitur', tool: true },
+  { label: 'LogisticRegression', tool: true },
+  { label: 'Tebakan' },
+]} />
+
+Karena seleksi menjadi langkah Pipeline, banyak fitur `k` bisa dipilih dengan `GridSearchCV` seperti hiperparameter lain. Nama kuncinya `pilih__k`.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+pipa = Pipeline([
+    ("skala", StandardScaler()),
+    ("pilih", SelectKBest(f_classif)),
+    ("model", LogisticRegression(max_iter=1000)),
+])
+grid = {"pilih__k": [3, 5, 10, 15, 20, 30]}
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+cari = GridSearchCV(pipa, grid, cv=cv).fit(X_latih, y_latih)
+
+for k, skor in zip(grid["pilih__k"], cari.cv_results_["mean_test_score"]):
+    print(f"k = {k:2}: {skor:.3f}")
+print("terbaik:", cari.best_params_)
+print("akurasi uji:", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+k =  3: 0.944
+k =  5: 0.941
+k = 10: 0.955
+k = 15: 0.953
+k = 20: 0.977
+k = 30: 0.979
+terbaik: {'pilih__k': 30}
+akurasi uji: 0.986
+```
+
+Hasilnya jujur: pada data kanker payudara yang fiturnya memang diukur dengan cermat, memakai **semua** 30 fitur adalah yang terbaik. Seleksi fitur bukan tombol penambah akurasi. Ia berguna saat ada fitur yang tidak berguna, saat model harus dijelaskan, atau saat setiap fitur mahal didapat. Jika tidak ada satu pun alasan itu, `k = 30` adalah jawaban yang sah.
+
+## Membandingkan semuanya
+
+Sekarang kita kembali ke masalah di awal materi: 30 fitur asli ditambah 20 kolom acak. Kita uji setiap keluarga metode di dalam Pipeline yang sama, dengan regresi logistik sebagai model akhir.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.feature_selection import RFE, SelectFromModel, SelectKBest, f_classif
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import LinearSVC
+
+X, y = load_breast_cancer(return_X_y=True)
+rng = np.random.default_rng(42)
+X = np.hstack([X, rng.normal(size=(len(X), 20))])  # 30 fitur asli + 20 kolom acak
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+pemilih = {
+    "semua fitur": "passthrough",  # langkah kosong: tidak memilih apa pun
+    "filter (ANOVA F)": SelectKBest(f_classif, k=10),
+    "wrapper (RFE)": RFE(LogisticRegression(max_iter=1000), n_features_to_select=10, step=5),
+    "embedded (L1)": SelectFromModel(LinearSVC(penalty="l1", dual=False, C=0.03, max_iter=5000)),
+    "embedded (hutan)": SelectFromModel(RandomForestClassifier(n_estimators=50, random_state=42),
+                                        threshold="median"),
+}
+
+print(f"{'metode':17} {'fitur':>5} {'acak':>4}  akurasi validasi silang")
+for nama, pilih in pemilih.items():
+    pipa = Pipeline([
+        ("skala", StandardScaler()),
+        ("pilih", pilih),
+        ("model", LogisticRegression(max_iter=1000)),
+    ])
+    skor = cross_val_score(pipa, X, y, cv=cv)
+    pipa.fit(X, y)  # sekali lagi pada semua data, hanya untuk melihat fitur yang terpilih
+    if pilih == "passthrough":
+        dipilih = np.ones(X.shape[1], dtype=bool)
+    else:
+        dipilih = pipa.named_steps["pilih"].get_support()
+    print(f"{nama:17} {int(dipilih.sum()):5} {int(dipilih[30:].sum()):4}  {skor.mean():.3f} ± {skor.std():.3f}")
+```
+
+```txt title="Output"
+metode            fitur acak  akurasi validasi silang
+semua fitur          50   20  0.961 ± 0.017
+filter (ANOVA F)     10    0  0.951 ± 0.016
+wrapper (RFE)        10    0  0.963 ± 0.013
+embedded (L1)         9    0  0.958 ± 0.010
+embedded (hutan)     25    0  0.982 ± 0.011
+```
+
+`"passthrough"` adalah langkah Pipeline yang tidak melakukan apa-apa, sehingga baris pertama adalah model tanpa seleksi. `step=5` membuat RFE membuang 5 fitur sekaligus di setiap putaran agar lebih cepat. Kolom `acak` menghitung berapa kolom acak yang ikut terpilih.
+
+| Metode | Fitur | Kolom acak lolos | Akurasi validasi silang |
+| --- | --- | --- | --- |
+| Semua fitur | 50 | 20 | 0,961 ± 0,017 |
+| Filter (ANOVA F, k = 10) | 10 | 0 | 0,951 ± 0,016 |
+| Wrapper (RFE, 10 fitur) | 10 | 0 | 0,963 ± 0,013 |
+| Embedded (L1, `C = 0.03`) | 9 | 0 | 0,958 ± 0,010 |
+| Embedded (hutan, median) | 25 | 0 | 0,982 ± 0,011 |
+
+Semua metode berhasil membuang ke-20 kolom acak. Filter dengan 10 fitur sedikit **lebih buruk** daripada tanpa seleksi, karena 10 tempatnya banyak terisi fitur ukuran sel yang kembar. RFE dan L1 memakai jumlah fitur yang sama sedikitnya dengan skor yang setara dengan memakai semua kolom. Hutan dengan ambang median menyimpan 25 fitur, semuanya fitur asli, dan mendapat skor tertinggi. Pemenangnya akan berbeda di data lain, jadi selalu bandingkan dengan validasi silang.
+
+| Situasi | Mulai dengan |
+| --- | --- |
+| Ribuan fitur, butuh penyaringan cepat | Filter: `VarianceThreshold`, lalu `SelectKBest` |
+| Banyak fitur yang saling kembar | Filter korelasi, lalu metode lain |
+| Fitur tidak terlalu banyak, ingin himpunan terbaik untuk satu model | Wrapper: `RFECV`, atau `SequentialFeatureSelector` untuk model tanpa `coef_` |
+| Model linear yang sudah dipilih | Embedded: L1 (`Lasso`, `LinearSVC(penalty="l1")`) |
+| Model pohon | Embedded: `SelectFromModel` dengan random forest |
+| Ingin memeriksa model yang sudah jadi | Kepentingan permutasi di data uji |
+
+Dalam praktik, metode-metode ini sering digabung: filter murah untuk membuang yang jelas tidak berguna, lalu wrapper atau embedded pada fitur yang tersisa.
+
+## Kesalahan yang sering terjadi
+
+### Membuang fitur karena korelasinya dengan target rendah
+
+Bayangkan survei tamu hotel. Tamu merasa nyaman jika AC menyala saat cuaca panas, atau AC mati saat cuaca dingin.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+n = 400
+panas = rng.integers(0, 2, n)       # 1 = cuaca di luar panas
+ac_nyala = rng.integers(0, 2, n)    # 1 = AC kamar dinyalakan
+# tamu nyaman jika AC menyala saat panas, atau mati saat dingin (10% tamu tidak mengikuti pola)
+nyaman = np.where(rng.random(n) < 0.9, panas == ac_nyala, panas != ac_nyala).astype(int)
+X = pd.DataFrame({"panas": panas, "ac_nyala": ac_nyala})
+
+print("korelasi dengan nyaman:", X.corrwith(pd.Series(nyaman)).round(3).to_dict())
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+pohon = DecisionTreeClassifier(max_depth=2, random_state=42)
+for kolom in [["panas"], ["ac_nyala"], ["panas", "ac_nyala"]]:
+    skor = cross_val_score(pohon, X[kolom], nyaman, cv=cv).mean()
+    print(f"{str(kolom):24} akurasi {skor:.3f}")
+
+# ✗ "Korelasi keduanya dengan nyaman hampir 0, buang saja."
+# ✓ Uji fitur bersama-sama, lewat model (wrapper atau embedded).
+```
+
+```txt title="Output"
+korelasi dengan nyaman: {'panas': 0.029, 'ac_nyala': -0.008}
+['panas']                akurasi 0.450
+['ac_nyala']             akurasi 0.470
+['panas', 'ac_nyala']    akurasi 0.903
+```
+
+Masing-masing fitur korelasinya hampir 0, dan sendirian tidak lebih baik dari melempar koin. Bersama-sama, keduanya menebak 90% dengan benar. Inilah [interaksi fitur](/docs/machine-learning/decision-tree#interaksi-fitur-dan-batas-berbentuk-kotak): kegunaan satu fitur bergantung pada nilai fitur lain. Filter yang menilai fitur satu per satu akan membuang keduanya. Sebelum membuang fitur hanya karena skor filternya rendah, periksa dengan model yang melihat fitur bersama-sama.
+
+### Menghitung kepentingan permutasi di data latih
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 500
+jam_belajar = rng.integers(0, 15, n)
+nim = rng.permutation(n) + 220001
+lulus = (jam_belajar + rng.normal(0, 3, n) > 7).astype(int)
+X = pd.DataFrame({"jam_belajar": jam_belajar, "nim": nim})
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, lulus, test_size=0.3, stratify=lulus, random_state=42
+)
+hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
+
+# ✗ dihitung di data latih: ikut mengukur hafalan
+latih = permutation_importance(hutan, X_latih, y_latih, n_repeats=10, random_state=42)
+print("✗ latih:", dict(zip(X.columns, np.round(latih.importances_mean, 3).tolist())))
+
+# ✓ dihitung di data yang tidak dipakai melatih
+uji = permutation_importance(hutan, X_uji, y_uji, n_repeats=10, random_state=42)
+print("✓ uji  :", dict(zip(X.columns, np.round(uji.importances_mean, 3).tolist())))
+```
+
+```txt title="Output"
+✗ latih: {'jam_belajar': 0.475, 'nim': 0.198}
+✓ uji  : {'jam_belajar': 0.299, 'nim': -0.021}
+```
+
+Di data latih, hutan sudah menghafal setiap mahasiswa, sebagian lewat NIM-nya. Mengocok NIM merusak hafalan itu, sehingga akurasi latih turun dan NIM tampak penting (0,198). Di data uji, hafalan itu tidak berguna sejak awal, sehingga NIM tidak penting. Hitung kepentingan permutasi di data uji atau data validasi.
+
+### Membuang satu kembar, lalu mengira kembarannya sangat penting
+
+Data berikut mencatat lama belajar dua kali: dalam jam dan dalam menit.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 600
+jam_belajar = rng.uniform(0, 15, n)
+kehadiran = rng.uniform(50, 100, n)
+X = pd.DataFrame({
+    "jam_belajar": jam_belajar.round(1),
+    "menit_belajar": (jam_belajar * 60 + rng.normal(0, 15, n)).round(),  # kembaran jam_belajar
+    "kehadiran": kehadiran.round(),
+})
+lulus = (jam_belajar + 0.1 * kehadiran + rng.normal(0, 1.5, n) > 14).astype(int)
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, lulus, test_size=0.3, stratify=lulus, random_state=42
+)
+
+def tampilkan(kolom):
+    hutan = RandomForestClassifier(n_estimators=50, random_state=42)
+    hutan.fit(X_latih[kolom], y_latih)
+    hasil = permutation_importance(hutan, X_uji[kolom], y_uji, n_repeats=10, random_state=42)
+    print(f"akurasi uji {hutan.score(X_uji[kolom], y_uji):.3f}")
+    for i, nama in enumerate(kolom):
+        print(f"  {nama:14} {hasil.importances_mean[i]:.3f}")
+
+print("korelasi jam-menit:", round(float(X["jam_belajar"].corr(X["menit_belajar"])), 3))
+tampilkan(["jam_belajar", "menit_belajar", "kehadiran"])
+tampilkan(["jam_belajar", "kehadiran"])
+
+# ✗ "Setelah menit_belajar dibuang, jam_belajar jadi 5 kali lebih penting!"
+# ✓ "Informasinya sama; tadinya kepentingan itu terbagi di antara dua kembar."
+```
+
+```txt title="Output"
+korelasi jam-menit: 0.998
+akurasi uji 0.861
+  jam_belajar    0.065
+  menit_belajar  0.206
+  kehadiran      0.037
+akurasi uji 0.861
+  jam_belajar    0.329
+  kehadiran      0.038
+```
+
+Akurasi uji tidak berubah setelah `menit_belajar` dibuang, tetapi kepentingan `jam_belajar` melonjak dari 0,065 menjadi 0,329. Jam belajar tidak tiba-tiba menjadi lebih berpengaruh. Tadinya model bisa memakai salah satu kembar, sehingga mengocok satu kembar hanya sedikit menurunkan skor. Saat membandingkan kepentingan sebelum dan sesudah seleksi, ingat bahwa angkanya selalu bergantung pada fitur lain yang ada di model.
+
+### Membaca kepentingan sebagai sebab
+
+Di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab), jam di perpustakaan mendapat kepentingan tinggi padahal kelulusan ditentukan motivasi. Kepentingan permutasi pun tidak menyelamatkan kita dari jebakan ini.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 400
+motivasi = rng.uniform(0, 10, n)                                    # tidak tercatat di data
+jam_perpustakaan = (motivasi * 0.6 + rng.normal(0, 0.8, n)).round(1)  # ikut naik bersama motivasi
+umur = rng.integers(18, 25, n)
+lulus = (motivasi + rng.normal(0, 1.5, n) > 5).astype(int)
+
+X = pd.DataFrame({"jam_perpustakaan": jam_perpustakaan, "umur": umur})
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, lulus, test_size=0.3, stratify=lulus, random_state=42
+)
+model = LogisticRegression().fit(X_latih, y_latih)
+hasil = permutation_importance(model, X_uji, y_uji, n_repeats=10, random_state=42)
+print(dict(zip(X.columns, np.round(hasil.importances_mean, 3).tolist())))
+
+# ✗ "Tambah jam buka perpustakaan, kelulusan pasti naik."
+# ✓ "Model sangat bergantung pada jam perpustakaan untuk MENEBAK kelulusan."
+```
+
+```txt title="Output"
+{'jam_perpustakaan': 0.325, 'umur': 0.0}
+```
+
+Diukur di data uji dan dengan model apa pun, kepentingan tetap hanya menjawab "seberapa model ini bergantung pada fitur ini untuk menebak". Jam perpustakaan berguna untuk menebak karena ia ikut naik bersama motivasi, bukan karena ia menyebabkan kelulusan. Hubungan sebab-akibat butuh percobaan atau pengetahuan di luar data.
+
+## Rangkuman
+
+- Fitur yang terlalu banyak membawa **kebisingan**, fitur kembar, **kutukan dimensi**, biaya, dan model yang sulit dijelaskan. Menambah 20 kolom acak saja sudah menurunkan akurasi kNN dan regresi logistik.
+- **Seleksi fitur** memilih sebagian **kolom asli**; **reduksi dimensi** (PCA) membuat **kolom baru** dari campuran semua kolom.
+- **Metode filter** menilai setiap fitur dengan statistik, tanpa model: `VarianceThreshold` (kolom konstan), filter **matriks korelasi** (buang salah satu dari pasangan di atas 0,95), dan `SelectKBest` dengan **skor F** (`f_classif`, beda rata-rata antarkelas) atau **informasi bersama** (`mutual_info_classif`, hubungan bentuk apa pun; isi `random_state`). Cepat, tetapi menilai fitur sendiri-sendiri.
+- **Metode wrapper** mencoba himpunan fitur lewat model. **Eliminasi fitur rekursif** (`RFE`) membuang fitur terlemah satu per satu; `RFECV` memilih banyaknya dengan validasi silang (`cv_results_["mean_test_score"]`). `SequentialFeatureSelector` melakukan **seleksi maju** atau **eliminasi mundur** untuk model apa pun, tetapi mahal.
+- **Metode embedded** memilih fitur sambil melatih: denda **L1** membuat bobot tepat 0 (`Lasso`, `LinearSVC(penalty="l1", dual=False)`), dan `SelectFromModel` menyimpan fitur yang kepentingannya di atas `threshold` (`"mean"`, `"median"`).
+- **Kepentingan permutasi** = turunnya skor di data uji saat satu kolom dikocok (`permutation_importance`, `n_repeats`, `random_state`). Ia tidak tertipu fitur yang nilai uniknya banyak, dan bisa dipakai untuk model apa pun. Kelemahannya: **fitur kembar saling menutupi**.
+- Setiap penyeleksi yang memakai label harus berada **di dalam Pipeline** yang divalidasi silang; banyak fitur bisa di-tuning (`pilih__k`).
+- Kepentingan fitur menggambarkan **model ini**, bukan sebab-akibat, dan nilainya bergantung pada fitur lain yang ada di model.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua data ada di soal atau di dataset bawaan scikit-learn. Pakai alat dari materi ini dan sebelumnya: `VarianceThreshold`, matriks korelasi, `SelectKBest`, `f_classif`, `mutual_info_classif`, `RFE`, `SelectFromModel`, `permutation_importance`, `Pipeline`, dan validasi silang. Bila tidak disebut lain, pakai `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` untuk klasifikasi.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Kolom yang hampir tidak berubah">
+  Data 10 toko berikut punya lima kolom. Tanpa menjalankan program, tebak kolom mana yang disimpan `VarianceThreshold(threshold=0.1)`. Lalu periksa dengan program: tampilkan varians setiap kolom (pembagi `n`, 3 angka di belakang koma) dan nama kolom yang tersisa.
+
+  ```python
+  toko = pd.DataFrame({
+      "harga_ribu": [12, 15, 9, 20, 18, 11, 14, 16, 10, 13],
+      "buka_minggu": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      "pakai_qris": [1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+      "promo": [0, 1, 0, 1, 1, 0, 0, 1, 0, 1],
+      "rating": [4.5, 4.5, 4.4, 4.5, 4.5, 4.5, 4.6, 4.5, 4.5, 4.5],
+  })
+  ```
+
+  ```txt title="Output"
+  {'harga_ribu': 11.16, 'buka_minggu': 0.0, 'pakai_qris': 0.09, 'promo': 0.25, 'rating': 0.002}
+  ['harga_ribu', 'promo']
+  ```
+
+  <Petunjuk>
+    Untuk kolom 0/1, varians = `p × (1 − p)`. Untuk `rating`, perhatikan seberapa jauh nilainya dari 4,5.
+  </Petunjuk>
+
+  <Pembahasan>
+    `buka_minggu` konstan (varians 0). `pakai_qris` punya `p = 0.9`, sehingga variansnya `0.9 × 0.1 = 0.09`, di bawah ambang. `promo` punya `p = 0.5`, varians `0.25`. `rating` hanya bergeser 0,1 di dua toko, sehingga variansnya 0,002 dan ikut dibuang.
+
+    Perhatikan `rating`: ia dibuang karena **satuannya kecil**, bukan karena terbukti tidak berguna. Ini contoh peringatan di materi: ambang selain 0 hanya masuk akal untuk kolom yang satuannya sebanding.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.feature_selection import VarianceThreshold
+
+    toko = pd.DataFrame({
+        "harga_ribu": [12, 15, 9, 20, 18, 11, 14, 16, 10, 13],
+        "buka_minggu": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "pakai_qris": [1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+        "promo": [0, 1, 0, 1, 1, 0, 0, 1, 0, 1],
+        "rating": [4.5, 4.5, 4.4, 4.5, 4.5, 4.5, 4.6, 4.5, 4.5, 4.5],
+    })
+    print(toko.var(ddof=0).round(3).to_dict())
+    pilih = VarianceThreshold(threshold=0.1).fit(toko)
+    print(pilih.get_feature_names_out().tolist())
+    ```
+
+    ```txt title="Output"
+    {'harga_ribu': 11.16, 'buka_minggu': 0.0, 'pakai_qris': 0.09, 'promo': 0.25, 'rating': 0.002}
+    ['harga_ribu', 'promo']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Filter, wrapper, atau embedded?">
+  Kelompokkan setiap cara berikut ke dalam metode filter, wrapper, atau embedded, dan sebutkan apakah cara itu melatih model.
+
+  1. Membuang salah satu dari dua kolom yang korelasinya 0,98.
+  2. `SelectKBest(mutual_info_classif, k=8)`
+  3. `RFECV(LogisticRegression())`
+  4. `Lasso(alpha=5)` lalu membuang fitur yang koefisiennya 0.
+  5. `SequentialFeatureSelector(KNeighborsClassifier(), direction="backward")`
+  6. `SelectFromModel(RandomForestClassifier(), threshold="median")`
+  7. `VarianceThreshold()`
+
+  <Pembahasan>
+    | No | Cara | Keluarga | Melatih model? |
+    | --- | --- | --- | --- |
+    | 1 | Filter korelasi | Filter | Tidak; hanya menghitung korelasi antarfitur |
+    | 2 | `SelectKBest` + informasi bersama | Filter | Tidak; skor statistik per fitur |
+    | 3 | `RFECV` | Wrapper | Ya, berkali-kali untuk setiap banyak fitur dan setiap lipatan |
+    | 4 | Lasso | Embedded | Ya, sekali; bobot 0 adalah hasil pelatihan |
+    | 5 | Eliminasi mundur | Wrapper | Ya, sangat banyak kali |
+    | 6 | `SelectFromModel` + hutan | Embedded | Ya, sekali; memakai `feature_importances_` |
+    | 7 | `VarianceThreshold` | Filter | Tidak; bahkan tidak melihat label |
+
+    Patokannya: filter tidak melatih model, wrapper melatih model berulang-ulang untuk banyak himpunan fitur, embedded melatih sekali dan membaca hasilnya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Tiga fitur terbaik anggur">
+  Pakai `SelectKBest` dengan `f_classif` untuk memilih 3 fitur terbaik dataset anggur (`load_wine`, semua data). Tampilkan nama fitur terpilih, tiga skor F tertinggi (1 angka di belakang koma), dan bentuk data setelah `transform`.
+
+  ```txt title="Output"
+  ['flavanoids', 'od280/od315_of_diluted_wines', 'proline']
+  [233.9, 207.9, 190.0]
+  (178, 3)
+  ```
+
+  <Pembahasan>
+    `get_support()` memberi penanda kolom terpilih, dan nama kolom dataset anggur berupa list biasa, jadi kita ubah dulu menjadi array NumPy agar bisa disaring dengan penanda itu. Dataset anggur punya tiga kelas, dan `f_classif` tetap bekerja: rumusnya menjumlahkan semua kelas.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_wine
+    from sklearn.feature_selection import SelectKBest, f_classif
+
+    data = load_wine()
+    pilih = SelectKBest(f_classif, k=3).fit(data.data, data.target)
+    print(np.array(data.feature_names)[pilih.get_support()].tolist())
+    print(np.round(np.sort(pilih.scores_)[::-1][:3], 1).tolist())
+    print(pilih.transform(data.data).shape)
+    ```
+
+    ```txt title="Output"
+    ['flavanoids', 'od280/od315_of_diluted_wines', 'proline']
+    [233.9, 207.9, 190.0]
+    (178, 3)
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Skor F tiga jurusan">
+  Nilai kalkulus 9 mahasiswa dari tiga jurusan: TI `[85, 90, 80]`, SI `[75, 70, 80]`, Manajemen `[60, 65, 55]`. Hitung dengan tangan `antar`, `dalam`, dan skor F, lalu cocokkan dengan `f_classif`.
+
+  ```txt title="Output"
+  antar: 950.0 dalam: 150.0
+  F manual: 19.0
+  f_classif: 19.0
+  ```
+
+  <Petunjuk>
+    Rata-rata ketiga jurusan 85, 75, dan 60; rata-rata semua 220 / 3. Ada 3 kelas dan 9 data, jadi pembaginya 2 dan 6.
+  </Petunjuk>
+
+  <Pembahasan>
+    | Jurusan | Rata-rata | Selisih ke 73,33 | 3 × selisih² | Jumlah kuadrat simpangan di dalam |
+    | --- | --- | --- | --- | --- |
+    | TI | 85 | 11,67 | 408,3 | 0 + 25 + 25 = 50 |
+    | SI | 75 | 1,67 | 8,3 | 0 + 25 + 25 = 50 |
+    | Manajemen | 60 | −13,33 | 533,3 | 0 + 25 + 25 = 50 |
+    | **Total** | | | **950** | **150** |
+
+    `F = (950 / 2) / (150 / 6) = 475 / 25 = 19`. Rata-rata jurusan berjauhan dibanding sebaran di dalam setiap jurusan, sehingga nilai kalkulus berguna untuk menebak jurusan.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.feature_selection import f_classif
+
+    # nilai kalkulus 9 mahasiswa dari 3 jurusan: 0 = TI, 1 = SI, 2 = Manajemen
+    nilai = np.array([85, 90, 80, 75, 70, 80, 60, 65, 55])
+    jurusan = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2])
+
+    rata_semua = nilai.mean()
+    antar, dalam = 0.0, 0.0
+    for kelas in np.unique(jurusan):
+        bagian = nilai[jurusan == kelas]
+        antar += len(bagian) * (bagian.mean() - rata_semua) ** 2
+        dalam += ((bagian - bagian.mean()) ** 2).sum()
+    k, n = 3, len(nilai)
+    print("antar:", round(antar, 1), "dalam:", round(dalam, 1))
+    print("F manual:", round((antar / (k - 1)) / (dalam / (n - k)), 2))
+
+    f, _ = f_classif(nilai.reshape(-1, 1), jurusan)
+    print("f_classif:", round(float(f[0]), 2))
+    ```
+
+    ```txt title="Output"
+    antar: 950.0 dalam: 150.0
+    F manual: 19.0
+    f_classif: 19.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Fitur kembar di data diabetes">
+  Pada dataset diabetes (`load_diabetes`), buang setiap fitur yang korelasi mutlaknya dengan fitur **di sebelah kirinya** lebih dari 0,8, dengan cara segitiga atas seperti di materi. Lalu bandingkan R² validasi silang `LinearRegression` dengan semua fitur dan dengan fitur yang tersisa. Pakai `KFold(n_splits=5, shuffle=True, random_state=42)`.
+
+  ```txt title="Output"
+  dibuang: ['s2']
+  10 fitur: R² 0.478
+  9 fitur: R² 0.478
+  ```
+
+  <Pembahasan>
+    `s2` berkorelasi sekitar 0,9 dengan `s1`. Membuangnya tidak mengubah R² sama sekali, karena informasinya sudah dibawa `s1` dan fitur lain. Ingat dari [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#ridge-dan-lasso-pada-data-diabetes): di regresi biasa, `s1` dan `s2` mendapat koefisien besar dengan tanda berlawanan. Setelah salah satunya dibuang, koefisien yang tersisa jauh lebih mudah dibaca.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.datasets import load_diabetes
+    from sklearn.linear_model import LinearRegression
+    from sklearn.model_selection import KFold, cross_val_score
+
+    data = load_diabetes()
+    df = pd.DataFrame(data.data, columns=data.feature_names)
+
+    korelasi = df.corr().abs()
+    atas = korelasi.where(np.triu(np.ones(korelasi.shape, dtype=bool), k=1))
+    buang = [kolom for kolom in atas.columns if (atas[kolom] > 0.8).any()]
+    print("dibuang:", buang)
+
+    cv = KFold(n_splits=5, shuffle=True, random_state=42)
+    semua = cross_val_score(LinearRegression(), df, data.target, cv=cv)
+    sisa = cross_val_score(LinearRegression(), df.drop(columns=buang), data.target, cv=cv)
+    print(f"10 fitur: R² {semua.mean():.3f}")
+    print(f"{10 - len(buang)} fitur: R² {sisa.mean():.3f}")
+    ```
+
+    ```txt title="Output"
+    dibuang: ['s2']
+    10 fitur: R² 0.478
+    9 fitur: R² 0.478
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Urutan langkah yang salah">
+  Program berikut ingin membuang kolom `cuti` (hanya 2 dari 50 mahasiswa yang pernah cuti, varians 0,0384) dengan `VarianceThreshold(threshold=0.05)`. Ternyata tidak ada kolom yang dibuang. Temukan penyebabnya dan perbaiki.
+
+  ```python run="python"
+  import numpy as np
+  import pandas as pd
+  from sklearn.feature_selection import VarianceThreshold
+  from sklearn.pipeline import Pipeline
+  from sklearn.preprocessing import StandardScaler
+
+  rng = np.random.default_rng(42)
+  n = 50
+  mahasiswa = pd.DataFrame({
+      "nilai_uts": rng.integers(50, 100, n),
+      "jam_belajar": rng.integers(0, 15, n),
+      "cuti": np.where(np.arange(n) < 2, 1, 0),   # hanya 2 dari 50 yang pernah cuti
+      "asal_medan": rng.integers(0, 2, n),
+  })
+
+  pipa = Pipeline([
+      ("skala", StandardScaler()),
+      ("pilih", VarianceThreshold(threshold=0.05)),
+  ])
+  pipa.fit(mahasiswa)
+  print(pipa.get_feature_names_out().tolist())
+  ```
+
+  ```txt title="Output"
+  ['nilai_uts', 'jam_belajar', 'cuti', 'asal_medan']
+  ```
+
+  ```txt title="Output yang diharapkan"
+  ['nilai_uts', 'jam_belajar', 'asal_medan']
+  ```
+
+  <Pembahasan>
+    `StandardScaler` membuat **setiap** kolom bervarians 1. Setelah itu, `VarianceThreshold` melihat empat kolom yang variansnya sama, sehingga tidak ada yang di bawah 0,05. Ambang varians harus diterapkan pada data dalam satuan aslinya, jadi tukar urutannya: `VarianceThreshold` dulu, baru `StandardScaler`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.feature_selection import VarianceThreshold
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(42)
+    n = 50
+    mahasiswa = pd.DataFrame({
+        "nilai_uts": rng.integers(50, 100, n),
+        "jam_belajar": rng.integers(0, 15, n),
+        "cuti": np.where(np.arange(n) < 2, 1, 0),
+        "asal_medan": rng.integers(0, 2, n),
+    })
+
+    pipa = Pipeline([
+        ("pilih", VarianceThreshold(threshold=0.05)),  # satuan asli: cuti bervarians 0,0384
+        ("skala", StandardScaler()),
+    ])
+    pipa.fit(mahasiswa)
+    print(pipa.get_feature_names_out().tolist())
+    ```
+
+    ```txt title="Output"
+    ['nilai_uts', 'jam_belajar', 'asal_medan']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Lasso sebagai penyeleksi">
+  Pada dataset diabetes, buat Pipeline `StandardScaler` → `SelectFromModel(Lasso(alpha=..., max_iter=10000))` → `LinearRegression`, dengan nama langkah `"skala"`, `"pilih"`, `"model"`. Untuk `alpha` 1, 5, 10, dan 20, tampilkan R² validasi silang (`KFold(n_splits=5, shuffle=True, random_state=42)`) dan nama fitur yang terpilih saat Pipeline dilatih pada semua data. `alpha` mana yang kamu pilih?
+
+  ```txt title="Output"
+  alpha  1: R² 0.478  ['sex', 'bmi', 'bp', 's1', 's3', 's5', 's6']
+  alpha  5: R² 0.480  ['sex', 'bmi', 'bp', 's3', 's5']
+  alpha 10: R² 0.462  ['bmi', 'bp', 's3', 's5']
+  alpha 20: R² 0.444  ['bmi', 'bp', 's5']
+  ```
+
+  <Pembahasan>
+    Lasso hanya dipakai untuk **memilih**; model akhirnya regresi linear biasa pada fitur terpilih. `alpha = 5` memberi R² tertinggi (0,480) dengan hanya 5 fitur, separuh dari aslinya. `alpha` yang lebih besar membuang terlalu banyak, dan R²-nya mulai turun. `bmi`, `bp`, dan `s5` bertahan sampai `alpha = 20`: ketiganya fitur terkuat menurut model ini.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_diabetes
+    from sklearn.feature_selection import SelectFromModel
+    from sklearn.linear_model import Lasso, LinearRegression
+    from sklearn.model_selection import KFold, cross_val_score
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    data = load_diabetes()
+    X, y = data.data, data.target
+    cv = KFold(n_splits=5, shuffle=True, random_state=42)
+
+    for alpha in [1, 5, 10, 20]:
+        pipa = Pipeline([
+            ("skala", StandardScaler()),
+            ("pilih", SelectFromModel(Lasso(alpha=alpha, max_iter=10000))),
+            ("model", LinearRegression()),
+        ])
+        skor = cross_val_score(pipa, X, y, cv=cv)
+        pipa.fit(X, y)
+        dipilih = np.array(data.feature_names)[pipa.named_steps["pilih"].get_support()].tolist()
+        print(f"alpha {alpha:2}: R² {skor.mean():.3f}  {dipilih}")
+    ```
+
+    ```txt title="Output"
+    alpha  1: R² 0.478  ['sex', 'bmi', 'bp', 's1', 's3', 's5', 's6']
+    alpha  5: R² 0.480  ['sex', 'bmi', 'bp', 's3', 's5']
+    alpha 10: R² 0.462  ['bmi', 'bp', 's3', 's5']
+    alpha 20: R² 0.444  ['bmi', 'bp', 's5']
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Kepentingan permutasi buatan sendiri">
+  Tulis fungsi `kepentingan_permutasi(model, X, y, n_ulang, rng)` yang mengembalikan array rata-rata penurunan skor untuk setiap kolom `X` (array NumPy). Pakai pada data anggur: bagi data (`test_size=0.3`, `stratify`, `random_state=42`), latih Pipeline `StandardScaler` + `LogisticRegression(C=0.1)`, lalu hitung di data uji dengan `n_ulang=20` dan `np.random.default_rng(0)`. Tampilkan akurasi uji, tiga fitur terpenting beserta nilainya, lalu bandingkan dengan `permutation_importance(..., n_repeats=20, random_state=42)`.
+
+  ```txt title="Output"
+  akurasi uji: 1.0
+  manual : ['proline', 'alcohol', 'color_intensity'] [0.096, 0.075, 0.055]
+  sklearn: ['alcohol', 'proline', 'od280/od315_of_diluted_wines'] [0.082, 0.077, 0.048]
+  ```
+
+  <Petunjuk>
+    Untuk setiap kolom `j`: salin `X`, ganti `X_kocok[:, j]` dengan `rng.permutation(X_kocok[:, j])`, lalu catat `skor_asli - model.score(X_kocok, y)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Fungsinya adalah dua perulangan: luar untuk setiap kolom, dalam untuk setiap ulangan. Hasilnya tidak sama persis dengan `permutation_importance` karena urutan kocokannya berbeda, dan itu wajar. Yang penting, keduanya sepakat bahwa `proline` dan `alcohol` adalah dua fitur terpenting. Urutan keduanya bertukar karena selisihnya kecil (0,021 di hitungan manual, 0,005 di scikit-learn) dibanding goyangan akibat pengocokan. Peringkat ketiga pun berbeda, karena nilai-nilai di sekitarnya juga berdekatan. Jangan membaca urutan fitur yang kepentingannya hampir sama sebagai hal yang pasti.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_wine
+    from sklearn.inspection import permutation_importance
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    data = load_wine()
+    nama = np.array(data.feature_names)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.3, stratify=data.target, random_state=42
+    )
+    model = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression(C=0.1))])
+    model.fit(X_latih, y_latih)
+
+
+    def kepentingan_permutasi(model, X, y, n_ulang, rng):
+        asli = model.score(X, y)
+        hasil = np.zeros(X.shape[1])
+        for j in range(X.shape[1]):
+            turun = []
+            for _ in range(n_ulang):
+                X_kocok = X.copy()
+                X_kocok[:, j] = rng.permutation(X_kocok[:, j])
+                turun.append(asli - model.score(X_kocok, y))
+            hasil[j] = np.mean(turun)
+        return hasil
+
+
+    manual = kepentingan_permutasi(model, X_uji, y_uji, 20, np.random.default_rng(0))
+    pustaka = permutation_importance(model, X_uji, y_uji, n_repeats=20, random_state=42).importances_mean
+    print("akurasi uji:", round(model.score(X_uji, y_uji), 3))
+    print("manual :", nama[np.argsort(manual)[::-1][:3]].tolist(), np.round(np.sort(manual)[::-1][:3], 3).tolist())
+    print("sklearn:", nama[np.argsort(pustaka)[::-1][:3]].tolist(), np.round(np.sort(pustaka)[::-1][:3], 3).tolist())
+    ```
+
+    ```txt title="Output"
+    akurasi uji: 1.0
+    manual : ['proline', 'alcohol', 'color_intensity'] [0.096, 0.075, 0.055]
+    sklearn: ['alcohol', 'proline', 'od280/od315_of_diluted_wines'] [0.082, 0.077, 0.048]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Skor F atau informasi bersama?">
+  Data server berikut punya 10 kolom: kolom 0 adalah suhu, dan 9 kolom lain angka acak. Server bermasalah jika suhu di bawah 20 atau di atas 38.
+
+  ```python
+  rng = np.random.default_rng(42)
+  n = 300
+  suhu = rng.uniform(15, 45, n)
+  bermasalah = ((suhu < 20) | (suhu > 38)).astype(int)
+  X = np.column_stack([suhu, rng.uniform(0, 100, (n, 9))])
+  ```
+
+  Buat dua Pipeline `SelectKBest(..., k=1)` → `DecisionTreeClassifier(max_depth=3, random_state=42)`: satu dengan `f_classif`, satu dengan informasi bersama (`random_state=42`). Tampilkan kolom yang dipilih (saat dilatih pada semua data) dan akurasi validasi silangnya.
+
+  ```txt title="Output"
+  f_classif          memilih kolom 8, akurasi 0.523
+  mutual information memilih kolom 0, akurasi 0.993
+  ```
+
+  <Petunjuk>
+    `SelectKBest` memanggil fungsi skornya dengan dua argumen, `X` dan `y`. Untuk mengisi `random_state`, bungkus `mutual_info_classif` di dalam fungsi buatanmu sendiri.
+  </Petunjuk>
+
+  <Pembahasan>
+    Rata-rata suhu server normal dan bermasalah hampir sama, karena kelompok bermasalah berisi suhu rendah dan tinggi sekaligus. Skor F hanya melihat beda rata-rata, sehingga suhu kalah dari salah satu kolom acak yang kebetulan rata-ratanya sedikit berbeda antarkelas, dan pohon yang hanya mendapat kolom acak itu tidak lebih baik dari menebak. Informasi bersama menangkap hubungan berbentuk U, memilih suhu, dan pohon kedalaman 3 cukup untuk menemukan kedua ambangnya.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.feature_selection import SelectKBest, f_classif, mutual_info_classif
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.pipeline import Pipeline
+    from sklearn.tree import DecisionTreeClassifier
+
+    rng = np.random.default_rng(42)
+    n = 300
+    suhu = rng.uniform(15, 45, n)
+    bermasalah = ((suhu < 20) | (suhu > 38)).astype(int)
+    X = np.column_stack([suhu, rng.uniform(0, 100, (n, 9))])  # kolom 0 = suhu, 9 kolom lain acak
+
+
+    def skor_mi(X, y):
+        return mutual_info_classif(X, y, random_state=42)
+
+
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    for nama, fungsi in [("f_classif", f_classif), ("mutual information", skor_mi)]:
+        pipa = Pipeline([
+            ("pilih", SelectKBest(fungsi, k=1)),
+            ("model", DecisionTreeClassifier(max_depth=3, random_state=42)),
+        ])
+        skor = cross_val_score(pipa, X, bermasalah, cv=cv)
+        pipa.fit(X, bermasalah)
+        kolom = int(np.flatnonzero(pipa.named_steps["pilih"].get_support())[0])
+        print(f"{nama:18} memilih kolom {kolom}, akurasi {skor.mean():.3f}")
+    ```
+
+    ```txt title="Output"
+    f_classif          memilih kolom 8, akurasi 0.523
+    mutual information memilih kolom 0, akurasi 0.993
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Mengocok fitur kembar bersama-sama">
+  Di materi, kepentingan permutasi random forest pada data kanker payudara tidak menemukan satu pun fitur penting, karena fitur kembar saling menutupi. Perbaiki dengan **mengocok satu kelompok kolom bersama-sama**: semua kolom dalam kelompok memakai urutan acak yang sama, sehingga model tidak bisa berpaling ke kembarannya.
+
+  Pakai pembagian data dan `RandomForestClassifier(n_estimators=50, random_state=42)` yang sama seperti di materi, `np.random.default_rng(0)`, dan 10 ulangan. Hitung penurunan akurasi uji untuk tiga kelompok: `worst radius` saja; enam kolom ukuran (`mean`/`worst` × `radius`/`perimeter`/`area`); dan dua kolom `concave points` (`mean` dan `worst`).
+
+  ```txt title="Output"
+  worst radius saja         -0.003
+  ukuran (6 kolom)          0.234
+  concave points (2 kolom)  0.022
+  ```
+
+  <Petunjuk>
+    Buat satu urutan acak `urutan = rng.permutation(banyak baris)`, lalu `X_kocok[:, idx] = X_kocok[urutan][:, idx]`, dengan `idx` daftar indeks kolom kelompok itu.
+  </Petunjuk>
+
+  <Pembahasan>
+    Mengocok `worst radius` sendirian tidak berpengaruh (−0,003, dibaca 0), seperti di materi. Begitu keenam kolom ukuran dikocok bersama, akurasi turun 0,234: dari sekitar 0,95 menjadi sekitar 0,72. Informasi **ukuran sel** ternyata sangat penting; ia hanya tersebar di enam kolom sehingga tidak terlihat saat diperiksa satu per satu.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.model_selection import train_test_split
+
+    data = load_breast_cancer()
+    nama = data.feature_names.tolist()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+    )
+    hutan = RandomForestClassifier(n_estimators=50, random_state=42).fit(X_latih, y_latih)
+    asli = hutan.score(X_uji, y_uji)
+
+    kelompok = {
+        "worst radius saja": ["worst radius"],
+        "ukuran (6 kolom)": ["mean radius", "mean perimeter", "mean area",
+                             "worst radius", "worst perimeter", "worst area"],
+        "concave points (2 kolom)": ["mean concave points", "worst concave points"],
+    }
+    rng = np.random.default_rng(0)
+    for label, kolom in kelompok.items():
+        idx = [nama.index(k) for k in kolom]
+        turun = []
+        for _ in range(10):
+            X_kocok = X_uji.copy()
+            urutan = rng.permutation(len(X_kocok))
+            X_kocok[:, idx] = X_kocok[urutan][:, idx]   # semua kolom kelompok dikocok dengan urutan yang sama
+            turun.append(asli - hutan.score(X_kocok, y_uji))
+        print(f"{label:25} {np.mean(turun):.3f}")
+    ```
+
+    ```txt title="Output"
+    worst radius saja         -0.003
+    ukuran (6 kolom)          0.234
+    concave points (2 kolom)  0.022
+    ```
+  </Pembahasan>
+</Soal>

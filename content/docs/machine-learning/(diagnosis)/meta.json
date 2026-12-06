@@ -1,0 +1,10 @@
+{
+  "title": "Diagnosis Model",
+  "icon": "Stethoscope",
+  "pages": [
+    "seleksi-fitur",
+    "bias-dan-variance",
+    "analisis-error",
+    "interpretasi-model"
+  ]
+}

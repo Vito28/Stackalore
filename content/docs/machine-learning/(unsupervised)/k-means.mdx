@@ -1,0 +1,1573 @@
+---
+title: K-Means Clustering
+description: Menemukan kelompok di data tanpa label dengan K-Means, yaitu centroid, iterasi tetapkan–pindahkan, scaling, memilih K dengan metode siku dan silhouette, serta profil klaster.
+sumber:
+  - ref: sklearn-docs
+    judul: "2.3.2 K-means"
+    url: https://scikit-learn.org/stable/modules/clustering.html#k-means
+  - ref: sklearn-docs
+    judul: "sklearn.cluster.KMeans"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html
+  - ref: sklearn-docs
+    judul: "2.3.11 Clustering performance evaluation"
+    url: https://scikit-learn.org/stable/modules/clustering.html#clustering-performance-evaluation
+  - ref: sklearn-docs
+    judul: "sklearn.metrics.silhouette_score"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.silhouette_score.html
+  - ref: islp
+    judul: "Chapter 12.4.1, K-Means Clustering"
+    url: https://www.statlearning.com/
+---
+
+## Data tanpa kunci jawaban
+
+Sejak [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning#pembelajaran-terawasi) sampai [Validasi Silang](/docs/machine-learning/validasi-silang), setiap data kita punya label: lulus atau tidak, jinak atau ganas, harga rumah. Model belajar menebak label itu, dan kita menilainya dengan membandingkan tebakan dengan jawaban yang benar.
+
+Sekarang bayangkan kamu bekerja di sebuah toko daring di Medan. Pemiliknya ingin mengirim promo yang berbeda untuk jenis pelanggan yang berbeda, tetapi tidak ada yang pernah menulis "pelanggan ini jenisnya apa". Yang ada hanya catatan belanja: berapa kali setiap pelanggan belanja per bulan (`frekuensi`) dan rata-rata nilai satu kali belanjanya (`belanja`, dalam ratus ribu rupiah, jadi `2` berarti Rp200.000).
+
+```python run="python"
+import pandas as pd
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],  # kali belanja per bulan
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],     # ratus ribu rupiah per belanja
+})
+print(pelanggan)
+```
+
+```txt title="Output"
+     nama  frekuensi  belanja
+0     ani          9        2
+1    budi          2        8
+2    cici          3        2
+3    dodi         10        1
+4     eko          3        9
+5   fajar          2        1
+6    gita          8        3
+7    hana          1       10
+8   indra          4        3
+9    joko         11        2
+10   kiki          2        7
+11   lina          1        2
+```
+
+Jika setiap pelanggan digambar sebagai satu titik (huruf pertama namanya), bentuknya seperti ini:
+
+```txt
+belanja (ratus ribu rupiah)
+  10 ┤    h
+   9 ┤            e
+   8 ┤        b
+   7 ┤        k
+   6 ┤
+   5 ┤
+   4 ┤
+   3 ┤                i               g
+   2 ┤    l       c                       a       j
+   1 ┤        f                               d
+     └─────────────────────────────────────────────────
+      0       2       4       6       8       10      12   frekuensi (kali per bulan)
+```
+
+Matamu langsung melihat tiga kelompok: kanan bawah (sering belanja, nilainya kecil), kiri atas (jarang, tetapi sekali belanja besar), dan kiri bawah (jarang dan kecil). Mengelompokkan data yang mirip seperti ini disebut **klasterisasi** (_clustering_), dan setiap kelompoknya disebut **klaster** (_cluster_). Di dunia bisnis, klasterisasi pelanggan disebut **segmentasi pelanggan** (_customer segmentation_).
+
+Dengan dua kolom, mata kita masih bisa. Dengan sepuluh kolom dan sepuluh ribu pelanggan, tidak lagi. Kita butuh algoritma yang menemukan kelompok itu sendiri, dan yang paling banyak dipakai adalah **K-Means**.
+
+### Bedanya dengan klasifikasi
+
+| | Klasifikasi | Klasterisasi |
+| --- | --- | --- |
+| Jenis | Pembelajaran terawasi | Pembelajaran tak terawasi |
+| Data latih | Fitur **dan** label | Fitur saja |
+| Hasil | Kelas yang sudah ditentukan sebelumnya ("lulus", "tidak") | Nomor kelompok yang baru ditemukan (0, 1, 2) |
+| Arti hasil | Sudah jelas dari nama kelasnya | Harus ditafsirkan manusia |
+| Menilai | Bandingkan dengan jawaban yang benar (akurasi, F1) | Tidak ada jawaban yang benar; nilai kerapatan dan kegunaannya |
+
+Baris terakhir adalah perbedaan terbesar. Tidak ada "akurasi K-Means", karena tidak ada kunci jawaban. Dua orang yang mengelompokkan data yang sama bisa sama-sama benar dengan hasil yang berbeda, tergantung apa yang ingin mereka lakukan dengan kelompok itu.
+
+## Ide K-Means: pusat dan anggota
+
+K-Means menggambarkan setiap klaster dengan satu titik pusat, yang disebut **pusat klaster** atau **centroid**. Di halaman ini kita memakai kata centroid, sama dengan nama atributnya di scikit-learn. Centroid adalah **rata-rata** semua anggota klasternya, yang kamu kenal dari [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#rata-rata-dan-median), hanya saja dihitung per kolom. Setiap data menjadi anggota klaster yang centroid-nya paling dekat, diukur dengan [jarak Euclidean](/docs/machine-learning/matematika-untuk-ml#jarak-antara-dua-data).
+
+Masalahnya seperti ayam dan telur. Untuk menentukan anggota, kita butuh centroid. Untuk menghitung centroid, kita butuh anggota. K-Means memecahkannya dengan menebak dulu, lalu memperbaiki tebakannya berulang-ulang:
+
+<Pipeline steps={[
+  { label: 'Pilih K centroid awal', note: 'misalnya K data acak' },
+  { label: 'Tetapkan', note: 'setiap data ke centroid terdekat', tool: true },
+  { label: 'Pindahkan', note: 'centroid ke rata-rata anggotanya', tool: true },
+  { label: 'Ulangi', note: 'sampai centroid tidak berpindah' },
+]} />
+
+**K** adalah banyaknya klaster, dan kita yang menentukannya sebelum algoritma berjalan. Ini hiperparameter, sama seperti K di [kNN](/docs/machine-learning/knn), walaupun artinya berbeda: K di kNN adalah banyaknya tetangga, sedangkan K di K-Means adalah banyaknya kelompok.
+
+## Langkah demi langkah dengan tangan
+
+Kita pakai K = 3. Sebagai centroid awal, kita ambil tiga pelanggan: ani, budi, dan gita. Pilihan ini sengaja kurang bagus, karena ani dan gita sama-sama dari kelompok kanan bawah, agar kita bisa melihat K-Means memperbaiki dirinya.
+
+### Iterasi 1
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]].to_numpy()
+
+# Langkah 1: centroid awal = ani, budi, gita (baris 0, 1, 6)
+centroid = X[[0, 1, 6]].astype(float)
+print(centroid.tolist())
+
+# Langkah 2: jarak setiap pelanggan ke setiap centroid, lalu pilih yang terdekat
+jarak = np.column_stack([np.linalg.norm(X - c, axis=1) for c in centroid])
+label = jarak.argmin(axis=1)
+
+tabel = pd.DataFrame(jarak.round(2), columns=["ke_C0", "ke_C1", "ke_C2"])
+tabel.insert(0, "nama", pelanggan["nama"])
+tabel["klaster"] = label
+print(tabel)
+
+# Langkah 3: pindahkan setiap centroid ke rata-rata anggotanya
+centroid_baru = np.array([X[label == k].mean(axis=0) for k in range(3)])
+print(centroid_baru.round(2).tolist())
+```
+
+```txt title="Output"
+[[9.0, 2.0], [2.0, 8.0], [8.0, 3.0]]
+     nama  ke_C0  ke_C1  ke_C2  klaster
+0     ani   0.00   9.22   1.41        0
+1    budi   9.22   0.00   7.81        1
+2    cici   6.00   6.08   5.10        2
+3    dodi   1.41  10.63   2.83        0
+4     eko   9.22   1.41   7.81        1
+5   fajar   7.07   7.00   6.32        2
+6    gita   1.41   7.81   0.00        2
+7    hana  11.31   2.24   9.90        1
+8   indra   5.10   5.39   4.00        2
+9    joko   2.00  10.82   3.16        0
+10   kiki   8.60   1.00   7.21        1
+11   lina   8.00   6.08   7.07        1
+[[10.0, 1.67], [1.8, 7.2], [4.25, 2.25]]
+```
+
+Bacalah tabelnya per baris. Untuk cici, jarak terkecil ada di kolom `ke_C2` (5,10, ke gita), jadi cici masuk klaster 2. `argmin(axis=1)` melakukan hal itu untuk semua baris sekaligus: posisi kolom dengan jarak terkecil.
+
+Hasil iterasi pertama belum bagus. Klaster 2 (centroid gita) menampung gita bersama cici, fajar, dan indra dari kiri bawah, karena gita adalah centroid terdekat bagi mereka. Lina, yang juga dari kiri bawah, justru lebih dekat ke budi (6,08) dan masuk klaster 1. Lalu setiap centroid dipindahkan ke rata-rata anggotanya. Centroid 2 bergeser dari `[8.0, 3.0]` ke `[4.25, 2.25]`, mendekati kelompok kiri bawah.
+
+### Mengulang sampai centroid diam
+
+Langkah 2 dan 3 diulang. Program berikut mencetak centroid dan anggota setiap klaster di awal setiap iterasi, sampai centroid tidak berpindah lagi.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]].to_numpy()
+nama = pelanggan["nama"].to_numpy()
+
+centroid = X[[0, 1, 6]].astype(float)
+for iterasi in range(1, 11):
+    jarak = np.column_stack([np.linalg.norm(X - c, axis=1) for c in centroid])
+    label = jarak.argmin(axis=1)
+    inertia = (jarak.min(axis=1) ** 2).sum()
+    print(f"Iterasi {iterasi}, inertia {inertia:.2f}")
+    for k in range(3):
+        print(f"  C{k} {centroid[k].round(2).tolist()} {nama[label == k].tolist()}")
+
+    centroid_baru = np.array([X[label == k].mean(axis=0) for k in range(3)])
+    if np.allclose(centroid_baru, centroid):
+        print("Centroid tidak berpindah lagi. Selesai.")
+        break
+    centroid = centroid_baru
+```
+
+```txt title="Output"
+Iterasi 1, inertia 133.00
+  C0 [9.0, 2.0] ['ani', 'dodi', 'joko']
+  C1 [2.0, 8.0] ['budi', 'eko', 'hana', 'kiki', 'lina']
+  C2 [8.0, 3.0] ['cici', 'fajar', 'gita', 'indra']
+Iterasi 2, inertia 41.86
+  C0 [10.0, 1.67] ['ani', 'dodi', 'gita', 'joko']
+  C1 [1.8, 7.2] ['budi', 'eko', 'hana', 'kiki']
+  C2 [4.25, 2.25] ['cici', 'fajar', 'indra', 'lina']
+Iterasi 3, inertia 21.00
+  C0 [9.5, 2.0] ['ani', 'dodi', 'gita', 'joko']
+  C1 [2.0, 8.5] ['budi', 'eko', 'hana', 'kiki']
+  C2 [2.5, 2.0] ['cici', 'fajar', 'indra', 'lina']
+Centroid tidak berpindah lagi. Selesai.
+```
+
+Di iterasi 2, centroid 2 sudah berada di kiri bawah. Gita sekarang lebih dekat ke centroid 0 dan pindah ke sana bersama ani, dodi, dan joko, sedangkan lina pindah ke klaster 2 bersama tetangga-tetangganya. Setelah centroid dipindahkan lagi, iterasi 3 menghasilkan anggota yang sama persis, sehingga centroid tidak berubah. K-Means berhenti, dan hasilnya tiga kelompok yang kita lihat dengan mata.
+
+`np.allclose` dipakai alih-alih `==` karena centroid adalah bilangan pecahan, dan membandingkan bilangan pecahan sebaiknya dengan toleransi.
+
+## Inertia: seberapa rapat klasternya
+
+Program tadi juga mencetak **inertia**: jumlah kuadrat jarak setiap data ke centroid klasternya sendiri.
+
+```txt
+inertia = Σ (jarak data ke centroid klasternya)²
+```
+
+Hitung untuk klaster pembeli besar di akhir (centroid `[2.0, 8.5]`):
+
+```txt
+budi  (2, 8)  : (2 − 2)² + (8 − 8,5)²  = 0,25
+eko   (3, 9)  : (3 − 2)² + (9 − 8,5)²  = 1,25
+hana  (1, 10) : (1 − 2)² + (10 − 8,5)² = 3,25
+kiki  (2, 7)  : (2 − 2)² + (7 − 8,5)²  = 2,25
+                                 jumlah = 7,00
+```
+
+Ditambah klaster lain, totalnya 21,00. Makin kecil inertia, makin rapat anggota berkumpul di sekitar centroid-nya. K-Means sebenarnya adalah cara mencari pembagian dengan inertia sekecil mungkin. Perhatikan output tadi: inertia turun dari 133,00 ke 41,86 lalu ke 21,00. Langkah "tetapkan" dan langkah "pindahkan" masing-masing tidak pernah menaikkan inertia, sehingga algoritma ini pasti berhenti.
+
+<Callout type="info" title="Kenapa centroid harus rata-rata?">
+  Untuk sekumpulan angka, titik yang membuat jumlah kuadrat selisih paling kecil adalah rata-ratanya. Karena itu memindahkan centroid ke rata-rata anggota selalu menurunkan (atau mempertahankan) inertia. Inilah alasan namanya K-**Means**: K buah rata-rata.
+</Callout>
+
+## Dengan scikit-learn: `KMeans`
+
+scikit-learn menyediakan `KMeans` di `sklearn.cluster`. Karena tidak ada label, `fit` hanya menerima `X`.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+model = KMeans(n_clusters=3, n_init=10, random_state=42)
+model.fit(X)
+
+print(len(model.labels_))
+print("inertia:", round(model.inertia_, 2))
+
+# Cetak setiap klaster, diurutkan menurut frekuensi centroid-nya
+urutan = np.argsort(model.cluster_centers_[:, 0])
+for k in urutan:
+    anggota = pelanggan["nama"][model.labels_ == k].tolist()
+    print(model.cluster_centers_[k].round(2).tolist(), anggota)
+
+# Pelanggan baru masuk klaster mana?
+baru = pd.DataFrame({"frekuensi": [7, 1], "belanja": [2, 9]})
+nomor = model.predict(baru)
+print(model.cluster_centers_[nomor].round(2).tolist())
+```
+
+```txt title="Output"
+12
+inertia: 21.0
+[2.0, 8.5] ['budi', 'eko', 'hana', 'kiki']
+[2.5, 2.0] ['cici', 'fajar', 'indra', 'lina']
+[9.5, 2.0] ['ani', 'dodi', 'gita', 'joko']
+[[9.5, 2.0], [2.0, 8.5]]
+```
+
+Hasilnya sama dengan hitungan tangan kita: centroid yang sama, anggota yang sama, inertia 21,0. Yang perlu kamu kenal:
+
+| Bagian | Isi |
+| --- | --- |
+| `n_clusters` | K, banyaknya klaster |
+| `n_init` | Berapa kali K-Means dijalankan dengan centroid awal berbeda; yang dipakai adalah hasil dengan inertia terkecil |
+| `random_state` | Membuat pemilihan centroid awal bisa diulang |
+| `labels_` | Nomor klaster setiap baris data, satu angka per baris (12 angka di sini) |
+| `cluster_centers_` | Centroid setiap klaster, satu baris per klaster |
+| `inertia_` | Inertia hasil akhir |
+| `predict(X_baru)` | Nomor klaster dengan centroid terdekat untuk data baru |
+
+Data baru tidak mengubah centroid. `predict` hanya mencari centroid terdekat, sehingga pelanggan yang belanja 7 kali sebulan dengan nilai Rp200.000 masuk klaster yang centroid-nya `[9.5, 2.0]`.
+
+<Callout type="warning" title="Selalu tulis n_init">
+  Nilai bawaan `n_init` berubah antarversi scikit-learn: dulu 10, sejak versi 1.4 menjadi `"auto"`, yang dengan centroid awal bawaan berarti **hanya sekali** jalan. Tulis `n_init=10` (atau angka lain) secara eksplisit agar hasilnya sama di versi mana pun, dan tambahkan `random_state` agar bisa diulang.
+</Callout>
+
+### Nomor klaster hanyalah nama
+
+Di program tadi kita tidak mencetak `labels_` begitu saja, tetapi mengurutkan klaster menurut centroid-nya dulu. Alasannya terlihat jika `random_state` diganti:
+
+```python run="python"
+import pandas as pd
+from sklearn.cluster import KMeans
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+for acak in [0, 1]:
+    model = KMeans(n_clusters=3, n_init=10, random_state=acak).fit(X)
+    print(f"random_state={acak}:", model.labels_.tolist(), round(model.inertia_, 2))
+```
+
+```txt title="Output"
+random_state=0: [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2] 21.0
+random_state=1: [1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0] 21.0
+```
+
+Kelompoknya sama persis (ani, dodi, gita, joko selalu bersama, begitu pula yang lain), dan inertia-nya sama. Yang berbeda hanya **nomornya**: kelompok ani adalah klaster 0 di jalan pertama, tetapi klaster 1 di jalan kedua. Nomor klaster seperti nomor meja di kelas, bukan peringkat. Klaster 2 tidak "lebih besar" atau "lebih baik" dari klaster 0, dan nomor itu bisa berubah setiap kali data, versi pustaka, atau `random_state` berubah.
+
+Jika butuh nomor yang tetap, beri nomor baru menurut sesuatu yang bermakna, misalnya urutan centroid:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+for acak in [0, 1]:
+    model = KMeans(n_clusters=3, n_init=10, random_state=acak).fit(X)
+    # klaster dengan frekuensi centroid terkecil jadi nomor 0, lalu seterusnya
+    urutan = np.argsort(model.cluster_centers_[:, 0])
+    nomor_baru = {int(lama): baru for baru, lama in enumerate(urutan)}
+    label_rapi = [nomor_baru[int(k)] for k in model.labels_]
+    print(f"random_state={acak}:", label_rapi)
+```
+
+```txt title="Output"
+random_state=0: [2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1]
+random_state=1: [2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1]
+```
+
+`np.argsort` pada kolom frekuensi centroid memberi nomor lama klaster dari frekuensi terkecil sampai terbesar, lalu dict comprehension mengubahnya menjadi peta "nomor lama → nomor baru". Sekarang hasil kedua jalan sama. Cara yang lebih berguna lagi adalah memberi setiap klaster **nama**, yang kita lakukan di bagian [profil klaster](#profil-klaster-memberi-nama-kelompok).
+
+## Centroid awal menentukan hasil
+
+Di hitungan tangan, centroid awal yang kurang bagus (ani, budi, gita) masih berakhir di jawaban yang baik. Itu tidak selalu terjadi. Coba mulai dari ani, dodi, dan gita, tiga pelanggan yang semuanya dari kelompok kanan bawah. Dengan `init`, kita bisa memberi centroid awal sendiri; `n_init=1` karena centroid awalnya sudah pasti.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]].to_numpy(dtype=float)
+
+for awal in [[0, 1, 6], [0, 3, 6]]:
+    model = KMeans(n_clusters=3, init=X[awal], n_init=1).fit(X)
+    print("awal:", pelanggan["nama"][awal].tolist(), "inertia:", round(model.inertia_, 2))
+    kelompok = [pelanggan["nama"][model.labels_ == k].tolist() for k in range(3)]
+    for anggota in sorted(kelompok):
+        print("  ", anggota)
+```
+
+```txt title="Output"
+awal: ['ani', 'budi', 'gita'] inertia: 21.0
+   ['ani', 'dodi', 'gita', 'joko']
+   ['budi', 'eko', 'hana', 'kiki']
+   ['cici', 'fajar', 'indra', 'lina']
+awal: ['ani', 'dodi', 'gita'] inertia: 101.0
+   ['ani', 'gita']
+   ['budi', 'cici', 'eko', 'fajar', 'hana', 'indra', 'kiki', 'lina']
+   ['dodi', 'joko']
+```
+
+Dari ani, dodi, gita, K-Means berhenti dengan inertia 101,0. Kelompok kanan bawah dipecah dua (ani dan gita, dodi dan joko), sedangkan seluruh pelanggan di kiri dijadikan satu klaster. Algoritma berhenti karena tidak ada satu pun pelanggan yang lebih dekat ke centroid lain, padahal pembagian yang jauh lebih rapat (inertia 21,0) ada.
+
+Hasil seperti ini disebut **minimum lokal** (_local minimum_): titik terendah di sekitar tempat kita mulai, tetapi bukan yang terendah secara keseluruhan. Ingat penurunan gradien yang menuruni lembah di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien); K-Means juga hanya menuruni lembah tempat ia diletakkan.
+
+Ada dua obat, dan scikit-learn memakai keduanya:
+
+- **Jalankan berkali-kali.** `n_init=10` menjalankan K-Means 10 kali dengan centroid awal berbeda, lalu menyimpan hasil dengan inertia terkecil. Peluang kesepuluhnya terjebak sekaligus jauh lebih kecil.
+- **Pilih centroid awal yang saling berjauhan.** Bawaan scikit-learn adalah `init="k-means++"`: centroid pertama dipilih acak, lalu setiap centroid berikutnya lebih mungkin dipilih dari data yang **jauh** dari centroid yang sudah ada. Awal seperti ani, dodi, gita yang berdempetan jadi jarang terjadi. Pilihan lainnya, `init="random"`, memilih K data acak begitu saja.
+
+Keduanya tidak menjamin hasil terbaik, tetapi dalam praktik `n_init=10` dengan k-means++ sudah cukup untuk kebanyakan data.
+
+## Scaling sebelum K-Means
+
+Ada yang kita sembunyikan sejak awal. Data asli toko mencatat belanja dalam **rupiah**, bukan ratus ribu. Kita sengaja memakai ratus ribu agar kedua kolom punya rentang angka yang mirip (1 sampai 11). Lihat apa yang terjadi dengan data aslinya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],  # rupiah
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+
+def cetak_kelompok(label):
+    kelompok = [pelanggan["nama"][label == k].tolist() for k in np.unique(label)]
+    for anggota in sorted(kelompok):
+        print("  ", anggota)
+
+
+tanpa = KMeans(n_clusters=3, n_init=10, random_state=42).fit(X)
+print("Tanpa scaling:")
+cetak_kelompok(tanpa.labels_)
+
+dengan = Pipeline([
+    ("skala", StandardScaler()),
+    ("kmeans", KMeans(n_clusters=3, n_init=10, random_state=42)),
+])
+dengan.fit(X)
+print("Dengan StandardScaler:")
+cetak_kelompok(dengan.named_steps["kmeans"].labels_)
+```
+
+```txt title="Output"
+Tanpa scaling:
+   ['ani', 'cici', 'dodi', 'fajar', 'gita', 'indra', 'joko', 'lina']
+   ['budi', 'kiki']
+   ['eko', 'hana']
+Dengan StandardScaler:
+   ['ani', 'dodi', 'gita', 'joko']
+   ['budi', 'eko', 'hana', 'kiki']
+   ['cici', 'fajar', 'indra', 'lina']
+```
+
+Tanpa scaling, hasilnya kacau. Selisih frekuensi paling banyak 10, sedangkan selisih belanja bisa Rp900.000. Jarak Euclidean praktis hanya mengukur belanja, sehingga K-Means mengelompokkan **menurut belanja saja**: semua yang belanjanya kecil (pelanggan setia dan pelanggan pasif) dijadikan satu, lalu pembeli besar dipecah dua. Frekuensi belanja diabaikan sama sekali.
+
+Ini masalah yang sama dengan kNN di [k-Nearest Neighbors](/docs/machine-learning/knn#scaling-itu-wajib), karena K-Means juga bekerja dengan jarak. Setelah [standardisasi](/docs/machine-learning/menyiapkan-data#menyamakan-skala-scaling), kedua kolom diukur dalam satuan "berapa simpangan baku", dan tiga kelompok yang benar muncul kembali.
+
+`cetak_kelompok` mencetak daftar anggota setiap klaster setelah diurutkan, agar tampilannya tidak bergantung pada nomor klaster. Fungsi ini kita pakai lagi di bagian berikutnya.
+
+<Callout type="info" title="Scaling tanpa data uji">
+  Di klasterisasi biasanya tidak ada data uji, jadi `StandardScaler().fit_transform(X)` pada seluruh data tidak membocorkan apa pun. `Pipeline` tetap berguna: saat `predict` untuk pelanggan baru, data baru otomatis diskalakan dengan rata-rata dan simpangan baku yang sama.
+</Callout>
+
+## Memilih K
+
+Sejauh ini kita memakai K = 3 karena melihat gambarnya. Tanpa gambar, bagaimana memilih K?
+
+### Metode siku
+
+Cara pertama adalah menjalankan K-Means untuk beberapa K, lalu melihat inertia-nya.
+
+```python run="python"
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+})
+X_skala = StandardScaler().fit_transform(pelanggan)
+
+print("K  inertia")
+for k in range(1, 9):
+    model = KMeans(n_clusters=k, n_init=10, random_state=42).fit(X_skala)
+    print(f"{k}  {model.inertia_:7.3f}")
+```
+
+```txt title="Output"
+K  inertia
+1   24.000
+2    9.534
+3    1.831
+4    1.418
+5    1.005
+6    0.604
+7    0.495
+8    0.315
+```
+
+Inertia **selalu** turun saat K bertambah. Dengan lebih banyak centroid, setiap data punya centroid yang lebih dekat. Jika K sama dengan banyaknya data (12), setiap pelanggan menjadi klasternya sendiri dan inertia-nya 0. Jadi kita tidak mencari inertia terkecil.
+
+Yang kita cari adalah titik saat penurunannya **melambat drastis**:
+
+```txt
+K = 1 → 2 : turun 14,47
+K = 2 → 3 : turun  7,70
+K = 3 → 4 : turun  0,41   ← setelah K = 3, tambahan klaster hampir tidak membantu
+K = 4 → 5 : turun  0,41
+```
+
+Jika inertia digambar terhadap K, garisnya menukik tajam lalu tiba-tiba melandai, seperti lengan yang ditekuk. K di tekukan itu, di sini K = 3, adalah pilihan yang baik. Cara ini disebut **metode siku** (_elbow method_).
+
+Pada data nyata, sikunya sering tidak setajam ini. Inertia bisa turun perlahan tanpa tekukan yang jelas, sehingga dua orang bisa membaca siku di K yang berbeda. Karena itu kita butuh ukuran kedua.
+
+### Skor silhouette
+
+Klaster yang baik punya dua sifat: anggotanya **dekat satu sama lain**, dan **jauh dari klaster lain**. Inertia hanya mengukur sifat pertama. **Skor silhouette** (_silhouette score_) mengukur keduanya untuk setiap data:
+
+```txt
+a = rata-rata jarak ke anggota lain di klasternya sendiri
+b = rata-rata jarak ke anggota klaster lain yang paling dekat
+s = (b − a) / nilai terbesar dari a dan b
+```
+
+Misalnya untuk satu pelanggan `a = 1` (teman sekelompoknya dekat) dan `b = 4` (kelompok tetangga jauh), maka `s = (4 − 1) / 4 = 0,75`. Arti nilainya:
+
+| `s` | Artinya |
+| --- | --- |
+| Mendekati 1 | Data jauh lebih dekat ke klasternya sendiri daripada ke klaster lain. Klasternya rapat dan terpisah |
+| Sekitar 0 | Data berada di perbatasan dua klaster; klasternya tumpang tindih |
+| Negatif | Data lebih dekat ke klaster lain; mungkin salah klaster |
+
+`silhouette_score` dari `sklearn.metrics` menghitung rata-rata `s` seluruh data. Skor ini membutuhkan paling sedikit 2 klaster, jadi kita mulai dari K = 2.
+
+```python run="python"
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+})
+X_skala = StandardScaler().fit_transform(pelanggan)
+
+print("K  silhouette")
+for k in range(2, 9):
+    model = KMeans(n_clusters=k, n_init=10, random_state=42).fit(X_skala)
+    print(f"{k}  {silhouette_score(X_skala, model.labels_):.3f}")
+```
+
+```txt title="Output"
+K  silhouette
+2  0.536
+3  0.690
+4  0.561
+5  0.460
+6  0.327
+7  0.202
+8  0.184
+```
+
+Berbeda dengan inertia, silhouette **tidak** selalu membaik saat K bertambah. Puncaknya di K = 3 (0,690). Dengan K = 2, dua kelompok yang sebenarnya berbeda dipaksa bergabung, sehingga `a` membesar. Dengan K = 4 atau lebih, kelompok yang rapat dipecah, sehingga ada data yang klaster tetangganya sangat dekat dan `b` mengecil. Metode siku dan silhouette di sini sepakat: K = 3.
+
+<Callout type="warning" title="Bandingkan silhouette di ruang fitur yang sama">
+  Silhouette dihitung dari jarak, jadi nilainya bergantung pada skala fitur. Jangan membandingkan silhouette data yang belum diskalakan dengan silhouette data yang sudah diskalakan untuk memutuskan "pakai scaling atau tidak"; bandingkan hanya antar-K pada data yang diolah dengan cara yang sama.
+</Callout>
+
+### Data yang lebih besar
+
+`make_blobs` membuat data buatan berbentuk gumpalan-gumpalan bulat. Kita buat 300 titik dari 4 gumpalan, lalu berpura-pura tidak tahu ada berapa gumpalan.
+
+```python run="python"
+from sklearn.cluster import KMeans
+from sklearn.datasets import make_blobs
+from sklearn.metrics import silhouette_score
+
+X, _ = make_blobs(n_samples=300, centers=4, random_state=42)  # labelnya dibuang
+print(X.shape)
+
+print("K   inertia  silhouette")
+for k in range(2, 9):
+    model = KMeans(n_clusters=k, n_init=10, random_state=42).fit(X)
+    sil = silhouette_score(X, model.labels_)
+    print(f"{k}  {model.inertia_:8.1f}  {sil:.3f}")
+```
+
+```txt title="Output"
+(300, 2)
+K   inertia  silhouette
+2    9416.2  0.590
+3    2110.4  0.757
+4     564.9  0.792
+5     512.4  0.689
+6     460.3  0.551
+7     408.9  0.430
+8     360.8  0.337
+```
+
+Inertia turun tajam sampai K = 4 (dari 9.416,2 ke 2.110,4 ke 564,9), lalu hanya turun sekitar 50 per tambahan klaster. Silhouette juga memuncak di K = 4. Keduanya menemukan banyaknya gumpalan yang kita sembunyikan. Semua kolom `make_blobs` sudah berskala sama, jadi scaling tidak diperlukan di sini.
+
+### Tidak ada jawaban pasti
+
+Data buatan memberi jawaban yang rapi. Data nyata jarang begitu: siku bisa samar, dan silhouette bisa memilih K yang berbeda dari siku. Metode siku dan silhouette adalah **alat bantu**, bukan hakim. Keputusan akhirnya ditentukan juga oleh kegunaan:
+
+- **Bisakah setiap klaster ditindaklanjuti?** Jika tim pemasaran hanya sanggup membuat 3 jenis promo, 7 klaster tidak berguna walaupun silhouette-nya sedikit lebih tinggi.
+- **Bisakah setiap klaster dijelaskan?** Klaster yang tidak bisa diberi nama dan ciri yang jelas biasanya tidak dipakai.
+- **Apakah klasternya cukup besar?** Klaster berisi 2 dari 10.000 pelanggan jarang layak mendapat perlakuan khusus.
+
+## Profil klaster: memberi nama kelompok
+
+K-Means hanya memberi nomor. Tugas kita adalah mengubah nomor itu menjadi sesuatu yang bisa dipakai pemilik toko. Caranya adalah membuat **profil klaster** (_cluster profile_): ringkasan setiap klaster dengan `groupby`, seperti yang kamu pelajari di [pandas](/docs/machine-learning/pandas).
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("kmeans", KMeans(n_clusters=3, n_init=10, random_state=42)),
+])
+pelanggan["klaster"] = model.fit_predict(X)
+
+# Profil dihitung dari kolom asli (kali dan rupiah), bukan dari angka yang diskalakan
+profil = pelanggan.groupby("klaster").agg(
+    jumlah=("nama", "count"),
+    frekuensi=("frekuensi", "mean"),
+    belanja=("belanja", "mean"),
+)
+profil["belanja_per_bulan"] = profil["frekuensi"] * profil["belanja"]
+profil = profil.sort_values("belanja_per_bulan", ascending=False)
+print(profil.round(1).to_string(index=False))
+```
+
+```txt title="Output"
+ jumlah  frekuensi  belanja  belanja_per_bulan
+      4        9.5 200000.0          1900000.0
+      4        2.0 850000.0          1700000.0
+      4        2.5 200000.0           500000.0
+```
+
+`fit_predict` melatih model lalu langsung mengembalikan nomor klaster setiap baris, sama dengan `fit` lalu membaca `labels_`. Kita sengaja tidak mencetak kolom nomor klaster, karena nomornya tidak bermakna; tabel diurutkan menurut perkiraan belanja per bulan (frekuensi × rata-rata belanja).
+
+Sekarang setiap baris bisa diberi nama:
+
+| Profil | Nama | Tindakan yang mungkin |
+| --- | --- | --- |
+| 9,5 kali per bulan, Rp200.000 per belanja, sekitar Rp1,9 juta per bulan | **Pelanggan setia** | Program poin, hadiah ulang tahun |
+| 2 kali per bulan, Rp850.000 per belanja, sekitar Rp1,7 juta per bulan | **Pembeli besar** | Rekomendasi produk premium, gratis ongkir untuk belanja besar |
+| 2,5 kali per bulan, Rp200.000 per belanja, sekitar Rp500 ribu per bulan | **Pelanggan pasif** | Voucer untuk mengajak belanja lagi |
+
+Nama itu bukan hasil algoritma. Ia hasil **penafsiran** kita setelah melihat angka-angkanya, dan nama yang baik membuat klaster bisa dipakai orang yang tidak pernah mendengar K-Means.
+
+Untuk memasang nama langsung di data, urutkan klaster menurut sesuatu yang bermakna, lalu buat peta nomor → nama:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("kmeans", KMeans(n_clusters=3, n_init=10, random_state=42)),
+]).fit(X)
+
+# Centroid dalam satuan asli: balikkan standardisasinya
+pusat = model.named_steps["skala"].inverse_transform(model.named_steps["kmeans"].cluster_centers_)
+print(np.round(pusat[np.argsort(pusat[:, 0])], 1).tolist())
+
+# Frekuensi tertinggi = setia; dari sisanya, belanja tertinggi = pembeli besar
+k_setia = int(np.argmax(pusat[:, 0]))
+sisa = [k for k in range(3) if k != k_setia]
+k_besar = max(sisa, key=lambda k: pusat[k, 1])
+nama_klaster = {k_setia: "setia", k_besar: "pembeli besar"}
+k_pasif = [k for k in sisa if k != k_besar][0]
+nama_klaster[k_pasif] = "pasif"
+
+pelanggan["segmen"] = [nama_klaster[int(k)] for k in model.predict(X)]
+print(pelanggan[["nama", "segmen"]].sort_values(["segmen", "nama"]).to_string(index=False))
+```
+
+```txt title="Output"
+[[2.0, 850000.0], [2.5, 200000.0], [9.5, 200000.0]]
+ nama        segmen
+ cici         pasif
+fajar         pasif
+indra         pasif
+ lina         pasif
+ budi pembeli besar
+  eko pembeli besar
+ hana pembeli besar
+ kiki pembeli besar
+  ani         setia
+ dodi         setia
+ gita         setia
+ joko         setia
+```
+
+Centroid Pipeline berada di ruang yang sudah diskalakan, jadi `inverse_transform` dari `StandardScaler` dipakai untuk mengembalikannya ke kali dan rupiah. Nama ditentukan dari **isi** centroid, bukan dari nomornya, sehingga hasilnya tetap benar walaupun nomor klaster berganti di jalan berikutnya.
+
+<Callout type="warning" title="Profil dari angka yang diskalakan sulit dibaca">
+  Jika profil dihitung dari data yang sudah distandardisasi, hasilnya berupa angka seperti `1.33` atau `-0.71` yang artinya "berapa simpangan baku dari rata-rata". Pemilik toko tidak bisa memakainya. Simpan nomor klaster di DataFrame asli, lalu hitung rata-ratanya di sana.
+</Callout>
+
+## Membandingkan dengan label asli: iris
+
+Kadang kita punya label, tetapi sengaja tidak memberikannya ke K-Means, lalu membandingkan hasilnya untuk melihat seberapa "alami" kelompok itu. Dataset iris berisi 150 bunga dari 3 spesies, dengan 4 ukuran kelopak dan mahkota dalam sentimeter.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.datasets import load_iris
+from sklearn.metrics import adjusted_rand_score
+
+iris = load_iris()
+X = iris.data                                   # label tidak dipakai saat fit
+spesies = iris.target_names[iris.target]
+
+model = KMeans(n_clusters=3, n_init=10, random_state=42).fit(X)
+
+# Nomori ulang klaster menurut panjang mahkota (kolom 2) centroid, dari yang terkecil
+urutan = np.argsort(model.cluster_centers_[:, 2])
+nomor_baru = {int(lama): baru for baru, lama in enumerate(urutan)}
+klaster = [nomor_baru[int(k)] for k in model.labels_]
+
+print(pd.crosstab(spesies, np.array(klaster), rownames=["spesies"], colnames=["klaster"]))
+print("ARI:", round(adjusted_rand_score(iris.target, model.labels_), 3))
+```
+
+```txt title="Output"
+klaster      0   1   2
+spesies
+setosa      50   0   0
+versicolor   0  48   2
+virginica    0  14  36
+ARI: 0.73
+```
+
+Bacalah [tabel silang](/docs/machine-learning/memahami-data#kategorikal-dan-kategorikal-crosstab) ini per baris. Ke-50 setosa semuanya masuk klaster 0: setosa memang punya mahkota yang jauh lebih kecil dari dua spesies lain. Versicolor dan virginica lebih sulit dipisahkan. 48 versicolor masuk klaster 1, tetapi 14 virginica juga ikut masuk ke sana, karena ukuran kedua spesies itu saling tumpang tindih.
+
+Angka terakhir adalah **adjusted Rand index** (ARI), ukuran kecocokan dua pengelompokan. Nilainya 1 jika kelompoknya persis sama, sekitar 0 jika cocoknya tidak lebih baik dari pengelompokan acak. ARI tidak peduli nomor klaster, jadi `labels_` asli bisa langsung dipakai. ARI 0,73 berarti K-Means menemukan sebagian besar struktur spesies tanpa pernah diberi tahu labelnya.
+
+<Callout type="info" title="Kenapa iris tidak distandardisasi?">
+  Keempat ukuran iris sama-sama dalam sentimeter, dengan rentang yang sebanding, jadi selisih 1 cm berarti sama di semua kolom. Standardisasi membuat setiap kolom sama penting; di iris, itu justru menaikkan pengaruh lebar kelopak yang kurang membedakan spesies, dan ARI-nya turun menjadi 0,62. Scaling wajib saat satuan atau rentangnya berbeda jauh, seperti kali dan rupiah.
+</Callout>
+
+ARI hanya bisa dihitung jika label asli ada, dan di soal klasterisasi sungguhan label itu justru tidak ada. Jadi anggap ini cara **memeriksa** apakah K-Means cocok untuk jenis data tertentu, bukan cara memilih K sehari-hari.
+
+## Kelemahan K-Means
+
+### Harus menentukan K
+
+K-Means tidak bisa memutuskan sendiri ada berapa kelompok. Metode siku dan silhouette membantu, tetapi tetap ada keputusan manusia.
+
+### Mengira semua klaster bulat dan seukuran
+
+Karena setiap data masuk ke centroid terdekat, batas antara dua klaster selalu berupa garis lurus tepat di tengah kedua centroid. Akibatnya K-Means paling cocok untuk klaster yang berbentuk **bulat** dan **seukuran**. Data `make_moons` berisi dua bulan sabit yang saling mengait:
+
+```python run="python"
+from sklearn.cluster import KMeans
+from sklearn.datasets import make_moons
+from sklearn.metrics import adjusted_rand_score
+
+X, y = make_moons(n_samples=200, noise=0.05, random_state=42)
+model = KMeans(n_clusters=2, n_init=10, random_state=42).fit(X)
+print("ARI:", round(adjusted_rand_score(y, model.labels_), 3))
+```
+
+```txt title="Output"
+ARI: 0.217
+```
+
+ARI hanya 0,217. Kedua bulan sabit terlihat jelas oleh mata, tetapi K-Means memotongnya dengan garis lurus menjadi bagian kiri dan kanan. Hal serupa terjadi jika satu klaster jauh lebih lebar dari yang lain: batas di tengah-tengah centroid akan memotong bagian klaster yang lebar.
+
+### Peka terhadap pencilan
+
+Centroid adalah rata-rata, dan seperti yang kamu lihat di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#melaporkan-rata-rata-saat-ada-pencilan), rata-rata mudah ditarik pencilan. Tambahkan rudi, seorang reseller yang belanja 30 kali sebulan:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina", "rudi"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1, 30],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000, 400_000],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("kmeans", KMeans(n_clusters=3, n_init=10, random_state=42)),
+])
+label = model.fit_predict(X)
+kelompok = [pelanggan["nama"][label == k].tolist() for k in np.unique(label)]
+for anggota in sorted(kelompok):
+    print("  ", anggota)
+```
+
+```txt title="Output"
+   ['ani', 'cici', 'dodi', 'fajar', 'gita', 'indra', 'joko', 'lina']
+   ['budi', 'eko', 'hana', 'kiki']
+   ['rudi']
+```
+
+Satu orang saja sudah merusak segmentasinya. Rudi begitu jauh sehingga ia mendapat klaster sendiri, dan karena K tetap 3, pelanggan setia dan pelanggan pasif terpaksa digabung. Pencilan juga memengaruhi standardisasi, karena rata-rata dan simpangan baku frekuensi ikut melar. Periksa pencilan dulu seperti di [Memahami Data](/docs/machine-learning/memahami-data#pencilan-aturan-iqr) sebelum menjalankan K-Means.
+
+### Melemah saat fiturnya banyak
+
+K-Means memakai jarak Euclidean, sehingga [kutukan dimensi](/docs/machine-learning/knn#kutukan-dimensi) yang melemahkan kNN juga berlaku di sini. Dengan ratusan fitur, semua data terasa sama jauhnya, dan centroid tidak lagi membedakan kelompok dengan baik.
+
+Algoritma lain menutup sebagian kelemahan ini. Hierarchical clustering tidak butuh K di depan, dan DBSCAN bisa menemukan klaster berbentuk sembarang serta menandai pencilan; keduanya dibahas di [Hierarchical dan DBSCAN](/docs/machine-learning/clustering-lain). Untuk fitur yang terlalu banyak, [PCA](/docs/machine-learning/pca) meringkasnya menjadi sedikit kolom sebelum klasterisasi.
+
+## Kesalahan yang sering terjadi
+
+### Lupa scaling
+
+Data 10 mahasiswa berisi jam belajar per minggu, persentase kehadiran, dan uang saku per bulan. Dosen wali ingin mengelompokkan mahasiswa menurut kebiasaan belajarnya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+mhs = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar", "gita", "hana", "indra", "joko"],
+    "jam_belajar": [15, 3, 14, 2, 16, 4, 13, 3, 15, 2],
+    "kehadiran": [95, 60, 90, 55, 98, 65, 92, 58, 88, 62],
+    "uang_saku": [1_000_000, 1_100_000, 2_500_000, 2_400_000, 1_200_000,
+                  2_600_000, 2_300_000, 900_000, 1_500_000, 2_000_000],
+})
+X = mhs[["jam_belajar", "kehadiran", "uang_saku"]]
+
+
+def cetak_kelompok(label):
+    kelompok = [mhs["nama"][label == k].tolist() for k in np.unique(label)]
+    print(sorted(kelompok))
+
+
+# ✗ jarak dikuasai uang saku
+cetak_kelompok(KMeans(n_clusters=2, n_init=10, random_state=42).fit_predict(X))
+
+# ✓ semua kolom diskalakan dulu
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("kmeans", KMeans(n_clusters=2, n_init=10, random_state=42)),
+])
+cetak_kelompok(model.fit_predict(X))
+```
+
+```txt title="Output"
+[['ani', 'budi', 'eko', 'hana', 'indra'], ['cici', 'dodi', 'fajar', 'gita', 'joko']]
+[['ani', 'cici', 'eko', 'gita', 'indra'], ['budi', 'dodi', 'fajar', 'hana', 'joko']]
+```
+
+Versi ✗ memisahkan mahasiswa menurut uang saku: ani yang rajin dikelompokkan bersama budi dan hana yang jarang belajar, hanya karena uang saku mereka mirip. Versi ✓ memisahkan yang rajin (jam belajar 13 sampai 16, kehadiran di atas 85%) dari yang tidak. K-Means tidak memberi peringatan apa pun; hasil yang salah tetap terlihat seperti hasil.
+
+### Menafsirkan nomor klaster sebagai urutan atau nama tetap
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.cluster import KMeans
+
+pelanggan = pd.DataFrame({
+    "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+             "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+})
+X = pelanggan[["frekuensi", "belanja"]]
+
+# ✗ nama ditulis tetap untuk nomor yang kebetulan muncul di satu jalan
+nama_tetap = {0: "setia", 1: "pembeli besar", 2: "pasif"}
+for acak in [0, 1]:
+    model = KMeans(n_clusters=3, n_init=10, random_state=acak).fit(X)
+    print("✗", acak, "ani adalah", nama_tetap[int(model.labels_[0])])
+
+# ✓ nama ditentukan dari isi centroid
+for acak in [0, 1]:
+    model = KMeans(n_clusters=3, n_init=10, random_state=acak).fit(X)
+    pusat = model.cluster_centers_
+    k_ani = int(model.labels_[0])
+    if pusat[k_ani, 0] == pusat[:, 0].max():
+        segmen = "setia"
+    elif pusat[k_ani, 1] == pusat[:, 1].max():
+        segmen = "pembeli besar"
+    else:
+        segmen = "pasif"
+    print("✓", acak, "ani adalah", segmen)
+```
+
+```txt title="Output"
+✗ 0 ani adalah setia
+✗ 1 ani adalah pembeli besar
+✓ 0 ani adalah setia
+✓ 1 ani adalah setia
+```
+
+Nama `{0: "setia", ...}` hanya benar untuk satu jalan tertentu. Saat `random_state`, urutan baris, atau versi scikit-learn berubah, nomornya bisa bergeser, dan ani yang belanja 9 kali sebulan tiba-tiba dicap "pembeli besar". Kesalahan yang mirip adalah memperlakukan nomor sebagai angka, misalnya menghitung rata-rata nomor klaster atau menganggap klaster 2 "lebih tinggi" dari klaster 1. Tentukan nama dari isi centroid atau profil klaster.
+
+### Memilih K hanya dari inertia
+
+```python run="python"
+import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
+
+pelanggan = pd.DataFrame({
+    "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+    "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+})
+X_skala = StandardScaler().fit_transform(pelanggan)
+semua_k = range(2, 12)
+model = {k: KMeans(n_clusters=k, n_init=10, random_state=42).fit(X_skala) for k in semua_k}
+
+# ✗ inertia terkecil selalu jatuh pada K terbesar yang dicoba
+inertia = {k: model[k].inertia_ for k in semua_k}
+print("✗ K =", min(inertia, key=inertia.get))
+
+# ✓ lihat sikunya, atau pakai silhouette yang tidak selalu naik
+silhouette = {k: silhouette_score(X_skala, model[k].labels_) for k in semua_k}
+print("✓ K =", max(silhouette, key=silhouette.get))
+```
+
+```txt title="Output"
+✗ K = 11
+✓ K = 3
+```
+
+Versi ✗ memilih 11 klaster untuk 12 pelanggan: hampir setiap orang menjadi segmennya sendiri, dan itu tidak berguna bagi siapa pun. Inertia pasti turun setiap K ditambah, jadi "inertia terkecil" hanya berarti "K terbesar". Cari sikunya, bandingkan dengan silhouette, lalu pertimbangkan kegunaannya.
+
+### Menjalankan tanpa `n_init` dan `random_state`
+
+Pada data dengan banyak klaster, satu kali jalan K-Means mudah terjebak minimum lokal. Data berikut berisi 6 gumpalan. Program mensimulasikan lima orang yang masing-masing menjalankan K-Means **sekali** dengan centroid awal yang berbeda.
+
+```python run="python"
+from sklearn.cluster import KMeans
+from sklearn.datasets import make_blobs
+
+X, _ = make_blobs(n_samples=300, centers=6, random_state=42)
+
+# ✗ satu kali jalan: hasilnya bergantung pada keberuntungan centroid awal
+for acak in range(5):
+    model = KMeans(n_clusters=6, n_init=1, random_state=acak).fit(X)
+    print("✗", round(model.inertia_, 1))
+
+# ✓ 10 kali jalan, ambil yang terbaik, dengan random_state agar bisa diulang
+model = KMeans(n_clusters=6, n_init=10, random_state=42).fit(X)
+print("✓", round(model.inertia_, 1))
+```
+
+```txt title="Output"
+✗ 594.0
+✗ 527.4
+✗ 527.8
+✗ 527.1
+✗ 622.1
+✓ 527.1
+```
+
+Hasil sekali jalan berkisar dari 527,1 sampai 622,1, artinya pengelompokan yang ditemukan pun berbeda-beda. Menulis `KMeans(n_clusters=6)` saja sama dengan `n_init=1` di scikit-learn 1.4 ke atas, dan tanpa `random_state` hasilnya berubah setiap kali program dijalankan. Tulis `n_init` secara eksplisit dan beri `random_state`.
+
+## Rangkuman
+
+- **Klasterisasi** mengelompokkan data yang mirip tanpa label. Tidak ada jawaban yang benar; hasilnya harus ditafsirkan dan dinilai dari kegunaannya, misalnya untuk **segmentasi pelanggan**.
+- **K-Means** menggambarkan setiap **klaster** dengan **centroid**, yaitu rata-rata anggotanya. Langkahnya: pilih K centroid awal, tetapkan setiap data ke centroid terdekat, pindahkan centroid ke rata-rata anggotanya, ulangi sampai centroid tidak berpindah.
+- **Inertia** adalah jumlah kuadrat jarak setiap data ke centroid-nya. K-Means mencari inertia sekecil mungkin, dan setiap iterasi tidak pernah menaikkannya.
+- `KMeans(n_clusters=K, n_init=10, random_state=42)`: `labels_` berisi nomor klaster setiap baris, `cluster_centers_` berisi centroid, `inertia_` berisi inertia, `predict` mencari centroid terdekat untuk data baru. **Selalu tulis `n_init`**, karena bawaannya berubah antarversi.
+- **Nomor klaster tidak bermakna** dan bisa berganti antarjalan. Urutkan atau beri nama klaster menurut isi centroid-nya.
+- Centroid awal yang buruk bisa membuat K-Means berhenti di **minimum lokal**. `n_init` menjalankannya berkali-kali; `k-means++` memilih centroid awal yang saling berjauhan.
+- **Scaling wajib** jika satuan fitur berbeda (kali vs rupiah). Tulis sebagai `Pipeline` dengan `StandardScaler`.
+- Memilih K: **metode siku** mencari K saat penurunan inertia melambat; **skor silhouette** (−1 sampai 1, makin tinggi makin baik) membandingkan jarak ke klaster sendiri dan ke klaster tetangga. Inertia selalu turun, jadi jangan memilih K dari inertia terkecil. Pertimbangan bisnis ikut menentukan.
+- **Profil klaster** dibuat dengan `groupby` per klaster pada kolom **asli**, lalu setiap klaster diberi nama yang bermakna.
+- Jika label asli ada, `pd.crosstab` dan **adjusted Rand index** (ARI) menunjukkan seberapa cocok klaster dengan label itu.
+- Kelemahan K-Means: K harus ditentukan, klaster dianggap bulat dan seukuran, peka terhadap pencilan, dan melemah saat fiturnya banyak.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: jarak Euclidean, rata-rata, `KMeans` dengan `n_init` dan `random_state`, `labels_`, `cluster_centers_`, `inertia_`, `predict`, `Pipeline` dengan `StandardScaler`, `silhouette_score`, `groupby`, `pd.crosstab`, dan `adjusted_rand_score`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Satu iterasi dengan tangan">
+  Enam mahasiswa punya nilai tugas dan nilai kuis (skala 0 sampai 10). Dengan K = 2 dan centroid awal mahasiswa A dan C, kerjakan **satu** iterasi K-Means dengan NumPy: cetak jarak setiap mahasiswa ke kedua centroid (2 angka di belakang koma), klaster setiap mahasiswa, lalu centroid barunya.
+
+  ```python
+  nama = ["A", "B", "C", "D", "E", "F"]
+  X = np.array([[2, 3], [3, 2], [4, 4], [8, 7], [9, 9], [7, 9]])
+  centroid = X[[0, 2]].astype(float)
+  ```
+
+  ```txt title="Output"
+  A [0.0, 2.24] 0
+  B [1.41, 2.24] 0
+  C [2.24, 0.0] 1
+  D [7.21, 5.0] 1
+  E [9.22, 7.07] 1
+  F [7.81, 5.83] 1
+  [[2.5, 2.5], [7.0, 7.25]]
+  ```
+
+  <Petunjuk>
+    Hitung `np.linalg.norm(X - c, axis=1)` untuk setiap centroid `c`, gabungkan dengan `np.column_stack`, lalu `argmin(axis=1)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    B lebih dekat ke A (1,41) daripada ke C (2,24), jadi B masuk klaster 0. D, E, dan F jauh dari keduanya, tetapi tetap lebih dekat ke C, sehingga klaster 1 berisi C, D, E, dan F. Centroid baru klaster 0 adalah rata-rata A dan B, sedangkan centroid klaster 1 tertarik jauh ke kanan atas oleh D, E, dan F. Di iterasi berikutnya, C akan pindah ke klaster 0.
+
+    ```python run="python"
+    import numpy as np
+
+    nama = ["A", "B", "C", "D", "E", "F"]
+    X = np.array([[2, 3], [3, 2], [4, 4], [8, 7], [9, 9], [7, 9]])
+    centroid = X[[0, 2]].astype(float)
+
+    jarak = np.column_stack([np.linalg.norm(X - c, axis=1) for c in centroid])
+    label = jarak.argmin(axis=1)
+    for n, j, k in zip(nama, jarak.round(2), label):
+        print(n, j.tolist(), int(k))
+
+    centroid_baru = np.array([X[label == k].mean(axis=0) for k in range(2)])
+    print(centroid_baru.tolist())
+    ```
+
+    ```txt title="Output"
+    A [0.0, 2.24] 0
+    B [1.41, 2.24] 0
+    C [2.24, 0.0] 1
+    D [7.21, 5.0] 1
+    E [9.22, 7.07] 1
+    F [7.81, 5.83] 1
+    [[2.5, 2.5], [7.0, 7.25]]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Membaca tabel siku">
+  Seorang analis menjalankan K-Means pada data pelanggan sebuah kafe untuk K = 1 sampai 7 dan mendapat tabel inertia berikut. Ia ingin memilih K = 7 karena inertia-nya paling kecil. Apa tanggapanmu, dan K berapa yang lebih masuk akal?
+
+  ```txt title="Output"
+  K  inertia
+  1   6146.0
+  2    953.0
+  3    354.5
+  4    301.1
+  5    255.9
+  6    220.1
+  7    189.1
+  ```
+
+  <Pembahasan>
+    Inertia **selalu** turun saat K bertambah, jadi K = 7 terpilih hanya karena ia K terbesar yang dicoba. Lihat besarnya penurunan setiap langkah:
+
+    | Langkah | Inertia turun |
+    | --- | --- |
+    | K = 1 → 2 | 5.193,0 |
+    | K = 2 → 3 | 598,5 |
+    | K = 3 → 4 | 53,4 |
+    | K = 4 → 5 | 45,2 |
+    | K = 5 → 6 | 35,8 |
+    | K = 6 → 7 | 31,0 |
+
+    Tekukannya ada di K = 3: setelah itu, tambahan klaster hampir tidak membuat anggota lebih rapat. Tabel itu berasal dari data buatan dengan 3 gumpalan, sehingga K = 3 memang tepat. Sebelum memutuskan, cocokkan dengan silhouette dan pertimbangkan apakah 3 segmen bisa ditindaklanjuti.
+
+    ```python run="python"
+    from sklearn.cluster import KMeans
+    from sklearn.datasets import make_blobs
+
+    X, _ = make_blobs(n_samples=150, centers=3, cluster_std=1.2, random_state=1)
+    print("K  inertia")
+    for k in range(1, 8):
+        model = KMeans(n_clusters=k, n_init=10, random_state=42).fit(X)
+        print(f"{k}  {model.inertia_:7.1f}")
+    ```
+
+    ```txt title="Output"
+    K  inertia
+    1   6146.0
+    2    953.0
+    3    354.5
+    4    301.1
+    5    255.9
+    6    220.1
+    7    189.1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Menghitung inertia sendiri">
+  Latih `KMeans(n_clusters=3, n_init=10, random_state=42)` pada data pelanggan (satuan ratus ribu) di awal halaman. Lalu hitung inertia sendiri dari `labels_` dan `cluster_centers_`, tanpa memakai `inertia_`, dan bandingkan dengan `inertia_`.
+
+  ```txt title="Output"
+  21.0 21.0
+  ```
+
+  <Petunjuk>
+    `model.cluster_centers_[model.labels_]` memberi centroid untuk **setiap baris** data, sehingga bentuknya sama dengan `X`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Mengindeks `cluster_centers_` dengan `labels_` menghasilkan array 12 × 2: centroid klaster masing-masing pelanggan. Selisihnya dengan `X` dikuadratkan dan dijumlahkan semuanya. Nilainya sama dengan `inertia_`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.cluster import KMeans
+
+    pelanggan = pd.DataFrame({
+        "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+        "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+    })
+    X = pelanggan.to_numpy(dtype=float)
+
+    model = KMeans(n_clusters=3, n_init=10, random_state=42).fit(X)
+    centroid_per_baris = model.cluster_centers_[model.labels_]
+    inertia_sendiri = ((X - centroid_per_baris) ** 2).sum()
+    print(round(inertia_sendiri, 2), round(model.inertia_, 2))
+    ```
+
+    ```txt title="Output"
+    21.0 21.0
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Iris menurut silhouette">
+  Jalankan K-Means pada keempat kolom iris (tanpa scaling, tanpa label) untuk K = 2 sampai 6, lalu cetak inertia (1 angka di belakang koma) dan silhouette (3 angka di belakang koma). K mana yang dipilih silhouette? Kenapa jawabannya berbeda dengan banyaknya spesies, dan K mana yang akan kamu pilih jika tujuannya memisahkan spesies?
+
+  ```txt title="Output"
+  K  inertia  silhouette
+  2    152.3  0.681
+  3     78.9  0.553
+  4     57.2  0.498
+  5     46.5  0.491
+  6     39.0  0.365
+  ```
+
+  <Pembahasan>
+    Silhouette memuncak di K = 2. Dari tabel silang di materi, setosa terpisah jauh dari dua spesies lain, sedangkan versicolor dan virginica saling tumpang tindih. Bagi silhouette, pembagian paling "bersih" adalah setosa lawan sisanya. Itu bukan salah: dari sudut ukuran bunga saja, memang ada dua gumpalan yang jelas.
+
+    Jika tujuannya memisahkan spesies, kita tahu ada 3, dan K = 3 masih punya silhouette yang wajar (0,553) serta siku yang terlihat (inertia turun dari 152,3 ke 78,9, lalu hanya ke 57,2). Inilah contoh bahwa metrik hanya alat bantu; tujuan menentukan pilihan akhirnya.
+
+    ```python run="python"
+    from sklearn.cluster import KMeans
+    from sklearn.datasets import load_iris
+    from sklearn.metrics import silhouette_score
+
+    X = load_iris().data
+    print("K  inertia  silhouette")
+    for k in range(2, 7):
+        model = KMeans(n_clusters=k, n_init=10, random_state=42).fit(X)
+        print(f"{k}  {model.inertia_:7.1f}  {silhouette_score(X, model.labels_):.3f}")
+    ```
+
+    ```txt title="Output"
+    K  inertia  silhouette
+    2    152.3  0.681
+    3     78.9  0.553
+    4     57.2  0.498
+    5     46.5  0.491
+    6     39.0  0.365
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Profil pengguna ojek daring">
+  Sebuah aplikasi ojek daring mencatat banyaknya perjalanan per bulan dan rata-rata jarak per perjalanan (km) 12 penggunanya. Kelompokkan menjadi 3 klaster dengan `Pipeline` berisi `StandardScaler` dan `KMeans(n_clusters=3, n_init=10, random_state=42)`. Buat profil (jumlah anggota dan rata-rata kedua kolom asli, 1 angka di belakang koma) yang diurutkan menurut rata-rata perjalanan dari terbesar, lalu beri nama setiap klaster.
+
+  ```python
+  ojek = pd.DataFrame({
+      "perjalanan": [44, 6, 8, 40, 4, 9, 48, 5, 7, 42, 3, 10],
+      "jarak_km": [6, 3, 25, 7, 28, 2, 5, 22, 4, 8, 30, 3],
+  })
+  ```
+
+  ```txt title="Output"
+   jumlah  perjalanan  jarak_km
+        4        43.5       6.5
+        4         8.0       3.0
+        4         5.0      26.2
+  ```
+
+  <Pembahasan>
+    Profil memakai kolom asli, sehingga angkanya bisa dibaca: kali per bulan dan kilometer. Nama yang masuk akal misalnya:
+
+    | Profil | Nama |
+    | --- | --- |
+    | Sekitar 44 perjalanan, ±6,5 km | **Komuter harian**: berangkat kerja atau kuliah setiap hari |
+    | Sekitar 8 perjalanan, ±3 km | **Pengguna sesekali jarak dekat** |
+    | Sekitar 5 perjalanan, ±26 km | **Perjalanan jauh sesekali**, misalnya ke bandara |
+
+    Komuter cocok diberi paket langganan, sedangkan perjalanan jauh cocok diberi diskon per kilometer.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.cluster import KMeans
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    ojek = pd.DataFrame({
+        "perjalanan": [44, 6, 8, 40, 4, 9, 48, 5, 7, 42, 3, 10],
+        "jarak_km": [6, 3, 25, 7, 28, 2, 5, 22, 4, 8, 30, 3],
+    })
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("kmeans", KMeans(n_clusters=3, n_init=10, random_state=42)),
+    ])
+    ojek["klaster"] = model.fit_predict(ojek[["perjalanan", "jarak_km"]])
+
+    profil = ojek.groupby("klaster").agg(
+        jumlah=("perjalanan", "count"),
+        perjalanan=("perjalanan", "mean"),
+        jarak_km=("jarak_km", "mean"),
+    )
+    profil = profil.sort_values("perjalanan", ascending=False)
+    print(profil.round(1).to_string(index=False))
+    ```
+
+    ```txt title="Output"
+     jumlah  perjalanan  jarak_km
+          4        43.5       6.5
+          4         8.0       3.0
+          4         5.0      26.2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Segmen pelanggan baru">
+  Dengan data pelanggan dalam rupiah dan `Pipeline` (`StandardScaler` lalu `KMeans(n_clusters=3, n_init=10, random_state=42)`) dari bagian profil klaster, tentukan segmen ("setia", "pembeli besar", atau "pasif") untuk tiga pelanggan baru berikut. Nama segmen harus ditentukan dari isi centroid, bukan dari nomor klaster.
+
+  ```python
+  baru = pd.DataFrame({
+      "nama": ["mira", "nanda", "oki"],
+      "frekuensi": [10, 1, 3],
+      "belanja": [250_000, 900_000, 150_000],
+  })
+  ```
+
+  ```txt title="Output"
+  mira setia
+  nanda pembeli besar
+  oki pasif
+  ```
+
+  <Pembahasan>
+    `predict` pada Pipeline menskalakan data baru dengan rata-rata dan simpangan baku data lama, lalu mencari centroid terdekat. Nama diberikan dengan aturan yang sama seperti di materi: centroid dengan frekuensi tertinggi adalah "setia", lalu dari sisanya, belanja tertinggi adalah "pembeli besar".
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.cluster import KMeans
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    pelanggan = pd.DataFrame({
+        "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+        "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                    300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+    })
+    baru = pd.DataFrame({
+        "nama": ["mira", "nanda", "oki"],
+        "frekuensi": [10, 1, 3],
+        "belanja": [250_000, 900_000, 150_000],
+    })
+
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("kmeans", KMeans(n_clusters=3, n_init=10, random_state=42)),
+    ]).fit(pelanggan)
+    pusat = model.named_steps["skala"].inverse_transform(model.named_steps["kmeans"].cluster_centers_)
+
+    k_setia = int(np.argmax(pusat[:, 0]))
+    sisa = [k for k in range(3) if k != k_setia]
+    k_besar = max(sisa, key=lambda k: pusat[k, 1])
+    k_pasif = [k for k in sisa if k != k_besar][0]
+    nama_klaster = {k_setia: "setia", k_besar: "pembeli besar", k_pasif: "pasif"}
+
+    nomor = model.predict(baru[["frekuensi", "belanja"]])
+    for n, k in zip(baru["nama"], nomor):
+        print(n, nama_klaster[int(k)])
+    ```
+
+    ```txt title="Output"
+    mira setia
+    nanda pembeli besar
+    oki pasif
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Iris dari ukuran mahkota saja">
+  Ahli botani bilang ukuran **mahkota** (kolom 2 dan 3 iris: panjang dan lebar mahkota) paling membedakan spesies. Jalankan `KMeans(n_clusters=3, n_init=10, random_state=42)` hanya pada kedua kolom itu, nomori ulang klaster menurut panjang mahkota centroid (terkecil jadi 0), lalu cetak tabel silang dengan spesies dan ARI-nya (3 angka di belakang koma). Apakah hasilnya lebih baik dari keempat kolom (ARI 0,73)?
+
+  ```txt title="Output"
+  klaster      0   1   2
+  spesies
+  setosa      50   0   0
+  versicolor   0  48   2
+  virginica    0   4  46
+  ARI: 0.886
+  ```
+
+  <Pembahasan>
+    Dengan dua kolom mahkota saja, ARI naik dari 0,73 menjadi 0,886. Kolom kelopak lebih banyak membawa variasi yang tidak membedakan spesies, sehingga membuangnya membuat jarak lebih fokus. Ini contoh awal **seleksi fitur**: fitur yang lebih sedikit tetapi tepat bisa menghasilkan klaster yang lebih baik.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.cluster import KMeans
+    from sklearn.datasets import load_iris
+    from sklearn.metrics import adjusted_rand_score
+
+    iris = load_iris()
+    X = iris.data[:, 2:4]
+    spesies = iris.target_names[iris.target]
+
+    model = KMeans(n_clusters=3, n_init=10, random_state=42).fit(X)
+    urutan = np.argsort(model.cluster_centers_[:, 0])
+    nomor_baru = {int(lama): baru for baru, lama in enumerate(urutan)}
+    klaster = np.array([nomor_baru[int(k)] for k in model.labels_])
+
+    print(pd.crosstab(spesies, klaster, rownames=["spesies"], colnames=["klaster"]))
+    print("ARI:", round(adjusted_rand_score(iris.target, model.labels_), 3))
+    ```
+
+    ```txt title="Output"
+    klaster      0   1   2
+    spesies
+    setosa      50   0   0
+    versicolor   0  48   2
+    virginica    0   4  46
+    ARI: 0.886
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Silhouette satu pelanggan">
+  Untuk data pelanggan (satuan ratus ribu) dengan `KMeans(n_clusters=3, n_init=10, random_state=42)`, hitung skor silhouette **gita** dengan NumPy: `a` (rata-rata jarak gita ke anggota lain klasternya), `b` (rata-rata jarak ke anggota klaster lain yang paling dekat), dan `s`. Cocokkan dengan `silhouette_samples` dari `sklearn.metrics`, yang memberi skor silhouette setiap data. Semua angka 3 di belakang koma.
+
+  ```txt title="Output"
+  2.468 5.624 0.561
+  0.561
+  ```
+
+  <Petunjuk>
+    Untuk `a`, jangan ikutkan gita sendiri (jaraknya 0). Untuk `b`, hitung rata-rata jarak ke setiap klaster lain, lalu ambil yang terkecil.
+  </Petunjuk>
+
+  <Pembahasan>
+    Gita (8, 3) satu klaster dengan ani, dodi, dan joko, tetapi ia berada di tepi klaster yang paling dekat ke pelanggan pasif. Akibatnya `a` cukup besar dan `b` tidak terlalu jauh, sehingga skornya 0,561, lebih rendah dari rata-rata semua pelanggan (0,691).
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import silhouette_samples
+
+    pelanggan = pd.DataFrame({
+        "nama": ["ani", "budi", "cici", "dodi", "eko", "fajar",
+                 "gita", "hana", "indra", "joko", "kiki", "lina"],
+        "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+        "belanja": [2, 8, 2, 1, 9, 1, 3, 10, 3, 2, 7, 2],
+    })
+    X = pelanggan[["frekuensi", "belanja"]].to_numpy(dtype=float)
+    label = KMeans(n_clusters=3, n_init=10, random_state=42).fit(X).labels_
+
+    i = 6  # gita
+    jarak = np.linalg.norm(X - X[i], axis=1)
+    sekelompok = (label == label[i]) & (np.arange(len(X)) != i)
+    a = jarak[sekelompok].mean()
+    b = min(jarak[label == k].mean() for k in range(3) if k != label[i])
+    s = (b - a) / max(a, b)
+    print(round(a, 3), round(b, 3), round(s, 3))
+    print(round(silhouette_samples(X, label)[i], 3))
+    ```
+
+    ```txt title="Output"
+    2.468 5.624 0.561
+    0.561
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="K-Means buatan sendiri">
+  Tulis fungsi `k_means(X, centroid_awal)` dengan NumPy yang mengulang langkah tetapkan dan pindahkan sampai centroid tidak berpindah, lalu mengembalikan label, centroid, dan inertia. Uji pada `make_blobs(n_samples=200, centers=4, random_state=42)` dengan 4 baris pertama sebagai centroid awal. Bandingkan dengan `KMeans(n_clusters=4, init=X[:4], n_init=1)`: berapa label yang sama, dan berapa inertia masing-masing (2 angka di belakang koma)?
+
+  ```txt title="Output"
+  label sama: 200 dari 200
+  362.92 362.92
+  ```
+
+  <Petunjuk>
+    Untuk menghitung jarak setiap data ke setiap centroid sekaligus, `X[:, None, :] - centroid[None, :, :]` menghasilkan array berbentuk (banyak data, K, banyak fitur). Ambil `np.linalg.norm(..., axis=2)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Karena centroid awalnya sama persis, kedua versi menempuh langkah yang sama, sehingga labelnya sama di semua 200 data, termasuk nomornya. Fungsi ini menganggap tidak ada klaster yang kosong; versi scikit-learn menangani kasus itu dengan memindahkan centroid kosong ke data yang jauh.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.cluster import KMeans
+    from sklearn.datasets import make_blobs
+
+
+    def k_means(X, centroid_awal, maks_iterasi=100):
+        centroid = centroid_awal.astype(float)
+        for _ in range(maks_iterasi):
+            jarak = np.linalg.norm(X[:, None, :] - centroid[None, :, :], axis=2)
+            label = jarak.argmin(axis=1)
+            centroid_baru = np.array([X[label == k].mean(axis=0) for k in range(len(centroid))])
+            if np.allclose(centroid_baru, centroid):
+                break
+            centroid = centroid_baru
+        inertia = ((X - centroid[label]) ** 2).sum()
+        return label, centroid, inertia
+
+
+    X, _ = make_blobs(n_samples=200, centers=4, random_state=42)
+    label, centroid, inertia = k_means(X, X[:4])
+
+    model = KMeans(n_clusters=4, init=X[:4], n_init=1).fit(X)
+    print("label sama:", int((label == model.labels_).sum()), "dari", len(X))
+    print(round(inertia, 2), round(model.inertia_, 2))
+    ```
+
+    ```txt title="Output"
+    label sama: 200 dari 200
+    362.92 362.92
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki program segmentasi">
+  Program berikut memilih K secara otomatis lalu mencetak profil setiap klaster. Hasilnya 7 klaster, dan hampir setiap klaster hanya berisi satu atau dua pelanggan dengan belanja yang mirip. Temukan dua kesalahannya, lalu perbaiki sehingga K dipilih dengan silhouette (K = 2 sampai 7) dan profilnya masuk akal.
+
+  ```python run="python"
+  import pandas as pd
+  from sklearn.cluster import KMeans
+
+  pelanggan = pd.DataFrame({
+      "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+      "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                  300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+  })
+
+  inertia = {}
+  for k in range(2, 8):
+      inertia[k] = KMeans(n_clusters=k, n_init=10, random_state=42).fit(pelanggan).inertia_
+  k_terbaik = min(inertia, key=inertia.get)
+
+  model = KMeans(n_clusters=k_terbaik, n_init=10, random_state=42)
+  pelanggan["klaster"] = model.fit_predict(pelanggan)
+  profil = pelanggan.groupby("klaster").agg(
+      jumlah=("frekuensi", "count"),
+      frekuensi=("frekuensi", "mean"),
+      belanja=("belanja", "mean"),
+  )
+  print("K =", k_terbaik)
+  print(profil.sort_values(["belanja", "frekuensi"]).round(1).to_string(index=False))
+  ```
+
+  ```txt title="Output"
+  K = 7
+   jumlah  frekuensi   belanja
+        2        6.0  100000.0
+        4        6.0  200000.0
+        2        6.0  300000.0
+        1        2.0  700000.0
+        1        2.0  800000.0
+        1        3.0  900000.0
+        1        1.0 1000000.0
+  ```
+
+  ```txt title="Output yang diharapkan"
+  K = 3
+   jumlah  frekuensi  belanja
+        4        2.5 200000.0
+        4        9.5 200000.0
+        4        2.0 850000.0
+  ```
+
+  <Petunjuk>
+    Ada satu kesalahan di cara memilih K, dan satu di cara jarak dihitung. Saat memperbaiki, hati-hati: profil harus dihitung dari kolom asli, bukan dari kolom yang sudah diskalakan.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kesalahan pertama: K dipilih dari inertia **terkecil**, yang selalu jatuh pada K terbesar yang dicoba (7). Kesalahan kedua: tanpa scaling, jarak hanya ditentukan oleh belanja dalam rupiah, sehingga frekuensi tidak berpengaruh. Perbaikannya: skalakan dulu, pilih K dengan silhouette tertinggi, lalu buat profil dari kolom asli. Hasilnya tiga segmen yang kita kenal: pasif, setia, dan pembeli besar.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import silhouette_score
+    from sklearn.preprocessing import StandardScaler
+
+    pelanggan = pd.DataFrame({
+        "frekuensi": [9, 2, 3, 10, 3, 2, 8, 1, 4, 11, 2, 1],
+        "belanja": [200_000, 800_000, 200_000, 100_000, 900_000, 100_000,
+                    300_000, 1_000_000, 300_000, 200_000, 700_000, 200_000],
+    })
+    X_skala = StandardScaler().fit_transform(pelanggan[["frekuensi", "belanja"]])
+
+    skor = {}
+    for k in range(2, 8):
+        label = KMeans(n_clusters=k, n_init=10, random_state=42).fit_predict(X_skala)
+        skor[k] = silhouette_score(X_skala, label)
+    k_terbaik = max(skor, key=skor.get)
+
+    model = KMeans(n_clusters=k_terbaik, n_init=10, random_state=42)
+    pelanggan["klaster"] = model.fit_predict(X_skala)
+    profil = pelanggan.groupby("klaster").agg(
+        jumlah=("frekuensi", "count"),
+        frekuensi=("frekuensi", "mean"),
+        belanja=("belanja", "mean"),
+    )
+    print("K =", k_terbaik)
+    print(profil.sort_values(["belanja", "frekuensi"]).round(1).to_string(index=False))
+    ```
+
+    ```txt title="Output"
+    K = 3
+     jumlah  frekuensi  belanja
+          4        2.5 200000.0
+          4        9.5 200000.0
+          4        2.0 850000.0
+    ```
+  </Pembahasan>
+</Soal>

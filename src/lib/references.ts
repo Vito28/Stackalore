@@ -133,6 +133,43 @@ export const references = {
     url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/',
     license: 'CC BY-NC-SA 4.0',
   },
+  'numpy-docs': {
+    title: 'NumPy Documentation',
+    author: 'Pengembang NumPy',
+    url: 'https://numpy.org/doc/stable/',
+    license: 'BSD-3-Clause',
+  },
+  'pandas-docs': {
+    title: 'pandas Documentation',
+    author: 'Pengembang pandas',
+    url: 'https://pandas.pydata.org/docs/',
+    license: 'BSD-3-Clause',
+  },
+  'google-mlcc': {
+    title: 'Machine Learning Crash Course',
+    author: 'Google for Developers',
+    url: 'https://developers.google.com/machine-learning/crash-course',
+    license: 'CC BY 4.0',
+    licenseNote: 'kode contoh berlisensi Apache 2.0',
+  },
+  islp: {
+    title: 'An Introduction to Statistical Learning with Applications in Python',
+    author: 'James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023',
+    url: 'https://www.statlearning.com/',
+    license: 'Hak cipta',
+  },
+  mml: {
+    title: 'Mathematics for Machine Learning',
+    author: 'Deisenroth, Faisal, Ong / Cambridge University Press, 2020',
+    url: 'https://mml-book.github.io/',
+    license: 'Hak cipta',
+  },
+  'molnar-iml': {
+    title: 'Interpretable Machine Learning, 3rd Edition',
+    author: 'Christoph Molnar',
+    url: 'https://christophm.github.io/interpretable-ml-book/',
+    license: 'CC BY-NC-SA 4.0',
+  },
 } satisfies Record<string, Reference>;
 
 export type ReferenceKey = keyof typeof references;

@@ -1,0 +1,1760 @@
+---
+title: Interpretasi Model
+description: Menjelaskan apa yang dipelajari model dan kenapa ia memberi satu keputusan, yaitu koefisien yang distandardisasi, kepentingan permutasi, ketergantungan parsial dan ICE, kontribusi fitur, what-if, penjelasan kontrafaktual, kalibrasi peluang, dan batas-batas interpretasi.
+sumber:
+  - ref: sklearn-docs
+    judul: "5.1 Partial Dependence and Individual Conditional Expectation plots"
+    url: https://scikit-learn.org/stable/modules/partial_dependence.html
+  - ref: sklearn-docs
+    judul: "5.2 Permutation feature importance"
+    url: https://scikit-learn.org/stable/modules/permutation_importance.html
+  - ref: sklearn-docs
+    judul: "1.16 Probability calibration"
+    url: https://scikit-learn.org/stable/modules/calibration.html
+  - ref: sklearn-docs
+    judul: "sklearn.calibration.calibration_curve"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.calibration.calibration_curve.html
+  - ref: sklearn-docs
+    judul: "sklearn.metrics.brier_score_loss"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html
+  - ref: molnar-iml
+    judul: "Chapter 13, Individual Conditional Expectation (ICE)"
+    url: https://christophm.github.io/interpretable-ml-book/ice.html
+  - ref: molnar-iml
+    judul: "Chapter 15, Counterfactual Explanations"
+    url: https://christophm.github.io/interpretable-ml-book/counterfactual.html
+  - ref: molnar-iml
+    judul: "Chapter 18, SHAP"
+    url: https://christophm.github.io/interpretable-ml-book/shap.html
+  - ref: molnar-iml
+    judul: "Chapter 19, Partial Dependence Plot (PDP)"
+    url: https://christophm.github.io/interpretable-ml-book/pdp.html
+---
+
+## Model yang bagus belum cukup
+
+Di modul ini kamu sudah memilih fitur di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur), mendiagnosis underfitting dan overfitting di [Bias dan Varians](/docs/machine-learning/bias-dan-variance), dan mencari di mana model salah di [Analisis Error](/docs/machine-learning/analisis-error). Anggap semua itu sudah beres: sebuah koperasi punya model penilai pengajuan pinjaman yang AUC-nya tinggi di data uji. Pekerjaan kita belum selesai.
+
+Begitu model dipakai, orang mulai bertanya:
+
+| Yang bertanya | Pertanyaannya |
+| --- | --- |
+| Pemohon | "Kenapa pengajuan saya ditolak? Apa yang harus saya ubah?" |
+| Manajer koperasi | "Fitur apa yang paling memengaruhi keputusan model?" |
+| Tim risiko | "Kalau model bilang peluang gagal bayar 0,7, apakah benar 7 dari 10 orang seperti itu macet?" |
+| Pengawas | "Apakah model menolak orang karena umurnya?" |
+
+Skor AUC tidak menjawab satu pun pertanyaan itu. **Interpretasi model** (_model interpretation_) adalah kumpulan cara untuk melihat ke dalam model: apa yang ia pelajari, dan kenapa ia memberi satu tebakan tertentu.
+
+Pertanyaan di tabel bisa dipilah dengan dua cara. Pertama, menurut cakupannya:
+
+- **Interpretasi global** (_global interpretation_) menjelaskan model secara keseluruhan: fitur mana yang penting, dan bagaimana arah pengaruhnya. Pertanyaan manajer dan pengawas termasuk di sini.
+- **Interpretasi lokal** (_local interpretation_) menjelaskan satu tebakan untuk satu data: kenapa pengajuan **Budi** ditolak. Pertanyaan pemohon termasuk di sini.
+
+Kedua, menurut cara mendapatkan penjelasannya:
+
+- **Model yang bisa dibaca langsung** (_interpretable model_): regresi linear, regresi logistik, dan decision tree yang dangkal. Penjelasannya ada di dalam model itu sendiri, misalnya koefisien atau aturan `if`.
+- **Penjelasan post-hoc** (_post-hoc explanation_): penjelasan yang dibuat **setelah** model dilatih, dengan cara mengamati bagaimana tebakan berubah saat input diubah. Cara ini berlaku untuk model apa pun, termasuk random forest dan gradient boosting yang terlalu rumit untuk dibaca langsung.
+
+Materi terakhir seri ini membahas alat-alat untuk keempat kombinasinya, satu per satu, pada satu kasus yang sama.
+
+## Studi kasus: pengajuan pinjaman koperasi
+
+Kita buat sendiri data 2.000 pengajuan pinjaman di sebuah koperasi. Setiap pemohon punya lima fitur, dan targetnya `gagal_bayar` (1 = pinjamannya macet). Karena datanya buatan, kita **tahu aturan sebenarnya**, sehingga nanti bisa memeriksa apakah penjelasan model cocok dengan kenyataan. Di data nyata, kemewahan ini tidak ada.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),  # juta rupiah per bulan
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),           # juta rupiah per bulan
+    "lama_kerja": rng.integers(0, 21, n),                    # tahun
+    "telat_bayar": rng.poisson(1.0, n),                      # kali, 12 bulan terakhir
+    "umur": rng.integers(21, 60, n),                         # tahun
+})
+# aturan sebenarnya (dalam log-odds); umur sengaja tidak ikut
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+print(df.head(3))
+print("Proporsi gagal bayar:", round(float(df["gagal_bayar"].mean()), 3))
+
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+for nama, model in [("Regresi logistik", logistik), ("Gradient boosting", boosting)]:
+    model.fit(X_latih, y_latih)
+    peluang = model.predict_proba(X_uji)[:, 1]
+    print(f"{nama:17}: AUC {roc_auc_score(y_uji, peluang):.3f}, "
+          f"akurasi {model.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+   pendapatan  cicilan_lain  lama_kerja  telat_bayar  umur  gagal_bayar
+0         8.9           0.2          10            1    24            0
+1         4.9           2.2           5            1    55            0
+2        10.3           2.7          13            1    33            0
+Proporsi gagal bayar: 0.293
+Regresi logistik : AUC 0.877, akurasi 0.825
+Gradient boosting: AUC 0.885, akurasi 0.833
+```
+
+Aturan yang kita tanam di `z`:
+
+| Fitur | Pengaruh sebenarnya pada risiko gagal bayar |
+| --- | --- |
+| `pendapatan` | Makin besar, makin aman (lurus) |
+| `cicilan_lain` | Makin besar, makin berisiko (lurus) |
+| `lama_kerja` | Makin lama, sedikit lebih aman (lurus, lemah) |
+| `telat_bayar` | **Melompat** saat mencapai 2 kali atau lebih; 0 dan 1 kali sama saja |
+| `umur` | Tidak berpengaruh sama sekali |
+
+Kedua model hampir sama bagusnya (AUC 0,877 dan 0,885). Regresi logistik bisa dibaca langsung; gradient boosting dari [Ensemble](/docs/machine-learning/ensemble#gradient-boosting-menebak-sisa-kesalahan) berisi 100 pohon dan perlu penjelasan post-hoc. `astype(float)` mengubah kolom bilangan bulat menjadi desimal; alasannya ada di bagian [ketergantungan parsial](#ketergantungan-parsial-bentuk-hubungan).
+
+## Koefisien yang distandardisasi
+
+Di [Regresi Logistik](/docs/machine-learning/regresi-logistik#membaca-koefisien) kamu sudah membaca koefisien: tandanya menunjukkan arah, dan `np.exp(koefisien)` adalah pengali odds untuk setiap kenaikan 1 satuan fitur. Di [Regresi Linear](/docs/machine-learning/regresi-linear#satuan-menentukan-besar-koefisien) kamu juga melihat bahwa besar koefisien bergantung pada satuannya. Naik 1 tahun umur dan naik 1 juta pendapatan bukan perubahan yang sebanding.
+
+Karena model kita memakai `StandardScaler` di dalam Pipeline, setiap fitur sudah diubah menjadi "berapa simpangan baku dari rata-rata". Akibatnya, koefisiennya berarti **perubahan log-odds untuk kenaikan 1 simpangan baku fitur**, dan semua fitur bisa dibandingkan dengan ukuran yang sama.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+logistik.fit(X_latih, y_latih)
+
+koef = logistik.named_steps["model"].coef_[0]
+simpangan = logistik.named_steps["skala"].scale_  # simpangan baku tiap fitur di data latih
+tabel = pd.DataFrame({
+    "koef_per_sb": koef,
+    "rasio_odds": np.exp(koef),
+    "satu_sb": simpangan,
+    "koef_per_satuan": koef / simpangan,
+}, index=X.columns)
+urutan = tabel["koef_per_sb"].abs().sort_values(ascending=False).index
+print(tabel.loc[urutan].round(3))
+```
+
+```txt title="Output"
+              koef_per_sb  rasio_odds  satu_sb  koef_per_satuan
+cicilan_lain        1.009       2.743    1.445            0.698
+pendapatan         -0.957       0.384    2.902           -0.330
+lama_kerja         -0.639       0.528    5.982           -0.107
+telat_bayar         0.620       1.860    0.976            0.635
+umur               -0.025       0.975   11.415           -0.002
+```
+
+Cara membaca baris `cicilan_lain`:
+
+- `koef_per_sb` 1,009: menaikkan cicilan lain sebesar 1 simpangan baku (`satu_sb`, sekitar 1,45 juta rupiah) menambah log-odds gagal bayar sekitar 1.
+- `rasio_odds` 2,743: kenaikan yang sama **mengalikan** odds gagal bayar 2,74 kali. Inilah **rasio odds** (_odds ratio_), yaitu `e` pangkat koefisien.
+- `koef_per_satuan` 0,698: dalam satuan asli, setiap tambahan 1 juta cicilan menambah log-odds sekitar 0,7.
+
+Rasio odds di atas 1 berarti fitur itu menaikkan risiko; di bawah 1 menurunkan. Rasio odds `pendapatan` 0,384 berarti setiap tambahan 1 simpangan baku pendapatan (sekitar 2,9 juta) memotong odds gagal bayar menjadi 38% dari semula, atau turun 62%. `umur` punya rasio odds 0,975, hampir tepat 1: model menyimpulkan umur hampir tidak berpengaruh, sesuai aturan yang kita tanam.
+
+Bandingkan juga `koef_per_satuan` dengan aturan sebenarnya. Pendapatan −0,330 (aslinya −0,4), cicilan 0,698 (aslinya 0,8), lama kerja −0,107 (aslinya −0,1). Model menemukan arah dan besar yang mirip. Angkanya sedikit lebih kecil, karena regresi logistik memakai regularisasi bawaan `C=1.0` yang menekan bobot.
+
+Untuk `telat_bayar` ceritanya lain. Model linear hanya bisa berkata "setiap tambahan 1 kali telat menaikkan log-odds 0,635", padahal aslinya tidak ada beda antara 0 dan 1 kali, lalu melompat di 2 kali. Koefisien tunggal tidak bisa menggambarkan lompatan. Alat untuk melihat bentuk hubungan seperti itu ada di bagian [ketergantungan parsial](#ketergantungan-parsial-bentuk-hubungan).
+
+<Callout type="warning" title="Koefisien fitur yang saling berkorelasi tidak bisa dibaca sendiri-sendiri">
+  Jika dua fitur hampir kembar (misalnya gaji bulanan dan gaji tahunan), model bisa membagi pengaruhnya ke keduanya, atau memberi tanda yang berlawanan pada salah satunya. Periksa matriks korelasi sebelum menafsirkan koefisien; contohnya ada di [Batas interpretasi](#fitur-berkorelasi-membagi-kepentingan).
+</Callout>
+
+## Kepentingan permutasi
+
+Koefisien hanya ada di model linear. Untuk gradient boosting, kita butuh alat yang tidak peduli isi modelnya. **Kepentingan permutasi** (_permutation importance_) mengacak isi satu kolom di data uji, lalu melihat seberapa jauh skor model turun. Jika skornya jatuh, model sangat bergantung pada fitur itu. Cara kerjanya sudah dibahas lengkap di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur); di sini kita cukup memakainya dan membandingkan hasilnya dengan koefisien.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+logistik.fit(X_latih, y_latih)
+boosting.fit(X_latih, y_latih)
+
+tabel = pd.DataFrame(index=X.columns)
+tabel["koef_abs"] = np.abs(logistik.named_steps["model"].coef_[0])
+for nama, model in [("pi_logistik", logistik), ("pi_boosting", boosting)]:
+    hasil = permutation_importance(model, X_uji, y_uji, scoring="roc_auc",
+                                   n_repeats=10, random_state=42)
+    tabel[nama] = hasil.importances_mean  # rata-rata penurunan AUC dari 10 kali acak
+print(tabel.sort_values("pi_boosting", ascending=False).round(3))
+```
+
+```txt title="Output"
+              koef_abs  pi_logistik  pi_boosting
+cicilan_lain     1.009        0.143        0.141
+pendapatan       0.957        0.140        0.123
+telat_bayar      0.620        0.066        0.098
+lama_kerja       0.639        0.043        0.048
+umur             0.025        0.000        0.000
+```
+
+Angka `pi_` adalah rata-rata penurunan AUC saat kolom itu diacak. Mengacak `cicilan_lain` membuat AUC gradient boosting turun 0,141, sedangkan mengacak `umur` tidak mengubah apa-apa.
+
+Tiga hal yang bisa kita baca:
+
+- Untuk regresi logistik, kepentingan permutasi dan `koef_abs` sepakat soal dua fitur teratas (`cicilan_lain`, `pendapatan`) dan yang terbawah (`umur`). Dua alat yang caranya sangat berbeda memberi cerita yang mirip, dan itu menambah kepercayaan kita. `lama_kerja` dan `telat_bayar` bertukar tempat, karena keduanya mengukur hal yang berbeda: koefisien mengukur perubahan log-odds, sedangkan kepentingan permutasi mengukur seberapa rusak urutan pemohon (AUC) saat fitur itu diacak.
+- Gradient boosting lebih bergantung pada `telat_bayar` (0,098) daripada regresi logistik (0,066). Pohon-pohonnya bisa menangkap lompatan di 2 kali telat, sedangkan model linear hanya bisa menarik garis lurus.
+- Kepentingan permutasi hanya mengatakan **seberapa besar** model bergantung pada sebuah fitur, bukan **ke arah mana**. Untuk arah dan bentuknya, kita butuh alat berikutnya.
+
+## Ketergantungan parsial: bentuk hubungan
+
+Pertanyaannya: "Jika **semua** pemohon dianggap tidak pernah telat bayar, berapa rata-rata peluang gagal bayar menurut model? Bagaimana jika semuanya telat 1 kali, 2 kali, dan seterusnya?" Kita bisa menjawabnya langsung dengan NumPy:
+
+1. Salin data uji.
+2. Isi kolom `telat_bayar` di **semua** baris dengan satu nilai, misalnya 0. Kolom lain dibiarkan.
+3. Minta model menebak peluang untuk setiap baris, lalu rata-ratakan.
+4. Ulangi untuk nilai 1, 2, 3, dan seterusnya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+logistik.fit(X_latih, y_latih)
+boosting.fit(X_latih, y_latih)
+
+def ketergantungan_parsial(model, data, fitur, nilai_nilai):
+    rata = []
+    for nilai in nilai_nilai:
+        salinan = data.copy()
+        salinan[fitur] = nilai  # semua baris diberi nilai yang sama
+        rata.append(model.predict_proba(salinan)[:, 1].mean())
+    return np.array(rata)
+
+nilai_telat = [0, 1, 2, 3, 4, 5]
+tabel = pd.DataFrame({
+    "telat_bayar": nilai_telat,
+    "banyak_data_latih": [int((X_latih["telat_bayar"] == v).sum()) for v in nilai_telat],
+    "logistik": ketergantungan_parsial(logistik, X_uji, "telat_bayar", nilai_telat),
+    "boosting": ketergantungan_parsial(boosting, X_uji, "telat_bayar", nilai_telat),
+})
+print(tabel.round(3).to_string(index=False))
+```
+
+```txt title="Output"
+ telat_bayar  banyak_data_latih  logistik  boosting
+           0                508     0.200     0.227
+           1                527     0.284     0.219
+           2                257     0.383     0.487
+           3                 86     0.492     0.473
+           4                 18     0.601     0.440
+           5                  4     0.703     0.440
+```
+
+Hasilnya disebut **ketergantungan parsial** (_partial dependence_): rata-rata tebakan model sebagai fungsi satu fitur, sementara fitur lain dibiarkan seperti aslinya. Jika digambar, nilainya membentuk kurva yang disebut **plot ketergantungan parsial** (_partial dependence plot_, PDP). Di sini kita membacanya sebagai tabel.
+
+Kolom `boosting` menemukan aturan yang kita tanam: peluang rata-rata hampir sama di 0 dan 1 kali telat (0,227 dan 0,219), lalu melompat ke 0,487 di 2 kali. Kolom `logistik` naik rata terus dari 0,200 sampai 0,703, karena model linear hanya bisa menambah log-odds dengan jumlah yang sama di setiap langkah. Di 4 dan 5 kali telat, regresi logistik terus menaikkan risiko, padahal aturan sebenarnya sudah mendatar.
+
+Kolom `banyak_data_latih` mengingatkan satu hal: hanya sedikit pemohon yang telat 4 atau 5 kali. Bagian kurva di daerah yang datanya jarang (misalnya turunnya `boosting` dari 0,487 ke 0,440) lebih banyak berisi kebetulan daripada pola. Baca PDP terutama di daerah yang datanya banyak.
+
+### Dengan scikit-learn: `partial_dependence`
+
+scikit-learn menyediakan `sklearn.inspection.partial_dependence`, yang mengerjakan langkah yang sama. Kita cocokkan hasilnya dengan hitungan manual, lalu pakai juga untuk `pendapatan`.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.inspection import partial_dependence
+from sklearn.model_selection import train_test_split
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+boosting.fit(X_latih, y_latih)
+
+# telat_bayar: 6 nilai unik, semuanya dipakai; pendapatan: 6 titik di antara persentil 5% dan 95%
+for fitur, banyak_titik in [("telat_bayar", 100), ("pendapatan", 6)]:
+    hasil = partial_dependence(boosting, X_uji, [fitur], grid_resolution=banyak_titik,
+                               method="brute", response_method="predict_proba")
+    tabel = pd.DataFrame({
+        fitur: hasil["grid_values"][0],     # nilai-nilai fitur yang dicoba
+        "rata_peluang": hasil["average"][0],  # rata-rata peluang gagal bayar
+    })
+    print(tabel.round(3).to_string(index=False))
+```
+
+```txt title="Output"
+ telat_bayar  rata_peluang
+         0.0         0.227
+         1.0         0.219
+         2.0         0.487
+         3.0         0.473
+         4.0         0.440
+         5.0         0.440
+ pendapatan  rata_peluang
+      2.900         0.478
+      4.972         0.363
+      7.044         0.261
+      9.115         0.243
+     11.187         0.157
+     13.259         0.101
+```
+
+Angka `telat_bayar` sama persis dengan kolom `boosting` di hitungan manual. Seandainya kita menulis `grid_resolution=6` untuk `telat_bayar` juga, scikit-learn akan mencoba 6 titik desimal di antara persentil 5% dan 95% (0; 0,6; 1,2; dan seterusnya), nilai yang mustahil untuk "berapa kali telat". Beberapa parameter yang perlu kamu tahu:
+
+| Parameter | Arti |
+| --- | --- |
+| `features` | Daftar fitur yang dihitung, misalnya `["pendapatan"]` |
+| `grid_resolution` | Berapa nilai yang dicoba, bawaannya 100, dibagi rata di antara dua persentil. Jika banyak nilai unik fiturnya **kurang dari** angka ini (seperti 6 nilai `telat_bayar`), semua nilai unik itu yang dipakai |
+| `percentiles` | Batas nilai yang dicoba; bawaannya persentil 5% sampai 95%, agar nilai ekstrem yang jarang tidak ikut |
+| `method="brute"` | Cara manual seperti di atas: ganti kolom, tebak, rata-ratakan |
+| `response_method="predict_proba"` | Rata-ratakan peluang. Tanpa ini, model pohon tertentu memakai skor log-odds (lihat [Kesalahan yang sering terjadi](#partial_dependence-yang-diam-diam-memakai-log-odds)) |
+
+Hasilnya berupa kamus: `grid_values` berisi nilai-nilai yang dicoba dan `average` berisi rata-rata tebakannya. Untuk `pendapatan`, peluang gagal bayar turun dari 0,478 di 2,9 juta menjadi 0,101 di 13,3 juta. Polanya tidak semulus garis: antara 7,0 dan 9,1 juta penurunannya kecil, karena pohon membagi fitur dalam anak tangga.
+
+<Callout type="warning" title="Ubah kolom bilangan bulat menjadi desimal">
+  Di scikit-learn versi baru, `partial_dependence` memberi `FutureWarning` jika kolom fiturnya bertipe bilangan bulat, karena nilai grid desimal bisa terbulatkan diam-diam. Ubah dulu datanya dengan `X.astype(float)`, seperti di semua contoh materi ini.
+</Callout>
+
+### ICE: satu kurva per pemohon
+
+PDP adalah rata-rata. Rata-rata bisa menyembunyikan perbedaan: jika separuh pemohon naik risikonya dan separuh lagi turun, rata-ratanya tampak datar. Untuk melihatnya, kita tidak merata-ratakan, tetapi mencatat kurva setiap pemohon. Kurva per data ini disebut **ICE** (_individual conditional expectation_).
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.model_selection import train_test_split
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+boosting.fit(X_latih, y_latih)
+
+nilai_telat = [0, 1, 2, 3, 4, 5]
+ice = []  # satu baris per pemohon, satu kolom per nilai telat_bayar
+for nilai in nilai_telat:
+    salinan = X_uji.copy()
+    salinan["telat_bayar"] = nilai
+    ice.append(boosting.predict_proba(salinan)[:, 1])
+ice = np.array(ice).T
+
+tabel = pd.DataFrame(ice[:3], columns=nilai_telat, index=["pemohon_0", "pemohon_1", "pemohon_2"])
+tabel.loc["rata_rata_semua"] = ice.mean(axis=0)  # rata-rata semua kurva ICE = PDP
+print(tabel.round(3))
+```
+
+```txt title="Output"
+                     0      1      2      3      4      5
+pemohon_0        0.078  0.073  0.250  0.235  0.235  0.235
+pemohon_1        0.255  0.243  0.516  0.496  0.415  0.415
+pemohon_2        0.055  0.052  0.206  0.193  0.177  0.177
+rata_rata_semua  0.227  0.219  0.487  0.473  0.440  0.440
+```
+
+Setiap baris adalah satu pemohon yang `telat_bayar`-nya diubah-ubah, sementara fitur lainnya tetap miliknya sendiri. Tingkat risikonya berbeda-beda, tetapi bentuknya sama: datar di 0 dan 1, lalu melompat di 2. Artinya, pengaruh `telat_bayar` kurang lebih sama untuk semua orang, sehingga PDP-nya bisa dipercaya. Baris terakhir adalah rata-rata semua 600 kurva ICE, dan angkanya sama dengan PDP di atas.
+
+`partial_dependence(..., kind="individual")` menghitung kurva ICE ini, dan `kind="both"` menghitung ICE sekaligus rata-ratanya. Contoh saat ICE dan PDP bercerita berbeda ada di [Soal 9](#latihan).
+
+## Menjelaskan satu pemohon
+
+Sekarang pertanyaan yang paling sering datang ke meja koperasi. **Budi** mengajukan pinjaman dengan data berikut, dan koperasi menolak pengajuan yang peluang gagal bayarnya 0,5 atau lebih.
+
+| Fitur | Budi | Median data latih |
+| --- | --- | --- |
+| `pendapatan` | 6,5 juta | 7,9 juta |
+| `cicilan_lain` | 3,2 juta | 2,5 juta |
+| `lama_kerja` | 4 tahun | 10 tahun |
+| `telat_bayar` | 2 kali | 1 kali |
+| `umur` | 27 tahun | 40 tahun |
+
+### Kontribusi fitur di model linear
+
+Untuk regresi logistik, penjelasan Budi bisa dihitung tepat. Skor log-odds-nya adalah titik potong ditambah jumlah `koefisien × nilai terstandardisasi` setiap fitur:
+
+```txt
+log-odds = titik potong + Σ (koefisien × nilai terstandardisasi)
+peluang  = 1 / (1 + e^(−log-odds))
+```
+
+Setiap suku `koefisien × nilai terstandardisasi` disebut **kontribusi fitur** (_feature contribution_). Nilai terstandardisasi 0 berarti sama dengan rata-rata data latih, sehingga titik potong adalah log-odds pemohon yang semua fiturnya rata-rata. Kontribusi menunjukkan seberapa jauh setiap fitur Budi mendorong skornya dari pemohon rata-rata itu.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+logistik.fit(X_latih, y_latih)
+
+budi = pd.DataFrame([[6.5, 3.2, 4, 2, 27]], columns=X.columns, dtype=float)
+skala = logistik.named_steps["skala"]
+model = logistik.named_steps["model"]
+
+nilai_baku = skala.transform(budi)[0]  # nilai Budi dalam satuan simpangan baku
+kontribusi = pd.DataFrame({
+    "nilai": budi.iloc[0],
+    "nilai_baku": nilai_baku,
+    "kontribusi": model.coef_[0] * nilai_baku,
+}).sort_values("kontribusi", ascending=False)
+print(kontribusi.round(3))
+
+titik_potong = model.intercept_[0]
+log_odds = titik_potong + kontribusi["kontribusi"].sum()
+print("Titik potong (pemohon rata-rata):", round(titik_potong, 3))
+print("Log-odds Budi                   :", round(log_odds, 3))
+print("Peluang dari rumus              :", round(1 / (1 + np.exp(-log_odds)), 3))
+print("Peluang dari predict_proba      :", round(logistik.predict_proba(budi)[0, 1], 3))
+```
+
+```txt title="Output"
+              nilai  nilai_baku  kontribusi
+telat_bayar     2.0       1.031       0.639
+lama_kerja      4.0      -1.000       0.639
+cicilan_lain    3.2       0.507       0.511
+pendapatan      6.5      -0.466       0.446
+umur           27.0      -1.116       0.028
+Titik potong (pemohon rata-rata): -1.299
+Log-odds Budi                   : 0.965
+Peluang dari rumus              : 0.724
+Peluang dari predict_proba      : 0.724
+```
+
+Rumus dan `predict_proba` memberi peluang yang sama, jadi tabel ini adalah penjelasan **lengkap** tebakan model untuk Budi. Membacanya dari atas:
+
+- Pemohon rata-rata mulai dari log-odds −1,299 (peluang sekitar 0,21).
+- `telat_bayar` 2 kali menambah 0,639. Nilai bakunya 1,031: Budi telat sekitar 1 simpangan baku lebih sering dari rata-rata.
+- `lama_kerja` 4 tahun juga menambah 0,639. Nilai bakunya −1,000 (lebih pendek dari rata-rata), dan koefisiennya negatif, sehingga hasil kalinya positif: masa kerja yang pendek menaikkan risiko.
+- `cicilan_lain` 3,2 juta menambah 0,511, dan `pendapatan` 6,5 juta (di bawah rata-rata) menambah 0,446.
+- `umur` hampir tidak berperan (0,028).
+
+Semua kontribusi Budi positif, sehingga log-odds-nya naik dari −1,299 menjadi 0,965, atau peluang 0,724. Kalimat untuk Budi bisa berbunyi: "Pengajuan Anda ditolak terutama karena riwayat telat bayar 2 kali dalam setahun, masa kerja yang baru 4 tahun, dan cicilan lain yang cukup besar." Kalimat itu langsung berasal dari tiga baris teratas tabel.
+
+### What-if: ubah satu fitur, lihat peluangnya
+
+Gradient boosting tidak punya koefisien, jadi tabel kontribusi seperti di atas tidak bisa dihitung langsung. Cara paling sederhana yang berlaku untuk model apa pun adalah analisis _what-if_: ubah **satu** fitur Budi ke nilai yang biasa (misalnya median data latih), biarkan sisanya, lalu lihat seberapa jauh peluangnya berubah.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.model_selection import train_test_split
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+boosting.fit(X_latih, y_latih)
+
+budi = pd.DataFrame([[6.5, 3.2, 4, 2, 27]], columns=X.columns, dtype=float)
+awal = boosting.predict_proba(budi)[0, 1]
+print("Peluang gagal bayar Budi:", round(awal, 3))
+
+median = X_latih.median()
+baris = []
+for fitur in X.columns:
+    ubah = budi.copy()
+    ubah[fitur] = median[fitur]  # hanya satu fitur yang diubah
+    baru = boosting.predict_proba(ubah)[0, 1]
+    baris.append({"fitur": fitur, "dari": budi[fitur].iloc[0], "menjadi": median[fitur],
+                  "peluang_baru": baru, "perubahan": baru - awal})
+print(pd.DataFrame(baris).sort_values("perubahan").round(3).to_string(index=False))
+```
+
+```txt title="Output"
+Peluang gagal bayar Budi: 0.681
+       fitur  dari  menjadi  peluang_baru  perubahan
+ telat_bayar   2.0      1.0         0.219     -0.462
+  lama_kerja   4.0     10.0         0.597     -0.084
+cicilan_lain   3.2      2.5         0.640     -0.041
+  pendapatan   6.5      7.9         0.706      0.025
+        umur  27.0     40.0         0.719      0.038
+```
+
+Jika `telat_bayar` Budi dianggap 1 kali, peluangnya anjlok dari 0,681 ke 0,219, cukup untuk membalik keputusan. Ini sejalan dengan aturan lompatan di 2 kali. Mengubah `lama_kerja` atau `cicilan_lain` ke median hanya menurunkannya sedikit.
+
+Dua baris terbawah perlu dibaca hati-hati. Menaikkan pendapatan Budi ke median justru menaikkan peluangnya 0,025, dan mengubah umur menaikkannya 0,038, padahal umur tidak berpengaruh di aturan sebenarnya. Perubahan sekecil ini berasal dari anak tangga pohon-pohon boosting yang sedikit ikut menghafal kebetulan di data latih. Jangan menjelaskan perubahan beberapa persen seperti ini kepada pemohon sebagai alasan.
+
+Analisis what-if mudah dimengerti, tetapi punya batas. Ia hanya mengubah satu fitur sekaligus, sehingga perubahan-perubahannya tidak bisa dijumlahkan menjadi penjelasan lengkap seperti tabel kontribusi model linear. Hasilnya juga bergantung pada nilai pembanding yang kita pilih (median, rata-rata, atau nilai lain).
+
+### Penjelasan kontrafaktual
+
+Budi tidak terlalu peduli angka peluangnya. Ia ingin tahu: "Apa yang harus saya ubah supaya disetujui?" Jawaban berbentuk "jika X Anda sebesar sekian, keputusannya akan berbalik" disebut **penjelasan kontrafaktual** (_counterfactual explanation_).
+
+Cara paling sederhana: ambil satu fitur yang **bisa diubah** Budi, geser sedikit demi sedikit ke arah yang lebih aman, dan berhenti di langkah pertama yang membuat peluangnya di bawah ambang 0,5.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.model_selection import train_test_split
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+boosting.fit(X_latih, y_latih)
+
+budi = pd.DataFrame([[6.5, 3.2, 4, 2, 27]], columns=X.columns, dtype=float)
+AMBANG = 0.5
+
+def cari_kontrafaktual(fitur, langkah, batas):
+    ubah = budi.copy()
+    while True:
+        baru = round(ubah[fitur].iloc[0] + langkah, 1)
+        if (langkah > 0 and baru > batas) or (langkah < 0 and baru < batas):
+            return None  # sudah sampai batas wajar, keputusan tidak berbalik
+        ubah[fitur] = baru
+        peluang = boosting.predict_proba(ubah)[0, 1]
+        if peluang < AMBANG:
+            return baru, peluang
+
+# umur sengaja tidak dicoba: tidak bisa diubah, dan tidak layak dijadikan syarat
+for fitur, langkah, batas in [("telat_bayar", -1, 0), ("cicilan_lain", -0.1, 0),
+                              ("pendapatan", 0.5, 20), ("lama_kerja", 1, 20)]:
+    hasil = cari_kontrafaktual(fitur, langkah, batas)
+    if hasil is None:
+        print(f"{fitur:12}: tidak cukup sendirian")
+    else:
+        print(f"{fitur:12}: {budi[fitur].iloc[0]} -> {hasil[0]}, peluang {hasil[1]:.3f}")
+```
+
+```txt title="Output"
+telat_bayar : 2.0 -> 1.0, peluang 0.219
+cicilan_lain: 3.2 -> 1.6, peluang 0.478
+pendapatan  : 6.5 -> 10.5, peluang 0.453
+lama_kerja  : 4.0 -> 13.0, peluang 0.424
+```
+
+Setiap baris adalah satu kontrafaktual: perubahan **satu** fitur yang cukup untuk membalik keputusan. Hasilnya bisa disampaikan sebagai pilihan untuk Budi: "Pengajuan Anda akan disetujui jika riwayat telat bayar Anda paling banyak 1 kali dalam setahun, **atau** cicilan lain Anda turun dari 3,2 juta menjadi 1,6 juta." Dua pilihan lain (pendapatan naik 4 juta, atau bekerja 9 tahun lagi) memang membalik keputusan model, tetapi tidak realistis sebagai saran.
+
+Jika sebuah fitur tidak bisa membalik keputusan walaupun sudah digeser sampai batas wajarnya, fungsi di atas mengembalikan `None` dan program mencetak "tidak cukup sendirian". Untuk Budi, keempat fitur ternyata cukup.
+
+Penjelasan kontrafaktual yang baik punya beberapa sifat:
+
+- **Membalik keputusan**: peluangnya benar-benar melewati ambang.
+- **Perubahannya kecil** dan sesedikit mungkin fitur yang diubah. "Naikkan pendapatan 10 juta" tidak berguna.
+- **Masuk akal**: nilai barunya pernah muncul di data nyata. Pendapatan 50 juta atau cicilan negatif tidak masuk akal.
+- **Bisa dilakukan**: hanya fitur yang memang bisa diubah orangnya. Umur tidak bisa diubah, jadi tidak ikut dicari.
+
+### SHAP dan LIME
+
+Dua alat penjelasan lokal yang sangat populer adalah **SHAP** dan **LIME**. Intuisi SHAP: tebakan seorang pemohon dianggap hasil "kerja sama" semua fiturnya, lalu selisih tebakan itu dari rata-rata dibagi secara adil ke setiap fitur, mirip tabel kontribusi model linear tetapi berlaku untuk model apa pun. LIME melatih model linear kecil di sekitar satu data untuk meniru model rumit di daerah itu, lalu membaca koefisien model kecil tersebut.
+
+<Callout type="info" title="SHAP dan LIME tidak bisa dijalankan di Playground">
+  Pustaka `shap` dan `lime` tidak tersedia di Python yang berjalan di browser, jadi materi ini tidak memakainya. Di komputermu sendiri, keduanya bisa dipasang dengan `pip install shap lime`; tabel kontribusi model linear dan analisis what-if di atas adalah versi sederhana dari gagasan yang sama.
+</Callout>
+
+## Kalibrasi: apakah peluang 0,7 berarti 70%?
+
+Semua alat di atas membaca **peluang** dari model. Penjelasan "peluang gagal bayar Budi 0,68" hanya bermakna jika angka itu jujur: dari banyak pemohon yang diberi peluang sekitar 0,68, kira-kira 68% memang macet. Model yang peluangnya jujur seperti ini disebut **terkalibrasi**, istilah yang sudah kamu temui di [Regresi Logistik](/docs/machine-learning/regresi-logistik#menganggap-peluang-09-berarti-pasti). Di [Naive Bayes](/docs/machine-learning/naive-bayes#peluang-yang-terlalu-yakin) kamu melihat model yang terlalu yakin, dan cara memperbaikinya dengan `CalibratedClassifierCV`. Di sini kita belajar cara **memeriksanya**.
+
+### Skor Brier
+
+Ukuran paling sederhana adalah **skor Brier** (_Brier score_): rata-rata kuadrat selisih antara peluang yang ditebak dan label aslinya (0 atau 1).
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import brier_score_loss
+
+asli = np.array([1, 1, 0, 0, 0])
+peluang = np.array([0.9, 0.6, 0.3, 0.2, 0.1])
+
+selisih_kuadrat = (peluang - asli) ** 2
+print("Selisih kuadrat:", selisih_kuadrat.round(2).tolist())
+print("Skor Brier manual:", round(selisih_kuadrat.mean(), 3))
+print("brier_score_loss :", round(brier_score_loss(asli, peluang), 3))
+```
+
+```txt title="Output"
+Selisih kuadrat: [0.01, 0.16, 0.09, 0.04, 0.01]
+Skor Brier manual: 0.062
+brier_score_loss : 0.062
+```
+
+Skor Brier 0 berarti sempurna: setiap peluang tepat 1 untuk label 1 dan tepat 0 untuk label 0. Makin kecil makin baik. Model yang selalu menebak 0,5 mendapat 0,25, jadi skor di atas 0,25 adalah tanda bahaya. Mirip log loss, skor Brier menilai **angka** peluangnya, bukan hanya urutannya seperti AUC.
+
+### Kurva kalibrasi
+
+Skor Brier adalah satu angka. Untuk melihat **di mana** peluangnya meleset, kelompokkan pemohon menurut peluang tebakannya, lalu bandingkan rata-rata tebakan setiap kelompok dengan proporsi yang benar-benar gagal bayar. Hasilnya disebut **kurva kalibrasi** (_calibration curve_). `calibration_curve` dari `sklearn.calibration` menghitungnya.
+
+Kita bandingkan tiga model. Model ketiga adalah regresi logistik dengan `class_weight="balanced"` dari [Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang#cara-1-bobot-kelas).
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.calibration import calibration_curve
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import brier_score_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+model_model = {
+    "logistik": Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())]),
+    "boosting": GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42),
+    "logistik_seimbang": Pipeline([("skala", StandardScaler()),
+                                   ("model", LogisticRegression(class_weight="balanced"))]),
+}
+for nama, model in model_model.items():
+    model.fit(X_latih, y_latih)
+    peluang = model.predict_proba(X_uji)[:, 1]
+    # 5 kelompok berisi banyak data yang sama, diurutkan dari peluang terkecil
+    proporsi_asli, rata_tebakan = calibration_curve(y_uji, peluang, n_bins=5, strategy="quantile")
+    print(f"{nama}: Brier {brier_score_loss(y_uji, peluang):.3f}, "
+          f"AUC {roc_auc_score(y_uji, peluang):.3f}")
+    print("  rata-rata tebakan:", rata_tebakan.round(2).tolist())
+    print("  proporsi asli    :", proporsi_asli.round(2).tolist())
+```
+
+```txt title="Output"
+logistik: Brier 0.125, AUC 0.877
+  rata-rata tebakan: [0.03, 0.1, 0.21, 0.4, 0.72]
+  proporsi asli    : [0.02, 0.09, 0.17, 0.4, 0.79]
+boosting: Brier 0.123, AUC 0.885
+  rata-rata tebakan: [0.04, 0.1, 0.22, 0.39, 0.72]
+  proporsi asli    : [0.01, 0.06, 0.22, 0.38, 0.8]
+logistik_seimbang: Brier 0.147, AUC 0.876
+  rata-rata tebakan: [0.07, 0.21, 0.38, 0.61, 0.86]
+  proporsi asli    : [0.02, 0.1, 0.16, 0.4, 0.79]
+```
+
+Bacalah setiap pasangan baris kolom demi kolom. Pada model yang terkalibrasi, kedua angkanya berdekatan.
+
+- `logistik` dan `boosting` cukup jujur. Di kelompok paling berisiko, rata-rata tebakannya sekitar 0,72 dan proporsi yang benar-benar macet sekitar 0,79 sampai 0,80.
+- `logistik_seimbang` jauh **melebih-lebihkan** risiko. Kelompok yang diberi peluang rata-rata 0,61 ternyata hanya 40% yang macet, dan kelompok 0,38 hanya 16%. Bobot kelas membuat model berlagak seolah gagal bayar sama banyaknya dengan yang lancar.
+- AUC ketiganya hampir sama. Urutan pemohon dari yang paling berisiko tidak rusak; yang rusak adalah **angkanya**. Skor Brier menangkap perbedaan itu (0,147 dibanding 0,125).
+
+Dua parameter `calibration_curve` yang perlu diperhatikan:
+
+| Parameter | Arti |
+| --- | --- |
+| `n_bins` | Banyak kelompok, bawaannya 5. Makin banyak kelompok, makin banyak data yang dibutuhkan |
+| `strategy` | `"uniform"` (bawaan): kelompok selebar sama, 0–0,2, 0,2–0,4, dan seterusnya; kelompok yang kosong dibuang. `"quantile"`: setiap kelompok berisi banyak data yang sama |
+
+Urutan hasilnya: **proporsi asli dulu, baru rata-rata tebakan**. Urutan ini mudah tertukar.
+
+<Callout title="Kapan kalibrasi wajib diperiksa">
+  Jika model hanya dipakai untuk mengurutkan pemohon, atau ambangnya dipilih dari data validasi, kalibrasi tidak terlalu penting. Jika angka peluangnya dipakai langsung (dikalikan nilai pinjaman, dibandingkan dengan ambang biaya, atau disampaikan ke pemohon), periksa kurva kalibrasi dan skor Brier di data uji, lalu perbaiki dengan `CalibratedClassifierCV` bila perlu.
+</Callout>
+
+## Ambang adalah keputusan bisnis
+
+Penjelasan untuk Budi di atas memakai ambang 0,5. Angka itu **bukan** bagian dari model. Model hanya memberi peluang; keputusan "tolak" atau "setujui" baru muncul setelah koperasi memilih ambang.
+
+Di [Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang#cara-3-menggeser-ambang) kamu sudah memilih ambang dengan cara yang benar. Ringkasnya:
+
+1. Pastikan peluangnya **terkalibrasi** (bagian sebelumnya).
+2. Minta pemangku kepentingan menaksir **biaya** setiap kesalahan. Di koperasi, negatif palsu (pinjaman yang disetujui lalu macet) berarti kehilangan pokok pinjaman; positif palsu (pemohon baik yang ditolak) berarti kehilangan bunga dan anggota.
+3. Hitung total biaya untuk beberapa ambang di **data validasi**, pilih yang termurah.
+4. Laporkan hasilnya sekali di data uji.
+
+Akibatnya bagi interpretasi: penjelasan yang jujur untuk Budi menyebut keduanya. "Model menaksir peluang gagal bayar Anda 0,68" adalah fakta tentang model. "Koperasi menolak pengajuan dengan peluang 0,5 atau lebih" adalah kebijakan. Jika koperasi menaikkan ambangnya, Budi bisa disetujui tanpa model berubah sedikit pun.
+
+## Batas interpretasi
+
+Alat-alat di atas menjelaskan **model**. Ada beberapa hal yang tidak bisa mereka jawab.
+
+### Model, bukan dunia nyata
+
+Rasio odds `pendapatan` 0,384 berarti model memakai pendapatan untuk menebak risiko. Itu **bukan** bukti bahwa menaikkan gaji seseorang akan membuatnya lebih rajin membayar. Mungkin pendapatan hanya ikut naik bersama hal lain yang sebenarnya penting, seperti jenis pekerjaan atau tabungan, yang tidak ada di data. Peringatan yang sama sudah kamu temui untuk koefisien di [Regresi Linear](/docs/machine-learning/regresi-linear#membaca-koefisien-sebagai-sebab-akibat), untuk kepentingan fitur di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab), dan untuk kepentingan permutasi di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur#membaca-kepentingan-sebagai-sebab); semua alat di materi ini mewarisinya.
+
+Hal yang sama berlaku untuk penjelasan kontrafaktual. "Jika cicilan lain Anda lebih kecil, model akan menyetujui" adalah pernyataan tentang model. Apakah Budi yang cicilannya dikurangi benar-benar lebih aman adalah pertanyaan tentang dunia, dan jawabannya butuh data atau eksperimen lain.
+
+### Fitur berkorelasi membagi kepentingan
+
+Misalkan formulir koperasi juga menanyakan gaji setahun, yang tentu hampir sama dengan pendapatan bulanan × 12. Apa yang terjadi pada koefisien dan kepentingan permutasi jika keduanya dimasukkan?
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+# kolom baru: gaji setahun, hampir kembar dengan pendapatan (ada bonus acak)
+df["gaji_setahun"] = (df["pendapatan"] * 12 + rng.normal(0, 3, n)).round(1)
+print("Korelasi:", round(df["pendapatan"].corr(df["gaji_setahun"]), 3))
+
+y = df["gagal_bayar"]
+for kolom in [["pendapatan"], ["pendapatan", "gaji_setahun"]]:
+    X = df[kolom + ["cicilan_lain", "lama_kerja", "telat_bayar", "umur"]].astype(float)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+    model = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+    model.fit(X_latih, y_latih)
+    pi = permutation_importance(model, X_uji, y_uji, scoring="roc_auc",
+                                n_repeats=10, random_state=42)
+    print("Fitur gaji:", kolom)
+    for i, nama in enumerate(kolom):
+        print(f"  {nama:12}: koef {model.named_steps['model'].coef_[0][i]:.3f}, "
+              f"kepentingan permutasi {pi.importances_mean[i]:.3f}")
+```
+
+```txt title="Output"
+Korelasi: 0.996
+Fitur gaji: ['pendapatan']
+  pendapatan  : koef -0.957, kepentingan permutasi 0.140
+Fitur gaji: ['pendapatan', 'gaji_setahun']
+  pendapatan  : koef -0.754, kepentingan permutasi 0.094
+  gaji_setahun: koef -0.204, kepentingan permutasi 0.009
+```
+
+Dengan satu fitur gaji, koefisien `pendapatan` −0,957 dan kepentingan permutasinya 0,140. Dengan dua fitur yang korelasinya 0,996, model membagi koefisiennya menjadi −0,754 dan −0,204, dan kepentingan permutasi keduanya mengecil menjadi 0,094 dan 0,009. Saat satu kolom diacak, model masih bisa membaca informasi yang sama dari kolom kembarannya, sehingga skornya tidak banyak turun. Orang yang hanya melihat hasil kedua bisa salah menyimpulkan bahwa gaji setahun "tidak berguna" dan pendapatan "tidak sepenting dulu". Untuk kepentingan permutasi, gejala ini sudah kamu lihat di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur#fitur-kembar-saling-menutupi); koefisien model linear ternyata kena masalah yang sama.
+
+Jalan keluarnya: periksa korelasi antarfitur sebelum menafsirkan. Pilih satu wakil dari setiap kelompok fitur yang berkorelasi tinggi, atau tafsirkan kelompok itu sebagai satu kesatuan.
+
+### Interpretasi bukan pembenaran
+
+Misalkan model koperasi memakai `umur`, dan kepentingan permutasinya tinggi. Penjelasan "Anda ditolak karena berumur 23 tahun" memang **jujur** tentang model, tetapi kejujuran itu tidak membuat keputusannya **adil**. Interpretasi menunjukkan apa yang dipakai model; apakah pemakaian itu pantas adalah pertanyaan etika dan hukum yang harus dijawab manusia.
+
+Masalahnya juga bisa tersembunyi. Di data nyata, model yang tidak diberi `umur` tetap bisa menebak umur dari fitur lain, misalnya lama kerja. Fitur seperti ini disebut fitur pengganti (_proxy_). Karena itu, gunakan interpretasi untuk **mencari** masalah seperti ini, misalnya dengan membandingkan keputusan dan kesalahan model antarkelompok umur seperti di [Analisis Error](/docs/machine-learning/analisis-error#keadilan-siapa-yang-dirugikan-model), bukan untuk membenarkan keputusan yang sudah diambil.
+
+## Memilih alat
+
+| Pertanyaan | Alat | Global / lokal | Model |
+| --- | --- | --- | --- |
+| Fitur mana yang menaikkan risiko, dan seberapa besar? | Koefisien yang distandardisasi, rasio odds | Global | Linear |
+| Fitur mana yang paling diandalkan model? | Kepentingan permutasi di data uji | Global | Apa saja |
+| Bagaimana bentuk hubungan satu fitur dengan tebakan? | Ketergantungan parsial (PDP) | Global | Apa saja |
+| Apakah pengaruh fitur sama untuk semua orang? | Kurva ICE | Lokal, dilihat bersama-sama | Apa saja |
+| Kenapa pemohon ini ditolak? | Kontribusi fitur | Lokal | Linear |
+| Kenapa pemohon ini ditolak? | What-if, SHAP, LIME | Lokal | Apa saja |
+| Apa yang harus diubah agar disetujui? | Penjelasan kontrafaktual | Lokal | Apa saja |
+| Bisakah angka peluangnya dipercaya? | Kurva kalibrasi, skor Brier | Global | Apa saja |
+
+## Akhir seri Machine Learning
+
+Ini materi terakhir seri Machine Learning. Kamu mulai dari [Python untuk ML](/docs/machine-learning/python-untuk-ml), NumPy, pandas, dan sedikit matematika; lalu belajar alur proyek, memahami dan menyiapkan data. Setelah itu kamu membangun model terawasi dari regresi linear sampai SVM dan ensemble, menilainya dengan metrik dan validasi silang yang tepat, mengelompokkan data tanpa label, dan akhirnya mendiagnosis serta menjelaskan model. Langkah berikutnya: seri **Natural Language Processing** memakai banyak alat yang sama untuk data teks, dan seri **Deep Learning** membahas jaringan saraf untuk data yang lebih besar dan rumit. Kebiasaan yang kamu bangun di seri ini (membagi data dengan jujur, mulai dari baseline, memilih metrik sesuai biaya, dan bertanya "kenapa model menebak begitu?") tetap berlaku di sana.
+
+## Kesalahan yang sering terjadi
+
+### Membandingkan koefisien tanpa standardisasi
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+# ✗ koefisien dalam satuan asli: per juta, per tahun, per kali
+mentah = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+# ✓ koefisien per 1 simpangan baku
+baku = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+baku.fit(X_latih, y_latih)
+
+tabel = pd.DataFrame({
+    "mentah": np.abs(mentah.coef_[0]),
+    "baku": np.abs(baku.named_steps["model"].coef_[0]),
+}, index=X.columns)
+print(tabel.round(3))
+print("Urutan mentah:", tabel["mentah"].sort_values(ascending=False).index.tolist())
+print("Urutan baku  :", tabel["baku"].sort_values(ascending=False).index.tolist())
+```
+
+```txt title="Output"
+              mentah   baku
+pendapatan     0.332  0.957
+cicilan_lain   0.702  1.009
+lama_kerja     0.108  0.639
+telat_bayar    0.637  0.620
+umur           0.002  0.025
+Urutan mentah: ['cicilan_lain', 'telat_bayar', 'pendapatan', 'lama_kerja', 'umur']
+Urutan baku  : ['cicilan_lain', 'pendapatan', 'lama_kerja', 'telat_bayar', 'umur']
+```
+
+Dengan koefisien mentah, `lama_kerja` (0,108) tampak enam kali lebih lemah daripada `telat_bayar` (0,637), dan `pendapatan` turun ke urutan ketiga. Setelah distandardisasi, `lama_kerja` dan `telat_bayar` hampir setara (0,639 dan 0,620). Koefisien mentah `lama_kerja` kecil hanya karena satuannya tahun dan rentangnya 0 sampai 20, sedangkan `telat_bayar` dihitung per kali dan jarang lebih dari 3. Bandingkan besar koefisien hanya setelah fitur distandardisasi, atau pakai kepentingan permutasi.
+
+### Memeriksa model hanya di data latih
+
+Random forest dengan pohon tanpa batas kedalaman menghafal data latih. Jika peluangnya diperiksa di data latih, model itu tampak hampir sempurna, padahal yang kita ukur adalah hafalannya, bukan kemampuannya menebak pemohon baru.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.calibration import calibration_curve
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import brier_score_loss
+from sklearn.model_selection import train_test_split
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
+
+# ✗ di data latih   ✓ di data uji
+for nama, X_nilai, y_nilai in [("data latih", X_latih, y_latih), ("data uji", X_uji, y_uji)]:
+    peluang = hutan.predict_proba(X_nilai)[:, 1]
+    proporsi_asli, rata_tebakan = calibration_curve(y_nilai, peluang, n_bins=5,
+                                                    strategy="quantile")
+    print(f"{nama}: Brier {brier_score_loss(y_nilai, peluang):.3f}")
+    print("  rata-rata tebakan:", rata_tebakan.round(2).tolist())
+    print("  proporsi asli    :", proporsi_asli.round(2).tolist())
+```
+
+```txt title="Output"
+data latih: Brier 0.020
+  rata-rata tebakan: [0.01, 0.05, 0.11, 0.46, 0.88]
+  proporsi asli    : [0.0, 0.0, 0.0, 0.49, 1.0]
+data uji: Brier 0.133
+  rata-rata tebakan: [0.03, 0.12, 0.25, 0.42, 0.72]
+  proporsi asli    : [0.02, 0.07, 0.28, 0.35, 0.77]
+```
+
+Di data latih, skor Brier hutan 0,020, jauh lebih baik daripada regresi logistik (0,125). Tiga kelompok pertama berisi pemohon yang semuanya lancar, dan kelompok terakhir semuanya macet: hutan sudah hafal jawabannya. Di data uji, skor Brier-nya 0,133, malah sedikit lebih buruk daripada regresi logistik. Hal yang sama berlaku untuk alat lain: kepentingan permutasi di data latih juga menyesatkan, seperti yang kamu lihat di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur#menghitung-kepentingan-permutasi-di-data-latih). Periksa kalibrasi, kepentingan permutasi, dan PDP di data uji atau data validasi.
+
+### Memakai peluang yang tidak terkalibrasi sebagai angka
+
+Tim risiko ingin menaksir berapa pinjaman yang akan macet di antara 600 pemohon uji, dengan menjumlahkan peluang gagal bayar mereka. Cara ini hanya benar jika peluangnya terkalibrasi.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+# ✗ bobot kelas seimbang: bagus untuk recall, tetapi peluangnya dibesar-besarkan
+seimbang = Pipeline([("skala", StandardScaler()),
+                     ("model", LogisticRegression(class_weight="balanced"))])
+# ✓ tanpa bobot kelas: peluangnya terkalibrasi
+biasa = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+
+print("Yang benar-benar macet:", int(y_uji.sum()))
+for nama, model in [("seimbang", seimbang), ("biasa", biasa)]:
+    model.fit(X_latih, y_latih)
+    perkiraan = model.predict_proba(X_uji)[:, 1].sum()
+    print(f"Perkiraan model {nama:8}: {perkiraan:.1f}")
+```
+
+```txt title="Output"
+Yang benar-benar macet: 176
+Perkiraan model seimbang: 256.0
+Perkiraan model biasa   : 175.3
+```
+
+Model dengan bobot kelas memperkirakan sekitar 256 pinjaman macet, padahal yang macet 176. Jika koperasi menyiapkan cadangan dana berdasarkan angka itu, cadangannya hampir 50% terlalu besar. Periksa kurva kalibrasi dan skor Brier sebelum memakai peluang sebagai angka; jika model perlu bobot kelas, kalibrasi ulang dengan `CalibratedClassifierCV`.
+
+### `partial_dependence` yang diam-diam memakai log-odds
+
+Untuk beberapa model pohon, termasuk `GradientBoostingClassifier`, `partial_dependence` dengan pengaturan bawaan memakai cara cepat bernama `"recursion"`. Cara ini merata-ratakan **skor log-odds**, bukan peluang.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.inspection import partial_dependence
+from sklearn.model_selection import train_test_split
+
+# data pengajuan pinjaman, sama dengan blok pertama
+rng = np.random.default_rng(42)
+n = 2000
+df = pd.DataFrame({
+    "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+    "cicilan_lain": rng.uniform(0, 5, n).round(1),
+    "lama_kerja": rng.integers(0, 21, n),
+    "telat_bayar": rng.poisson(1.0, n),
+    "umur": rng.integers(21, 60, n),
+})
+z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+     - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+X = df.drop(columns="gagal_bayar").astype(float)
+y = df["gagal_bayar"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+boosting.fit(X_latih, y_latih)
+
+# ✗ pengaturan bawaan
+bawaan = partial_dependence(boosting, X_uji, ["telat_bayar"])
+print("Bawaan       :", bawaan["average"][0].round(3).tolist())
+# ✓ minta peluang secara eksplisit
+peluang = partial_dependence(boosting, X_uji, ["telat_bayar"],
+                             method="brute", response_method="predict_proba")
+print("Dengan peluang:", peluang["average"][0].round(3).tolist())
+```
+
+```txt title="Output"
+Bawaan       : [-0.761, -0.826, 0.855, 0.774, 0.595, 0.595]
+Dengan peluang: [0.227, 0.219, 0.487, 0.473, 0.44, 0.44]
+```
+
+Hasil bawaan berisi angka negatif, yang mustahil untuk sebuah peluang. Bentuk kurvanya masih sama (melompat di 2 kali telat), tetapi angkanya tidak bisa dibandingkan dengan peluang dari `predict_proba` atau dengan PDP model lain. Tulis `method="brute"` dan `response_method="predict_proba"` jika kamu ingin membaca hasilnya sebagai peluang.
+
+## Rangkuman
+
+- **Interpretasi global** menjelaskan model secara keseluruhan; **interpretasi lokal** menjelaskan satu tebakan. **Model yang bisa dibaca langsung** membawa penjelasannya sendiri; **penjelasan post-hoc** dibuat setelah model dilatih dan berlaku untuk model apa pun.
+- Koefisien regresi logistik di dalam Pipeline dengan `StandardScaler` adalah perubahan log-odds per **1 simpangan baku**, sehingga bisa dibandingkan antarfitur. `np.exp(koef)` adalah **rasio odds**: di atas 1 menaikkan risiko, di bawah 1 menurunkan.
+- **Kepentingan permutasi** di data uji mengukur seberapa besar model bergantung pada sebuah fitur, untuk model apa pun, tetapi tidak menunjukkan arah.
+- **Ketergantungan parsial** (PDP) adalah rata-rata tebakan saat satu fitur diganti ke beberapa nilai untuk semua baris. `partial_dependence` mengembalikan `grid_values` dan `average`; pakai `method="brute"`, `response_method="predict_proba"`, dan fitur bertipe desimal. **ICE** adalah kurva per data, dan rata-ratanya adalah PDP.
+- **Kontribusi fitur** di model linear adalah `koefisien × nilai terstandardisasi`; titik potong ditambah semua kontribusi sama dengan log-odds tebakannya.
+- Untuk model apa pun, analisis **what-if** mengubah satu fitur dan melihat peluangnya, dan **penjelasan kontrafaktual** mencari perubahan terkecil pada fitur yang bisa diubah agar keputusan berbalik. SHAP dan LIME adalah versi yang lebih lengkap dari gagasan ini.
+- Model **terkalibrasi** jika peluang 0,7 memang terjadi sekitar 70%. Periksa dengan **kurva kalibrasi** (`calibration_curve`, hasilnya proporsi asli lalu rata-rata tebakan) dan **skor Brier** (`brier_score_loss`, makin kecil makin baik).
+- **Ambang** adalah kebijakan, dipilih dari biaya di data validasi. Penjelasan yang jujur menyebut peluang dari model dan ambang dari kebijakan.
+- Interpretasi menjelaskan **model, bukan dunia nyata**: bukan bukti sebab-akibat. Fitur yang berkorelasi membagi kepentingan, dan penjelasan yang jujur tidak otomatis berarti keputusannya adil.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data setiap soal ada di dalam kodenya atau di tabel soal. Cukup pakai alat dari materi ini dan materi sebelumnya: koefisien, kepentingan permutasi, ketergantungan parsial, ICE, kontribusi fitur, what-if, kontrafaktual, kurva kalibrasi, dan skor Brier.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Membaca rasio odds">
+  Tabel berikut adalah koefisien terstandardisasi model regresi logistik di materi ini. Jawab tiga pertanyaan: (a) fitur mana yang paling **menurunkan** risiko gagal bayar? (b) Apa arti rasio odds `lama_kerja` dalam kalimat? (c) Apakah model memakai `umur`?
+
+  | Fitur | koef_per_sb | rasio_odds | satu_sb |
+  | --- | --- | --- | --- |
+  | `cicilan_lain` | 1,009 | 2,743 | 1,445 |
+  | `pendapatan` | −0,957 | 0,384 | 2,902 |
+  | `lama_kerja` | −0,639 | 0,528 | 5,982 |
+  | `telat_bayar` | 0,620 | 1,860 | 0,976 |
+  | `umur` | −0,025 | 0,975 | 11,415 |
+
+  <Pembahasan>
+    | Pertanyaan | Jawaban | Alasan |
+    | --- | --- | --- |
+    | (a) | `pendapatan` | Koefisiennya negatif dan paling besar nilai mutlaknya di antara yang negatif; rasio odds 0,384 adalah yang terkecil |
+    | (b) | Setiap tambahan sekitar 6 tahun lama kerja (1 simpangan baku) mengalikan odds gagal bayar dengan 0,528, atau menurunkannya sekitar 47% | `1 − 0.528 = 0.472` |
+    | (c) | Hampir tidak | Rasio odds 0,975 sangat dekat dengan 1: kenaikan 11 tahun umur hanya mengubah odds sekitar 2,5% |
+
+    Perhatikan bahwa jawaban (a) hanya sah karena koefisiennya sudah distandardisasi. Kalimat di (b) juga harus menyebut "1 simpangan baku", bukan "1 tahun".
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Menjumlahkan kontribusi Eko">
+  Pemohon lain, **Eko**, dijelaskan oleh model regresi logistik materi ini dengan tabel kontribusi di bawah. Titik potong model adalah −1,299. Hitung log-odds dan peluang gagal bayar Eko dengan NumPy, lalu tentukan keputusannya jika ambangnya 0,5. Fitur mana yang paling membantu Eko?
+
+  | Fitur | Kontribusi |
+  | --- | --- |
+  | `pendapatan` | −0,85 |
+  | `cicilan_lain` | 1,25 |
+  | `lama_kerja` | 0,31 |
+  | `telat_bayar` | 0,64 |
+  | `umur` | 0,01 |
+
+  ```txt title="Output"
+  Log-odds: 0.061
+  Peluang : 0.515
+  Keputusan: tolak
+  Paling membantu: pendapatan
+  ```
+
+  <Pembahasan>
+    Log-odds adalah titik potong ditambah semua kontribusi, lalu sigmoid mengubahnya menjadi peluang. Kontribusi paling negatif adalah yang paling menurunkan risiko, yaitu yang paling membantu Eko. Pendapatan Eko yang tinggi hampir menutupi cicilannya yang besar, tetapi peluangnya tetap sedikit di atas 0,5, sehingga pengajuannya ditolak tipis.
+
+    ```python run="python"
+    import numpy as np
+
+    fitur = ["pendapatan", "cicilan_lain", "lama_kerja", "telat_bayar", "umur"]
+    kontribusi = np.array([-0.85, 1.25, 0.31, 0.64, 0.01])
+    titik_potong = -1.299
+
+    log_odds = titik_potong + kontribusi.sum()
+    peluang = 1 / (1 + np.exp(-log_odds))
+    print("Log-odds:", round(log_odds, 3))
+    print("Peluang :", round(peluang, 3))
+    print("Keputusan:", "tolak" if peluang >= 0.5 else "setujui")
+    print("Paling membantu:", fitur[int(np.argmin(kontribusi))])
+    ```
+
+    ```txt title="Output"
+    Log-odds: 0.061
+    Peluang : 0.515
+    Keputusan: tolak
+    Paling membantu: pendapatan
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Skor Brier dua peramal">
+  Dua model memberi peluang hujan untuk 6 hari. Hitung skor Brier keduanya, secara manual dengan NumPy dan dengan `brier_score_loss`. Model mana yang peluangnya lebih baik?
+
+  ```python
+  hujan = [1, 0, 1, 1, 0, 0]
+  model_a = [0.8, 0.3, 0.7, 0.6, 0.2, 0.4]
+  model_b = [0.99, 0.01, 0.99, 0.01, 0.01, 0.99]
+  ```
+
+  ```txt title="Output"
+  Model A: manual 0.097, brier_score_loss 0.097
+  Model B: manual 0.327, brier_score_loss 0.327
+  ```
+
+  <Pembahasan>
+    Skor Brier adalah rata-rata `(peluang − asli)²`. Model B sangat yakin dan benar di 4 hari, tetapi dua kali sangat yakin dan salah. Setiap kesalahan yakin dihukum hampir 1, sehingga rata-ratanya jauh lebih buruk daripada model A yang lebih hati-hati.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.metrics import brier_score_loss
+
+    hujan = np.array([1, 0, 1, 1, 0, 0])
+    model_a = np.array([0.8, 0.3, 0.7, 0.6, 0.2, 0.4])
+    model_b = np.array([0.99, 0.01, 0.99, 0.01, 0.01, 0.99])
+
+    for nama, peluang in [("A", model_a), ("B", model_b)]:
+        manual = ((peluang - hujan) ** 2).mean()
+        print(f"Model {nama}: manual {manual:.3f}, brier_score_loss {brier_score_loss(hujan, peluang):.3f}")
+    ```
+
+    ```txt title="Output"
+    Model A: manual 0.097, brier_score_loss 0.097
+    Model B: manual 0.327, brier_score_loss 0.327
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Ketergantungan parsial lama kerja">
+  Dengan data dan kedua model materi ini, hitung ketergantungan parsial `lama_kerja` di data uji secara manual untuk nilai 0, 5, 10, 15, dan 20 tahun. Bandingkan bentuk kedua kolom dengan aturan sebenarnya (lurus, lemah).
+
+  ```txt title="Output"
+   lama_kerja  logistik  boosting
+            0     0.459     0.427
+            5     0.369     0.350
+           10     0.287     0.307
+           15     0.214     0.169
+           20     0.155     0.177
+  ```
+
+  <Petunjuk>
+    Pakai fungsi `ketergantungan_parsial` dari bagian ketergantungan parsial: salin data uji, isi seluruh kolom `lama_kerja` dengan satu nilai, rata-ratakan `predict_proba(...)[:, 1]`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kedua model sama-sama menurun saat lama kerja bertambah, sesuai aturan sebenarnya. Regresi logistik turun mulus. Gradient boosting turun bertangga dan lebih tidak rata, karena pohon-pohonnya memotong `lama_kerja` di beberapa titik saja, dan pengaruh fitur ini memang lemah sehingga mudah tercampur kebetulan.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.ensemble import GradientBoostingClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(42)
+    n = 2000
+    df = pd.DataFrame({
+        "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+        "cicilan_lain": rng.uniform(0, 5, n).round(1),
+        "lama_kerja": rng.integers(0, 21, n),
+        "telat_bayar": rng.poisson(1.0, n),
+        "umur": rng.integers(21, 60, n),
+    })
+    z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+         - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+    df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+    X = df.drop(columns="gagal_bayar").astype(float)
+    y = df["gagal_bayar"]
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+
+    logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+    boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+    logistik.fit(X_latih, y_latih)
+    boosting.fit(X_latih, y_latih)
+
+    def ketergantungan_parsial(model, data, fitur, nilai_nilai):
+        rata = []
+        for nilai in nilai_nilai:
+            salinan = data.copy()
+            salinan[fitur] = nilai
+            rata.append(model.predict_proba(salinan)[:, 1].mean())
+        return np.array(rata)
+
+    nilai_kerja = [0, 5, 10, 15, 20]
+    tabel = pd.DataFrame({
+        "lama_kerja": nilai_kerja,
+        "logistik": ketergantungan_parsial(logistik, X_uji, "lama_kerja", nilai_kerja),
+        "boosting": ketergantungan_parsial(boosting, X_uji, "lama_kerja", nilai_kerja),
+    })
+    print(tabel.round(3).to_string(index=False))
+    ```
+
+    ```txt title="Output"
+     lama_kerja  logistik  boosting
+              0     0.459     0.427
+              5     0.369     0.350
+             10     0.287     0.307
+             15     0.214     0.169
+             20     0.155     0.177
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Membaca tabel kalibrasi">
+  Sebuah model penilai pinjaman lain menghasilkan kurva kalibrasi berikut di data uji (5 kelompok, `strategy="quantile"`). Apakah model ini terlalu yakin, kurang yakin, atau terkalibrasi? Apa akibatnya jika koperasi memakai ambang biaya 0,3 yang dihitung dengan anggapan peluangnya jujur? Apa yang sebaiknya dilakukan?
+
+  | Kelompok | 1 | 2 | 3 | 4 | 5 |
+  | --- | --- | --- | --- | --- | --- |
+  | Rata-rata tebakan | 0,02 | 0,05 | 0,15 | 0,55 | 0,95 |
+  | Proporsi asli | 0,10 | 0,14 | 0,24 | 0,42 | 0,71 |
+
+  <Pembahasan>
+    | Pengamatan | Arti |
+    | --- | --- |
+    | Kelompok 1–3: tebakan lebih **kecil** dari proporsi asli | Untuk pemohon yang dianggap aman, model terlalu yakin mereka aman |
+    | Kelompok 4–5: tebakan lebih **besar** dari proporsi asli | Untuk pemohon yang dianggap berisiko, model terlalu yakin mereka macet |
+    | Tebakan terdorong ke 0 dan 1 | Model **terlalu yakin**, mirip Naive Bayes di materi sebelumnya |
+
+    Dengan ambang 0,3, pemohon di kelompok 3 (tebakan 0,15) akan disetujui, padahal 24% dari mereka macet, mendekati ambang. Keputusan berbasis biaya menjadi terlalu longgar untuk pemohon "aman" dan terlalu keras untuk pemohon "berisiko". Perbaikannya: kalibrasi ulang model dengan `CalibratedClassifierCV` memakai data latih (validasi silang), lalu periksa lagi kurva kalibrasi dan skor Brier di data uji, dan pilih ulang ambangnya di data validasi.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="What-if untuk Dina">
+  Data Dina: pendapatan 9,0 juta, cicilan lain 4,5 juta, lama kerja 8 tahun, telat bayar 1 kali, umur 35 tahun. Dengan model gradient boosting materi ini, cetak peluang gagal bayar Dina untuk empat keadaan: data aslinya, cicilan lain diturunkan ke 2,0 juta, telat bayar dinaikkan ke 2 kali, dan keduanya sekaligus.
+
+  ```txt title="Output"
+  asli            : 0.448
+  cicilan 2,0 juta: 0.140
+  telat 2 kali    : 0.738
+  keduanya        : 0.561
+  ```
+
+  <Pembahasan>
+    Setiap keadaan dibuat dari salinan data Dina dengan satu atau dua kolom yang diubah. Dina disetujui (0,448), tetapi tipis. Menurunkan cicilan membuat posisinya aman (0,140), sedangkan satu kali telat tambahan membuatnya ditolak (0,738).
+
+    Perhatikan bahwa perubahan dua fitur sekaligus tidak sama dengan menjumlahkan dua perubahan satu fitur. Jumlah perubahannya `−0.308 + 0.290 = −0.018`, yang menebak sekitar 0,43, tetapi hasil sebenarnya 0,561. Pada model pohon, pengaruh satu fitur bisa bergantung pada nilai fitur lain.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.ensemble import GradientBoostingClassifier
+    from sklearn.model_selection import train_test_split
+
+    rng = np.random.default_rng(42)
+    n = 2000
+    df = pd.DataFrame({
+        "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+        "cicilan_lain": rng.uniform(0, 5, n).round(1),
+        "lama_kerja": rng.integers(0, 21, n),
+        "telat_bayar": rng.poisson(1.0, n),
+        "umur": rng.integers(21, 60, n),
+    })
+    z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+         - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+    df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+    X = df.drop(columns="gagal_bayar").astype(float)
+    y = df["gagal_bayar"]
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+    boosting = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42)
+    boosting.fit(X_latih, y_latih)
+
+    dina = pd.DataFrame([[9.0, 4.5, 8, 1, 35]], columns=X.columns, dtype=float)
+    keadaan = {
+        "asli": {},
+        "cicilan 2,0 juta": {"cicilan_lain": 2.0},
+        "telat 2 kali": {"telat_bayar": 2},
+        "keduanya": {"cicilan_lain": 2.0, "telat_bayar": 2},
+    }
+    for nama, ubahan in keadaan.items():
+        salinan = dina.copy()
+        for fitur, nilai in ubahan.items():
+            salinan[fitur] = nilai
+        print(f"{nama:16}: {boosting.predict_proba(salinan)[0, 1]:.3f}")
+    ```
+
+    ```txt title="Output"
+    asli            : 0.448
+    cicilan 2,0 juta: 0.140
+    telat 2 kali    : 0.738
+    keduanya        : 0.561
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Kontribusi yang tidak cocok">
+  Program berikut menghitung kontribusi fitur Budi, tetapi peluang dari rumusnya tidak sama dengan `predict_proba`. Temukan dan perbaiki kesalahannya.
+
+  ```python run="python"
+  import numpy as np
+  import pandas as pd
+  from sklearn.linear_model import LogisticRegression
+  from sklearn.model_selection import train_test_split
+  from sklearn.pipeline import Pipeline
+  from sklearn.preprocessing import StandardScaler
+
+  rng = np.random.default_rng(42)
+  n = 2000
+  df = pd.DataFrame({
+      "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+      "cicilan_lain": rng.uniform(0, 5, n).round(1),
+      "lama_kerja": rng.integers(0, 21, n),
+      "telat_bayar": rng.poisson(1.0, n),
+      "umur": rng.integers(21, 60, n),
+  })
+  z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+       - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+  df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+  X = df.drop(columns="gagal_bayar").astype(float)
+  y = df["gagal_bayar"]
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      X, y, test_size=0.3, stratify=y, random_state=42
+  )
+  logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+  logistik.fit(X_latih, y_latih)
+
+  budi = pd.DataFrame([[6.5, 3.2, 4, 2, 27]], columns=X.columns, dtype=float)
+  model = logistik.named_steps["model"]
+  kontribusi = model.coef_[0] * budi.iloc[0].to_numpy()
+  log_odds = model.intercept_[0] + kontribusi.sum()
+  print("Peluang dari rumus        :", round(1 / (1 + np.exp(-log_odds)), 3))
+  print("Peluang dari predict_proba:", round(logistik.predict_proba(budi)[0, 1], 3))
+  ```
+
+  ```txt title="Output"
+  Peluang dari rumus        : 0.002
+  Peluang dari predict_proba: 0.724
+  ```
+
+  ```txt title="Output yang diharapkan"
+  Peluang dari rumus        : 0.724
+  Peluang dari predict_proba: 0.724
+  ```
+
+  <Pembahasan>
+    Koefisien model di dalam Pipeline berlaku untuk nilai **terstandardisasi**, karena `StandardScaler` mengubah data sebelum sampai ke `LogisticRegression`. Program di atas mengalikannya dengan nilai mentah Budi (6,5 juta, 27 tahun, dan seterusnya), sehingga kontribusi pendapatan saja menjadi sekitar `−0.957 × 6.5 ≈ −6.2` dan peluangnya hampir 0. Ubah dulu nilai Budi dengan `transform` dari langkah `skala`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(42)
+    n = 2000
+    df = pd.DataFrame({
+        "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+        "cicilan_lain": rng.uniform(0, 5, n).round(1),
+        "lama_kerja": rng.integers(0, 21, n),
+        "telat_bayar": rng.poisson(1.0, n),
+        "umur": rng.integers(21, 60, n),
+    })
+    z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+         - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+    df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+    X = df.drop(columns="gagal_bayar").astype(float)
+    y = df["gagal_bayar"]
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+    logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+    logistik.fit(X_latih, y_latih)
+
+    budi = pd.DataFrame([[6.5, 3.2, 4, 2, 27]], columns=X.columns, dtype=float)
+    model = logistik.named_steps["model"]
+    nilai_baku = logistik.named_steps["skala"].transform(budi)[0]  # standardisasi dulu
+    kontribusi = model.coef_[0] * nilai_baku
+    log_odds = model.intercept_[0] + kontribusi.sum()
+    print("Peluang dari rumus        :", round(1 / (1 + np.exp(-log_odds)), 3))
+    print("Peluang dari predict_proba:", round(logistik.predict_proba(budi)[0, 1], 3))
+    ```
+
+    ```txt title="Output"
+    Peluang dari rumus        : 0.724
+    Peluang dari predict_proba: 0.724
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Kontrafaktual tanpa perulangan">
+  Untuk model regresi logistik, kontrafaktual satu fitur bisa dihitung langsung tanpa mencoba langkah demi langkah. Agar peluang tepat 0,5, log-odds harus 0. Jadi perubahan yang dibutuhkan pada satu fitur adalah `−log-odds sekarang / koefisien per satuan`. Hitung, untuk Budi, berapa `cicilan_lain` dan berapa `pendapatan` yang membuat peluangnya tepat 0,5 menurut model regresi logistik, lalu periksa dengan `predict_proba`.
+
+  ```txt title="Output"
+  Log-odds Budi: 0.965
+  cicilan_lain: 3.2 -> 1.82 (berubah -1.38), peluang 0.500
+  pendapatan: 6.5 -> 9.43 (berubah +2.93), peluang 0.500
+  ```
+
+  <Petunjuk>
+    Koefisien per satuan = `coef_ / scale_`. Log-odds Budi bisa didapat dari `logistik.decision_function(budi)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pada model linear, log-odds berubah lurus terhadap setiap fitur. Jika log-odds Budi sekarang `L` dan koefisien per satuan sebuah fitur `k`, mengubah fitur itu sebesar `−L / k` membuat log-odds menjadi 0, yaitu peluang 0,5. `decision_function` memberi log-odds langsung dari Pipeline. Hasilnya lalu dicek dengan memasukkan nilai baru ke `predict_proba`.
+
+    Hasilnya (cicilan 1,82 juta atau pendapatan 9,43 juta) berbeda dari kontrafaktual gradient boosting di materi (1,6 juta atau 10,5 juta), karena kedua model berbeda. Peluangnya juga tepat 0,5, bukan di bawahnya; untuk benar-benar disetujui, perubahannya perlu sedikit lebih besar. Kontrafaktual selalu berlaku untuk **satu model tertentu**.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(42)
+    n = 2000
+    df = pd.DataFrame({
+        "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+        "cicilan_lain": rng.uniform(0, 5, n).round(1),
+        "lama_kerja": rng.integers(0, 21, n),
+        "telat_bayar": rng.poisson(1.0, n),
+        "umur": rng.integers(21, 60, n),
+    })
+    z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+         - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+    df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+    X = df.drop(columns="gagal_bayar").astype(float)
+    y = df["gagal_bayar"]
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+    logistik = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression())])
+    logistik.fit(X_latih, y_latih)
+
+    budi = pd.DataFrame([[6.5, 3.2, 4, 2, 27]], columns=X.columns, dtype=float)
+    log_odds = logistik.decision_function(budi)[0]
+    per_satuan = logistik.named_steps["model"].coef_[0] / logistik.named_steps["skala"].scale_
+    print("Log-odds Budi:", round(log_odds, 3))
+
+    for fitur in ["cicilan_lain", "pendapatan"]:
+        i = list(X.columns).index(fitur)
+        perubahan = -log_odds / per_satuan[i]
+        baru = budi.copy()
+        baru[fitur] = budi[fitur] + perubahan
+        print(f"{fitur}: {budi[fitur].iloc[0]} -> {baru[fitur].iloc[0]:.2f} "
+              f"(berubah {perubahan:+.2f}), peluang {logistik.predict_proba(baru)[0, 1]:.3f}")
+    ```
+
+    ```txt title="Output"
+    Log-odds Budi: 0.965
+    cicilan_lain: 3.2 -> 1.82 (berubah -1.38), peluang 0.500
+    pendapatan: 6.5 -> 9.43 (berubah +2.93), peluang 0.500
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="PDP datar, ICE bersilang">
+  Di sebuah toko daring, potongan harga (`diskon`, 0 sampai 50 persen) membuat pelanggan baru lebih mungkin membeli, tetapi tidak berpengaruh, bahkan sedikit menurunkan, peluang pelanggan lama (mereka menunggu diskon yang lebih besar). Data dan modelnya sudah disediakan. Hitung PDP `diskon` untuk nilai 0, 10, 20, 30, 40, 50, lalu hitung juga rata-rata ICE terpisah untuk pelanggan baru dan pelanggan lama. Apa yang disembunyikan PDP?
+
+  ```python
+  import numpy as np
+  import pandas as pd
+  from sklearn.ensemble import GradientBoostingClassifier
+
+  rng = np.random.default_rng(42)
+  n = 2000
+  data = pd.DataFrame({
+      "diskon": rng.integers(0, 51, n),
+      "pelanggan_baru": rng.integers(0, 2, n),
+  }).astype(float)
+  arah = np.where(data["pelanggan_baru"] == 1, 0.06, -0.06)
+  z = -0.2 + arah * (data["diskon"] - 25)
+  beli = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+  model = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42).fit(data, beli)
+  ```
+
+  ```txt title="Output"
+   diskon  pdp_semua  ice_baru  ice_lama
+        0      0.455     0.130     0.775
+       10      0.476     0.228     0.721
+       20      0.440     0.425     0.456
+       30      0.466     0.551     0.382
+       40      0.463     0.706     0.225
+       50      0.374     0.744     0.009
+  ```
+
+  <Pembahasan>
+    PDP merata-ratakan semua kurva ICE. Kurva pelanggan baru naik tajam (0,130 ke 0,744), kurva pelanggan lama turun tajam (0,775 ke 0,009), dan kedua kelompok hampir sama banyak, sehingga rata-ratanya hampir datar di sekitar 0,44 sampai 0,48 (hanya turun di diskon 50). Orang yang hanya melihat PDP akan menyimpulkan "diskon tidak berpengaruh", padahal diskon sangat berpengaruh dengan arah yang berlawanan untuk dua kelompok. Inilah **interaksi fitur**: pengaruh `diskon` bergantung pada `pelanggan_baru`. Kurva ICE (di sini diringkas per kelompok) mengungkapnya.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.ensemble import GradientBoostingClassifier
+
+    rng = np.random.default_rng(42)
+    n = 2000
+    data = pd.DataFrame({
+        "diskon": rng.integers(0, 51, n),
+        "pelanggan_baru": rng.integers(0, 2, n),
+    }).astype(float)
+    arah = np.where(data["pelanggan_baru"] == 1, 0.06, -0.06)
+    z = -0.2 + arah * (data["diskon"] - 25)
+    beli = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+    model = GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=42).fit(data, beli)
+
+    nilai_diskon = [0, 10, 20, 30, 40, 50]
+    ice = []
+    for nilai in nilai_diskon:
+        salinan = data.copy()
+        salinan["diskon"] = nilai
+        ice.append(model.predict_proba(salinan)[:, 1])
+    ice = np.array(ice).T  # satu baris per pelanggan
+
+    baru = (data["pelanggan_baru"] == 1).to_numpy()
+    tabel = pd.DataFrame({
+        "diskon": nilai_diskon,
+        "pdp_semua": ice.mean(axis=0),
+        "ice_baru": ice[baru].mean(axis=0),
+        "ice_lama": ice[~baru].mean(axis=0),
+    })
+    print(tabel.round(3).to_string(index=False))
+    ```
+
+    ```txt title="Output"
+     diskon  pdp_semua  ice_baru  ice_lama
+          0      0.455     0.130     0.775
+         10      0.476     0.228     0.721
+         20      0.440     0.425     0.456
+         30      0.466     0.551     0.382
+         40      0.463     0.706     0.225
+         50      0.374     0.744     0.009
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Memperbaiki kalibrasi model berbobot">
+  Model `logistik_seimbang` (regresi logistik dengan `class_weight="balanced"`) melebih-lebihkan risiko. Bungkus Pipeline-nya dengan `CalibratedClassifierCV(..., cv=5)`, latih di data latih, lalu bandingkan model sebelum dan sesudah kalibrasi di data uji: AUC, skor Brier, jumlah peluang (perkiraan banyak pinjaman macet), dan kurva kalibrasi 5 kelompok `quantile`.
+
+  ```txt title="Output"
+  Yang benar-benar macet: 176
+  seimbang: AUC 0.876, Brier 0.147, jumlah peluang 256.0
+    rata-rata tebakan: [0.07, 0.21, 0.38, 0.61, 0.86]
+    proporsi asli    : [0.02, 0.1, 0.16, 0.4, 0.79]
+  seimbang + kalibrasi: AUC 0.876, Brier 0.125, jumlah peluang 175.0
+    rata-rata tebakan: [0.04, 0.11, 0.21, 0.4, 0.71]
+    proporsi asli    : [0.02, 0.1, 0.16, 0.4, 0.79]
+  ```
+
+  <Petunjuk>
+    `CalibratedClassifierCV` menerima model yang belum dilatih, termasuk Pipeline. Ia melatih model di sebagian data latih dan mempelajari cara membetulkan peluangnya di bagian sisanya, bergantian seperti validasi silang.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kalibrasi tidak mengubah urutan pemohon secara berarti, jadi AUC hampir sama. Yang berubah adalah angka peluangnya: skor Brier turun, jumlah peluang mendekati banyak pinjaman yang benar-benar macet (176), dan kedua baris kurva kalibrasi menjadi berdekatan. Data uji hanya dipakai untuk mengukur; kalibrasinya dipelajari dari data latih.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import brier_score_loss, roc_auc_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(42)
+    n = 2000
+    df = pd.DataFrame({
+        "pendapatan": rng.normal(8, 3, n).clip(2, 20).round(1),
+        "cicilan_lain": rng.uniform(0, 5, n).round(1),
+        "lama_kerja": rng.integers(0, 21, n),
+        "telat_bayar": rng.poisson(1.0, n),
+        "umur": rng.integers(21, 60, n),
+    })
+    z = (-1.0 - 0.4 * (df["pendapatan"] - 8) + 0.8 * (df["cicilan_lain"] - 2.5)
+         - 0.1 * df["lama_kerja"] + 2.0 * (df["telat_bayar"] >= 2))
+    df["gagal_bayar"] = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+    X = df.drop(columns="gagal_bayar").astype(float)
+    y = df["gagal_bayar"]
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+
+    def buat_seimbang():
+        return Pipeline([("skala", StandardScaler()),
+                         ("model", LogisticRegression(class_weight="balanced"))])
+
+    model_model = {
+        "seimbang": buat_seimbang(),
+        "seimbang + kalibrasi": CalibratedClassifierCV(buat_seimbang(), cv=5),
+    }
+    print("Yang benar-benar macet:", int(y_uji.sum()))
+    for nama, model in model_model.items():
+        model.fit(X_latih, y_latih)
+        peluang = model.predict_proba(X_uji)[:, 1]
+        proporsi_asli, rata_tebakan = calibration_curve(y_uji, peluang, n_bins=5,
+                                                        strategy="quantile")
+        print(f"{nama}: AUC {roc_auc_score(y_uji, peluang):.3f}, "
+              f"Brier {brier_score_loss(y_uji, peluang):.3f}, "
+              f"jumlah peluang {peluang.sum():.1f}")
+        print("  rata-rata tebakan:", rata_tebakan.round(2).tolist())
+        print("  proporsi asli    :", proporsi_asli.round(2).tolist())
+    ```
+
+    ```txt title="Output"
+    Yang benar-benar macet: 176
+    seimbang: AUC 0.876, Brier 0.147, jumlah peluang 256.0
+      rata-rata tebakan: [0.07, 0.21, 0.38, 0.61, 0.86]
+      proporsi asli    : [0.02, 0.1, 0.16, 0.4, 0.79]
+    seimbang + kalibrasi: AUC 0.876, Brier 0.125, jumlah peluang 175.0
+      rata-rata tebakan: [0.04, 0.11, 0.21, 0.4, 0.71]
+      proporsi asli    : [0.02, 0.1, 0.16, 0.4, 0.79]
+    ```
+  </Pembahasan>
+</Soal>
