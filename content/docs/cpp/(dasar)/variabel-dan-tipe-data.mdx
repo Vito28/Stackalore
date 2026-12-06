@@ -86,6 +86,8 @@ print(type(x))   # <class 'str'>
   Gambaran "kotak berbentuk tipe" cocok untuk C++. Di Python, nilai `10` dan `"halo"` adalah benda tersendiri di memori, dan variabel hanyalah **label nama** yang ditempelkan ke salah satunya. Karena itu label `x` bisa dipindah ke nilai bertipe lain kapan saja; perbedaan ini akan terasa lagi saat kita mempelajari list.
 </Callout>
 
+Di kode C++ modern, termasuk kode buatan AI, kamu juga akan menemui kata kunci `auto`, misalnya `auto x = 7;`. Artinya compiler menebak tipe dari nilai awalnya: `7` menjadi `int`, `2.5` menjadi `double`. Tipenya tetap statis. Setelah dibuat, `x` selamanya `int`.
+
 ## Aturan penamaan variabel
 
 Nama variabel (disebut juga **identifier**) harus mengikuti aturan berikut:

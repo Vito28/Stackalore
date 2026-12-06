@@ -164,7 +164,7 @@ Budi	90
 Ia berkata, "Halo!"
 ```
 
-Karena `\` selalu dianggap awal escape sequence, satu garis miring terbalik di output harus ditulis **dua kali** di kode. Contohnya path Windows: `"C:\data\new"` tidak menampilkan path itu, karena `\n` dibaca sebagai baris baru. `\d` bukan escape sequence yang dikenal. C++ memberi peringatan lalu membuang `\`, sedangkan Python tetap menampilkan `\` (Python 3.12 ke atas juga memberi peringatan). Tulis `"C:\\data\\new"` agar tampil `C:\data\new`, atau di Python cukup `r"C:\data\new"`: huruf `r` di depan tanda kutip membuat `\` dibaca apa adanya.
+Karena `\` selalu dianggap awal escape sequence, satu garis miring terbalik di output harus ditulis **dua kali** di kode. Contohnya path Windows: `"C:\data\new"` tidak menampilkan path itu, karena `\n` dibaca sebagai baris baru. `\d` bukan escape sequence yang dikenal. C++ memberi peringatan lalu membuang `\`, sedangkan Python tetap menampilkan `\` (Python 3.12 ke atas juga memberi peringatan). Tulis `"C:\\data\\new"` agar tampil `C:\data\new`, atau di Python cukup `r"C:\data\new"`: huruf `r` di depan tanda kutip membuat `\` dibaca apa adanya. C++ punya bentuk serupa: `R"(C:\data\new)"`, dengan teks diapit `"(` dan `)"`.
 
 ## Komentar
 
@@ -328,7 +328,7 @@ Kembali ke C++. Yang menarik, semua cara mengetik di bawah ini sama-sama berhasi
 Alasannya, `>>` **melewati semua whitespace** (spasi, tab, Enter) sebelum membaca, lalu **berhenti** saat menemukan whitespace berikutnya. Lebih tepatnya, `>>` berhenti di karakter pertama yang **tidak cocok** dengan tipe variabelnya. Untuk `int`, karakter itu bisa berupa spasi, huruf, maupun titik.
 
 <Callout type="warning" title="Python berbeda">
-  Di Python, `input().split()` hanya membaca **satu baris**. Jika pengguna memisahkan dua angka dengan Enter, kode di atas gagal. Untuk membaca dari dua baris, panggil `input()` dua kali.
+  Di Python, `input().split()` hanya membaca **satu baris**. Jika pengguna memisahkan dua angka dengan Enter, kode di atas berhenti dengan `ValueError: not enough values to unpack (expected 2, got 1)`. Untuk membaca dari dua baris, panggil `input()` dua kali.
 </Callout>
 
 ### Apa yang sebenarnya terjadi?

@@ -82,6 +82,8 @@ Misalnya baris ke-10 memanggil perintah yang namanya salah ketik, seperti `prnt`
 | Kecepatan program | Umumnya lebih cepat | Umumnya lebih lambat |
 | Salah ketik nama perintah | Ketahuan sebelum program jalan | Ketahuan saat baris itu dijalankan |
 
+Kenapa program hasil compiler umumnya lebih cepat? Compiler menerjemahkan seluruh program **sekali** ke bahasa mesin, dan saat itu ia sempat merapikan kodenya agar lebih efisien. Interpreter harus menerjemahkan ulang setiap kali program dijalankan, dan karena tipe variabel Python baru diketahui saat berjalan, setiap operasi seperti `a + b` perlu diperiksa dulu: menjumlahkan angka, atau menyambung teks?
+
 <Callout type="info" title="Sedikit lebih detail">
   Python sebenarnya juga menerjemahkan kode ke bentuk perantara bernama _bytecode_ sebelum menjalankannya. Saat menerjemahkan, Python memeriksa tata tulis seluruh file, jadi kesalahan seperti tanda kurung yang tidak ditutup langsung ditolak sebelum baris pertama dijalankan. Untuk tahap belajar ini, cukup pahami bahwa Python dijalankan oleh interpreter, sedangkan C++ dikompilasi menjadi program.
 </Callout>

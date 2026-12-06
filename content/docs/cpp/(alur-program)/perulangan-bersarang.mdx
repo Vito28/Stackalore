@@ -299,6 +299,8 @@ for i in range(1, 4):
 
 Jika perlu menghentikan **semua** perulangan sekaligus, siapkan variabel penanda bertipe `bool`, misalnya `ketemu = false`, sebelum perulangan luar. Ubah menjadi `true` tepat sebelum `break` di perulangan dalam, lalu periksa penanda itu setelah perulangan dalam selesai dan `break` sekali lagi dari perulangan luar. Setelah mempelajari [fungsi](/docs/cpp/fungsi), ada cara yang lebih rapi: pindahkan perulangannya ke dalam fungsi, lalu keluar dengan `return`.
 
+`continue` juga hanya berlaku untuk perulangan tempat ia berada: ia melompat ke putaran berikutnya dari perulangan terdalam. Saat membaca kode Python, kamu mungkin juga menemui `for ... else`. Blok `else` milik `for` dijalankan hanya jika perulangan selesai **tanpa** `break`, sehingga cocok untuk pola "cari, dan lakukan sesuatu jika tidak ketemu". C++ tidak punya bentuk ini; padanannya adalah variabel penanda seperti `ketemu` tadi.
+
 ## Rangkuman
 
 - Perulangan bersarang menjalankan perulangan dalam **sampai habis** untuk setiap putaran perulangan luar.

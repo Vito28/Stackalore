@@ -192,6 +192,8 @@ int main() {
 
 Saat dicoba, program ini bisa saja mencetak `245` (80 + 75 + 90 + angka acak yang kebetulan 0) dan **terlihat benar**. Di komputer lain atau di lain waktu, hasilnya bisa berbeda. Kesalahan seperti ini termasuk [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior), dan cara menangkapnya ada di bagian berikut.
 
+Ada juga kegagalan tanpa pesan sama sekali, di C++ maupun Python: program **tidak pernah selesai**. Penyebabnya biasanya [perulangan tanpa akhir](/docs/cpp/perulangan#while), atau program sebenarnya sedang menunggu input yang belum diketik. Hentikan dengan <kbd>Ctrl</kbd> <kbd>C</kbd>, lalu cetak isi variabel di dalam perulangan yang dicurigai, atau jalankan dengan debugger, untuk melihat kenapa kondisinya tidak pernah menjadi salah.
+
 ## Biarkan compiler membantu [#peringatan-compiler]
 
 ### Peringatan dengan `-Wall -Wextra`

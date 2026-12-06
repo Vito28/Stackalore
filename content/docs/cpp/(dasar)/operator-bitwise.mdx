@@ -391,6 +391,20 @@ n = 12
 print(n & (n - 1))   # 8, bukan pangkat dua
 ```
 
+### Menghitung bit 1
+
+Banyaknya bit 1 dalam sebuah bilangan sering dibutuhkan, misalnya untuk menghitung berapa izin yang menyala. Kedua bahasa sudah menyediakannya:
+
+```cpp tab="C++"
+cout << bitset<32>(13).count() << endl;     // 3, karena 13 = 1101
+cout << __builtin_popcount(13) << endl;     // 3, khusus g++ dan clang
+```
+
+```python tab="Python"
+print(bin(13).count("1"))   # 3, karena 13 = 0b1101
+print((13).bit_count())     # 3, sejak Python 3.10
+```
+
 ### Sifat-sifat XOR
 
 - `x ^ x` = `0`, karena dua bit yang sama selalu menghasilkan 0.
