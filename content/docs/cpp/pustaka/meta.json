@@ -6,6 +6,9 @@
     "cmath",
     "iomanip",
     "vector",
-    "algorithm"
+    "algorithm",
+    "sstream",
+    "iterator-auto-dan-pair",
+    "random"
   ]
 }

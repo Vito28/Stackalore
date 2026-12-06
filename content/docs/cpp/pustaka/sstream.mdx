@@ -1,0 +1,334 @@
+---
+title: "<sstream>"
+description: Memecah satu baris menjadi angka atau kata dengan istringstream, membaca input sampai habis dengan while (cin >> x) dan while (getline(...)), memecah teks dengan pemisah koma, dan menyusun teks dengan ostringstream, beserta padanannya di Python.
+sumber:
+  - ref: cppreference
+    judul: "std::basic_istringstream"
+    url: https://en.cppreference.com/w/cpp/io/basic_istringstream
+  - ref: cppreference
+    judul: "std::basic_ostringstream"
+    url: https://en.cppreference.com/w/cpp/io/basic_ostringstream
+  - ref: cppreference
+    judul: "std::getline"
+    url: https://en.cppreference.com/w/cpp/string/basic_string/getline
+  - ref: cppreference
+    judul: "std::basic_ios::clear"
+    url: https://en.cppreference.com/w/cpp/io/basic_ios/clear
+  - ref: python-docs
+    judul: "str.split"
+    url: https://docs.python.org/3/library/stdtypes.html#str.split
+  - ref: python-docs
+    judul: "sys.stdin"
+    url: https://docs.python.org/3/library/sys.html#sys.stdin
+---
+
+<BackToLesson href="/docs/cpp/pustaka/getline" label="getline" />
+
+<Callout title="Ringkasan">
+  `<sstream>` membuat sebuah string bisa dibaca seperti `cin` (`istringstream`) atau ditulis seperti `cout` (`ostringstream`). Paling sering dipakai untuk memecah satu baris yang banyak isinya tidak diketahui, padanan `input().split()` di Python. Tambahkan `#include <sstream>`.
+</Callout>
+
+## Masalah: banyak data dalam satu baris tidak diketahui
+
+Selama ini soal selalu memberi tahu banyak data lebih dulu, misalnya `n` di baris pertama. Bagaimana jika input hanya berisi satu baris nilai, tanpa `n`?
+
+```txt
+70 85 90 65
+```
+
+`cin >> x` di dalam perulangan tidak tahu kapan baris itu berakhir, karena `>>` melewati spasi **dan** ganti baris. Python tidak punya masalah ini: `input().split()` membaca tepat satu baris lalu memecahnya. Di C++, caranya dua langkah: baca barisnya dengan [`getline`](/docs/cpp/pustaka/getline), lalu baca isi string itu dengan `istringstream`.
+
+## Memecah satu baris: `istringstream`
+
+```cpp tab="C++" input="70 85 90 65"
+#include <iostream>
+#include <sstream>
+#include <string>
+using namespace std;
+
+int main() {
+    string baris;
+    getline(cin, baris);                // ambil satu baris utuh
+
+    istringstream ss(baris);            // string yang bisa dibaca seperti cin
+    int x;
+    int banyak = 0, jumlah = 0;
+    while (ss >> x) {                   // berhenti saat isi baris habis
+        banyak++;
+        jumlah += x;
+    }
+    cout << "Banyak: " << banyak << ", jumlah: " << jumlah << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+nilai = list(map(int, input().split()))
+
+print(f"Banyak: {len(nilai)}, jumlah: {sum(nilai)}")
+```
+
+```txt title="Output"
+Banyak: 4, jumlah: 310
+```
+
+`ss >> x` bekerja persis seperti `cin >> x`, hanya sumbernya string `baris`, bukan keyboard. Ekspresi `ss >> x` bernilai `true` selama pembacaan berhasil, jadi `while (ss >> x)` berhenti tepat saat isi baris habis.
+
+Pola yang sama berguna untuk input yang setiap barisnya punya panjang berbeda, misalnya nama mahasiswa diikuti nilai-nilainya:
+
+```cpp tab="C++" input="3\nBudi 80 90\nDina 70\nEka 85 95 75"
+#include <iostream>
+#include <sstream>
+#include <string>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    cin.ignore();                       // buang '\n' setelah n, lihat pustaka getline
+
+    for (int i = 0; i < n; i++) {
+        string baris;
+        getline(cin, baris);
+        istringstream ss(baris);
+
+        string nama;
+        ss >> nama;                     // kata pertama: nama
+        int x, total = 0;
+        while (ss >> x) {               // sisanya: nilai, berapa pun banyaknya
+            total += x;
+        }
+        cout << nama << " " << total << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+n = int(input())
+for i in range(n):
+    bagian = input().split()
+    nama = bagian[0]
+    total = sum(map(int, bagian[1:]))
+    print(nama, total)
+```
+
+```txt title="Output"
+Budi 170
+Dina 70
+Eka 255
+```
+
+## Membaca sampai input habis
+
+Kadang input tidak diawali banyak data dan tidak berhenti di satu baris: program harus membaca **sampai input habis** (_end of file_, EOF). Saat input habis, `cin >> x` gagal, sehingga perulangan berikut berhenti dengan sendirinya:
+
+```cpp tab="C++" input="4 8\n15 16\n23 42"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int x;
+    long long jumlah = 0;
+    while (cin >> x) {                  // gagal (dan berhenti) saat input habis
+        jumlah += x;
+    }
+    cout << jumlah << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+import sys
+
+data = sys.stdin.read().split()         # seluruh input sekaligus, dipecah per spasi dan baris
+print(sum(map(int, data)))
+```
+
+```txt title="Output"
+108
+```
+
+Untuk membaca **per baris** sampai habis, pakai `getline` sebagai syarat perulangan:
+
+```cpp tab="C++" input="halo dunia\nbelajar C++\nselesai"
+#include <iostream>
+#include <string>
+using namespace std;
+
+int main() {
+    string baris;
+    int nomor = 0;
+    while (getline(cin, baris)) {       // gagal saat tidak ada baris lagi
+        nomor++;
+        cout << nomor << ": " << baris << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+import sys
+
+nomor = 0
+for baris in sys.stdin:                 # setiap baris, termasuk '\n' di ujungnya
+    nomor += 1
+    baris = baris.rstrip("\n")         # buang ganti baris di ujung
+    print(f"{nomor}: {baris}")
+```
+
+```txt title="Output"
+1: halo dunia
+2: belajar C++
+3: selesai
+```
+
+Di Playground dan saat input dialihkan dari berkas (`./program < input.txt`), input berakhir dengan sendirinya. Saat mengetik langsung di terminal, akhiri input dengan **Ctrl+D** (Linux/macOS) atau **Ctrl+Z** lalu Enter (Windows).
+
+<Callout type="info" title="Kenapa Python tidak memakai input() di sini?">
+  `input()` melempar `EOFError` saat input habis, jadi `while True: x = input()` berakhir dengan error. `sys.stdin.read()` dan `for baris in sys.stdin` berhenti dengan rapi.
+</Callout>
+
+## Pemisah selain spasi
+
+`>>` selalu memisahkan dengan spasi. Untuk data yang dipisah koma, seperti `Budi,85,Medan`, pakai `getline` dengan argumen ketiga berupa karakter pemisahnya. `getline(ss, bagian, ',')` membaca sampai bertemu koma, lalu membuang koma itu:
+
+```cpp tab="C++" input="Budi,85,Medan"
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+using namespace std;
+
+int main() {
+    string baris;
+    getline(cin, baris);
+    istringstream ss(baris);
+
+    vector<string> kolom;
+    string bagian;
+    while (getline(ss, bagian, ',')) {  // baca sampai koma berikutnya
+        kolom.push_back(bagian);
+    }
+
+    string nama = kolom[0];
+    int nilai = stoi(kolom[1]);         // teks "85" menjadi angka 85
+    string kota = kolom[2];
+    cout << nama << " dari " << kota << ", nilai + 5 = " << nilai + 5 << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+kolom = input().split(",")
+
+nama = kolom[0]
+nilai = int(kolom[1])                   # teks "85" menjadi angka 85
+kota = kolom[2]
+print(f"{nama} dari {kota}, nilai + 5 = {nilai + 5}")
+```
+
+```txt title="Output"
+Budi dari Medan, nilai + 5 = 90
+```
+
+| | C++ | Python |
+| --- | --- | --- |
+| Pecah per spasi | `istringstream ss(baris); while (ss >> x)` | `baris.split()` |
+| Pecah per koma | `while (getline(ss, bagian, ','))` | `baris.split(",")` |
+| Teks ke angka | `stoi(s)`, `stod(s)` | `int(s)`, `float(s)` |
+| Angka ke teks | `to_string(x)` | `str(x)` |
+
+Untuk berkas CSV sungguhan, yang isinya bisa memuat koma di dalam tanda kutip, pemecahan sederhana seperti ini tidak cukup. Python punya modul `csv` untuk itu.
+
+<Callout type="warning" title="stoi pada teks yang bukan angka">
+  `stoi("12a")` mengembalikan 12 dan diam-diam mengabaikan sisanya, sedangkan `stoi("abc")` menghentikan program dengan exception `invalid_argument`. Python `int("12a")` dan `int("abc")` sama-sama melempar `ValueError`. Periksa dulu isi teksnya jika input bisa saja tidak valid.
+</Callout>
+
+## Menyusun teks: `ostringstream`
+
+`ostringstream` adalah kebalikannya: kamu menulis ke sana dengan `<<` seperti ke `cout`, lalu mengambil hasilnya sebagai string dengan `.str()`. Ini berguna untuk menyusun teks yang akan dipakai lagi, misalnya disimpan di vector atau dibandingkan, bukan langsung dicetak.
+
+```cpp tab="C++"
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <string>
+using namespace std;
+
+int main() {
+    ostringstream out;
+    out << "Budi" << " (" << fixed << setprecision(1) << 85.25 << ")";
+    string label = out.str();           // "Budi (85.2)"
+
+    cout << label << ", panjang " << label.size() << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+label = f"Budi ({85.25:.1f})"           # "Budi (85.2)"
+
+print(f"{label}, panjang {len(label)}")
+```
+
+```txt title="Output"
+Budi (85.2), panjang 11
+```
+
+Format seperti `fixed` dan `setprecision` dari [`<iomanip>`](/docs/cpp/pustaka/iomanip) bekerja sama persis di `ostringstream`. Di Python, f-string sudah melakukan semuanya. Perhatikan bahwa 85.25 dibulatkan menjadi 85.2, bukan 85.3, karena 85.25 tidak tersimpan tepat di `double`. Kedua bahasa memberi hasil yang sama.
+
+## Jebakan
+
+### Memakai ulang `istringstream` tanpa `clear()`
+
+```cpp tab="C++" input="1 2 3\n4 5" check="no-compare"
+#include <iostream>
+#include <sstream>
+#include <string>
+using namespace std;
+
+int main() {
+    istringstream ss;
+    string baris;
+    int x;
+
+    for (int i = 0; i < 2; i++) {
+        getline(cin, baris);
+        ss.str(baris);                  // ✗ isi diganti, tetapi status "gagal" masih menempel
+        int jumlah = 0;
+        while (ss >> x) {
+            jumlah += x;
+        }
+        cout << "Baris " << i + 1 << ": " << jumlah << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+for i in range(2):
+    baris = input()
+    jumlah = sum(map(int, baris.split()))
+    print(f"Baris {i + 1}: {jumlah}")
+```
+
+Versi C++ mencetak `Baris 1: 6` lalu `Baris 2: 0`. Setelah baris pertama habis dibaca, `ss` berstatus gagal. `ss.str(baris)` mengganti isinya, tetapi tidak menghapus status itu, sehingga `ss >> x` langsung gagal. Perbaikannya: panggil `ss.clear()` setelah `ss.str(baris)`, atau lebih sederhana, buat `istringstream` baru di dalam perulangan seperti contoh-contoh di atas.
+
+### Kata yang bukan angka menghentikan pembacaan
+
+Pada baris `70 85 x 90`, `while (ss >> x)` membaca 70 dan 85, lalu gagal di `x` dan berhenti. Angka 90 tidak pernah terbaca, dan tidak ada pesan error apa pun. Python `int("x")` langsung melempar `ValueError`, sehingga kesalahan input lebih mudah ketahuan. Jika input boleh berisi kata dan angka, baca semuanya sebagai `string`, lalu periksa setiap kata sebelum mengubahnya menjadi angka.
+
+### `cin >> n` lalu `getline`
+
+Setelah `cin >> n`, karakter `\n` masih tertinggal, sehingga `getline` berikutnya membaca baris kosong. Itulah sebabnya contoh nilai mahasiswa di atas memanggil `cin.ignore()`. Penjelasan lengkapnya ada di [pustaka getline](/docs/cpp/pustaka/getline#jebakan-cin-dan-getline).
+
+## Rangkuman
+
+- `istringstream ss(baris)` membuat string bisa dibaca dengan `>>`. `while (ss >> x)` membaca semua isi satu baris, padanan `input().split()`.
+- `while (cin >> x)` dan `while (getline(cin, baris))` membaca sampai input habis. Padanannya `sys.stdin.read().split()` dan `for baris in sys.stdin`.
+- `getline(ss, bagian, ',')` memecah dengan pemisah selain spasi, padanan `split(",")`. Ubah teks ke angka dengan `stoi`/`int()`.
+- `ostringstream` menyusun teks dengan `<<`, lalu `.str()` mengambil hasilnya. Python memakai f-string.
+- Jangan memakai ulang `istringstream` tanpa `clear()`, dan ingat bahwa kata yang bukan angka menghentikan `>>` tanpa pesan error.
+
+<BackToLesson href="/docs/cpp/pustaka/getline" label="getline" />

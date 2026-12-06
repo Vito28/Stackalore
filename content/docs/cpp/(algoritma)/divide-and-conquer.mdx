@@ -528,7 +528,7 @@ Coba sendiri dengan 7 data yang sudah urut. Pivot selalu tertinggal di ujung kan
 
 Masalahnya tidak hanya waktu. Kedalaman rekursinya juga menjadi `n`. Python sudah berhenti dengan `RecursionError` untuk 1.000 data urut, dan C++ bisa crash karena _stack overflow_ untuk data yang lebih besar (lihat [Call Stack](/docs/cpp/pendalaman/call-stack)).
 
-Ironisnya, data yang sudah (hampir) urut sangat sering muncul di dunia nyata. Karena itu, implementasi sungguhan tidak memakai elemen paling kanan begitu saja. Pivot diambil dari tengah rentang, dipilih secara acak, atau diambil nilai tengah dari tiga kandidat. Caranya mudah: tukar elemen pilihan itu ke posisi `kanan` dulu, lalu jalankan partisi yang sama. Kamu akan memakai trik ini di Soal 10.
+Ironisnya, data yang sudah (hampir) urut sangat sering muncul di dunia nyata. Karena itu, implementasi sungguhan tidak memakai elemen paling kanan begitu saja. Pivot diambil dari tengah rentang, dipilih secara acak, atau diambil nilai tengah dari tiga kandidat. Caranya mudah: tukar elemen pilihan itu ke posisi `kanan` dulu, lalu jalankan partisi yang sama. Kamu akan memakai trik ini di Soal 10. Cara membuat indeks acak yang adil di C++ ada di [pustaka random](/docs/cpp/pustaka/random).
 
 ## Pangkat cepat
 

@@ -1,0 +1,217 @@
+---
+title: "<random>"
+description: Membuat bilangan acak dengan mt19937 dan distribusi di C++, kenapa rand() % n kurang baik, arti seed dan cara membuat hasil acak yang bisa diulang, serta padanannya di modul random Python.
+sumber:
+  - ref: cppreference
+    judul: Pseudo-random number generation
+    url: https://en.cppreference.com/w/cpp/numeric/random
+  - ref: cppreference
+    judul: "std::mersenne_twister_engine"
+    url: https://en.cppreference.com/w/cpp/numeric/random/mersenne_twister_engine
+  - ref: cppreference
+    judul: "std::uniform_int_distribution"
+    url: https://en.cppreference.com/w/cpp/numeric/random/uniform_int_distribution
+  - ref: cppreference
+    judul: "std::shuffle"
+    url: https://en.cppreference.com/w/cpp/algorithm/random_shuffle
+  - ref: cppreference
+    judul: "std::rand"
+    url: https://en.cppreference.com/w/cpp/numeric/random/rand
+  - ref: python-docs
+    judul: "random: Generate pseudo-random numbers"
+    url: https://docs.python.org/3/library/random.html
+---
+
+<BackToLesson href="/docs/cpp/algoritma-greedy#mencari-contoh-tandingan" label="Algoritma Greedy" />
+
+<Callout title="Ringkasan">
+  Bilangan acak di C++ modern dibuat dari dua bagian: **mesin** (`mt19937`) yang menghasilkan bit acak, dan **distribusi** (`uniform_int_distribution`) yang mengubahnya menjadi angka di rentang yang kamu mau. Tambahkan `#include <random>`. Python cukup `import random` lalu `random.randint(a, b)`. Hindari `rand() % n` di kode baru.
+</Callout>
+
+## Untuk apa bilangan acak?
+
+- **Menguji program**: membuat ribuan input acak kecil untuk membandingkan solusi cepat dengan solusi lambat yang pasti benar, seperti mencari [contoh tandingan](/docs/cpp/algoritma-greedy#mencari-contoh-tandingan) untuk greedy.
+- **Algoritma acak**: memilih pivot quick sort secara acak agar data yang sudah urut tidak menjadi kasus terburuk (lihat [Divide & Conquer](/docs/cpp/divide-and-conquer#cepat-rata-rata-lambat-di-kasus-terburuk)).
+- **Simulasi dan permainan**: melempar dadu, mengacak urutan soal ujian.
+- **Machine learning**: membagi data latih dan data uji, mengisi bobot awal. Di sana, `random_state=42` adalah seed yang dibahas di bawah.
+
+Komputer tidak benar-benar melempar dadu. Bilangan "acak" ini dihitung dengan rumus dari bilangan sebelumnya, sehingga disebut **acak semu** (_pseudo-random_). Hasilnya terlihat acak, tetapi seluruh barisannya ditentukan oleh satu bilangan awal yang disebut **seed**.
+
+## Mesin dan distribusi
+
+```cpp tab="C++" check="no-compare"
+#include <iostream>
+#include <random>
+using namespace std;
+
+int main() {
+    mt19937 rng(42);                                    // mesin dengan seed 42
+    uniform_int_distribution<int> dadu(1, 6);           // bilangan bulat 1..6, peluang sama
+    uniform_real_distribution<double> pecahan(0.0, 1.0);    // bilangan real di [0, 1)
+
+    for (int i = 0; i < 10; i++) {
+        cout << dadu(rng) << " ";                       // lempar dadu 10 kali
+    }
+    cout << endl;
+    cout << pecahan(rng) << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+import random
+
+random.seed(42)                                         # seed 42
+
+for i in range(10):
+    print(random.randint(1, 6), end=" ")                # 1..6, kedua ujung ikut
+print()
+print(random.random())                                  # bilangan real di [0, 1)
+```
+
+| C++ | Arti | Python |
+| --- | --- | --- |
+| `mt19937 rng(seed);` | mesin acak Mersenne Twister | `random.seed(seed)` |
+| `uniform_int_distribution<int> d(a, b); d(rng)` | bilangan bulat `a..b`, **kedua ujung ikut** | `random.randint(a, b)` |
+| `uniform_real_distribution<double> d(a, b); d(rng)` | bilangan real di `[a, b)` | `random.uniform(a, b)` |
+| `shuffle(v.begin(), v.end(), rng)` (dari `<algorithm>`) | mengacak urutan isi vector | `random.shuffle(v)` |
+| `v[uniform_int_distribution<int>(0, n - 1)(rng)]` | satu elemen acak | `random.choice(v)` |
+
+Mesinnya cukup dibuat **sekali**, lalu dipakai untuk semua bilangan acak di program. Distribusinya murah, jadi boleh dibuat di mana saja.
+
+Python juga memakai Mersenne Twister, tetapi cara mengolah seed dan mengubah bit menjadi angka berbeda dengan C++. Karena itu seed yang sama **tidak** menghasilkan barisan yang sama di kedua bahasa, dan contoh di halaman ini tidak dibandingkan output-nya.
+
+## Seed: acak yang bisa diulang
+
+Jalankan contoh di atas beberapa kali. Hasilnya **selalu sama**, karena seed-nya selalu 42. Ini justru berguna:
+
+- Saat program salah pada data acak tertentu, kamu bisa mengulang data yang sama persis untuk mencari bug.
+- Di machine learning, hasil eksperimen bisa diulang orang lain dengan seed yang sama.
+
+Jika ingin hasil berbeda setiap kali dijalankan, ambil seed dari sumber yang selalu berubah:
+
+```cpp tab="C++" check="no-compare"
+#include <iostream>
+#include <random>
+using namespace std;
+
+int main() {
+    random_device sumber;                               // sumber acak dari sistem operasi
+    mt19937 rng(sumber());                              // seed berbeda setiap dijalankan
+    uniform_int_distribution<int> dadu(1, 6);
+    cout << dadu(rng) << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+import random
+
+# tanpa random.seed(...), Python memakai seed dari sistem operasi
+print(random.randint(1, 6))
+```
+
+Barisan mentah `mt19937` dijamin sama di semua compiler: dengan seed bawaan, bilangan ke-10.000 yang dihasilkannya selalu 4123659995. Namun cara `uniform_int_distribution` mengubah bilangan itu menjadi `1..6` diserahkan ke masing-masing pustaka standar. Program yang sama bisa melempar dadu dengan hasil berbeda jika dikompilasi dengan g++ dan dengan compiler lain.
+
+## Mengacak urutan
+
+```cpp tab="C++" check="no-compare"
+#include <algorithm>
+#include <iostream>
+#include <random>
+#include <string>
+#include <vector>
+using namespace std;
+
+int main() {
+    vector<string> soal = {"S1", "S2", "S3", "S4", "S5"};
+    mt19937 rng(2024);
+    shuffle(soal.begin(), soal.end(), rng);             // urutan soal untuk satu peserta
+
+    for (const string& s : soal) {
+        cout << s << " ";
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+import random
+
+soal = ["S1", "S2", "S3", "S4", "S5"]
+random.seed(2024)
+random.shuffle(soal)                                    # urutan soal untuk satu peserta
+
+print(" ".join(soal))
+```
+
+`shuffle` menghasilkan setiap urutan dengan peluang yang sama. Fungsi lama `random_shuffle` sudah dihapus sejak C++17, jadi jangan dipakai walaupun masih muncul di kode lama.
+
+## Kenapa tidak `rand() % n`?
+
+Kode lama dan banyak kode buatan AI menulis lemparan dadu seperti ini:
+
+```cpp
+#include <cstdlib>
+#include <ctime>
+
+srand(time(0));                     // seed dari jam sekarang
+int dadu = rand() % 6 + 1;          // 1..6
+```
+
+Kode ini berjalan, tetapi punya tiga kelemahan:
+
+1. **Rentangnya bisa sangat kecil.** `rand()` menghasilkan `0` sampai `RAND_MAX`. Di g++ (Linux), `RAND_MAX` = 2.147.483.647, tetapi standar hanya menjamin paling sedikit 32.767, dan beberapa compiler di Windows memang hanya sebesar itu. `rand() % 100000` di sana tidak pernah menghasilkan angka di atas 32.767.
+2. **`%` membuat sebagian angka lebih sering muncul.** Bayangkan mesin yang hanya menghasilkan 0 sampai 9 dengan peluang sama, lalu diambil `% 4`. Sisa 0 dan 1 masing-masing muncul dari tiga angka (0, 4, 8 dan 1, 5, 9), sedangkan 2 dan 3 hanya dari dua angka. Hasilnya tidak lagi adil. `uniform_int_distribution` menangani masalah ini dengan benar.
+3. **Kualitas dan seed.** Kualitas `rand()` tidak dijamin standar, dan `time(0)` hanya berubah sekali per detik, sehingga dua program yang dijalankan pada detik yang sama mendapat barisan yang sama.
+
+Untuk latihan kecil, `rand()` masih cukup. Untuk kode yang lebih serius, pakai `<random>`.
+
+## Jebakan: membuat mesin berulang kali
+
+```cpp tab="C++" check="no-compare"
+#include <iostream>
+#include <random>
+using namespace std;
+
+int lemparDadu() {
+    mt19937 rng(42);                    // ✗ mesin baru dengan seed sama di setiap panggilan
+    uniform_int_distribution<int> dadu(1, 6);
+    return dadu(rng);
+}
+
+int main() {
+    for (int i = 0; i < 5; i++) {
+        cout << lemparDadu() << " ";
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+import random
+
+
+def lempar_dadu():
+    random.seed(42)                     # ✗ seed diulang di setiap panggilan
+    return random.randint(1, 6)
+
+
+for i in range(5):
+    print(lempar_dadu(), end=" ")
+print()
+```
+
+Kelima lemparan selalu menghasilkan angka yang **sama**, karena setiap panggilan memulai barisan dari awal. Hal yang sama terjadi dengan `srand(time(0))` di dalam perulangan. Buat mesinnya (atau panggil `seed`) **sekali** di awal program, lalu kirim mesinnya ke fungsi dengan reference (`mt19937& rng`) jika perlu.
+
+## Rangkuman
+
+- Bilangan acak di komputer adalah **acak semu**: seluruh barisannya ditentukan oleh **seed**. Seed tetap membuat hasil bisa diulang, seperti `random_state` di machine learning.
+- C++: buat `mt19937 rng(seed)` sekali, lalu pakai distribusi seperti `uniform_int_distribution<int>(a, b)` (kedua ujung ikut). Python: `random.seed`, `randint`, `random`, `shuffle`, `choice`.
+- `random_device` memberi seed yang berbeda setiap kali dijalankan. Python tanpa `seed` melakukan hal yang sama secara otomatis.
+- `rand() % n` punya rentang yang bisa kecil dan hasil yang tidak adil. Pakai `<random>` untuk kode baru.
+- Jangan membuat mesin atau memanggil `seed` di setiap panggilan fungsi.
+
+<BackToLesson href="/docs/cpp/algoritma-greedy#mencari-contoh-tandingan" label="Algoritma Greedy" />
