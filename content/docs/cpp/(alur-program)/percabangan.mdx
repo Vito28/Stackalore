@@ -51,7 +51,7 @@ Jika `nilai` bernilai 75, output-nya "Lulus" lalu "Program selesai". Jika 40, ha
 
 ### Kondisi yang bukan perbandingan
 
-Kondisi `if` tidak harus berupa perbandingan. Seperti dibahas di [Operator Perbandingan & Logika](/docs/cpp/operator-perbandingan-dan-logika#angka-sebagai-nilai-kebenaran), angka 0 dianggap `false` dan angka lain dianggap `true`. Di Python, teks kosong juga dianggap `false`.
+Kondisi `if` tidak harus berupa perbandingan. Seperti dibahas di [Operator Perbandingan & Logika](/docs/cpp/operator-perbandingan-dan-logika#angka-sebagai-nilai-kebenaran), angka 0 dianggap `false` dan angka lain dianggap `true`.
 
 ```cpp tab="C++"
 int stok = 3;
@@ -66,11 +66,9 @@ stok = 3
 
 if stok:                     # sama dengan if stok != 0:
     print("Tersedia")
-
-nama = input()
-if not nama:                 # teks kosong dianggap salah
-    print("Nama belum diisi")
 ```
+
+Di Python, teks kosong juga dianggap salah (`False`), sehingga `if not nama:` berarti "jika `nama` kosong". C++ tidak punya bentuk ini untuk `string`; tulis `if (nama == "")`.
 
 Bentuk singkat ini sering ditemui di kode orang lain dan kode buatan AI, jadi kamu perlu bisa membacanya. Saat menulis sendiri, `if (stok != 0)` lebih jelas maksudnya.
 

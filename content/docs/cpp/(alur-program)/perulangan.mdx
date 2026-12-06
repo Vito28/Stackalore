@@ -220,7 +220,7 @@ for i in range(1, 6):
 # Output: 1 2 3 4 5
 ```
 
-Di C++, putaran pertama mencetak 1, lalu `i` menjadi 3 dan `i++` membuatnya 4. Putaran kedua mencetak 4, lalu `i` menjadi 7 dan perulangan berhenti. Di kedua bahasa, mengubah pencacah di dalam badan `for` membuat kode sulit dibaca. Jika perlu melompat, ubah bagian pembaruannya (`i += 3`, atau `range(1, 6, 3)`), atau pakai `while`.
+Di C++, putaran pertama mencetak 1, lalu `i` menjadi 3 dan `i++` membuatnya 4. Putaran kedua mencetak 4, lalu `i += 2` membuatnya 6 dan `i++` membuatnya 7. Karena 7 > 5, perulangan berhenti. Di kedua bahasa, mengubah pencacah di dalam badan `for` membuat kode sulit dibaca. Jika perlu melompat, ubah bagian pembaruannya (`i += 3`, atau `range(1, 6, 3)`), atau pakai `while`.
 
 ## `do-while`
 
