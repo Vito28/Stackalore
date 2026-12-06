@@ -520,6 +520,93 @@ Dengan sumber 3 dan 7 pada graph stasiun, hasilnya:
 
 Berapa pun banyak sumbernya, BFS tetap berjalan satu kali. Pola ini dipakai untuk soal seperti jarak setiap rumah ke minimarket terdekat, atau penyebaran sesuatu yang dimulai dari beberapa titik sekaligus.
 
+## Memproses satu lapis sekaligus
+
+Kadang kita ingin menangani setiap lapis secara utuh, misalnya mencetak setiap lapis di barisnya sendiri. Caranya, di awal setiap putaran, catat **berapa banyak** simpul yang sedang ada di queue. Semua simpul itu berada di lapis yang sama, karena simpul dari lapis berikutnya baru masuk setelah mereka. Keluarkan tepat sebanyak itu, dan putaran selesai tepat di akhir lapis.
+
+```cpp tab="C++" input="8 9\n1 2\n1 4\n2 3\n2 5\n3 6\n5 6\n4 7\n7 8\n6 8"
+#include <iostream>
+#include <queue>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> adj(n + 1);
+    for (int i = 0; i < m; i++) {
+        int u, v;
+        cin >> u >> v;
+        adj[u].push_back(v);
+        adj[v].push_back(u);
+    }
+
+    vector<bool> visited(n + 1, false);
+    queue<int> q;
+    visited[1] = true;
+    q.push(1);
+
+    int lapis = 0;
+    while (!q.empty()) {
+        int ukuran = q.size();              // banyak simpul di lapis ini
+        cout << "Lapis " << lapis << ":";
+        for (int i = 0; i < ukuran; i++) {
+            int u = q.front();
+            q.pop();
+            cout << " " << u;
+            for (int v : adj[u]) {
+                if (!visited[v]) {
+                    visited[v] = true;
+                    q.push(v);              // masuk untuk lapis berikutnya
+                }
+            }
+        }
+        cout << endl;
+        lapis++;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+from collections import deque
+
+n, m = map(int, input().split())
+adj = [[] for _ in range(n + 1)]
+for i in range(m):
+    u, v = map(int, input().split())
+    adj[u].append(v)
+    adj[v].append(u)
+
+visited = [False] * (n + 1)
+q = deque()
+visited[1] = True
+q.append(1)
+
+lapis = 0
+while len(q) > 0:
+    ukuran = len(q)                     # banyak simpul di lapis ini
+    isi = []
+    for i in range(ukuran):
+        u = q.popleft()
+        isi.append(u)
+        for v in adj[u]:
+            if not visited[v]:
+                visited[v] = True
+                q.append(v)             # masuk untuk lapis berikutnya
+    print(f"Lapis {lapis}:", *isi)
+    lapis += 1
+```
+
+```txt title="Output"
+Lapis 0: 1
+Lapis 1: 2 4
+Lapis 2: 3 5 7
+Lapis 3: 6 8
+```
+
+Nilai `ukuran` harus disimpan **sebelum** perulangan `for`. Jika ditulis `for (int i = 0; i < q.size(); i++)`, batasnya ikut bertambah setiap kali tetangga masuk, sehingga lapis berikutnya ikut tercetak di baris yang sama. Dengan pola ini, array `dist` tidak diperlukan, karena nomor lapis sudah tercatat di variabel `lapis`.
+
 ## Level-order pada tree adalah BFS
 
 Penelusuran **level-order** pada [tree](/docs/cpp/tree) mencetak node tingkat demi tingkat: akar, lalu anak-anaknya, lalu cucu-cucunya. Itu persis BFS yang dimulai dari akar.
@@ -616,6 +703,8 @@ Jika semua sisi berbobot sama, misalnya semuanya 5 menit, BFS tetap benar. Hitun
 ## Kompleksitas
 
 Karena simpul ditandai saat masuk, setiap simpul masuk dan keluar queue paling banyak sekali. Saat sebuah simpul keluar, adjacency list-nya diperiksa sekali dari awal sampai akhir. Pada graph tak berarah, total panjang semua adjacency list adalah `2m`, karena setiap sisi dicatat di kedua ujungnya. Jadi BFS bekerja sebanyak kira-kira `n + 2m` langkah, ditulis **O(n + m)**: waktunya sebanding dengan banyak simpul ditambah banyak sisi.
+
+Pada [graph berarah](/docs/cpp/graph#graph-berarah-di-program), BFS berjalan tanpa perubahan apa pun: cukup tambahkan sisi ke satu arah saat membaca input. Totalnya menjadi `n + m` langkah, karena setiap sisi hanya dicatat sekali. BFS lalu menghitung jarak dengan **mengikuti arah** sisi.
 
 Pada grid `r × c`, setiap sel punya paling banyak 4 tetangga, jadi BFS-nya O(r × c). BFS dari banyak sumber juga tetap O(n + m), karena setiap simpul tetap masuk queue paling banyak sekali.
 
