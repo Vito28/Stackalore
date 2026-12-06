@@ -107,6 +107,37 @@ Tree contoh berikut akan dipakai sepanjang materi ini. Isinya tujuh node, tiga d
         40
 ```
 
+### Tinggi dan banyak node
+
+Tinggi menentukan kecepatan banyak operasi tree, karena fungsi seperti mencari biasanya menuruni satu jalur dari root ke bawah. Berapa tinggi binary tree berisi `n` node? Bergantung pada bentuknya:
+
+```txt
+miring (tinggi 3)       perfect (tinggi 2)
+  1                            1
+   \                         /   \
+    2                       2     3
+     \                     / \   / \
+      3                   4   5 6   7
+       \
+        4
+```
+
+| Tinggi `h` | Paling sedikit node (miring) | Paling banyak node (perfect) |
+| --- | --- | --- |
+| 0 | 1 | 1 |
+| 1 | 2 | 3 |
+| 2 | 3 | 7 |
+| 3 | 4 | 15 |
+| `h` | `h + 1` | `2^(h+1) − 1` |
+
+Setiap level paling banyak berisi dua kali lipat level di atasnya: 1, 2, 4, 8, dan seterusnya. Dibalik, binary tree berisi `n` node bertinggi paling sedikit ⌊log₂ n⌋ dan paling banyak `n − 1`. Untuk sejuta node, itu antara 19 dan 999.999. Tree yang "rimbun" bisa dituruni dalam 20 langkah, sedangkan tree yang miring tidak lebih baik dari [linked list](/docs/cpp/linked-list). Perbedaan inilah yang akan menentukan kecepatan [Binary Search Tree](/docs/cpp/binary-search-tree).
+
+Beberapa bentuk punya nama sendiri:
+
+- **perfect binary tree**: semua level terisi penuh, seperti contoh kanan di atas. Banyak node-nya tepat `2^(h+1) − 1`.
+- **complete binary tree**: semua level penuh kecuali mungkin level terakhir, yang terisi dari kiri tanpa celah. Bentuk ini dipakai [heap](/docs/cpp/heap-dan-priority-queue), dan tingginya selalu ⌊log₂ n⌋.
+- **full binary tree**: setiap node punya 0 atau 2 anak, tidak pernah tepat satu.
+
 ### Node untuk binary tree
 
 Node linked list punya satu pointer, `next`. Node binary tree punya dua: `left` menyimpan alamat anak kiri dan `right` menyimpan alamat anak kanan. Anak yang tidak ada diisi `nullptr` (Python: `None`).
@@ -548,6 +579,116 @@ Setiap fungsi di bagian ini mengunjungi setiap node tepat satu kali, jadi waktun
   Apa yang terjadi di memori setiap kali fungsi dipanggil, kenapa rekursi yang terlalu dalam membuat program crash, dan cara mengganti rekursi dengan perulangan dan stack.
 </DeepDive>
 
+## Tree dengan banyak anak
+
+Folder di awal materi bukan binary tree: `Dokumen` punya tiga anak, dan sebuah folder bisa berisi puluhan folder lain. Untuk tree seperti ini, setiap node menyimpan **daftar anak**, bukan `left` dan `right`.
+
+Cara paling mudah adalah menyimpan semua node di satu vector, lalu setiap node mencatat **indeks** anak-anaknya. Input berikut memberi nama setiap folder dan indeks induknya (`-1` untuk root). Program mencetak isinya dengan indentasi sesuai kedalaman, persis seperti tampilan folder.
+
+```cpp tab="C++" input="7\nDokumen -1\nKuliah 0\nAlgoritma 1\nStatistika 1\nFoto 0\nLiburan 4\nCV.pdf 0"
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Folder {
+    string nama;
+    vector<int> anak;           // indeks anak-anaknya di vector folder
+};
+
+// preorder: cetak node ini dulu, lalu setiap anaknya satu tingkat lebih dalam
+void cetak(const vector<Folder>& folder, int u, int kedalaman) {
+    for (int i = 0; i < kedalaman; i++) {
+        cout << "  ";
+    }
+    cout << folder[u].nama << endl;
+    for (int v : folder[u].anak) {
+        cetak(folder, v, kedalaman + 1);
+    }
+}
+
+int tinggi(const vector<Folder>& folder, int u) {
+    int hasil = 0;              // tanpa anak: daun, tinggi 0
+    for (int v : folder[u].anak) {
+        hasil = max(hasil, 1 + tinggi(folder, v));
+    }
+    return hasil;
+}
+
+int main() {
+    int n;
+    cin >> n;
+    vector<Folder> folder(n);
+    int root = -1;
+    for (int i = 0; i < n; i++) {
+        int induk;
+        cin >> folder[i].nama >> induk;
+        if (induk == -1) {
+            root = i;
+        } else {
+            folder[induk].anak.push_back(i);
+        }
+    }
+
+    cetak(folder, root, 0);
+    cout << "Tinggi: " << tinggi(folder, root) << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+class Folder:
+    def __init__(self, nama):
+        self.nama = nama
+        self.anak = []          # indeks anak-anaknya di list folder
+
+
+# preorder: cetak node ini dulu, lalu setiap anaknya satu tingkat lebih dalam
+def cetak(folder, u, kedalaman):
+    print("  " * kedalaman + folder[u].nama)
+    for v in folder[u].anak:
+        cetak(folder, v, kedalaman + 1)
+
+
+def tinggi(folder, u):
+    hasil = 0                   # tanpa anak: daun, tinggi 0
+    for v in folder[u].anak:
+        hasil = max(hasil, 1 + tinggi(folder, v))
+    return hasil
+
+
+n = int(input())
+folder = []
+root = -1
+for i in range(n):
+    nama, induk = input().split()
+    induk = int(induk)
+    folder.append(Folder(nama))
+    if induk == -1:
+        root = i
+    else:
+        folder[induk].anak.append(i)
+
+cetak(folder, root, 0)
+print("Tinggi:", tinggi(folder, root))
+```
+
+```txt title="Output"
+Dokumen
+  Kuliah
+    Algoritma
+    Statistika
+  Foto
+    Liburan
+  CV.pdf
+Tinggi: 2
+```
+
+Polanya sama dengan fungsi rekursif pada binary tree. Bedanya, "ulangi untuk kiri dan kanan" diganti "ulangi untuk **setiap** anak" dengan perulangan. Inorder tidak punya arti di sini, karena tidak ada anak "kiri" dan "kanan", tetapi preorder, postorder, dan level-order tetap berlaku.
+
+Perhatikan juga bentuk datanya: setiap node menyimpan daftar node yang terhubung dengannya. Kamu akan bertemu bentuk yang sama persis di [Graph](/docs/cpp/graph), dengan nama adjacency list. Tree memang graph khusus: terhubung dan tidak punya siklus.
+
 ## Membebaskan memori tree
 
 Setiap node dibuat dengan `new`, jadi di C++ setiap node harus di-`delete`. Seperti pada contoh tiga node tadi, urutannya penting: kedua subtree dihapus lebih dulu, baru node itu sendiri. Itu tepat urutan postorder.
@@ -859,6 +1000,8 @@ Setelah `delete root`, isi node itu sudah tidak sah, tetapi baris berikutnya mas
 - Bebaskan tree C++ dengan `hapusTree` yang berurutan postorder: kedua subtree dulu, baru node-nya sendiri.
 - Tree dari input dibaca dengan membuat semua node lebih dulu di `vector<Node*>`, lalu menyambungkan `left` dan `right` sesuai nomor node.
 - Sebelum menulis `p->...`, pastikan `p` bukan `nullptr`.
+- Binary tree bertinggi `h` berisi `h + 1` sampai `2^(h+1) − 1` node. Jadi tinggi binary tree berisi `n` node paling sedikit ⌊log₂ n⌋ (rimbun) dan paling banyak `n − 1` (miring).
+- Tree dengan banyak anak disimpan dengan **daftar anak** di setiap node. Fungsi rekursifnya sama polanya: kerjakan node ini, lalu ulangi untuk setiap anak.
 
 ## Latihan
 

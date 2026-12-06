@@ -121,6 +121,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | seed (tetap Inggris, ditulis biasa) | seed |
 | tidak berlaku lagi (iterator) | invalidated |
 | partisi tiga arah | three-way partition |
+| perfect binary tree, full binary tree (tetap Inggris, ditulis biasa) | perfect / full binary tree |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 
