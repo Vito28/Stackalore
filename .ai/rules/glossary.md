@@ -377,6 +377,7 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | persentil | percentile |
 | diagram batang | bar chart |
 | akurat / lengkap / andal / relevan / tepat waktu (dimensi kualitas data; "akurat" bukan metrik akurasi) | accuracy / completeness / reliability / relevance / timeliness |
+| log-odds (tetap ditulis begitu; logaritma dari odds, didefinisikan di Regresi Logistik) | log-odds |
 
 ## Natural Language Processing
 

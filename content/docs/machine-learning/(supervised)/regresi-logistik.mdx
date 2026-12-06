@@ -53,7 +53,9 @@ print(np.round(model.predict([[0], [5], [12]]), 2))
 [-0.28  0.54  1.69]
 ```
 
-Garis lurus tidak punya batas. Mahasiswa yang tidak belajar sama sekali mendapat tebakan `-0.28`, dan yang belajar 12 jam mendapat `1.69`. Apa artinya "lulus sebanyak 1,69"? Tidak ada. Yang sebenarnya kita inginkan adalah angka antara 0 dan 1 yang bisa dibaca sebagai **peluang** (_probability_): "mahasiswa ini 85% kemungkinan lulus".
+Garis lurus tidak punya batas. Mahasiswa yang tidak belajar sama sekali mendapat tebakan `-0.28`, dan yang belajar 12 jam mendapat `1.69`. Apa artinya "lulus sebanyak 1,69"? Tidak ada.
+
+Yang sebenarnya kita inginkan adalah angka antara 0 dan 1 yang bisa dibaca sebagai **peluang** (_probability_): "mahasiswa ini 85% kemungkinan lulus".
 
 **Regresi logistik** (_logistic regression_) memperbaiki hal itu dengan satu langkah tambahan: hasil garis lurus dimasukkan ke sebuah fungsi yang "menjepit" angka apa pun ke rentang 0 sampai 1. Walaupun namanya "regresi", model ini dipakai untuk **klasifikasi**.
 
@@ -189,7 +191,7 @@ Model dan peluangnya sama persis, tetapi keputusannya berubah mengikuti ambang:
 | 0,25 (lebih rendah) | 4, 6, dan 8 jam | Melewatkan kelas 1 lebih mahal. Contoh: lebih baik memeriksa ulang banyak tumor daripada melewatkan satu yang ganas |
 | 0,75 (lebih tinggi) | Hanya 8 jam | Menebak kelas 1 secara keliru lebih mahal. Contoh: hanya memberi beasiswa jika sangat yakin |
 
-Karena sigmoid bernilai 0,5 tepat saat `z = 0`, ambang 0,5 sama dengan aturan "tebak 1 jika `z` positif". Cara memilih ambang secara sistematis, dan apa yang dikorbankan saat ambang digeser, dibahas di materi evaluasi klasifikasi.
+Karena sigmoid bernilai 0,5 tepat saat `z = 0`, ambang 0,5 hampir sama dengan aturan "tebak 1 jika `z` positif". Bedanya hanya tepat di peluang 0,5: di sana `predict` milik scikit-learn memilih kelas 0. Cara memilih ambang secara sistematis, dan apa yang dikorbankan saat ambang digeser, dibahas di materi evaluasi klasifikasi.
 
 ## Melatih dengan scikit-learn
 
@@ -230,7 +232,7 @@ Model menemukan `w ≈ 1.054` dan `b ≈ -4.93`, mirip dengan tebakan kita. Ada 
 | `predict(X)` | Kelas tebakan, memakai ambang 0,5 | `[0, 1, 1]` |
 | `predict_proba(X)` | Peluang **setiap kelas**, satu kolom per kelas, urut seperti `classes_` | Kolom ke-0: peluang kelas `0`; kolom ke-1: peluang kelas `1` |
 
-Setiap baris `predict_proba` berjumlah 1, karena peluang lulus dan peluang tidak lulus saling melengkapi. Mahasiswa yang belajar 5 jam punya peluang lulus 0,584, jadi ditebak lulus. Yang belajar 12 jam tertulis `1.`, padahal sigmoid tidak pernah tepat 1; angkanya 0,9999… yang dibulatkan.
+Setiap baris `predict_proba` berjumlah 1, karena peluang lulus dan peluang tidak lulus saling melengkapi. Mahasiswa yang belajar 5 jam punya peluang lulus 0,584, jadi ditebak lulus. Yang belajar 12 jam tertulis `1.`, padahal sigmoid tidak pernah tepat 1; angkanya sekitar 0,9996 yang dibulatkan.
 
 Biasanya yang kita butuhkan hanya kolom kelas positif, `model.predict_proba(X)[:, 1]`. Kita bisa memastikan bahwa kolom itu memang hasil sigmoid dari `w × x + b`:
 
@@ -360,6 +362,8 @@ Bobot di regresi logistik dibaca hampir seperti di regresi linear:
 
 Yang konstan bukan perubahan peluangnya, tetapi perubahan **odds**. Odds adalah perbandingan peluang terjadi dengan peluang tidak terjadi: `odds = p / (1 − p)`. Peluang 0,8 sama dengan odds `0.8 / 0.2 = 4`, atau "4 banding 1". Skor `z` di regresi logistik sebenarnya adalah logaritma dari odds, sehingga setiap kenaikan fitur sebesar 1 satuan **mengalikan** odds dengan `e^w`.
 
+Logaritma dari odds disebut **log-odds**: `log-odds = log(p / (1 − p))`, dengan `log` logaritma natural (`np.log`). Peluang 0,5 punya odds 1 dan log-odds 0; peluang 0,8 punya odds 4 dan log-odds sekitar 1,39; peluang di bawah 0,5 memberi log-odds negatif. Jadi `z = w × x + b` adalah log-odds, dan bobot `w` adalah perubahan log-odds untuk setiap kenaikan fitur sebesar 1 satuan.
+
 ```python run="python"
 import numpy as np
 import pandas as pd
@@ -388,7 +392,7 @@ print(round(odds[1] / odds[0], 3))
 3.198
 ```
 
-`np.exp(model.coef_)` memberi pengali odds untuk setiap fitur. Satu jam belajar tambahan mengalikan odds lulus sekitar 3,2 kali (dari 2,97 menjadi 9,49), dan satu persen kehadiran tambahan mengalikannya 1,23 kali. Pengali di atas 1 menaikkan peluang, di bawah 1 menurunkan, dan tepat 1 (bobot 0) berarti fitur itu tidak berpengaruh.
+`np.exp(model.coef_)` memberi pengali odds untuk setiap fitur, yang disebut **rasio odds** (_odds ratio_). Satu jam belajar tambahan mengalikan odds lulus sekitar 3,2 kali (dari 2,97 menjadi 9,49), dan satu persen kehadiran tambahan mengalikannya 1,23 kali. Pengali di atas 1 menaikkan peluang, di bawah 1 menurunkan, dan tepat 1 (bobot 0) berarti fitur itu tidak berpengaruh.
 
 <Callout type="warning" title="Bandingkan besar bobot hanya pada fitur yang skalanya sama">
   Bobot jam belajar (1,162) jauh lebih besar dari bobot kehadiran (0,209), tetapi itu karena 1 jam adalah perubahan besar, sedangkan 1% kehadiran perubahan kecil. Untuk membandingkan fitur mana yang paling berpengaruh, standardisasi fiturnya dulu, lalu bandingkan bobotnya.
@@ -467,7 +471,7 @@ Model A paling baik (0,164). Model C mendapat log loss paling buruk (1,159), wal
   Dengan MSE, hukuman terbesar hanya `(1 − 0)² = 1`: memberi 0,01 kepada jawaban yang benar dihukum 0,98, tidak jauh dari memberi 0,1 (0,81), sedangkan log loss membedakannya dengan tegas (4,605 dan 2,303). Selain itu, sigmoid yang digabung dengan MSE membuat lembah loss bergelombang dan landai di ujung-ujungnya, sehingga lebih sulit dituruni.
 </Callout>
 
-`LogisticRegression` mencari `w` dan `b` yang membuat log loss di data latih sekecil mungkin. Tidak ada rumus langsung untuk jawabannya, jadi scikit-learn memakai algoritma optimasi bernama `lbfgs` (bawaan). Idenya sama dengan [penurunan gradien](/docs/machine-learning/penurunan-gradien): memakai gradien untuk menentukan arah langkah, hanya dengan cara memilih besar langkah yang lebih cerdik. Karena itu, model ini juga bisa gagal **konvergen** jika fiturnya tidak diskalakan (lihat [kesalahan di bawah](#tidak-menskalakan-fitur)).
+`LogisticRegression` mencari `w` dan `b` yang membuat log loss di data latih sekecil mungkin, ditambah denda kecil untuk bobot yang besar (lihat [Regularisasi](#regularisasi-parameter-c)). Tidak ada rumus langsung untuk jawabannya, jadi scikit-learn memakai algoritma optimasi bernama `lbfgs` (bawaan). Idenya sama dengan [penurunan gradien](/docs/machine-learning/penurunan-gradien): memakai gradien untuk menentukan arah langkah, hanya dengan cara memilih besar langkah yang lebih cerdik. Karena itu, model ini juga bisa gagal **konvergen** jika fiturnya tidak diskalakan (lihat [kesalahan di bawah](#tidak-menskalakan-fitur)).
 
 ## Data yang lebih besar: kanker payudara
 
@@ -486,6 +490,7 @@ from sklearn.preprocessing import StandardScaler
 
 data = load_breast_cancer()
 X, y = data.data, data.target
+# np.bincount(y): banyaknya data per kelas, [kelas 0, kelas 1]
 print(X.shape, data.target_names.tolist(), np.bincount(y).tolist())
 
 X_latih, X_uji, y_latih, y_uji = train_test_split(
@@ -572,7 +577,7 @@ Masalah dengan dua kelas disebut **klasifikasi biner** (_binary classification_)
 
 ## Regularisasi: parameter `C`
 
-Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi), Ridge dan Lasso mencegah overfitting dengan menghukum bobot yang besar. `LogisticRegression` melakukan hal yang sama **secara bawaan**: loss yang diperkecil adalah log loss ditambah hukuman untuk bobot besar.
+Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi), Ridge dan Lasso mencegah overfitting dengan menghukum bobot yang besar. `LogisticRegression` melakukan hal yang sama **secara bawaan**: loss yang diperkecil adalah log loss ditambah hukuman L2 untuk bobot besar, sama seperti Ridge. Karena itu `w = 1.054` di data 12 mahasiswa tadi lebih kecil daripada bobot tanpa hukuman (sekitar 1,61).
 
 Kekuatan hukuman itu diatur oleh parameter `C`, bawaannya `1.0`. Hati-hati, arahnya terbalik dari `alpha` di Ridge: `C` adalah **kebalikan** kekuatan regularisasi.
 
@@ -611,7 +616,9 @@ C = 1     total |bobot| =  16.79  latih = 0.988  uji = 0.986
 C = 100   total |bobot| = 114.15  latih = 0.998  uji = 0.944
 ```
 
-Polanya sama dengan Ridge. `C = 0.01` menekan bobot terlalu kuat, sehingga model terlalu sederhana dan akurasinya turun di kedua data. `C = 100` membiarkan bobot membesar hampir tujuh kali lipat; akurasi latihnya hampir sempurna, tetapi akurasi ujinya turun, tanda overfitting. Di data ini, nilai bawaan `C = 1` kebetulan yang terbaik. Cara memilih `C` secara jujur, tanpa mengintip data uji, dibahas di materi validasi silang.
+Polanya sama dengan Ridge. `C = 0.01` menekan bobot terlalu kuat, sehingga model terlalu sederhana dan akurasinya turun di kedua data.
+
+`C = 100` membiarkan bobot membesar hampir tujuh kali lipat; akurasi latihnya hampir sempurna, tetapi akurasi ujinya turun, tanda overfitting. Di data ini, nilai bawaan `C = 1` kebetulan yang terbaik. Cara memilih `C` secara jujur, tanpa mengintip data uji, dibahas di materi validasi silang.
 
 ## Kesalahan yang sering terjadi
 
@@ -674,7 +681,7 @@ print(round(model.score(X_uji, y_uji), 3))
 
 Program ini tetap berjalan dan mencetak akurasi, tetapi scikit-learn memberi **ConvergenceWarning**: algoritmanya kehabisan 100 iterasi sebelum sampai di dasar lembah loss. Salah satu fitur kanker payudara bernilai ribuan, sedangkan yang lain di bawah 1, sehingga langkah yang aman untuk satu fitur terlalu kecil untuk fitur lain, persis seperti di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien#fitur-perlu-diskalakan). Bobot yang dihasilkan belum selesai dicari, dan bisa berbeda di komputer atau versi pustaka lain.
 
-Perbaikan utamanya adalah menskalakan fitur di dalam Pipeline. `max_iter` yang lebih besar boleh ditambahkan, tetapi tanpa scaling ia hanya memperlambat pelatihan.
+Perbaikan utamanya adalah menskalakan fitur di dalam Pipeline. `max_iter` yang besar memang bisa menghilangkan peringatannya, tetapi di data ini butuh ribuan iterasi, bukan 19 seperti setelah scaling. Scaling tetap perlu, karena pelatihannya jauh lebih cepat dan hukuman bawaan `LogisticRegression` baru adil jika fiturnya berskala sama.
 
 ```python
 model = Pipeline([
@@ -750,7 +757,9 @@ keyakinan 0.7-0.9: 248 data, rata-rata keyakinan 0.818, benar 0.843, salah 39
 keyakinan 0.9-1.0: 605 data, rata-rata keyakinan 0.967, benar 0.955, salah 27
 ```
 
-Bahkan di kelompok paling yakin (rata-rata 0,967), 27 tebakan tetap salah. Di sini rata-rata keyakinan dan proporsi benar di setiap kelompok cukup dekat. Model yang peluangnya cocok dengan kenyataan seperti ini disebut **terkalibrasi** (_calibrated_). Regresi logistik biasanya cukup terkalibrasi, tetapi tidak semua model begitu, dan regularisasi yang terlalu kuat atau data yang berubah bisa merusaknya. Peluang adalah perkiraan, bukan janji.
+Bahkan di kelompok paling yakin (rata-rata 0,967), 27 tebakan tetap salah. Di sini rata-rata keyakinan dan proporsi benar di setiap kelompok cukup dekat.
+
+Model yang peluangnya cocok dengan kenyataan seperti ini disebut **terkalibrasi** (_calibrated_). Regresi logistik biasanya cukup terkalibrasi, tetapi tidak semua model begitu, dan regularisasi yang terlalu kuat atau data yang berubah bisa merusaknya. Peluang adalah perkiraan, bukan janji.
 
 ## Rangkuman
 
