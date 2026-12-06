@@ -132,7 +132,7 @@ Bentuk `auto [a, b]` wajib memakai `auto`. Tambahkan `&` agar perulangan memakai
 
 ## `auto`: biarkan compiler menentukan tipe
 
-`auto` berarti "tipe variabel ini sama dengan tipe nilai yang diberikan", tanpa `&` dan `const` (lihat di bawah). Compiler menentukannya saat kompilasi, jadi C++ tetap _statically typed_: tipe variabel tidak bisa berubah setelah itu.
+`auto` berarti "tipe variabel ini sama dengan tipe nilai yang diberikan", tetapi tanpa `&` dan tanpa `const` milik nilai itu sendiri (lihat di bawah). Compiler menentukannya saat kompilasi, jadi C++ tetap _statically typed_: tipe variabel tidak bisa berubah setelah itu.
 
 ```cpp
 auto a = 5;            // int
@@ -158,7 +158,7 @@ Di perulangan, `auto` punya tiga bentuk yang perlu dibedakan:
 
 Mengubah `x` di bentuk pertama tidak mengubah `v` sama sekali, dan tidak ada error yang memberi tahu. Penjelasannya sama dengan [pass by value dan pass by reference](/docs/cpp/pendalaman/pass-by-value-dan-reference).
 
-Aturan ini berlaku juga di luar perulangan, karena `auto` saja selalu membuang `&` dan `const`. Jika `r` bertipe `const string&`, `auto x = r;` membuat salinan `string` biasa yang boleh diubah, dan `auto e = v[0]; e = 5;` tidak mengubah `v`. Tulis `auto&` atau `const auto&` jika ingin memakai yang asli.
+Aturan ini berlaku juga di luar perulangan, karena `auto` saja selalu membuang `&` dan `const` milik nilai itu sendiri. Jika `r` bertipe `const string&`, `auto x = r;` membuat salinan `string` biasa yang boleh diubah, dan `auto e = v[0]; e = 5;` tidak mengubah `v`. Tulis `auto&` atau `const auto&` jika ingin memakai yang asli.
 
 ## Iterator: penunjuk posisi di dalam wadah
 
@@ -308,7 +308,7 @@ Pola yang sama berlaku untuk `map` dan `set`: `it = m.erase(it)`. Di Python, men
 
 - `pair<A, B>` menyimpan dua nilai (`.first`, `.second`) dan dibandingkan dari `first` lebih dulu, seperti tuple Python. Untuk banyak nilai, struct biasanya lebih jelas daripada `tuple`.
 - `auto [a, b] = p;` dan `for (const auto& [k, v] : m)` membongkar pasangan, padanan `a, b = p` dan `for k, v in d.items()`.
-- `auto` mengambil tipe dari nilai awalnya. Hati-hati dengan `size()` (tak bertanda) dan literal teks (bukan `string`). `auto x` selalu menyalin (membuang `&` dan `const`), `auto& x` memakai yang asli.
+- `auto` mengambil tipe dari nilai awalnya. Hati-hati dengan `size()` (tak bertanda) dan literal teks (bukan `string`). `auto x = ...` selalu membuat salinan, `auto& x` memakai yang asli.
 - **Iterator** menunjuk posisi di wadah: `begin()` elemen pertama, `end()` setelah terakhir, `*it` isinya, `++it` maju. `find` mengembalikan `end()` jika tidak ditemukan.
 - Mengubah wadah bisa membuat iterator tidak berlaku lagi. Saat menghapus sambil menelusuri, pakai `it = v.erase(it)`. Di Python, buat list baru.
 
