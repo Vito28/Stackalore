@@ -609,7 +609,7 @@ Divide & conquer cocok jika:
 - submasalahnya **tidak saling bergantung**, sehingga bagian kiri bisa diselesaikan tanpa tahu jawaban bagian kanan;
 - jawaban submasalah bisa **digabung dengan murah**, misalnya sebanding dengan `n` seperti pada merge sort, atau malah tanpa penggabungan seperti pada binary search dan quick sort.
 
-Jika submasalahnya saling **tumpang tindih**, divide & conquer bisa sangat boros. Fibonacci rekursif adalah contohnya: `fib(5)` memanggil `fib(4)` dan `fib(3)`, padahal `fib(4)` juga memanggil `fib(3)` lagi. Nilai yang sama dihitung berkali-kali. Untuk masalah seperti ini, simpan hasil yang sudah dihitung, seperti dijelaskan di [Memoisasi](/docs/cpp/pendalaman/memoisasi).
+Jika submasalahnya saling **tumpang tindih**, divide & conquer bisa sangat boros. Fibonacci rekursif adalah contohnya: `fib(5)` memanggil `fib(4)` dan `fib(3)`, padahal `fib(4)` juga memanggil `fib(3)` lagi. Nilai yang sama dihitung berkali-kali. Untuk masalah seperti ini, simpan hasil yang sudah dihitung, seperti dijelaskan di [Memoisasi](/docs/cpp/pendalaman/memoisasi). Cara ini dibahas lengkap di materi berikutnya, [Pemrograman Dinamis](/docs/cpp/pemrograman-dinamis).
 
 Perbandingan cara mengurutkan yang sudah kamu kenal:
 

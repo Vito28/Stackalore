@@ -36,6 +36,7 @@ Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh di
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `clrs` | Introduction to Algorithms, 4th Edition | Cormen, Leiserson, Rivest, Stein / MIT Press, 2022 | https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/ | Hak cipta penerbit | tidak | kandidat | Definisi formal, analisis kompleksitas, bukti |
 | `knuth-taocp` | The Art of Computer Programming, Vol. 1, 3rd Edition | Donald E. Knuth / Addison-Wesley, 1997 | https://www-cs-faculty.stanford.edu/~knuth/taocp.html | Hak cipta | tidak | terdaftar | Lima ciri algoritma (§1.1) |
+| `erickson` | Algorithms, 1st Edition | Jeff Erickson, 2019 | https://jeffe.cs.illinois.edu/teaching/algorithms/ | CC BY 4.0 (dicek di halaman buku) | ya | terdaftar | Pemrograman dinamis (bab 3), greedy (bab 4), DFS dan urutan topologis (bab 6), MST (bab 7), jalur terpendek/Dijkstra (bab 8) |
 | `ods` | Open Data Structures | Pat Morin | https://opendatastructures.org/ | Cek di situs (CC BY) | cek | kandidat | Implementasi struktur data |
 | `wikipedia` | Wikipedia | Kontributor Wikipedia | https://en.wikipedia.org/ | CC BY-SA 4.0 | ya | kandidat | Hanya titik awal; fakta dicek ulang ke sumber primer |
 

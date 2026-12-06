@@ -257,7 +257,7 @@ Saat `dp[i]` dihitung, `dp[i - 1]` dan `dp[i - 2]` pasti sudah terisi, karena ta
 | Yang dihitung | hanya yang benar-benar dibutuhkan | semua sel dari kasus dasar sampai jawaban |
 | Kelebihan | dekat dengan rumus aslinya, mudah ditulis | tidak bisa _stack overflow_, sedikit lebih cepat |
 
-Kedua cara ini adalah inti dari **pemrograman dinamis** (_dynamic programming_): pecah masalah menjadi submasalah yang **saling tumpang tindih**, lalu selesaikan setiap submasalah cukup satu kali. Karena `dp[i]` hanya butuh dua sel sebelumnya, tabelnya bahkan bisa dihemat menjadi dua variabel saja. Itulah versi perulangan `a`, `b` di materi Rekursi.
+Kedua cara ini adalah inti dari **pemrograman dinamis** (_dynamic programming_): pecah masalah menjadi submasalah yang **saling tumpang tindih**, lalu selesaikan setiap submasalah cukup satu kali. Karena `dp[i]` hanya butuh dua sel sebelumnya, tabelnya bahkan bisa dihemat menjadi dua variabel saja. Itulah versi perulangan `a`, `b` di materi Rekursi. Cara merancang tabel untuk masalah lain, seperti uang kembalian dan rute di grid, dibahas di materi [Pemrograman Dinamis](/docs/cpp/pemrograman-dinamis).
 
 ## Contoh kedua: banyak jalur di grid
 

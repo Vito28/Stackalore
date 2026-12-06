@@ -87,6 +87,12 @@ export const references = {
     license: 'GFDL 1.3',
     licenseNote: 'atau versi lebih baru',
   },
+  erickson: {
+    title: 'Algorithms, 1st Edition',
+    author: 'Jeff Erickson, 2019',
+    url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/',
+    license: 'CC BY 4.0',
+  },
 } satisfies Record<string, Reference>;
 
 export type ReferenceKey = keyof typeof references;
