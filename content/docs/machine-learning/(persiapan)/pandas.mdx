@@ -1,0 +1,984 @@
+---
+title: pandas
+description: Mengolah data tabel dengan DataFrame pandas, yaitu memilih kolom dan baris, menyaring, membuat kolom baru, mengurutkan, dan meringkas per kelompok.
+sumber:
+  - ref: pandas-docs
+    judul: "10 minutes to pandas"
+    url: https://pandas.pydata.org/docs/user_guide/10min.html
+  - ref: pandas-docs
+    judul: "Indexing and selecting data"
+    url: https://pandas.pydata.org/docs/user_guide/indexing.html
+  - ref: pandas-docs
+    judul: "Group by: split-apply-combine"
+    url: https://pandas.pydata.org/docs/user_guide/groupby.html
+  - ref: pandas-docs
+    judul: "Working with missing data"
+    url: https://pandas.pydata.org/docs/user_guide/missing_data.html
+---
+
+## Data yang kolomnya berbeda-beda
+
+Di materi [NumPy](/docs/machine-learning/numpy), semua isi array bertipe sama. Data nyata jarang serapi itu. Data mahasiswa, misalnya, punya kolom nama (teks), kota asal (teks), jam belajar (bilangan bulat), dan nilai (desimal, kadang kosong). Kita juga ingin menyebut kolom dengan namanya, misalnya "kolom nilai", bukan "kolom indeks 3".
+
+**pandas** adalah pustaka Python untuk data berbentuk tabel, seperti lembar kerja Excel atau isi berkas CSV. Ia memakai NumPy di dalamnya, sehingga semua yang kamu pelajari di materi sebelumnya (vektorisasi, boolean mask, agregasi) tetap berlaku. Hampir setiap proyek ML dimulai dengan memuat data ke pandas.
+
+## DataFrame dan Series
+
+Tabel di pandas disebut **DataFrame**. Cara termudah membuatnya adalah dari dict: setiap kunci menjadi nama kolom, dan setiap list menjadi isi kolomnya.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita", "hana"],
+    "kota": ["Medan", "Binjai", "Medan", "Medan", "Binjai", "Siantar"],
+    "jam_belajar": [5, 8, 3, 7, 6, 2],
+    "nilai": [72, 88, 60, 85, None, 55],
+})
+
+print(df)
+print(df.shape)
+print(df.columns.tolist())
+```
+
+```txt title="Output"
+    nama     kota  jam_belajar  nilai
+0   budi    Medan            5   72.0
+1   dina   Binjai            8   88.0
+2    eko    Medan            3   60.0
+3  fajar    Medan            7   85.0
+4   gita   Binjai            6    NaN
+5   hana  Siantar            2   55.0
+(6, 4)
+['nama', 'kota', 'jam_belajar', 'nilai']
+```
+
+Ada beberapa hal yang perlu diperhatikan:
+
+- Angka 0 sampai 5 di sebelah kiri adalah **indeks** baris. pandas membuatnya otomatis.
+- Nilai gita kosong (`None`), dan pandas menampilkannya sebagai `NaN` (_not a number_). Inilah cara pandas menandai **nilai hilang** (_missing value_).
+- Kolom `nilai` berubah menjadi desimal (`72.0`), karena `NaN` adalah bilangan desimal dan satu kolom hanya punya satu tipe.
+- `shape` bekerja seperti di NumPy: 6 baris, 4 kolom.
+
+Satu kolom DataFrame disebut **Series**. Series adalah array NumPy yang diberi indeks dan nama.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko"],
+    "nilai": [72, 88, 60],
+})
+
+nilai = df["nilai"]
+print(nilai)
+print(nilai.mean())
+print(nilai.to_numpy())
+```
+
+```txt title="Output"
+0    72
+1    88
+2    60
+Name: nilai, dtype: int64
+73.33333333333333
+[72 88 60]
+```
+
+Baris terakhir tampilan Series menyebut namanya (`nilai`) dan tipe datanya (`int64`, bilangan bulat 64-bit). `to_numpy()` mengubahnya kembali menjadi array NumPy biasa.
+
+## Membaca data dari CSV
+
+Dalam proyek nyata, data dibaca dari berkas dengan `pd.read_csv("data.csv")`. Contoh di halaman ini tidak bisa membuka berkas, jadi kita memakai `io.StringIO`: teks biasa yang diperlakukan seolah-olah isi sebuah berkas.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """nama,kota,luas,kamar,harga
+Rumah A,Medan,36,2,450
+Rumah B,Medan,72,3,800
+Rumah C,Bandung,60,3,1100
+Rumah D,Surabaya,120,4,1500
+Rumah E,Bandung,45,2,780
+"""
+
+rumah = pd.read_csv(io.StringIO(isi_csv))
+print(rumah.head(3))
+print(rumah.shape)
+```
+
+```txt title="Output"
+      nama     kota  luas  kamar  harga
+0  Rumah A    Medan    36      2    450
+1  Rumah B    Medan    72      3    800
+2  Rumah C  Bandung    60      3   1100
+(5, 5)
+```
+
+`read_csv` membaca baris pertama sebagai nama kolom, lalu menebak tipe setiap kolom dari isinya. `head(3)` menampilkan 3 baris pertama. Untuk data ribuan baris, `head()` (bawaannya 5 baris) adalah cara pertama melihat isi data.
+
+## Memilih kolom
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko"],
+    "kota": ["Medan", "Binjai", "Medan"],
+    "nilai": [72, 88, 60],
+})
+
+print(df["nilai"])            # satu kolom: Series
+print(df[["nama", "nilai"]])  # beberapa kolom: DataFrame
+```
+
+```txt title="Output"
+0    72
+1    88
+2    60
+Name: nilai, dtype: int64
+   nama  nilai
+0  budi     72
+1  dina     88
+2   eko     60
+```
+
+Satu nama kolom dalam kurung siku menghasilkan Series. Untuk beberapa kolom, nama-namanya dibungkus **list**, sehingga ada dua pasang kurung siku: `df[["nama", "nilai"]]`. Kurung luar berarti "pilih", kurung dalam adalah list nama kolomnya.
+
+## Memilih baris: `loc` dan `iloc`
+
+Ada dua cara memilih baris, dan keduanya bisa sekaligus memilih kolom:
+
+| Cara | Memilih berdasarkan | Contoh |
+| --- | --- | --- |
+| `df.loc[baris, kolom]` | **Label**: isi indeks dan nama kolom | `df.loc[1, "nilai"]` |
+| `df.iloc[baris, kolom]` | **Posisi**: nomor urut mulai 0, seperti NumPy | `df.iloc[1, 2]` |
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar"],
+    "kota": ["Medan", "Binjai", "Medan", "Medan"],
+    "nilai": [72, 88, 60, 85],
+})
+
+print(df.loc[1, "nilai"])
+print(df.iloc[1, 2])
+print(df.iloc[0:2])
+print(df.loc[0:2, ["nama", "nilai"]])
+```
+
+```txt title="Output"
+88
+88
+   nama    kota  nilai
+0  budi   Medan     72
+1  dina  Binjai     88
+   nama  nilai
+0  budi     72
+1  dina     88
+2   eko     60
+```
+
+Perhatikan dua hasil terakhir. `iloc[0:2]` mengikuti aturan slicing Python: posisi 0 dan 1 saja. `loc[0:2]` memakai label, dan pada `loc` batas akhir **ikut** diambil, sehingga hasilnya tiga baris: label 0, 1, dan 2.
+
+<Callout type="warning" title="loc menyertakan batas akhir">
+  `df.loc[0:2]` mengambil label 0 sampai **dengan** 2, sedangkan `df.iloc[0:2]` mengambil posisi 0 sampai **sebelum** 2. Jika ragu, pakai `iloc` untuk posisi dan `loc` bersama syarat atau nama kolom.
+</Callout>
+
+## Menyaring baris dengan syarat
+
+Boolean mask dari NumPy bekerja langsung pada DataFrame. `df["nilai"] >= 70` menghasilkan Series berisi `True`/`False`, dan `df[mask]` mengambil baris yang `True`.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita"],
+    "kota": ["Medan", "Binjai", "Medan", "Medan", "Binjai"],
+    "jam_belajar": [5, 8, 3, 7, 6],
+    "nilai": [72, 88, 60, 85, 66],
+})
+
+print(df[df["nilai"] >= 70])
+print(df[(df["kota"] == "Medan") & (df["jam_belajar"] >= 5)])
+print(df[df["kota"].isin(["Binjai", "Siantar"])]["nama"].tolist())
+```
+
+```txt title="Output"
+    nama    kota  jam_belajar  nilai
+0   budi   Medan            5     72
+1   dina  Binjai            8     88
+3  fajar   Medan            7     85
+    nama   kota  jam_belajar  nilai
+0   budi  Medan            5     72
+3  fajar  Medan            7     85
+['dina', 'gita']
+```
+
+Aturannya sama dengan NumPy: gabungkan syarat dengan `&` dan `|`, dan kurung setiap syarat. `isin([...])` memeriksa apakah nilai sebuah kolom termasuk salah satu isi list, lebih ringkas daripada banyak `|`.
+
+Indeks baris ikut terbawa: hasil penyaringan pertama berindeks 0, 1, 3. Indeks itu tetap menunjuk baris aslinya, sehingga kita selalu tahu dari mana sebuah baris berasal.
+
+## Membuat kolom baru
+
+Kolom baru dibuat dengan memberi nilai ke nama kolom yang belum ada. Isinya biasanya hasil perhitungan dari kolom lain.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+rumah = pd.DataFrame({
+    "kota": ["Medan", "Medan", "Bandung", "Surabaya", "Bandung"],
+    "luas": [36, 72, 60, 120, 45],
+    "harga": [450, 800, 1100, 1500, 780],
+})
+
+rumah["harga_per_m2"] = (rumah["harga"] / rumah["luas"]).round(1)
+rumah["ukuran"] = np.where(rumah["luas"] >= 60, "besar", "kecil")
+rumah["pulau"] = rumah["kota"].map({"Medan": "Sumatra", "Bandung": "Jawa", "Surabaya": "Jawa"})
+
+print(rumah)
+```
+
+```txt title="Output"
+       kota  luas  harga  harga_per_m2 ukuran    pulau
+0     Medan    36    450          12.5  kecil  Sumatra
+1     Medan    72    800          11.1  besar  Sumatra
+2   Bandung    60   1100          18.3  besar     Jawa
+3  Surabaya   120   1500          12.5  besar     Jawa
+4   Bandung    45    780          17.3  kecil     Jawa
+```
+
+| Cara | Untuk | Contoh di atas |
+| --- | --- | --- |
+| Operasi antarkolom | Rumus angka | `harga / luas` |
+| `np.where(syarat, a, b)` | Memilih dua nilai menurut syarat | Besar atau kecil |
+| `.map(dict)` | Menerjemahkan setiap nilai lewat dict | Kota → pulau |
+
+Pekerjaan membuat kolom baru yang lebih berguna bagi model, seperti harga per m², disebut **rekayasa fitur** (_feature engineering_). Kita akan kembali ke sini di materi menyiapkan data.
+
+## Mengurutkan
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita"],
+    "kota": ["Medan", "Binjai", "Medan", "Medan", "Binjai"],
+    "nilai": [72, 88, 60, 85, 88],
+})
+
+print(df.sort_values("nilai", ascending=False))
+print(df.sort_values(["nilai", "nama"], ascending=[False, True]).head(2))
+```
+
+```txt title="Output"
+    nama    kota  nilai
+1   dina  Binjai     88
+4   gita  Binjai     88
+3  fajar   Medan     85
+0   budi   Medan     72
+2    eko   Medan     60
+   nama    kota  nilai
+1  dina  Binjai     88
+4  gita  Binjai     88
+```
+
+`ascending=False` berarti urutan turun. Untuk dua kriteria, berikan list nama kolom dan list arah urutannya: nilai turun, lalu nama naik jika nilainya sama.
+
+## Nilai hilang
+
+Data nyata hampir selalu punya bagian kosong: responden tidak mengisi survei, sensor mati, atau kolom lupa diisi. Langkah pertama adalah menghitung berapa banyak yang hilang di setiap kolom.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita"],
+    "jam_belajar": [5, None, 3, 7, 6],
+    "nilai": [72, 88, None, 85, None],
+})
+
+print(df.isna().sum())
+
+print(df.dropna())
+
+terisi = df.fillna({"jam_belajar": df["jam_belajar"].median(), "nilai": df["nilai"].mean()})
+print(terisi)
+```
+
+```txt title="Output"
+nama           0
+jam_belajar    1
+nilai          2
+dtype: int64
+    nama  jam_belajar  nilai
+0   budi          5.0   72.0
+3  fajar          7.0   85.0
+    nama  jam_belajar      nilai
+0   budi          5.0  72.000000
+1   dina          5.5  88.000000
+2    eko          3.0  81.666667
+3  fajar          7.0  85.000000
+4   gita          6.0  81.666667
+```
+
+| Cara | Akibat | Kapan masuk akal |
+| --- | --- | --- |
+| `dropna()` | Membuang baris yang punya nilai hilang | Nilai hilang sedikit dan acak |
+| `fillna(...)` | Mengisi dengan nilai lain, misalnya rata-rata atau median | Membuang baris akan menghilangkan terlalu banyak data |
+
+`isna()` menghasilkan DataFrame `True`/`False`, dan `sum()` menghitung `True` di setiap kolom. Di contoh ini, `dropna()` membuang 3 dari 5 baris, terlalu banyak untuk data sekecil ini. Mengisi dengan rata-rata atau median (nilai tengah) menyimpan semua baris, tetapi angka isian itu hanyalah tebakan. Kapan memilih yang mana dibahas di materi menyiapkan data.
+
+## Meringkas per kelompok
+
+Pertanyaan yang sering muncul saat memahami data: "berapa banyak data di setiap kategori?" dan "berapa rata-rata nilai di setiap kategori?"
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita", "hana"],
+    "kota": ["Medan", "Binjai", "Medan", "Medan", "Binjai", "Siantar"],
+    "jam_belajar": [5, 8, 3, 7, 6, 2],
+    "nilai": [72, 88, 60, 85, 80, 55],
+})
+
+print(df["kota"].value_counts())
+print(df.groupby("kota")["nilai"].mean().round(2))
+```
+
+```txt title="Output"
+kota
+Medan      3
+Binjai     2
+Siantar    1
+Name: count, dtype: int64
+kota
+Binjai     84.00
+Medan      72.33
+Siantar    55.00
+Name: nilai, dtype: float64
+```
+
+`value_counts()` menghitung kemunculan setiap nilai, terurut dari yang paling sering. `groupby("kota")` membagi baris menjadi kelompok menurut kota, lalu `["nilai"].mean()` menghitung rata-rata nilai di setiap kelompok. Pola ini disebut _split-apply-combine_: pisahkan per kelompok, hitung, lalu gabungkan hasilnya menjadi satu tabel.
+
+Untuk beberapa ringkasan sekaligus, pakai `agg`:
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita", "hana"],
+    "kota": ["Medan", "Binjai", "Medan", "Medan", "Binjai", "Siantar"],
+    "jam_belajar": [5, 8, 3, 7, 6, 2],
+    "nilai": [72, 88, 60, 85, 80, 55],
+})
+
+ringkas = df.groupby("kota").agg(
+    jumlah=("nama", "count"),
+    rata_nilai=("nilai", "mean"),
+    rata_jam=("jam_belajar", "mean"),
+)
+print(ringkas.round(1))
+```
+
+```txt title="Output"
+         jumlah  rata_nilai  rata_jam
+kota
+Binjai        2        84.0       7.0
+Medan         3        72.3       5.0
+Siantar       1        55.0       2.0
+```
+
+Setiap argumen `agg` ditulis `nama_hasil=(kolom, fungsi)`. Fungsi yang sering dipakai: `"count"`, `"mean"`, `"median"`, `"min"`, `"max"`, dan `"sum"`.
+
+## Ringkasan statistik: `describe`
+
+`describe()` meringkas setiap kolom angka sekaligus. Ini biasanya perintah kedua setelah `head()` saat pertama kali melihat sebuah dataset.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "jam_belajar": [5, 8, 3, 7, 6, 2],
+    "nilai": [72, 88, 60, 85, 80, 55],
+})
+
+print(df.describe().round(2))
+```
+
+```txt title="Output"
+       jam_belajar  nilai
+count         6.00   6.00
+mean          5.17  73.33
+std           2.32  13.50
+min           2.00  55.00
+25%           3.50  63.00
+50%           5.50  76.00
+75%           6.75  83.75
+max           8.00  88.00
+```
+
+`count` adalah banyaknya nilai yang tidak kosong, `mean` rata-rata, `std` simpangan baku, `min`/`max` nilai terkecil dan terbesar. Baris `25%`, `50%`, dan `75%` adalah **kuartil**: 50% sama dengan median, yaitu nilai tengah setelah data diurutkan. Arti angka-angka ini dijelaskan di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml).
+
+## Kesalahan yang sering terjadi
+
+### Lupa menyimpan hasil
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({"nama": ["budi", "dina", "eko"], "nilai": [72, None, 60]})
+
+df.dropna()  # ✗ hasilnya dibuang, df tidak berubah
+print(len(df))
+
+df = df.dropna()  # ✓ simpan hasilnya
+print(len(df))
+```
+
+```txt title="Output"
+3
+2
+```
+
+Hampir semua method pandas (`dropna`, `fillna`, `sort_values`, `rename`) **mengembalikan DataFrame baru** dan tidak mengubah yang lama. Simpan hasilnya ke variabel, baik ke variabel yang sama maupun yang baru.
+
+### Mengubah nilai lewat dua kurung siku berturut-turut
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({"nama": ["budi", "dina", "eko"], "nilai": [72, 45, 60]})
+
+df[df["nilai"] < 50]["nilai"] = 50  # ✗ yang diubah hanya salinan sementara
+print(df["nilai"].tolist())
+
+df.loc[df["nilai"] < 50, "nilai"] = 50  # ✓ satu kali loc: baris dan kolom sekaligus
+print(df["nilai"].tolist())
+```
+
+```txt title="Output"
+[72, 45, 60]
+[72, 50, 60]
+```
+
+`df[mask]` membuat DataFrame baru, lalu `["nilai"] = 50` mengubah DataFrame baru itu, yang langsung dibuang. Data asli tidak berubah, dan pandas biasanya hanya memberi peringatan, bukan error. Untuk mengubah sebagian data, pakai `df.loc[mask, "kolom"] = nilai`.
+
+### Menulis beberapa kolom tanpa list
+
+```python run="python" check="skip"
+import pandas as pd
+
+df = pd.DataFrame({"nama": ["budi", "dina"], "kota": ["Medan", "Binjai"], "nilai": [72, 88]})
+
+print(df["nama", "nilai"])  # ✗ KeyError: ('nama', 'nilai')
+```
+
+Tanpa kurung siku kedua, pandas mencari **satu** kolom yang namanya tuple `("nama", "nilai")`, dan kolom itu tidak ada. Tulis `df[["nama", "nilai"]]`.
+
+## Rangkuman
+
+- **DataFrame** adalah tabel dengan kolom bernama; setiap kolomnya sebuah **Series**. Buat dari dict, atau baca dari berkas dengan `pd.read_csv`.
+- Lihat data dengan `head()`, `shape`, dan `describe()`.
+- `df["kolom"]` memilih satu kolom; `df[["a", "b"]]` beberapa kolom.
+- `loc` memilih dengan label (batas akhir ikut), `iloc` dengan posisi (batas akhir tidak ikut).
+- Saring baris dengan boolean mask: `df[(syarat1) & (syarat2)]`. Ubah sebagian data dengan `df.loc[mask, "kolom"] = nilai`.
+- Kolom baru dibuat dari kolom lain: operasi angka, `np.where`, atau `map`.
+- **Nilai hilang** (`NaN`) dihitung dengan `isna().sum()`, lalu dibuang (`dropna`) atau diisi (`fillna`).
+- `value_counts()` dan `groupby(...).agg(...)` meringkas data per kelompok.
+- Method pandas mengembalikan DataFrame baru; simpan hasilnya.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan data dalam kode. Pakai pandas, dan NumPy jika perlu.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Mengenal dataset">
+  Buat DataFrame dari data berikut, lalu tampilkan `shape`, nama-nama kolom, dan 2 baris pertamanya.
+
+  ```python
+  data = {
+      "produk": ["teh", "kopi", "susu", "roti"],
+      "harga": [5000, 12000, 8000, 15000],
+      "terjual": [120, 85, 60, 40],
+  }
+  ```
+
+  ```txt title="Output"
+  (4, 3)
+  ['produk', 'harga', 'terjual']
+    produk  harga  terjual
+  0    teh   5000      120
+  1   kopi  12000       85
+  ```
+
+  <Pembahasan>
+    ```python run="python"
+    import pandas as pd
+
+    data = {
+        "produk": ["teh", "kopi", "susu", "roti"],
+        "harga": [5000, 12000, 8000, 15000],
+        "terjual": [120, 85, 60, 40],
+    }
+    df = pd.DataFrame(data)
+
+    print(df.shape)
+    print(df.columns.tolist())
+    print(df.head(2))
+    ```
+
+    ```txt title="Output"
+    (4, 3)
+    ['produk', 'harga', 'terjual']
+      produk  harga  terjual
+    0    teh   5000      120
+    1   kopi  12000       85
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Pendapatan per produk">
+  Dengan data dari soal 1, buat kolom `pendapatan = harga × terjual`, lalu tampilkan nama produk dan pendapatannya, diurutkan dari pendapatan terbesar.
+
+  ```txt title="Output"
+    produk  pendapatan
+  1   kopi     1020000
+  3   roti      600000
+  0    teh      600000
+  2   susu      480000
+  ```
+
+  <Pembahasan>
+    Kolom baru dihitung dari dua kolom lain. Teh dan roti sama-sama 600.000, jadi kita tambahkan kriteria kedua, yaitu nama produk urut abjad, agar urutannya pasti.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "produk": ["teh", "kopi", "susu", "roti"],
+        "harga": [5000, 12000, 8000, 15000],
+        "terjual": [120, 85, 60, 40],
+    })
+
+    df["pendapatan"] = df["harga"] * df["terjual"]
+    urut = df.sort_values(["pendapatan", "produk"], ascending=[False, True])
+    print(urut[["produk", "pendapatan"]])
+    ```
+
+    ```txt title="Output"
+      produk  pendapatan
+    1   kopi     1020000
+    3   roti      600000
+    0    teh      600000
+    2   susu      480000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Berapa yang kosong">
+  Hitung banyaknya nilai hilang di setiap kolom, lalu tampilkan banyaknya baris yang tersisa setelah semua baris dengan nilai hilang dibuang.
+
+  ```python
+  df = pd.DataFrame({
+      "umur": [21, None, 19, 22, None],
+      "kota": ["Medan", "Binjai", None, "Medan", "Deli Serdang"],
+      "ipk": [3.2, 3.5, 2.9, None, 3.8],
+  })
+  ```
+
+  ```txt title="Output"
+  umur    2
+  kota    1
+  ipk     1
+  dtype: int64
+  1
+  ```
+
+  <Pembahasan>
+    `isna().sum()` menghitung per kolom. Hanya baris pertama yang lengkap, jadi `dropna()` menyisakan 1 baris.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "umur": [21, None, 19, 22, None],
+        "kota": ["Medan", "Binjai", None, "Medan", "Deli Serdang"],
+        "ipk": [3.2, 3.5, 2.9, None, 3.8],
+    })
+
+    print(df.isna().sum())
+    print(len(df.dropna()))
+    ```
+
+    ```txt title="Output"
+    umur    2
+    kota    1
+    ipk     1
+    dtype: int64
+    1
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Rumah pilihan">
+  Dari data rumah berikut, tampilkan nama dan harga rumah di **Medan atau Binjai** yang punya **minimal 3 kamar**, diurutkan dari yang termurah.
+
+  ```python
+  rumah = pd.DataFrame({
+      "nama": ["A", "B", "C", "D", "E", "F"],
+      "kota": ["Medan", "Binjai", "Medan", "Bandung", "Binjai", "Medan"],
+      "kamar": [2, 3, 4, 3, 3, 3],
+      "harga": [450, 520, 980, 1100, 610, 700],
+  })
+  ```
+
+  ```txt title="Output"
+    nama  harga
+  1    B    520
+  4    E    610
+  5    F    700
+  2    C    980
+  ```
+
+  <Pembahasan>
+    Syarat kota memakai `isin`, digabung dengan syarat kamar memakai `&`. Setelah disaring, urutkan lalu pilih dua kolom.
+
+    ```python run="python"
+    import pandas as pd
+
+    rumah = pd.DataFrame({
+        "nama": ["A", "B", "C", "D", "E", "F"],
+        "kota": ["Medan", "Binjai", "Medan", "Bandung", "Binjai", "Medan"],
+        "kamar": [2, 3, 4, 3, 3, 3],
+        "harga": [450, 520, 980, 1100, 610, 700],
+    })
+
+    pilihan = rumah[rumah["kota"].isin(["Medan", "Binjai"]) & (rumah["kamar"] >= 3)]
+    print(pilihan.sort_values("harga")[["nama", "harga"]])
+    ```
+
+    ```txt title="Output"
+      nama  harga
+    1    B    520
+    4    E    610
+    5    F    700
+    2    C    980
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Rata-rata per jurusan">
+  Tampilkan banyaknya mahasiswa, rata-rata IPK, dan IPK tertinggi setiap jurusan. Rata-rata dibulatkan ke 2 angka di belakang koma.
+
+  ```python
+  mhs = pd.DataFrame({
+      "nama": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra"],
+      "jurusan": ["TI", "SI", "TI", "TI", "SI", "MI", "MI"],
+      "ipk": [3.2, 3.7, 2.8, 3.5, 3.4, 3.0, 3.9],
+  })
+  ```
+
+  ```txt title="Output"
+           jumlah  rata_ipk  ipk_max
+  jurusan
+  MI            2      3.45      3.9
+  SI            2      3.55      3.7
+  TI            3      3.17      3.5
+  ```
+
+  <Pembahasan>
+    `groupby("jurusan").agg(...)` dengan tiga ringkasan. Hasil `groupby` diurutkan menurut nama kelompok, sehingga MI, SI, TI.
+
+    ```python run="python"
+    import pandas as pd
+
+    mhs = pd.DataFrame({
+        "nama": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra"],
+        "jurusan": ["TI", "SI", "TI", "TI", "SI", "MI", "MI"],
+        "ipk": [3.2, 3.7, 2.8, 3.5, 3.4, 3.0, 3.9],
+    })
+
+    ringkas = mhs.groupby("jurusan").agg(
+        jumlah=("nama", "count"),
+        rata_ipk=("ipk", "mean"),
+        ipk_max=("ipk", "max"),
+    )
+    print(ringkas.round(2))
+    ```
+
+    ```txt title="Output"
+             jumlah  rata_ipk  ipk_max
+    jurusan
+    MI            2      3.45      3.9
+    SI            2      3.55      3.7
+    TI            3      3.17      3.5
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Kategori umur pelanggan">
+  Buat kolom `kategori` berisi `"muda"` jika umur di bawah 25, `"dewasa"` jika 25 sampai 45, dan `"senior"` jika di atas 45. Lalu tampilkan banyaknya pelanggan di setiap kategori.
+
+  ```python
+  pelanggan = pd.DataFrame({
+      "nama": ["ani", "beni", "cici", "dodi", "euis", "fani", "gani"],
+      "umur": [19, 34, 52, 24, 45, 61, 30],
+  })
+  ```
+
+  ```txt title="Output"
+  kategori
+  dewasa    3
+  muda      2
+  senior    2
+  Name: count, dtype: int64
+  ```
+
+  <Petunjuk>
+    `np.where` bisa ditulis bersarang: `np.where(syarat1, a, np.where(syarat2, b, c))`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `np.where` bersarang memeriksa syarat pertama, lalu syarat kedua untuk sisanya, seperti `if`, `elif`, `else`. Umur 45 masuk "dewasa" karena syaratnya `<= 45`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+    pelanggan = pd.DataFrame({
+        "nama": ["ani", "beni", "cici", "dodi", "euis", "fani", "gani"],
+        "umur": [19, 34, 52, 24, 45, 61, 30],
+    })
+
+    umur = pelanggan["umur"]
+    pelanggan["kategori"] = np.where(umur < 25, "muda", np.where(umur <= 45, "dewasa", "senior"))
+    print(pelanggan["kategori"].value_counts())
+    ```
+
+    ```txt title="Output"
+    kategori
+    dewasa    3
+    muda      2
+    senior    2
+    Name: count, dtype: int64
+    ```
+
+    Untuk banyak kategori, pandas juga punya `pd.cut`, yang membagi angka ke dalam rentang-rentang. `np.where` bersarang cukup untuk dua atau tiga kategori.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Mengisi nilai hilang per kelompok">
+  Isi nilai `gaji` yang hilang dengan **median gaji di kota yang sama**, lalu tampilkan seluruh kolom gaji.
+
+  ```python
+  df = pd.DataFrame({
+      "kota": ["Medan", "Medan", "Medan", "Jakarta", "Jakarta", "Jakarta"],
+      "gaji": [4.5, None, 5.5, 9.0, 11.0, None],  # juta rupiah
+  })
+  ```
+
+  ```txt title="Output"
+  [4.5, 5.0, 5.5, 9.0, 11.0, 10.0]
+  ```
+
+  <Petunjuk>
+    `df.groupby("kota")["gaji"].transform("median")` menghasilkan Series sepanjang `df` berisi median kota masing-masing baris.
+  </Petunjuk>
+
+  <Pembahasan>
+    Mengisi dengan median seluruh data (7,25) akan memberi Medan gaji yang terlalu tinggi dan Jakarta yang terlalu rendah. `transform("median")` menghitung median per kelompok, lalu menempatkannya kembali di setiap baris kelompok itu, sehingga bentuknya sama dengan kolom asli dan bisa dipakai di `fillna`.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "kota": ["Medan", "Medan", "Medan", "Jakarta", "Jakarta", "Jakarta"],
+        "gaji": [4.5, None, 5.5, 9.0, 11.0, None],  # juta rupiah
+    })
+
+    median_kota = df.groupby("kota")["gaji"].transform("median")
+    df["gaji"] = df["gaji"].fillna(median_kota)
+    print(df["gaji"].tolist())
+    ```
+
+    ```txt title="Output"
+    [4.5, 5.0, 5.5, 9.0, 11.0, 10.0]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Kota dengan harga per m² termahal">
+  Dari data CSV berikut, hitung harga per m² setiap rumah (juta rupiah), lalu tampilkan rata-rata harga per m² setiap kota dari yang termahal (1 angka di belakang koma). Abaikan baris yang harganya kosong.
+
+  ```python
+  isi_csv = """kota,luas,harga
+  Medan,36,450
+  Bandung,60,1100
+  Medan,72,800
+  Surabaya,120,
+  Bandung,45,780
+  Surabaya,90,1350
+  Medan,54,
+  """
+  ```
+
+  ```txt title="Output"
+  kota
+  Bandung     17.8
+  Surabaya    15.0
+  Medan       11.8
+  Name: per_m2, dtype: float64
+  ```
+
+  <Pembahasan>
+    Baca dengan `read_csv` dan `io.StringIO`, buang baris yang harganya kosong dengan `dropna(subset=["harga"])`, buat kolom `per_m2`, lalu `groupby` dan urutkan.
+
+    ```python run="python"
+    import io
+    import pandas as pd
+
+    isi_csv = """kota,luas,harga
+    Medan,36,450
+    Bandung,60,1100
+    Medan,72,800
+    Surabaya,120,
+    Bandung,45,780
+    Surabaya,90,1350
+    Medan,54,
+    """
+
+    rumah = pd.read_csv(io.StringIO(isi_csv))
+    rumah = rumah.dropna(subset=["harga"])
+    rumah["per_m2"] = rumah["harga"] / rumah["luas"]
+
+    rata = rumah.groupby("kota")["per_m2"].mean().sort_values(ascending=False)
+    print(rata.round(1))
+    ```
+
+    ```txt title="Output"
+    kota
+    Bandung     17.8
+    Surabaya    15.0
+    Medan       11.8
+    Name: per_m2, dtype: float64
+    ```
+
+    `subset=["harga"]` membatasi pemeriksaan ke kolom harga saja. Tanpa itu, `dropna` membuang baris yang kosong di kolom mana pun.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Siapa di atas rata-rata kelasnya">
+  Tampilkan nama mahasiswa yang nilainya **di atas rata-rata kelasnya sendiri**, beserta kelas dan selisihnya dari rata-rata kelas (1 angka di belakang koma).
+
+  ```python
+  df = pd.DataFrame({
+      "nama": ["ani", "budi", "cici", "dodi", "euis", "fajar", "gita"],
+      "kelas": ["A", "A", "A", "B", "B", "B", "B"],
+      "nilai": [80, 70, 90, 60, 75, 85, 64],
+  })
+  ```
+
+  ```txt title="Output"
+     nama kelas  selisih
+  2  cici     A     10.0
+  4  euis     B      4.0
+  5  fajar    B     14.0
+  ```
+
+  <Pembahasan>
+    Rata-rata kelas A adalah 80 dan kelas B 71. `transform("mean")` menempatkan rata-rata kelas di setiap baris, sehingga selisihnya bisa dihitung per baris. Ani tepat 80, tidak **di atas** rata-rata, jadi tidak ikut.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "nama": ["ani", "budi", "cici", "dodi", "euis", "fajar", "gita"],
+        "kelas": ["A", "A", "A", "B", "B", "B", "B"],
+        "nilai": [80, 70, 90, 60, 75, 85, 64],
+    })
+
+    df["selisih"] = (df["nilai"] - df.groupby("kelas")["nilai"].transform("mean")).round(1)
+    print(df[df["selisih"] > 0][["nama", "kelas", "selisih"]])
+    ```
+
+    ```txt title="Output"
+        nama kelas  selisih
+    2   cici     A     10.0
+    4   euis     B      4.0
+    5  fajar     B     14.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki pembersihan data">
+  Program berikut seharusnya: membuang baris yang nilainya kosong, menaikkan nilai di bawah 60 menjadi 60 (remedial), lalu menampilkan rata-rata nilai per kelas. Program berjalan tanpa error, tetapi hasilnya salah.
+
+  ```python run="python"
+  import pandas as pd
+
+  df = pd.DataFrame({
+      "kelas": ["A", "A", "B", "B", "B"],
+      "nilai": [55, 80, None, 50, 90],
+  })
+
+  df.dropna()
+  df[df["nilai"] < 60]["nilai"] = 60
+  print(df.groupby("kelas")["nilai"].mean())
+  ```
+
+  ```txt title="Output"
+  kelas
+  A    67.5
+  B    70.0
+  Name: nilai, dtype: float64
+  ```
+
+  Ada **dua** kesalahan. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  kelas
+  A    70.0
+  B    75.0
+  Name: nilai, dtype: float64
+  ```
+
+  <Petunjuk>
+    Kedua baris di tengah tidak mengubah `df` sama sekali. Cetak `df` setelah setiap baris untuk melihatnya.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `df.dropna()` mengembalikan DataFrame baru yang langsung dibuang. Tulis `df = df.dropna()`. (Di sini hasil akhirnya kebetulan sama, karena `mean` melewati `NaN`, tetapi baris kosong itu tetap ada di `df` dan akan merepotkan langkah berikutnya.)
+    2. `df[mask]["nilai"] = 60` mengubah salinan sementara. Pakai `df.loc[mask, "nilai"] = 60`.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "kelas": ["A", "A", "B", "B", "B"],
+        "nilai": [55, 80, None, 50, 90],
+    })
+
+    df = df.dropna()
+    df.loc[df["nilai"] < 60, "nilai"] = 60
+    print(df.groupby("kelas")["nilai"].mean())
+    ```
+
+    ```txt title="Output"
+    kelas
+    A    70.0
+    B    75.0
+    Name: nilai, dtype: float64
+    ```
+  </Pembahasan>
+</Soal>
