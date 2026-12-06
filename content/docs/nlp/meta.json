@@ -5,6 +5,7 @@
   "root": true,
   "pages": [
     "index",
-    "(pengantar)"
+    "(pengantar)",
+    "(pra-pemrosesan)"
   ]
 }
