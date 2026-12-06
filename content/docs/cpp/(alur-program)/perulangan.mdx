@@ -203,6 +203,25 @@ for i in range(1, 6):
   Setelah `for i in range(1, 6)` selesai, `i` masih bisa dipakai dan bernilai **5**, yaitu nilai terakhir yang diambil dari deret. Bandingkan dengan versi `while` yang berakhir dengan `i` bernilai 6, dan `for` C++ yang `i`-nya tidak bisa dipakai lagi di luar perulangan.
 </Callout>
 
+Ada satu perbedaan lagi yang penting saat menelusuri kode. Di C++, mengubah `i` di dalam badan perulangan ikut mengubah putaran berikutnya, karena `i++` bekerja dari nilai `i` saat itu. Di Python, nilai `i` berikutnya selalu diambil dari deret `range()`, jadi perubahan di dalam badan tidak berpengaruh:
+
+```cpp tab="C++"
+for (int i = 1; i <= 5; i++) {
+    cout << i << " ";
+    i += 2;                  // ikut memengaruhi putaran berikutnya
+}
+// Output: 1 4
+```
+
+```python tab="Python"
+for i in range(1, 6):
+    print(i, end=" ")
+    i += 2                   # tidak berpengaruh: i berikutnya diambil dari range
+# Output: 1 2 3 4 5
+```
+
+Di C++, putaran pertama mencetak 1, lalu `i` menjadi 3 dan `i++` membuatnya 4. Putaran kedua mencetak 4, lalu `i` menjadi 7 dan perulangan berhenti. Di kedua bahasa, mengubah pencacah di dalam badan `for` membuat kode sulit dibaca. Jika perlu melompat, ubah bagian pembaruannya (`i += 3`, atau `range(1, 6, 3)`), atau pakai `while`.
+
 ## `do-while`
 
 `do-while` memeriksa kondisinya **setelah** badan perulangan, sehingga badannya **pasti dijalankan minimal sekali**. Bentuk ini cocok untuk meminta input sampai valid:
@@ -363,6 +382,65 @@ Dua detail kecil yang penting:
 - `total` bertipe `double` agar `total / n` tidak menjadi [pembagian bilangan bulat](/docs/cpp/operator-aritmatika#pembagian-bilangan-bulat).
 - `if (n > 0)` mencegah pembagian dengan nol jika tidak ada data.
 
+### Kalimat yang selalu benar: invarian
+
+Bagaimana kita yakin sebuah akumulator benar untuk **semua** input, bukan hanya untuk contoh yang dicoba? Caranya, rumuskan satu kalimat yang benar **di awal setiap putaran**. Untuk program di atas:
+
+> Sebelum putaran ke-`i`, `total` berisi jumlah dari `i - 1` nilai pertama, dan `lulus` berisi banyaknya yang lulus di antara nilai-nilai itu.
+
+Kalimat seperti ini disebut **invarian perulangan** (_loop invariant_). Untuk meyakininya, periksa tiga hal:
+
+1. **Benar di awal.** Sebelum putaran pertama, belum ada nilai yang dibaca, dan `total = 0`, `lulus = 0` memang benar untuk nol nilai.
+2. **Tetap benar setelah satu putaran.** Badan perulangan membaca nilai ke-`i`, menambahkannya ke `total`, dan menambah `lulus` jika nilainya ≥ 60. Jadi di awal putaran berikutnya, kalimatnya benar untuk `i` nilai pertama.
+3. **Berguna di akhir.** Perulangan berhenti saat `i = n + 1`. Kalimatnya kini berkata "`total` berisi jumlah dari `n` nilai", dan itulah yang kita mau.
+
+Kamu tidak perlu menulis invarian untuk setiap perulangan. Namun saat sebuah perulangan terasa membingungkan, atau saat memeriksa kode buatan orang lain, mencari kalimat ini adalah cara cepat untuk menemukan kesalahan. Misalnya, jika `total = 0` diletakkan **di dalam** perulangan, langkah 2 langsung gagal. Cara berpikir ini akan sangat membantu di materi pencarian dan pengurutan.
+
+## Membaca sampai input habis
+
+Pola tanda berhenti mengharuskan pengguna mengetik nilai khusus, misalnya 0. Di soal pemrograman dan di banyak program sungguhan, jumlah data tidak diberitahukan dan tidak ada tanda berhenti: program cukup membaca **sampai input habis**.
+
+```cpp tab="C++" input="5 8\n-2\n10"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int angka;
+    int total = 0, banyak = 0;
+
+    while (cin >> angka) {    // berhenti saat input habis
+        total += angka;
+        banyak++;
+    }
+
+    cout << banyak << " angka, total " << total << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+import sys
+
+total = 0
+banyak = 0
+
+for kata in sys.stdin.read().split():   # seluruh input, dipecah di setiap spasi dan Enter
+    total += int(kata)
+    banyak += 1
+
+print(banyak, "angka, total", total)
+```
+
+```txt title="Output"
+4 angka, total 21
+```
+
+`cin >> angka` tidak hanya membaca, tetapi juga bisa dipakai sebagai kondisi: hasilnya `true` jika pembacaan berhasil, dan `false` jika input sudah habis (atau yang diketik bukan angka). Di Python, `import sys` mengambil modul `sys` dari pustaka standar, dan `sys.stdin.read()` membaca **seluruh** input sekaligus sebagai satu teks, lalu `split()` memecahnya menjadi potongan-potongan.
+
+<Callout type="info" title="Mengakhiri input di terminal">
+  Saat program dijalankan di terminal, input tidak pernah "habis" sendiri. Tekan <kbd>Ctrl</kbd> <kbd>D</kbd> (Linux dan macOS) atau <kbd>Ctrl</kbd> <kbd>Z</kbd> lalu <kbd>Enter</kbd> (Windows) untuk menandai akhir input.
+</Callout>
+
 ## Memilih jenis perulangan
 
 | Situasi | Pilihan |
@@ -435,13 +513,25 @@ print(total)                 # 5, bukan 15
 
 Setiap putaran menghapus hasil putaran sebelumnya, jadi yang tersisa hanya nilai dari putaran terakhir. Perbaikannya, pindahkan `total = 0` ke **sebelum** perulangan, sesuai [pola akumulator](#pola-akumulator).
 
+### Pencacah bilangan pecahan
+
+```cpp
+for (double x = 0; x != 1.0; x += 0.1) {   // ✗ tidak pernah berhenti
+    cout << x << endl;
+}
+```
+
+Setelah ditambah `0.1` sepuluh kali, `x` bernilai `0.9999999999999999`, bukan tepat `1`, karena `double` menyimpan 0,1 sebagai pendekatan. Kondisi `x != 1.0` tetap benar dan perulangan tidak pernah berhenti. Perbaikannya, cacah dengan `int` lalu hitung nilai pecahannya: `for (int i = 0; i < 10; i++) { double x = i / 10.0; ... }`. Penjelasannya ada di [Ketelitian Bilangan Pecahan](/docs/cpp/pendalaman/bilangan-pecahan#pencacah-pecahan-di-perulangan).
+
 ## Rangkuman
 
 - Perulangan mengulang langkah selama kondisi `true`. Bagian pentingnya: inisialisasi, kondisi, dan pembaruan.
 - `while` memeriksa kondisi sebelum setiap putaran. `do-while` memeriksanya setelah putaran.
 - `for` di C++ menuliskan inisialisasi, kondisi, dan pembaruan dalam satu baris. Di Python, `for` mengambil nilai dari `range()`, yang batas akhirnya tidak ikut.
 - `break` menghentikan perulangan, `continue` melompat ke putaran berikutnya.
-- Pola akumulator (total, counter, terbesar) adalah dasar pengolahan banyak data.
+- Pola akumulator (total, counter, terbesar) adalah dasar pengolahan banyak data. **Invarian perulangan**, kalimat yang benar di awal setiap putaran, membantu meyakini akumulator benar.
+- `while (cin >> x)` (Python: `sys.stdin.read().split()`) membaca data sampai input habis.
+- Di C++, mengubah `i` di dalam badan `for` memengaruhi putaran berikutnya. Di Python tidak.
 - Waspadai perulangan tanpa akhir dan kesalahan "kurang satu" (_off-by-one_). Tabel trace membantu menemukannya.
 
 ## Latihan
