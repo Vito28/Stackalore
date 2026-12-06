@@ -1,0 +1,1315 @@
+---
+title: Reduksi Dimensi dengan PCA
+description: Meringkas banyak fitur yang saling berkorelasi menjadi sedikit komponen utama dengan PCA, yaitu varians yang dijelaskan, memilih jumlah komponen, membaca komponen, dan memakai PCA di dalam Pipeline.
+sumber:
+  - ref: sklearn-docs
+    judul: "2.5.1 Principal component analysis (PCA)"
+    url: https://scikit-learn.org/stable/modules/decomposition.html#pca
+  - ref: sklearn-docs
+    judul: "sklearn.decomposition.PCA"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html
+  - ref: sklearn-docs
+    judul: "2.2.9 t-distributed Stochastic Neighbor Embedding (t-SNE)"
+    url: https://scikit-learn.org/stable/modules/manifold.html#t-sne
+  - ref: islp
+    judul: "Chapter 12.2, Principal Components Analysis"
+    url: https://www.statlearning.com/
+  - ref: mml
+    judul: "Chapter 10, Dimensionality Reduction with Principal Component Analysis"
+    url: https://mml-book.github.io/
+---
+
+## Terlalu banyak kolom yang bercerita hal sama
+
+Di [K-Means](/docs/machine-learning/k-means) dan [Hierarchical dan DBSCAN](/docs/machine-learning/clustering-lain), kita mencari kelompok di antara **baris** data tanpa label. Materi terakhir modul ini melihat ke arah lain: **kolom**. Apakah semua fitur benar-benar membawa informasi baru, atau sebagian hanya mengulang cerita yang sama?
+
+Bayangkan nilai 100 siswa SMA di lima mata pelajaran IPA. Siswa yang pintar matematika biasanya juga bagus di fisika, kimia, dan informatika. Kita buat data seperti itu sendiri: setiap nilai berasal dari "kemampuan umum" siswa, ditambah sedikit kecondongan ke pelajaran hitungan atau hafalan, ditambah keberuntungan saat ujian.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(42)
+umum = rng.normal(0, 1, 100)    # kemampuan umum setiap siswa
+hitung = rng.normal(0, 1, 100)  # condong ke hitungan (+) atau hafalan (-)
+
+def buat_nilai(a, b):
+    acak = rng.normal(0, 3, 100)  # keberuntungan saat ujian
+    return np.clip(np.round(72 + a * umum + b * hitung + acak), 0, 100).astype(int)
+
+nilai = pd.DataFrame({
+    "matematika": buat_nilai(8, 4),
+    "fisika": buat_nilai(8, 4),
+    "kimia": buat_nilai(8, 1),
+    "biologi": buat_nilai(8, -4),
+    "informatika": buat_nilai(7, 3),
+})
+print(nilai.head())
+print(nilai.corr().round(2))
+```
+
+```txt title="Output"
+   matematika  fisika  kimia  biologi  informatika
+0          74      78     74       80           75
+1          73      64     66       61           67
+2          77      79     80       77           80
+3          84      81     79       72           79
+4          47      52     57       51           54
+             matematika  fisika  kimia  biologi  informatika
+matematika         1.00    0.86   0.78     0.40         0.82
+fisika             0.86    1.00   0.76     0.42         0.83
+kimia              0.78    0.76   1.00     0.66         0.84
+biologi            0.40    0.42   0.66     1.00         0.47
+informatika        0.82    0.83   0.84     0.47         1.00
+```
+
+Korelasi matematika, fisika, kimia, dan informatika semuanya di atas 0,75. Lima kolom ini tidak membawa lima informasi yang berbeda. Sebagian besar isinya hanya satu hal, yaitu "seberapa pintar siswa ini", yang ditulis lima kali dengan sedikit variasi.
+
+Data nyata juga begitu. Dataset kanker payudara punya 30 fitur, dan beberapa di antaranya hampir kembar:
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+
+data = load_breast_cancer()
+df = pd.DataFrame(data.data, columns=data.feature_names)
+kolom = ["mean radius", "mean perimeter", "mean area", "mean texture"]
+print(df[kolom].corr().round(2))
+```
+
+```txt title="Output"
+                mean radius  mean perimeter  mean area  mean texture
+mean radius            1.00            1.00       0.99          0.32
+mean perimeter         1.00            1.00       0.99          0.33
+mean area              0.99            0.99       1.00          0.32
+mean texture           0.32            0.33       0.32          1.00
+```
+
+Jari-jari (_radius_), keliling (_perimeter_), dan luas (_area_) sebuah sel berkorelasi 0,99 sampai 1,00. Tentu saja: keliling dan luas lingkaran ditentukan oleh jari-jarinya. Tiga kolom, satu informasi.
+
+Banyak fitur yang saling mengulang membawa beberapa masalah:
+
+- **Kutukan dimensi.** Di [k-Nearest Neighbors](/docs/machine-learning/knn#kutukan-dimensi) kamu melihat bahwa dengan ratusan dimensi semua titik menjadi "sama jauhnya". Model yang bergantung pada jarak, seperti kNN dan K-Means, memburuk.
+- **Tidak bisa dilihat.** Kita bisa menggambar data 2 fitur sebagai titik di bidang datar, tetapi tidak data 30 fitur.
+- **Lambat dan boros.** Setiap fitur tambahan menambah waktu latih, waktu menebak, dan memori.
+
+**Reduksi dimensi** (_dimensionality reduction_) meringkas banyak fitur menjadi sedikit fitur baru sambil membuang sesedikit mungkin informasi. Cara yang paling banyak dipakai adalah **PCA** (_Principal Component Analysis_), dan itulah isi materi ini.
+
+## Intuisi: mencari arah sebaran terbesar
+
+Mulai dari yang bisa dibayangkan: dua fitur saja. Berikut nilai matematika dan fisika 8 siswa.
+
+```python run="python"
+import numpy as np
+
+matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+print("korelasi:", round(np.corrcoef(matematika, fisika)[0, 1], 2))
+
+X = np.column_stack([matematika, fisika])  # gabungkan menjadi 8 baris × 2 kolom
+X_tengah = X - X.mean(axis=0)              # geser agar rata-rata setiap kolom 0
+print(X_tengah[:3])
+print("varians matematika:", X_tengah[:, 0].var())
+print("varians fisika    :", X_tengah[:, 1].var())
+print("varians total     :", X_tengah.var(axis=0).sum())
+```
+
+```txt title="Output"
+korelasi: 0.95
+[[-15. -17.]
+ [-10.  -7.]
+ [ -5.  -9.]]
+varians matematika: 89.75
+varians fisika    : 109.25
+varians total     : 199.0
+```
+
+Rata-rata kedua kolom sama-sama 75, jadi `X_tengah` adalah selisih setiap nilai dari 75. Menggeser data seperti ini disebut **memusatkan** (_centering_): titik tengah data pindah ke `(0, 0)`, dan sebarannya tidak berubah.
+
+Kalau digambar, 8 titik ini membentuk awan yang **memanjang** miring ke kanan atas, karena korelasinya 0,95. Sebaran total data, 199, terbagi hampir rata ke sumbu matematika (89,75) dan sumbu fisika (109,25). Melihat satu sumbu saja berarti kehilangan hampir separuh sebarannya.
+
+Bagaimana jika kita memakai **sumbu baru** yang searah dengan memanjangnya awan itu, yaitu garis miring 45° "matematika dan fisika naik bersama"?
+
+### Proyeksi adalah hasil kali titik
+
+Untuk menaruh setiap titik di sumbu baru, kita jatuhkan titik itu **tegak lurus** (_orthogonal_, membentuk sudut siku) ke garis sumbunya, seperti bayangan benda di lantai saat lampu tepat di atasnya. Posisi bayangan di sepanjang garis itu disebut **proyeksi** (_projection_).
+
+Menghitungnya ternyata mudah. Nyatakan arah sumbu dengan sebuah vektor yang panjangnya 1, disebut **vektor satuan** (_unit vector_). Proyeksi sebuah titik adalah [hasil kali titik](/docs/machine-learning/matematika-untuk-ml#hasil-kali-titik) titik itu dengan vektor satuan tersebut.
+
+```txt
+arah 45°:  u1 = (1, 1) / √2 = (0.707, 0.707)       panjang = √(0.707² + 0.707²) = 1
+
+siswa pertama (sudah dipusatkan): (-15, -17)
+proyeksi = (-15) × 0.707 + (-17) × 0.707 = -22.63
+```
+
+Vektornya harus berpanjang 1 agar proyeksi tidak ikut diperbesar atau diperkecil. Arah yang tegak lurus dengan `u1` adalah `u2 = (1, -1) / √2`, yaitu "matematika naik, fisika turun". Dua vektor tegak lurus jika hasil kali titiknya 0.
+
+```python run="python"
+import numpy as np
+
+matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+X_tengah = np.column_stack([matematika, fisika]) - [75, 75]
+
+u1 = np.array([1, 1]) / np.sqrt(2)   # "naik bersama"
+u2 = np.array([1, -1]) / np.sqrt(2)  # tegak lurus u1
+print("panjang u1:", round(np.sqrt(u1 @ u1), 3), " u1 · u2:", round(u1 @ u2, 3))
+
+z1 = X_tengah @ u1  # proyeksi setiap siswa ke sumbu baru pertama
+z2 = X_tengah @ u2  # proyeksi ke sumbu baru kedua
+print(np.round(z1, 2))
+print(np.round(z2, 2))
+print("varians z1:", round(z1.var(), 2))
+print("varians z2:", round(z2.var(), 2))
+print("total     :", round(z1.var() + z2.var(), 2))
+```
+
+```txt title="Output"
+panjang u1: 1.0  u1 · u2: 0.0
+[-22.63 -12.02  -9.9   -2.12   1.41   9.9   12.02  23.33]
+[ 1.41 -2.12  2.83 -2.12  2.83 -2.83  2.12 -2.12]
+varians z1: 193.5
+varians z2: 5.5
+total     : 199.0
+```
+
+Ada tiga hal penting di sini:
+
+| Pengamatan | Artinya |
+| --- | --- |
+| Varians `z1` = 193,5, varians `z2` = 5,5 | Sumbu baru pertama menangkap 193,5 / 199 ≈ 97% sebaran data. Sumbu kedua hampir kosong |
+| Total tetap 199 | Memutar sumbu tidak menghilangkan informasi. Sebarannya hanya dibagi ulang |
+| `z2` hanya berkisar antara -2,83 dan 2,83 | Jika `z2` dibuang, setiap siswa cukup diwakili **satu** angka `z1`, dan yang hilang hanya sekitar 3% sebaran |
+
+Mengganti dua kolom dengan satu kolom `z1` adalah reduksi dimensi: dari 2 menjadi 1.
+
+### Mencari arah terbaik
+
+Apakah 45° arah yang terbaik? Kita coba berbagai sudut, lalu hitung varians proyeksi di setiap arah.
+
+```python run="python"
+import numpy as np
+
+matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+X_tengah = np.column_stack([matematika, fisika]) - [75, 75]
+
+print("sudut  arah            varians")
+for sudut in range(0, 180, 15):
+    rad = np.radians(sudut)
+    u = np.array([np.cos(rad), np.sin(rad)])  # vektor satuan ke arah sudut ini
+    varians = (X_tengah @ u).var()
+    print(f"{sudut:5}  [{u[0]:6.3f} {u[1]:6.3f}]  {varians:7.2f}")
+```
+
+```txt title="Output"
+sudut  arah            varians
+    0  [ 1.000  0.000]    89.75
+   15  [ 0.966  0.259]   138.06
+   30  [ 0.866  0.500]   176.03
+   45  [ 0.707  0.707]   193.50
+   60  [ 0.500  0.866]   185.78
+   75  [ 0.259  0.966]   154.94
+   90  [ 0.000  1.000]   109.25
+  105  [-0.259  0.966]    60.94
+  120  [-0.500  0.866]    22.97
+  135  [-0.707  0.707]     5.50
+  150  [-0.866  0.500]    13.22
+  165  [-0.966  0.259]    44.06
+```
+
+Pasangan `(cos θ, sin θ)` selalu berpanjang 1, sehingga cocok sebagai vektor satuan untuk setiap sudut θ. Sudut 0° adalah sumbu matematika (varians 89,75), dan 90° sumbu fisika (109,25). Varians terbesar ada di sekitar 45°, dan yang terkecil di sekitar 135°, tepat tegak lurus dengannya.
+
+Itulah yang dikerjakan **PCA**: mencari arah dengan varians proyeksi terbesar. Arah itu disebut **komponen utama** (_principal component_) pertama, disingkat PC1. Komponen kedua (PC2) adalah arah dengan varians terbesar berikutnya **yang tegak lurus** dengan PC1, dan seterusnya. Data dengan `d` fitur punya paling banyak `d` komponen utama, terurut dari varians terbesar. PCA tidak mencoba sudut satu per satu seperti program di atas; ia memakai aljabar linear untuk langsung menemukan arah yang tepat.
+
+```python run="python"
+import numpy as np
+from sklearn.decomposition import PCA
+
+matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+X = np.column_stack([matematika, fisika])
+
+pca = PCA()
+pca.fit(X)
+print(np.abs(pca.components_).round(3))
+print(pca.explained_variance_ratio_.round(3))
+```
+
+```txt title="Output"
+[[0.67  0.743]
+ [0.743 0.67 ]]
+[0.975 0.025]
+```
+
+Arah PC1 yang ditemukan PCA adalah `(0,670, 0,743)`, sedikit lebih condong ke fisika daripada 45°, karena fisika sedikit lebih menyebar. Arah ini menangkap 97,5% sebaran, sedikit lebih baik dari 97,2% milik arah 45°. (Kenapa kita mencetak `np.abs`, dibahas di [Membaca komponen](#membaca-komponen).)
+
+## PCA di scikit-learn
+
+Kembali ke nilai lima pelajaran IPA. `PCA` adalah transformer seperti `StandardScaler`: `fit` mempelajari arah-arah komponen dari data, lalu `transform` memproyeksikan setiap baris ke arah-arah itu.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.decomposition import PCA
+
+rng = np.random.default_rng(42)
+umum = rng.normal(0, 1, 100)
+hitung = rng.normal(0, 1, 100)
+
+def buat_nilai(a, b):
+    acak = rng.normal(0, 3, 100)
+    return np.clip(np.round(72 + a * umum + b * hitung + acak), 0, 100).astype(int)
+
+nilai = pd.DataFrame({
+    "matematika": buat_nilai(8, 4),
+    "fisika": buat_nilai(8, 4),
+    "kimia": buat_nilai(8, 1),
+    "biologi": buat_nilai(8, -4),
+    "informatika": buat_nilai(7, 3),
+})
+
+pca = PCA(n_components=2)
+Z = pca.fit_transform(nilai)
+print(nilai.shape, "→", Z.shape)
+print(pca.explained_variance_ratio_.round(3))
+print(round(pca.explained_variance_ratio_.sum(), 3))
+```
+
+```txt title="Output"
+(100, 5) → (100, 2)
+[0.748 0.162]
+0.909
+```
+
+`n_components=2` meminta dua komponen utama, sehingga 5 kolom nilai menjadi 2 kolom baru. Atribut `explained_variance_ratio_` adalah **rasio varians yang dijelaskan** (_explained variance ratio_): bagian sebaran total yang ditangkap setiap komponen. PC1 saja menangkap 74,8% sebaran lima pelajaran, dan PC1 bersama PC2 menangkap 90,9%. Dua angka per siswa sudah menyimpan sebagian besar isi lima angka.
+
+PCA selalu **memusatkan** data lebih dulu (mengurangi rata-rata setiap kolom, disimpan di `pca.mean_`), seperti yang kita lakukan dengan tangan. Tetapi PCA **tidak** menyamakan skala kolom. Di data ini tidak masalah, karena semua kolom bersatuan sama, yaitu poin 0 sampai 100. Kapan skala menjadi masalah dibahas di [Standardisasi dulu](#standardisasi-dulu).
+
+### Varians kumulatif
+
+Jika `n_components` tidak diisi, PCA menghitung semua komponen. Menjumlahkan rasionya satu per satu dengan `np.cumsum` memberi **varians kumulatif** (_cumulative explained variance_): berapa persen sebaran yang tersimpan jika kita mengambil 1, 2, 3, ... komponen pertama.
+
+```python run="python"
+import numpy as np
+from sklearn.decomposition import PCA
+
+rng = np.random.default_rng(42)
+umum = rng.normal(0, 1, 100)
+hitung = rng.normal(0, 1, 100)
+
+def buat_nilai(a, b):
+    acak = rng.normal(0, 3, 100)
+    return np.clip(np.round(72 + a * umum + b * hitung + acak), 0, 100).astype(int)
+
+nilai = np.column_stack([buat_nilai(8, 4), buat_nilai(8, 4), buat_nilai(8, 1),
+                         buat_nilai(8, -4), buat_nilai(7, 3)])
+
+pca = PCA().fit(nilai)
+rasio = pca.explained_variance_ratio_
+print("per komponen:", rasio.round(3))
+print("kumulatif   :", np.cumsum(rasio).round(3))
+```
+
+```txt title="Output"
+per komponen: [0.748 0.162 0.038 0.033 0.02 ]
+kumulatif   : [0.748 0.909 0.948 0.98  1.   ]
+```
+
+| Komponen | Rasio | Kumulatif |
+| --- | --- | --- |
+| PC1 | 0,748 | 0,748 |
+| PC2 | 0,162 | 0,909 |
+| PC3 | 0,038 | 0,948 |
+| PC4 | 0,033 | 0,980 |
+| PC5 | 0,020 | 1,000 |
+
+Semua komponen bersama-sama menangkap 100% sebaran, seperti total 199 yang tetap pada contoh dua fitur. Perhatikan lompatannya: PC1 dan PC2 besar, lalu PC3 sampai PC5 kecil dan hampir sama. Ini cocok dengan cara kita membuat data: ada **dua** faktor tersembunyi (kemampuan umum dan kecondongan hitungan), sisanya hanya keberuntungan ujian. PCA menemukannya tanpa diberi tahu.
+
+## Membaca komponen
+
+Komponen utama adalah arah di ruang fitur, jadi ia punya satu angka untuk setiap fitur asli. Angka-angka itu tersimpan di `components_`, satu baris per komponen, dan disebut **loading** atau bobot fitur. Nilai PC1 seorang siswa adalah hasil kali titik nilai-nilainya (yang sudah dipusatkan) dengan baris pertama `components_`.
+
+Ada satu hal yang harus diurus sebelum membaca angkanya: **tanda**. Garis sumbu yang searah `u` dan yang searah `-u` adalah garis yang sama. Proyeksi ke `-u` hanya membalik tanda setiap nilai, sehingga varians, jarak antartitik, dan semua informasinya sama persis. Karena itu tanda komponen tidak bermakna, dan versi scikit-learn yang berbeda bisa saja mengembalikan tanda yang berbeda untuk data yang sama. Agar tampilannya selalu sama, kita sepakati satu aturan: balik komponen sehingga loading dengan nilai mutlak terbesar bertanda positif.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.decomposition import PCA
+
+rng = np.random.default_rng(42)
+umum = rng.normal(0, 1, 100)
+hitung = rng.normal(0, 1, 100)
+
+def buat_nilai(a, b):
+    acak = rng.normal(0, 3, 100)
+    return np.clip(np.round(72 + a * umum + b * hitung + acak), 0, 100).astype(int)
+
+nilai = pd.DataFrame({
+    "matematika": buat_nilai(8, 4),
+    "fisika": buat_nilai(8, 4),
+    "kimia": buat_nilai(8, 1),
+    "biologi": buat_nilai(8, -4),
+    "informatika": buat_nilai(7, 3),
+})
+
+def tanda_baku(pca):
+    # +1 atau -1 per komponen: buat loading dengan nilai mutlak terbesar positif
+    return np.array([np.sign(k[np.abs(k).argmax()]) for k in pca.components_])
+
+pca = PCA(n_components=2).fit(nilai)
+loading = pca.components_ * tanda_baku(pca).reshape(-1, 1)
+print(pd.DataFrame(loading.T, index=nilai.columns, columns=["PC1", "PC2"]).round(2))
+```
+
+```txt title="Output"
+              PC1   PC2
+matematika   0.51 -0.31
+fisika       0.51 -0.29
+kimia        0.41  0.14
+biologi      0.35  0.88
+informatika  0.44 -0.14
+```
+
+`tanda_baku` mengembalikan `+1` atau `-1` untuk setiap komponen, lalu `reshape(-1, 1)` membuatnya menjadi kolom agar broadcasting mengalikan setiap **baris** `components_` dengan tandanya sendiri. Sekarang baca tabelnya:
+
+- **PC1**: semua loading positif dan hampir sama besar (0,35 sampai 0,51). Siswa dengan PC1 tinggi bagus di **semua** pelajaran. PC1 adalah "ukuran umum", yaitu kemampuan umum yang kita sembunyikan di data.
+- **PC2**: biologi 0,88, sedangkan matematika dan fisika sekitar -0,3. PC2 tinggi berarti biologinya bagus **dibanding** matematika dan fisikanya. PC2 adalah kontras hafalan lawan hitungan, faktor kedua yang kita sembunyikan.
+
+PCA tidak memberi nama pada komponennya. Nama "ukuran umum" dan "hafalan lawan hitungan" adalah tafsiran kita setelah melihat loading. Komponen pertama yang semua loading-nya bertanda sama sering muncul di data nyata, misalnya "ukuran tumor" di data kanker payudara atau "ukuran badan" di data tinggi dan berat.
+
+<Callout type="warning" title="Tanda komponen tidak bermakna">
+  Komponen `u` dan `-u` menyimpan informasi yang sama, dan tandanya bisa berbeda antarversi pustaka atau antarsolver. Jangan menyimpulkan "PC1 negatif berarti siswa buruk" tanpa melihat loading-nya; jika butuh hasil yang stabil, samakan tandanya seperti `tanda_baku` di atas.
+</Callout>
+
+## Rekonstruksi: informasi yang hilang
+
+Jika setiap siswa sekarang hanya diwakili 2 angka, bisakah kita menebak kembali 5 nilai aslinya? Bisa, dengan arah sebaliknya: kalikan nilai komponen dengan loading-nya, lalu tambahkan kembali rata-rata. Proses ini disebut **rekonstruksi** (_reconstruction_), dan di scikit-learn dikerjakan oleh `inverse_transform`.
+
+```python run="python"
+import numpy as np
+from sklearn.decomposition import PCA
+
+rng = np.random.default_rng(42)
+umum = rng.normal(0, 1, 100)
+hitung = rng.normal(0, 1, 100)
+
+def buat_nilai(a, b):
+    acak = rng.normal(0, 3, 100)
+    return np.clip(np.round(72 + a * umum + b * hitung + acak), 0, 100).astype(int)
+
+nilai = np.column_stack([buat_nilai(8, 4), buat_nilai(8, 4), buat_nilai(8, 1),
+                         buat_nilai(8, -4), buat_nilai(7, 3)])
+
+pca = PCA(n_components=2).fit(nilai)
+kembali = pca.inverse_transform(pca.transform(nilai))
+print("asli       :", nilai[:2].tolist())
+print("rekonstruksi:", kembali[:2].round(1).tolist())
+
+print("komponen  rata-rata selisih (poin)")
+for k in range(1, 6):
+    pca = PCA(n_components=k).fit(nilai)
+    kembali = pca.inverse_transform(pca.transform(nilai))
+    print(f"{k:8}  {np.abs(nilai - kembali).mean():.2f}")
+```
+
+```txt title="Output"
+asli       : [[74, 78, 74, 80, 75], [73, 64, 66, 61, 67]]
+rekonstruksi: [[75.0, 75.6, 76.4, 79.2, 75.1], [68.2, 68.5, 65.9, 60.9, 67.5]]
+komponen  rata-rata selisih (poin)
+       1  2.93
+       2  1.76
+       3  1.29
+       4  0.74
+       5  0.00
+```
+
+Dengan 2 komponen, rekonstruksi meleset rata-rata 1,76 poin per nilai. Selisih ini disebut **galat rekonstruksi** (_reconstruction error_). Galat itu adalah informasi yang dibuang bersama PC3 sampai PC5: di data ini sebagian besar berupa keberuntungan ujian. Makin banyak komponen, makin kecil galatnya, dan dengan 5 komponen rekonstruksinya sempurna (galat 0) karena tidak ada yang dibuang.
+
+Jadi PCA adalah **kompresi yang kehilangan sebagian informasi**, mirip foto JPEG: berkasnya jauh lebih kecil, gambarnya masih jelas, tetapi detail halusnya hilang. Varians kumulatif memberi tahu berapa banyak yang disimpan; selisih rekonstruksi menunjukkan apa yang hilang dalam satuan aslinya.
+
+## Standardisasi dulu
+
+Nilai lima pelajaran bersatuan sama. Bagaimana dengan data kanker payudara, yang mencampur luas sel (ratusan sampai ribuan) dengan kehalusan permukaan (sekitar 0,1)? PCA mencari arah dengan **varians** terbesar, dan varians bergantung pada satuan.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.decomposition import PCA
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+nama = data.feature_names
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+varians = X_latih.var(axis=0)
+print("varians terbesar:", str(nama[varians.argmax()]), round(varians.max()))
+print("varians terkecil:", str(nama[varians.argmin()]), f"{varians.min():.7f}")
+
+def tiga_teratas(pca):
+    # tiga fitur dengan loading (nilai mutlak) terbesar di PC1
+    pc1 = np.abs(pca.components_[0])
+    return [(str(nama[i]), round(float(pc1[i]), 2)) for i in pc1.argsort()[::-1][:3]]
+
+tanpa = PCA().fit(X_latih)
+print("tanpa scaling :", tanpa.explained_variance_ratio_[:3].round(3), tiga_teratas(tanpa))
+
+dengan = PCA().fit(StandardScaler().fit_transform(X_latih))
+print("dengan scaling:", dengan.explained_variance_ratio_[:3].round(3), tiga_teratas(dengan))
+```
+
+```txt title="Output"
+varians terbesar: worst area 311899
+varians terkecil: fractal dimension error 0.0000081
+tanpa scaling : [0.982 0.016 0.001] [('worst area', 0.85), ('mean area', 0.52), ('area error', 0.05)]
+dengan scaling: [0.439 0.195 0.094] [('mean concave points', 0.26), ('mean concavity', 0.26), ('worst concave points', 0.25)]
+```
+
+Tanpa scaling, PC1 "menangkap 98,2% varians". Kedengarannya hebat, tetapi lihat isinya: hampir seluruhnya `worst area` dan `mean area`. Varians `worst area` sekitar 312 ribu, sedangkan `fractal dimension error` kurang dari 0,00001. Bagi PCA, kolom luas adalah satu-satunya kolom yang menyebar, jadi PC1 hanya menyalin kolom luas. Seandainya luas diukur dalam mm² alih-alih µm², hasilnya akan berubah total, padahal datanya sama.
+
+Setelah [standardisasi](/docs/machine-learning/menyiapkan-data#menyamakan-skala-scaling), setiap kolom bervarians 1, sehingga semua fitur punya suara yang sama. PC1 kini menangkap 43,9% sebaran, dan loading terbesarnya tersebar di banyak fitur bentuk sel (`concave points`, `concavity`). Inilah ringkasan yang sebenarnya.
+
+<Callout title="Aturan praktis">
+  Standardisasi sebelum PCA, kecuali semua fitur bersatuan sama dan sebarannya memang bermakna untuk dibandingkan (misalnya nilai ujian 0–100, atau piksel gambar 0–255).
+</Callout>
+
+## Memilih jumlah komponen
+
+Berapa komponen yang perlu disimpan? Tidak ada angka ajaib. Cara yang paling umum: ambil komponen paling sedikit yang varians kumulatifnya mencapai ambang tertentu, misalnya 90% atau 95%.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.decomposition import PCA
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+X_latih_s = StandardScaler().fit_transform(X_latih)
+
+kumulatif = np.cumsum(PCA().fit(X_latih_s).explained_variance_ratio_)
+print(kumulatif[:10].round(3))
+for ambang in [0.90, 0.95, 0.99]:
+    k = np.argmax(kumulatif >= ambang) + 1  # posisi True pertama, dihitung dari 1
+    print(f"{ambang:.0%}: {k} komponen")
+
+pca = PCA(n_components=0.95).fit(X_latih_s)
+print(pca.n_components_, round(pca.explained_variance_ratio_.sum(), 3))
+```
+
+```txt title="Output"
+[0.439 0.634 0.728 0.796 0.852 0.892 0.914 0.93  0.942 0.954]
+90%: 7 komponen
+95%: 10 komponen
+99%: 17 komponen
+10 0.954
+```
+
+`kumulatif >= ambang` menghasilkan array `True`/`False`, dan `np.argmax` mengembalikan posisi `True` yang pertama. Karena posisi dimulai dari 0, kita tambah 1 untuk mendapat banyaknya komponen. Dari 30 fitur, 10 komponen sudah menyimpan 95% sebaran.
+
+scikit-learn bisa melakukannya sendiri: jika `n_components` diberi pecahan antara 0 dan 1, PCA memilih komponen paling sedikit yang mencapai bagian varians itu. Banyaknya komponen yang terpilih ada di `n_components_` (dengan garis bawah di akhir, seperti atribut hasil `fit` lainnya).
+
+| Isi `n_components` | Artinya |
+| --- | --- |
+| Bilangan bulat, misalnya `2` | Tepat 2 komponen |
+| Pecahan, misalnya `0.95` | Komponen paling sedikit yang menyimpan minimal 95% varians |
+| Tidak diisi (`None`) | Semua komponen |
+
+Ambang varians hanyalah salah satu cara. Untuk visualisasi, kita memakai 2 atau 3 komponen apa pun hasilnya. Untuk model prediksi, cara yang paling jujur adalah memperlakukan `n_components` sebagai hiperparameter dan memilihnya dengan validasi silang, seperti di bagian berikut.
+
+## PCA sebelum model
+
+PCA sering dipasang sebagai langkah persiapan sebelum model. Karena PCA belajar dari data (rata-rata dan arah komponen), aturannya sama dengan scaler: `fit` hanya pada data latih. Cara termudah adalah memasukkannya ke [Pipeline](/docs/machine-learning/menyiapkan-data#menggabungkan-semuanya-columntransformer-dan-pipeline).
+
+<Pipeline steps={[
+  { label: '30 fitur' },
+  { label: 'StandardScaler', tool: true },
+  { label: 'PCA', note: 'k komponen', tool: true },
+  { label: 'LogisticRegression', tool: true },
+  { label: 'Tebakan' },
+]} />
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+print("komponen  akurasi uji")
+for k in [1, 2, 3, 5, 10, 20, 30]:
+    pipa = Pipeline([
+        ("skala", StandardScaler()),
+        ("pca", PCA(n_components=k)),
+        ("model", LogisticRegression(max_iter=1000)),
+    ])
+    pipa.fit(X_latih, y_latih)
+    print(f"{k:8}  {pipa.score(X_uji, y_uji):.3f}")
+
+tanpa_pca = Pipeline([("skala", StandardScaler()), ("model", LogisticRegression(max_iter=1000))])
+tanpa_pca.fit(X_latih, y_latih)
+print(f"tanpa PCA {tanpa_pca.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+komponen  akurasi uji
+       1  0.909
+       2  0.944
+       3  0.930
+       5  0.965
+      10  0.979
+      20  0.986
+      30  0.986
+tanpa PCA 0.986
+```
+
+| Komponen | Akurasi uji | Catatan |
+| --- | --- | --- |
+| 1 | 0,909 | Satu angka per pasien pun sudah lumayan |
+| 2 | 0,944 | |
+| 5 | 0,965 | |
+| 10 | 0,979 | 95% varians |
+| 20 dan 30 | 0,986 | Sama dengan tanpa PCA |
+
+Dengan 30 komponen, PCA hanya memutar sumbu tanpa membuang apa pun, jadi hasilnya sama dengan tanpa PCA. Dengan sedikit komponen, model kehilangan sebagian informasi. Di data ini, PCA **tidak menaikkan** akurasi; ia menukar sedikit akurasi dengan fitur yang jauh lebih sedikit. Itu pola yang umum: PCA berguna untuk kecepatan, memori, mengurangi gangguan acak, atau melawan kutukan dimensi pada model berbasis jarak, bukan sebagai tombol ajaib penambah akurasi.
+
+### Memilih `n_components` dengan validasi silang
+
+Tabel di atas memakai data uji untuk membandingkan, sehingga tidak boleh dipakai untuk **memilih**. Seperti di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang#nama-hiperparameter-di-dalam-pipeline), kita pilih dengan `GridSearchCV` di data latih. Langkah PCA di Pipeline bernama `"pca"`, jadi kuncinya `"pca__n_components"`.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+pipa = Pipeline([
+    ("skala", StandardScaler()),
+    ("pca", PCA()),
+    ("model", LogisticRegression(max_iter=1000)),
+])
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+cari = GridSearchCV(pipa, {"pca__n_components": [2, 5, 10, 20, 30]}, cv=cv)
+cari.fit(X_latih, y_latih)
+
+for k, skor in zip(cari.cv_results_["param_pca__n_components"], cari.cv_results_["mean_test_score"]):
+    print(f"{int(k):2} komponen: {skor:.3f}")
+print(cari.best_params_, round(cari.best_score_, 3))
+print("akurasi uji:", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+ 2 komponen: 0.951
+ 5 komponen: 0.972
+10 komponen: 0.984
+20 komponen: 0.977
+30 komponen: 0.979
+{'pca__n_components': 10} 0.984
+akurasi uji: 0.979
+```
+
+Validasi silang memilih 10 komponen (0,984), sedikit di atas 20 dan 30 komponen. Selisih sekecil ini bisa saja kebetulan, tetapi pilihan 10 komponen tetap masuk akal: sepertiga banyaknya fitur dengan skor yang setara. Setiap putaran validasi silang melatih ulang scaler dan PCA hanya dari lipatan latihnya, sehingga tidak ada kebocoran.
+
+## PCA untuk visualisasi
+
+Data dengan 13 fitur tidak bisa digambar, tetapi proyeksinya ke 2 komponen bisa. Dataset `load_wine` berisi 178 anggur dari 3 jenis, dengan 13 hasil uji kimia. Kita proyeksikan ke PC1 dan PC2 **tanpa memakai label**, lalu baru setelahnya melihat di mana setiap jenis anggur jatuh.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_wine
+from sklearn.decomposition import PCA
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+def tanda_baku(pca):
+    return np.array([np.sign(k[np.abs(k).argmax()]) for k in pca.components_])
+
+data = load_wine()
+pipa = Pipeline([("skala", StandardScaler()), ("pca", PCA(n_components=2))])
+Z = pipa.fit_transform(data.data)  # label tidak dipakai sama sekali
+pca = pipa.named_steps["pca"]
+Z = Z * tanda_baku(pca)            # tanda dibakukan agar hasil selalu sama
+print(pca.explained_variance_ratio_.round(3))
+
+hasil = pd.DataFrame(Z, columns=["PC1", "PC2"])
+hasil["jenis"] = [str(data.target_names[t]) for t in data.target]
+print(hasil.groupby("jenis").agg(["mean", "std"]).round(2))
+```
+
+```txt title="Output"
+[0.362 0.192]
+          PC1         PC2
+         mean   std  mean   std
+jenis
+class_0  2.28  0.81  0.97  0.77
+class_1 -0.04  1.25 -1.64  0.82
+class_2 -2.75  0.65  1.24  0.94
+```
+
+Di sini PCA di-`fit` pada seluruh data karena kita hanya **melihat** data, bukan melatih model yang akan diuji. `Z * tanda_baku(pca)` mengalikan setiap kolom `Z` dengan tanda komponennya (broadcasting), sehingga posisi titik ikut konsisten dengan loading.
+
+| Jenis | Rata-rata PC1 | Rata-rata PC2 | Di bidang 2D |
+| --- | --- | --- | --- |
+| `class_0` | 2,28 | 0,97 | Kanan atas |
+| `class_1` | -0,04 | -1,64 | Tengah bawah |
+| `class_2` | -2,75 | 1,24 | Kiri atas |
+
+Simpangan baku setiap kelompok (sekitar 0,6 sampai 1,3) lebih kecil daripada jarak antarrata-ratanya, jadi ketiga jenis membentuk tiga gumpalan yang hampir terpisah. Padahal PC1 dan PC2 hanya menyimpan 55,4% sebaran, dan PCA tidak pernah melihat labelnya. Gambar seperti ini sering menjadi langkah pertama sebelum [K-Means](/docs/machine-learning/k-means): kita bisa melihat apakah data kira-kira punya kelompok.
+
+### t-SNE sekilas
+
+PCA hanya bisa memutar dan memotong sumbu secara lurus. Untuk data yang strukturnya melengkung, misalnya ribuan gambar angka tulisan tangan, proyeksi 2D dari PCA sering menumpuk semua kelompok di satu tempat. **t-SNE** (_t-distributed Stochastic Neighbor Embedding_) adalah metode lain yang khusus dibuat untuk menggambar data: ia berusaha menjaga agar titik yang bertetangga di ruang asli tetap bertetangga di gambar 2D. Hasilnya sering berupa gumpalan-gumpalan yang terpisah rapi.
+
+t-SNE ada di scikit-learn sebagai `sklearn.manifold.TSNE`, tetapi ada beberapa batasan penting:
+
+```python run="python"
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
+
+print("PCA punya transform :", hasattr(PCA(), "transform"))
+print("TSNE punya transform:", hasattr(TSNE(), "transform"))
+```
+
+```txt title="Output"
+PCA punya transform : True
+TSNE punya transform: False
+```
+
+| | PCA | t-SNE |
+| --- | --- | --- |
+| Jenis | Linear (memutar sumbu) | Tidak linear |
+| Data baru | `transform` memproyeksikan data baru | Tidak bisa; hanya `fit_transform` pada data yang sama |
+| Dipakai untuk | Persiapan sebelum model, kompresi, visualisasi | Visualisasi saja |
+| Hasil | Sama setiap kali dijalankan | Bergantung pada `random_state` dan `perplexity` |
+| Jarak di gambar | Bermakna | Ukuran gumpalan dan jarak antargumpalan tidak bermakna |
+
+Karena tidak punya `transform`, t-SNE tidak bisa dipasang di Pipeline sebelum model: data uji tidak bisa diproyeksikan ke gambar yang sama. Pakai t-SNE hanya untuk melihat, dan jangan menyimpulkan jumlah kelompok dari satu gambar saja. Metode serupa yang juga populer, UMAP, ada di pustaka terpisah di luar scikit-learn.
+
+## Kelemahan PCA dan alternatifnya
+
+PCA cepat, sederhana, dan hasilnya selalu sama, tetapi ada harganya:
+
+- **Komponen sulit ditafsirkan.** Setiap komponen adalah campuran **semua** fitur. Menjelaskan "model ini memakai PC4" ke dokter jauh lebih sulit daripada "model ini memakai luas sel".
+- **Hanya menangkap hubungan linear.** PCA mencari arah lurus. Data yang terletak di sepanjang lingkaran atau spiral tidak bisa diringkas dengan baik oleh garis lurus.
+- **Bergantung pada scaling.** Seperti di [Standardisasi dulu](#standardisasi-dulu), satuan fitur bisa mengubah hasil total.
+- **Tidak melihat label.** PCA menyimpan arah yang paling menyebar, bukan arah yang paling berguna untuk menebak target. Biasanya keduanya sejalan, tetapi tidak selalu (lihat [kesalahan terakhir](#menganggap-varians-besar-berarti-penting-untuk-target)).
+
+<Callout type="warning" title="Hati-hati dengan kolom one-hot">
+  PCA mengukur sebaran dengan varians, yang cocok untuk angka kontinu. Kolom one-hot hanya berisi 0 dan 1, dan setelah standardisasi kategori yang langka justru mendapat nilai sangat besar sehingga bisa mendominasi komponen. Untuk data yang sebagian besar kategorikal, pertimbangkan dulu seleksi fitur atau menggabungkan kategori, bukan langsung PCA.
+</Callout>
+
+Ada beberapa alternatif untuk tujuan yang berbeda:
+
+| Metode | Memakai label? | Hasilnya | Kapan dipilih |
+| --- | --- | --- | --- |
+| PCA | Tidak | Kolom baru, campuran semua fitur | Fitur berkorelasi banyak, butuh kompresi atau visualisasi cepat |
+| **Seleksi fitur** (_feature selection_) | Bisa ya, bisa tidak | Sebagian kolom **asli** | Fitur harus tetap bisa dijelaskan. Dibahas di modul Diagnosis Model |
+| LDA, _Linear Discriminant Analysis_ (`LinearDiscriminantAnalysis`) | Ya | Kolom baru yang paling memisahkan kelas, paling banyak (banyak kelas − 1) | Klasifikasi, dan ingin arah yang memisahkan kelas, bukan yang paling menyebar |
+| t-SNE, UMAP | Tidak | Gambar 2D/3D | Visualisasi saja |
+
+## Kesalahan yang sering terjadi
+
+### Lupa standardisasi
+
+```python run="python"
+from sklearn.datasets import load_wine
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_wine(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+
+# ✗ PCA langsung pada satuan asli: proline (ratusan sampai ribuan) mendominasi
+salah = Pipeline([("pca", PCA(n_components=2)), ("model", LogisticRegression(max_iter=1000))])
+salah.fit(X_latih, y_latih)
+print("✗", salah.named_steps["pca"].explained_variance_ratio_.round(3), round(salah.score(X_uji, y_uji), 3))
+
+# ✓ standardisasi dulu
+benar = Pipeline([("skala", StandardScaler()), ("pca", PCA(n_components=2)),
+                  ("model", LogisticRegression(max_iter=1000))])
+benar.fit(X_latih, y_latih)
+print("✓", benar.named_steps["pca"].explained_variance_ratio_.round(3), round(benar.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ [0.998 0.002] 0.733
+✓ [0.357 0.192] 0.911
+```
+
+Tanpa scaling, PC1 "menjelaskan" lebih dari 99% varians, tetapi isinya hampir hanya kolom `proline`. Rasio varians yang tinggi bukan tanda PCA bekerja baik; bandingkan akurasinya. Letakkan `StandardScaler` sebelum `PCA`.
+
+### Fit PCA pada seluruh data sebelum dibagi
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+
+# ✗ scaler dan PCA melihat data uji sebelum dibagi
+X_ringkas = PCA(n_components=5).fit_transform(StandardScaler().fit_transform(X))
+X_latih, X_uji, y_latih, y_uji = train_test_split(X_ringkas, y, test_size=0.25, stratify=y, random_state=42)
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+print("✗", round(model.score(X_uji, y_uji), 3))
+
+# ✓ bagi dulu, lalu semua langkah di dalam Pipeline
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+pipa = Pipeline([("skala", StandardScaler()), ("pca", PCA(n_components=5)),
+                 ("model", LogisticRegression(max_iter=1000))])
+pipa.fit(X_latih, y_latih)
+print("✓", round(pipa.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ 0.965
+✓ 0.965
+```
+
+Pada versi ✗, arah komponen dipelajari dari data yang di dalamnya ada data uji. Itu [kebocoran data](/docs/machine-learning/menyiapkan-data#kebocoran-data), sama seperti scaler yang di-`fit` sebelum pembagian. Di sini akurasinya bahkan sama, karena PCA tidak melihat label dan data uji hanya sedikit menggeser arah komponen, tetapi skor versi ✗ tidak lagi mengukur kinerja pada data yang benar-benar baru. Bagi data dulu, dan masukkan PCA ke Pipeline.
+
+### Menafsirkan tanda komponen
+
+```python run="python"
+import numpy as np
+
+matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+X_tengah = np.column_stack([matematika, fisika]) - [75, 75]
+
+u = np.array([0.67, 0.743])
+for arah in [u, -u]:
+    z = X_tengah @ arah
+    print(arah, "varians:", round(z.var(), 2), "siswa ke-8:", round(z[7], 2))
+```
+
+```txt title="Output"
+[0.67  0.743] varians: 194.19 siswa ke-8: 23.42
+[-0.67  -0.743] varians: 194.19 siswa ke-8: -23.42
+```
+
+Arah `u` dan `-u` memberi varians yang sama; hanya tanda proyeksi setiap siswa yang terbalik. Kalimat seperti "✗ siswa ke-8 punya PC1 negatif, jadi nilainya rendah" bisa benar dengan satu tanda dan salah dengan tanda lainnya. ✓ Selalu tafsirkan nilai komponen bersama loading-nya, atau bakukan tandanya lebih dulu.
+
+### Menganggap varians besar berarti penting untuk target
+
+Tiga sensor di sebuah pabrik mengukur hal yang sama (suhu ruangan), sedangkan satu sensor lain (getaran mesin) menentukan apakah mesin akan rusak. Ketiga sensor suhu bergerak bersama, sehingga merekalah yang menguasai varians.
+
+```python run="python"
+import numpy as np
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+rng = np.random.default_rng(0)
+suhu = rng.normal(0, 1, 400)
+X = np.column_stack([
+    suhu + rng.normal(0, 0.3, 400),  # sensor suhu 1
+    suhu + rng.normal(0, 0.3, 400),  # sensor suhu 2
+    suhu + rng.normal(0, 0.3, 400),  # sensor suhu 3
+    rng.normal(0, 1, 400),           # getaran: satu-satunya penentu label
+])
+y = (X[:, 3] > 0.5).astype(int)      # rusak jika getaran tinggi
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+
+for k in [1, 2]:
+    pipa = Pipeline([("skala", StandardScaler()), ("pca", PCA(n_components=k)),
+                     ("model", LogisticRegression(max_iter=1000))])
+    pipa.fit(X_latih, y_latih)
+    rasio = pipa.named_steps["pca"].explained_variance_ratio_.round(3)
+    print(f"{k} komponen: rasio {rasio}, akurasi {pipa.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+1 komponen: rasio [0.708], akurasi 0.710
+2 komponen: rasio [0.708 0.249], akurasi 0.980
+```
+
+Dengan ✗ 1 komponen, PCA menyimpan 70% varians, tetapi yang disimpan adalah suhu, dan informasi getaran hampir seluruhnya dibuang. Akurasinya 0,710, sama dengan selalu menebak kelas terbanyak (71% data uji adalah mesin yang tidak rusak). ✓ Komponen kedua, yang variansnya jauh lebih kecil, justru berisi getaran. PCA tidak melihat label, jadi pilih jumlah komponen dengan validasi silang pada tugas yang sebenarnya, bukan hanya dari ambang varians.
+
+## Rangkuman
+
+- **Reduksi dimensi** meringkas banyak fitur yang saling berkorelasi menjadi sedikit fitur baru. Gunanya: melawan kutukan dimensi, menggambar data, dan mempercepat model.
+- **Proyeksi** titik ke sebuah arah adalah hasil kali titik dengan **vektor satuan** arah itu.
+- **PCA** mencari arah dengan varians proyeksi terbesar (**komponen utama** pertama), lalu arah terbesar berikutnya yang tegak lurus, dan seterusnya. Memutar sumbu tidak mengubah varians total.
+- `explained_variance_ratio_` adalah **rasio varians yang dijelaskan** setiap komponen; `np.cumsum` memberi varians kumulatif. `n_components=0.95` memilih komponen paling sedikit yang menyimpan 95% varians.
+- `components_` berisi **loading** setiap fitur. Komponen pertama dengan loading bertanda sama sering berarti "ukuran umum". **Tanda komponen tidak bermakna**; bakukan sebelum ditampilkan.
+- `inverse_transform` melakukan **rekonstruksi**; selisihnya dengan data asli adalah informasi yang dibuang.
+- **Standardisasi** sebelum PCA jika satuan fitur berbeda, dan letakkan scaler serta PCA di dalam **Pipeline** agar tidak bocor.
+- PCA tidak otomatis menaikkan akurasi, dan tidak melihat label. Pilih `n_components` dengan validasi silang (`pca__n_components`).
+- t-SNE hanya untuk visualisasi: tidak bisa `transform` data baru, dan jarak di gambarnya tidak bermakna.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua data ada di soal atau di dataset bawaan scikit-learn. Cukup pakai NumPy, pandas, dan yang ada di materi ini dan materi sebelumnya: proyeksi, `PCA`, `StandardScaler`, `Pipeline`, dan validasi silang.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Varians di sepanjang arah baru">
+  Empat titik berikut sudah dipusatkan (rata-rata setiap kolom 0): `(3, 4)`, `(-3, -4)`, `(2, 1)`, `(-2, -1)`. Hitung dengan tangan:
+
+  1. Varians kolom pertama, varians kolom kedua, dan varians totalnya.
+  2. Proyeksi setiap titik ke arah `u = (0.6, 0.8)`, lalu variansnya.
+  3. Berapa persen varians total yang ditangkap arah `u`?
+
+  Pakai varians dengan pembagi `n` seperti `np.var`. Periksa jawabanmu dengan NumPy.
+
+  ```txt title="Output"
+  6.5 8.5 15.0
+  [ 5. -5.  2. -2.]
+  14.5
+  96.7
+  ```
+
+  <Petunjuk>
+    Periksa dulu bahwa `u` vektor satuan: `0.6² + 0.8² = 1`. Proyeksi titik `(3, 4)` adalah `3 × 0.6 + 4 × 0.8`.
+  </Petunjuk>
+
+  <Pembahasan>
+    | Titik | Proyeksi ke `u` | Kuadrat |
+    | --- | --- | --- |
+    | `(3, 4)` | 1,8 + 3,2 = 5 | 25 |
+    | `(-3, -4)` | -5 | 25 |
+    | `(2, 1)` | 1,2 + 0,8 = 2 | 4 |
+    | `(-2, -1)` | -2 | 4 |
+
+    Varians kolom pertama `(9 + 9 + 4 + 4) / 4 = 6,5`, kolom kedua `(16 + 16 + 1 + 1) / 4 = 8,5`, total 15. Rata-rata proyeksi 0, jadi variansnya `(25 + 25 + 4 + 4) / 4 = 14,5`, yaitu 14,5 / 15 ≈ 96,7% dari total.
+
+    ```python run="python"
+    import numpy as np
+
+    X = np.array([[3, 4], [-3, -4], [2, 1], [-2, -1]])
+    u = np.array([0.6, 0.8])
+
+    print(X[:, 0].var(), X[:, 1].var(), X.var(axis=0).sum())
+    z = X @ u
+    print(z.round(2))
+    print(round(z.var(), 2))
+    print(round(z.var() / X.var(axis=0).sum() * 100, 1))
+    ```
+
+    ```txt title="Output"
+    6.5 8.5 15.0
+    [ 5. -5.  2. -2.]
+    14.5
+    96.7
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Membaca rasio varians">
+  Sebuah PCA menghasilkan `explained_variance_ratio_` berikut:
+
+  ```python
+  rasio = np.array([0.52, 0.21, 0.12, 0.08, 0.04, 0.03])
+  ```
+
+  Hitung varians kumulatifnya, lalu tentukan berapa komponen yang dibutuhkan untuk menyimpan minimal 80%, 90%, dan 95% varians.
+
+  ```txt title="Output"
+  [0.52 0.73 0.85 0.93 0.97 1.  ]
+  80%: 3 komponen
+  90%: 4 komponen
+  95%: 5 komponen
+  ```
+
+  <Pembahasan>
+    Jumlahkan dari kiri: 0,52; 0,73; 0,85; 0,93; 0,97; 1,00. Komponen pertama yang kumulatifnya mencapai 0,80 adalah yang ketiga (0,85), untuk 0,90 yang keempat (0,93), dan untuk 0,95 yang kelima (0,97).
+
+    ```python run="python"
+    import numpy as np
+
+    rasio = np.array([0.52, 0.21, 0.12, 0.08, 0.04, 0.03])
+    kumulatif = np.cumsum(rasio)
+    print(kumulatif.round(2))
+    for ambang in [0.80, 0.90, 0.95]:
+        k = np.argmax(kumulatif >= ambang - 1e-9) + 1
+        print(f"{ambang:.0%}: {k} komponen")
+    ```
+
+    ```txt title="Output"
+    [0.52 0.73 0.85 0.93 0.97 1.  ]
+    80%: 3 komponen
+    90%: 4 komponen
+    95%: 5 komponen
+    ```
+
+    `- 1e-9` menjaga dari galat pembulatan: jumlah bilangan pecahan seperti `0.52 + 0.21 + 0.12 + 0.08 + 0.04` bisa tersimpan sebagai `0.9699999...`, dan perbandingan `>=` dengan ambang yang tepat sama bisa meleset.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Berapa komponen untuk iris">
+  Standardisasi fitur `load_iris`, lalu pakai `PCA(n_components=0.9)`. Tampilkan banyaknya komponen yang dipilih dan rasio varians setiap komponen itu (3 angka di belakang koma).
+
+  ```txt title="Output"
+  2
+  [0.73  0.229]
+  ```
+
+  <Pembahasan>
+    PC1 saja menyimpan 73%, belum mencapai 90%. PC1 dan PC2 bersama menyimpan 95,9%, jadi PCA memilih 2 komponen.
+
+    ```python run="python"
+    from sklearn.datasets import load_iris
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_iris(return_X_y=True)
+    pca = PCA(n_components=0.9).fit(StandardScaler().fit_transform(X))
+    print(pca.n_components_)
+    print(pca.explained_variance_ratio_.round(3))
+    ```
+
+    ```txt title="Output"
+    2
+    [0.73  0.229]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Merekonstruksi satu titik">
+  Lanjutan soal 1. Arah `u = (0.6, 0.8)` dipakai sebagai satu-satunya komponen, dan rata-rata data asli adalah `(70, 75)`.
+
+  1. Titik `(2, 1)` (sudah dipusatkan) punya proyeksi 2. Rekonstruksi titik itu dari proyeksinya saja: `proyeksi × u`, lalu tambahkan rata-rata.
+  2. Berapa nilai aslinya (sebelum dipusatkan), dan berapa jarak Euclidean antara titik asli dan rekonstruksinya?
+
+  ```txt title="Output"
+  rekonstruksi: [71.2 76.6]
+  asli        : [72 76]
+  jarak       : 1.0
+  ```
+
+  <Pembahasan>
+    Rekonstruksi dari satu komponen menaruh titik di garis `u`: `2 × (0,6; 0,8) = (1,2; 1,6)`, lalu ditambah rata-rata menjadi `(71,2; 76,6)`. Nilai aslinya `(2 + 70, 1 + 75) = (72, 76)`. Selisihnya `(0,8; -0,6)`, dengan jarak `√(0,64 + 0,36) = 1`. Selisih itu searah `(0,8; -0,6)`, yaitu arah yang tegak lurus `u`: bagian titik yang dibuang adalah proyeksinya ke komponen kedua.
+
+    ```python run="python"
+    import numpy as np
+
+    u = np.array([0.6, 0.8])
+    rata = np.array([70, 75])
+    titik_tengah = np.array([2, 1])
+
+    proyeksi = titik_tengah @ u
+    rekonstruksi = proyeksi * u + rata
+    asli = titik_tengah + rata
+    print("rekonstruksi:", rekonstruksi.round(2))
+    print("asli        :", asli)
+    print("jarak       :", round(np.sqrt(((asli - rekonstruksi) ** 2).sum()), 3))
+    ```
+
+    ```txt title="Output"
+    rekonstruksi: [71.2 76.6]
+    asli        : [72 76]
+    jarak       : 1.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Menamai komponen iris">
+  Berikut loading dua komponen pertama `load_iris` setelah standardisasi (tandanya sudah dibakukan). Beri nama yang masuk akal untuk PC1 dan PC2, lalu tulis program yang menghasilkan tabel ini.
+
+  ```txt title="Output"
+                      PC1   PC2
+  sepal length (cm)  0.52  0.38
+  sepal width (cm)  -0.27  0.92
+  petal length (cm)  0.58  0.02
+  petal width (cm)   0.56  0.07
+  ```
+
+  <Petunjuk>
+    Lihat fitur mana yang loading-nya besar dan bertanda sama di setiap komponen. Untuk programnya, pakai `tanda_baku` dari materi.
+  </Petunjuk>
+
+  <Pembahasan>
+    PC1 punya loading besar dan positif untuk panjang sepal, panjang petal, dan lebar petal: bunga dengan PC1 tinggi berukuran besar, terutama kelopak dalamnya (petal). Nama yang cocok: "ukuran bunga". PC2 hampir seluruhnya lebar sepal (0,92): "lebar sepal". Nama ini tafsiran kita; PCA hanya memberi angka.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.datasets import load_iris
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+
+    def tanda_baku(pca):
+        return np.array([np.sign(k[np.abs(k).argmax()]) for k in pca.components_])
+
+    data = load_iris()
+    pca = PCA(n_components=2).fit(StandardScaler().fit_transform(data.data))
+    loading = pca.components_ * tanda_baku(pca).reshape(-1, 1)
+    print(pd.DataFrame(loading.T, index=data.feature_names, columns=["PC1", "PC2"]).round(2))
+    ```
+
+    ```txt title="Output"
+                        PC1   PC2
+    sepal length (cm)  0.52  0.38
+    sepal width (cm)  -0.27  0.92
+    petal length (cm)  0.58  0.02
+    petal width (cm)   0.56  0.07
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Satuan yang mendominasi">
+  Pada `load_wine`, bandingkan PCA tanpa dan dengan standardisasi. Untuk masing-masing, tampilkan rasio varians PC1 (3 angka di belakang koma) dan nama fitur dengan loading (nilai mutlak) terbesar di PC1.
+
+  ```txt title="Output"
+  tanpa : 0.998 proline
+  dengan: 0.362 flavanoids
+  ```
+
+  <Pembahasan>
+    Varians `proline` puluhan ribu kali lebih besar daripada fitur lain, sehingga tanpa standardisasi PC1 hampir hanya berisi proline dan "menjelaskan" 99,8% varians. Setelah standardisasi, PC1 menangkap 36,2% dan loading terbesarnya `flavanoids`, salah satu dari banyak fitur fenol yang bergerak bersama.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_wine
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+
+    data = load_wine()
+    for label, X in [("tanpa ", data.data), ("dengan", StandardScaler().fit_transform(data.data))]:
+        pca = PCA().fit(X)
+        terbesar = np.abs(pca.components_[0]).argmax()
+        print(f"{label}: {pca.explained_variance_ratio_[0]:.3f} {data.feature_names[terbesar]}")
+    ```
+
+    ```txt title="Output"
+    tanpa : 0.998 proline
+    dengan: 0.362 flavanoids
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="PCA untuk kNN">
+  kNN bergantung pada jarak, sehingga mungkin terbantu oleh PCA. Pada `load_breast_cancer`, bandingkan rata-rata akurasi validasi silang (`StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`) untuk Pipeline `StandardScaler` → (`PCA`) → `KNeighborsClassifier()`, tanpa PCA dan dengan 2, 5, dan 10 komponen.
+
+  ```txt title="Output"
+  tanpa PCA   : 0.963
+   2 komponen : 0.932
+   5 komponen : 0.953
+  10 komponen : 0.963
+  ```
+
+  <Pembahasan>
+    Setiap Pipeline diberikan ke `cross_val_score`, sehingga scaler dan PCA di-`fit` ulang di setiap putaran. Dengan 10 komponen, akurasinya sama dengan tanpa PCA (0,963), padahal kNN kini cukup menghitung jarak di 10 dimensi, bukan 30. Dengan 2 komponen, terlalu banyak informasi yang dibuang dan akurasinya turun ke 0,932.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.decomposition import PCA
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_breast_cancer(return_X_y=True)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+    pipa = Pipeline([("skala", StandardScaler()), ("knn", KNeighborsClassifier())])
+    print(f"tanpa PCA   : {cross_val_score(pipa, X, y, cv=cv).mean():.3f}")
+    for k in [2, 5, 10]:
+        pipa = Pipeline([("skala", StandardScaler()), ("pca", PCA(n_components=k)),
+                         ("knn", KNeighborsClassifier())])
+        print(f"{k:2} komponen : {cross_val_score(pipa, X, y, cv=cv).mean():.3f}")
+    ```
+
+    ```txt title="Output"
+    tanpa PCA   : 0.963
+     2 komponen : 0.932
+     5 komponen : 0.953
+    10 komponen : 0.963
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Perbaiki program PCA">
+  Program berikut ingin meringkas `load_wine` menjadi 2 komponen sebelum regresi logistik. Program berjalan, tetapi ada **dua** kesalahan. Temukan dan perbaiki dengan Pipeline.
+
+  ```python run="python"
+  from sklearn.datasets import load_wine
+  from sklearn.decomposition import PCA
+  from sklearn.linear_model import LogisticRegression
+  from sklearn.model_selection import train_test_split
+
+  X, y = load_wine(return_X_y=True)
+  X_ringkas = PCA(n_components=2).fit_transform(X)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(X_ringkas, y, test_size=0.25, stratify=y, random_state=42)
+  model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+  print(round(model.score(X_uji, y_uji), 3))
+  ```
+
+  ```txt title="Output"
+  0.733
+  ```
+
+  ```txt title="Output yang diharapkan"
+  0.911
+  ```
+
+  <Petunjuk>
+    Satu kesalahan tentang satuan fitur, satu lagi tentang urutan langkah.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. Fitur tidak distandardisasi, sehingga PC1 hampir hanya berisi `proline`.
+    2. PCA di-`fit` pada seluruh data sebelum dibagi, sehingga arah komponennya ikut belajar dari data uji (kebocoran).
+
+    Pipeline memperbaiki keduanya: bagi data dulu, lalu scaler, PCA, dan model hanya di-`fit` pada data latih.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.decomposition import PCA
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+    pipa = Pipeline([
+        ("skala", StandardScaler()),
+        ("pca", PCA(n_components=2)),
+        ("model", LogisticRegression(max_iter=1000)),
+    ])
+    pipa.fit(X_latih, y_latih)
+    print(round(pipa.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    0.911
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Mencari PC1 dengan mencoba sudut">
+  Untuk data nilai matematika dan fisika di materi ini, cari arah dengan varians proyeksi terbesar dengan mencoba setiap sudut dari 0° sampai 179° (langkah 1°). Tampilkan sudut terbaik, vektor arahnya, dan rasio varians arah itu terhadap varians total (3 angka di belakang koma). Bandingkan dengan `np.abs(pca.components_[0])` dan `explained_variance_ratio_[0]` dari `PCA`.
+
+  ```python
+  matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+  fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+  ```
+
+  ```txt title="Output"
+  sudut terbaik: 48
+  arah         : [0.669 0.743]
+  rasio        : 0.975
+  PCA arah     : [0.67  0.743]
+  PCA rasio    : 0.975
+  ```
+
+  <Pembahasan>
+    Untuk setiap sudut, buat vektor satuan `(cos θ, sin θ)`, proyeksikan data yang sudah dipusatkan, lalu simpan variansnya. Rasio varians tidak bergantung pada pembagi `n` atau `n - 1`, karena keduanya ikut terbagi habis.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.decomposition import PCA
+
+    matematika = np.array([60, 65, 70, 72, 78, 80, 85, 90])
+    fisika = np.array([58, 68, 66, 75, 74, 84, 82, 93])
+    X = np.column_stack([matematika, fisika])
+    X_tengah = X - X.mean(axis=0)
+    total = X_tengah.var(axis=0).sum()
+
+    semua_varians = []
+    for sudut in range(180):
+        rad = np.radians(sudut)
+        u = np.array([np.cos(rad), np.sin(rad)])
+        semua_varians.append((X_tengah @ u).var())
+
+    terbaik = int(np.argmax(semua_varians))
+    rad = np.radians(terbaik)
+    print("sudut terbaik:", terbaik)
+    print("arah         :", np.round([np.cos(rad), np.sin(rad)], 3))
+    print("rasio        :", round(max(semua_varians) / total, 3))
+
+    pca = PCA().fit(X)
+    print("PCA arah     :", np.abs(pca.components_[0]).round(3))
+    print("PCA rasio    :", round(pca.explained_variance_ratio_[0], 3))
+    ```
+
+    ```txt title="Output"
+    sudut terbaik: 48
+    arah         : [0.669 0.743]
+    rasio        : 0.975
+    PCA arah     : [0.67  0.743]
+    PCA rasio    : 0.975
+    ```
+
+    Dengan langkah 1°, hasilnya sudah sama dengan PCA sampai 2 angka di belakang koma. Untuk 2 fitur, mencoba sudut masih mungkin. Untuk 30 fitur, banyaknya arah yang harus dicoba meledak, dan itulah alasan PCA memakai aljabar linear.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Tuning PCA dan K sekaligus">
+  Pada `load_wine`, bagi data dengan `test_size=0.25`, `stratify=y`, `random_state=42`. Dengan `GridSearchCV` (validasi silang `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`) pada Pipeline `StandardScaler` → `PCA` → `KNeighborsClassifier`, cari kombinasi terbaik dari `n_components` 2, 3, 5, atau 13 dan `n_neighbors` 3, 5, atau 9. Tampilkan `best_params_`, `best_score_`, dan akurasi di data uji.
+
+  ```txt title="Output"
+  {'knn__n_neighbors': 5, 'pca__n_components': 2}
+  0.978
+  0.933
+  ```
+
+  <Pembahasan>
+    Kunci grid memakai nama langkah: `pca__n_components` dan `knn__n_neighbors`. Ada 4 × 3 = 12 kombinasi, masing-masing dilatih 5 kali. Pilihan `13` berarti semua komponen, yaitu sama dengan tanpa reduksi; dengan memasukkannya ke grid, validasi silang yang memutuskan apakah PCA memang membantu.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.decomposition import PCA
+    from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+
+    pipa = Pipeline([("skala", StandardScaler()), ("pca", PCA()), ("knn", KNeighborsClassifier())])
+    grid = {"pca__n_components": [2, 3, 5, 13], "knn__n_neighbors": [3, 5, 9]}
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cari = GridSearchCV(pipa, grid, cv=cv)
+    cari.fit(X_latih, y_latih)
+
+    print(cari.best_params_)
+    print(round(cari.best_score_, 3))
+    print(round(cari.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    {'knn__n_neighbors': 5, 'pca__n_components': 2}
+    0.978
+    0.933
+    ```
+
+    Validasi silang memilih hanya **2** komponen: dengan 2 komponen skornya 0,978, setara dengan memakai semua 13 komponen (paling tinggi 0,977 di `cv_results_`). Ini cocok dengan tiga gumpalan yang sudah terlihat di bidang PC1–PC2 pada [PCA untuk visualisasi](#pca-untuk-visualisasi). Akurasi uji 0,933 lebih rendah dari `best_score_` 0,978. Data uji hanya 45 anggur, sehingga satu tebakan salah saja sudah mengubah akurasi lebih dari 2 poin persen; jangan menganggap `best_score_` sebagai skor akhir.
+  </Pembahasan>
+</Soal>

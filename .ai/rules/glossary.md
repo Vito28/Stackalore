@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes, resampling, oversampling, undersampling, SMOTE, PR-AUC, SVM, SVC, SVR, margin, hard margin, soft margin, support vector, hinge loss, kernel, kernel trick, gamma (hiperparameter), RBF, bagging, boosting, stacking, bootstrap, out-of-bag (OOB), hard voting, soft voting, stump, AdaBoost, gradient boosting, XGBoost, LightGBM, PCA, loading, t-SNE, UMAP
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes, resampling, oversampling, undersampling, SMOTE, PR-AUC, SVM, SVC, SVR, margin, hard margin, soft margin, support vector, hinge loss, kernel, kernel trick, gamma (hiperparameter), RBF, bagging, boosting, stacking, bootstrap, out-of-bag (OOB), hard voting, soft voting, stump, AdaBoost, gradient boosting, XGBoost, LightGBM, PCA, loading, t-SNE, UMAP, K-Means, centroid, inertia, k-means++, silhouette, adjusted Rand index (ARI), dendrogram, linkage, single linkage, complete linkage, average linkage, ward, DBSCAN, noise (DBSCAN), eps, min_samples
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -277,6 +277,26 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | tegak lurus | orthogonal |
 | memusatkan (data) | centering |
 | rekonstruksi / galat rekonstruksi | reconstruction / reconstruction error |
+| klaster / pusat klaster (lalu "centroid") | cluster / centroid |
+| segmentasi pelanggan | customer segmentation |
+| profil klaster | cluster profile |
+| metode siku | elbow method |
+| skor silhouette | silhouette score |
+| minimum lokal | local minimum |
+| inisialisasi (centroid awal) | initialization |
+| klasterisasi hierarkis / aglomeratif | hierarchical / agglomerative clustering |
+| titik inti / titik tepi | core point / border point |
+| kepadatan | density |
+| efek rantai (single linkage) | chaining |
+| jarak ke tetangga ke-k | k-distance |
+| memotong (dendrogram) | cut |
+| analisis error | error analysis |
+| pemotongan error | error slicing |
+| subgrup | subgroup / slice |
+| label berisik | noisy label |
+| keadilan (model) | fairness |
+| keyakinan (model) | confidence |
+| kategori kesalahan | error category |
 | analisis diskriminan linear (ditulis lengkap; singkatan LDA di seri NLP berarti latent Dirichlet allocation) | linear discriminant analysis |
 
 ## Deep Learning (usulan, belum dipakai di materi)

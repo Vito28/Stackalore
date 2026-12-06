@@ -1,0 +1,9 @@
+{
+  "title": "Unsupervised Learning",
+  "icon": "Shapes",
+  "pages": [
+    "k-means",
+    "clustering-lain",
+    "pca"
+  ]
+}

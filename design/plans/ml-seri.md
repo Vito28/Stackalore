@@ -59,9 +59,9 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 
 | No | Slug | Judul | Isi | Status |
 | --- | --- | --- | --- | --- |
-| 21 | `k-means` | K-Means Clustering | Centroid, iterasi assign–update, memilih K (elbow, silhouette), profil klaster | belum |
-| 22 | `clustering-lain` | Hierarchical dan DBSCAN | Dendrogram, DBSCAN dan noise, perbandingan dengan K-Means | belum |
-| 23 | `pca` | Reduksi Dimensi dengan PCA | Curse of dimensionality, varians yang dijelaskan, komponen utama, PCA sebelum model, t-SNE sekilas | belum |
+| 21 | `k-means` | K-Means Clustering | Centroid, iterasi assign–update, memilih K (elbow, silhouette), profil klaster | selesai |
+| 22 | `clustering-lain` | Hierarchical dan DBSCAN | Dendrogram, DBSCAN dan noise, perbandingan dengan K-Means | selesai |
+| 23 | `pca` | Reduksi Dimensi dengan PCA | Curse of dimensionality, varians yang dijelaskan, komponen utama, PCA sebelum model, t-SNE sekilas | selesai |
 
 ### Modul 6: Diagnosis Model `(diagnosis)`
 
