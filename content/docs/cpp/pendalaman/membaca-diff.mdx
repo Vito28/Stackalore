@@ -1,0 +1,80 @@
+---
+title: Membaca Diff
+description: Membaca daftar perubahan kode (diff) dari git, editor, atau AI baris demi baris, supaya perubahan yang tidak diminta tidak lolos.
+sumber:
+  - ref: diffutils-docs
+    judul: "2.2.2 Unified Format"
+    url: https://www.gnu.org/software/diffutils/manual/html_node/Unified-Format.html
+---
+
+<BackToLesson href="/docs/cpp/membaca-error-dan-debugging" label="Membaca Error & Debugging" />
+
+## Kenapa perlu membaca diff?
+
+Saat kamu meminta AI atau rekan memperbaiki kode, kamu jarang menerima berkas baru yang utuh. Yang biasanya ditampilkan adalah **diff**: daftar baris yang dihapus dan ditambahkan. Editor seperti VS Code, alat AI, dan **git** (program pencatat riwayat perubahan kode) semuanya memakai format yang sama. Membaca diff adalah cara tercepat untuk tahu **persis** apa yang berubah, termasuk perubahan yang tidak kamu minta.
+
+## Contoh
+
+Fungsi `rata_rata` berikut error jika list-nya kosong (lihat [traceback di materi Membaca Error](/docs/cpp/membaca-error-dan-debugging#membaca-pesan-error-python)). Kamu meminta AI memperbaikinya, dan AI menjawab dengan diff ini:
+
+```diff title="Diff dari rata.py lama ke rata.py baru"
+--- lama/rata.py
++++ baru/rata.py
+@@ -1,8 +1,10 @@
+ def rata_rata(data):
++    if len(data) == 0:
++        return 0
+     total = 0
+     for x in data:
+         total += x
+-    return total / len(data)
++    return total // len(data)
+ 
+ 
+ nilai = [80, 75, 90]
+```
+
+## Cara membacanya
+
+| Bagian | Arti |
+| --- | --- |
+| `--- lama/rata.py` | Berkas **sebelum** diubah |
+| `+++ baru/rata.py` | Berkas **sesudah** diubah |
+| `@@ -1,8 +1,10 @@` | Bagian yang ditampilkan: di berkas lama mulai baris 1 sepanjang 8 baris, di berkas baru mulai baris 1 sepanjang 10 baris |
+| Baris diawali spasi | Tidak berubah, ditampilkan sebagai konteks |
+| Baris diawali `-` | **Dihapus** dari berkas lama |
+| Baris diawali `+` | **Ditambahkan** di berkas baru |
+
+Mengubah satu baris selalu tampil sebagai pasangan: baris lama dengan `-`, lalu baris barunya dengan `+`. Diff yang panjang bisa punya beberapa bagian `@@`, masing-masing untuk satu wilayah perubahan.
+
+## Apa yang berubah di contoh tadi?
+
+Baca setiap baris `+` dan `-`, lalu tanyakan "kenapa baris ini berubah?":
+
+1. **Dua baris `+` di atas** menambahkan pemeriksaan list kosong. Inilah perbaikan yang diminta.
+2. **Pasangan `-`/`+` di bawah** mengganti `/` dengan `//`. Perubahan ini **tidak diminta**, dan mengubah hasilnya: untuk `[80, 75, 90]`, versi lama mencetak `81.66666666666667`, versi baru mencetak `81`, karena `//` adalah [pembagian bulat](/docs/cpp/operator-aritmatika#pembagian-bilangan-bulat).
+
+Jika kamu hanya menjalankan program dengan list kosong untuk memeriksa perbaikannya, kesalahan kedua lolos. Dengan membaca diff, ia terlihat dalam beberapa detik.
+
+## Membuat diff sendiri
+
+| Perintah | Menampilkan |
+| --- | --- |
+| `diff -u lama.cpp baru.cpp` | Perbedaan dua berkas (Linux, macOS, Git Bash di Windows) |
+| `git diff` | Perubahan yang belum disimpan ke riwayat git |
+| `git diff --staged` | Perubahan yang sudah ditandai dengan `git add` tetapi belum di-commit |
+
+`git diff` menambahkan beberapa baris di atas, seperti `diff --git a/rata.py b/rata.py` dan `index 56644c8..965caa0`, lalu `--- a/rata.py` dan `+++ b/rata.py`. Awalan `a/` berarti versi lama dan `b/` versi baru; sisanya dibaca persis seperti contoh di atas.
+
+<Callout title="Sebelum menerima perubahan">
+  Pastikan setiap baris `-` dan `+` bisa kamu jelaskan alasannya. Perubahan yang tidak berhubungan dengan permintaanmu, seperti `/` menjadi `//` tadi, tanyakan atau kembalikan, lalu jalankan lagi uji yang sudah kamu punya.
+</Callout>
+
+## Rangkuman
+
+- **Diff** menampilkan perubahan kode: `-` untuk baris yang dihapus, `+` untuk baris yang ditambahkan, spasi untuk konteks.
+- `@@ -1,8 +1,10 @@` memberi tahu letak dan panjang bagian yang berubah di berkas lama dan baru.
+- Baca **setiap** baris yang berubah, terutama dari AI. Perubahan kecil yang tidak diminta bisa mengubah hasil program.
+- `diff -u` membandingkan dua berkas; `git diff` menampilkan perubahan yang belum disimpan di git.
+
+<BackToLesson href="/docs/cpp/membaca-error-dan-debugging" label="Membaca Error & Debugging" />

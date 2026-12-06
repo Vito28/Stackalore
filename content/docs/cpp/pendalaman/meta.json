@@ -16,6 +16,7 @@
     "memoisasi",
     "bilangan-pecahan",
     "debugger",
-    "stress-test"
+    "stress-test",
+    "membaca-diff"
   ]
 }

@@ -94,6 +94,13 @@ export const references = {
     license: 'GFDL 1.3',
     licenseNote: 'atau versi lebih baru',
   },
+  'diffutils-docs': {
+    title: 'Comparing and Merging Files (GNU Diffutils)',
+    author: 'Free Software Foundation',
+    url: 'https://www.gnu.org/software/diffutils/manual/',
+    license: 'GFDL 1.3',
+    licenseNote: 'atau versi lebih baru',
+  },
 } satisfies Record<string, Reference>;
 
 export type ReferenceKey = keyof typeof references;
