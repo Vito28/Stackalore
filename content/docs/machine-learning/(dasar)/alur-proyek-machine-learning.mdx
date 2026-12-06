@@ -817,7 +817,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
   n = 300
   ipk_sem2 = rng.uniform(2.0, 4.0, n).round(2)
   sks_sem2 = rng.integers(24, 45, n)
-  sebab_lain = rng.random(n) < 0.15  # sakit, bekerja, masalah keluarga
+  sebab_lain = rng.random(n) < 0.15  # acak 0–1; True untuk ±15% mahasiswa (sakit, bekerja, dll.)
 terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
   semester_lulus = np.where(terlambat == 1, rng.integers(9, 15, n), rng.integers(7, 9, n))
 
@@ -866,7 +866,7 @@ terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
     n = 300
     ipk_sem2 = rng.uniform(2.0, 4.0, n).round(2)
     sks_sem2 = rng.integers(24, 45, n)
-    sebab_lain = rng.random(n) < 0.15  # sakit, bekerja, masalah keluarga
+    sebab_lain = rng.random(n) < 0.15  # acak 0–1; True untuk ±15% mahasiswa (sakit, bekerja, dll.)
 terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
     semester_lulus = np.where(terlambat == 1, rng.integers(9, 15, n), rng.integers(7, 9, n))
 
