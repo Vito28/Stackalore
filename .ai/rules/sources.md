@@ -29,6 +29,7 @@ Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh di
 | `think-python` | Think Python, 3rd Edition | Allen B. Downey | https://greenteapress.com/wp/think-python-3rd-edition/ | CC BY-NC-SA 4.0 (kode MIT) | tidak | terdaftar | Cara menjelaskan konsep dasar |
 | `mit-ocw-6096` | MIT OpenCourseWare 6.096: Introduction to C++ | Massachusetts Institute of Technology | https://ocw.mit.edu/courses/6-096-introduction-to-c-january-iap-2011/ | CC BY-NC-SA 4.0 | tidak | terdaftar | Cakupan dan urutan topik C++ |
 | `gcc-docs` | Using the GNU Compiler Collection (GCC) | Free Software Foundation | https://gcc.gnu.org/onlinedocs/gcc/ | GFDL 1.3 | tidak | terdaftar | Opsi compiler, pesan error |
+| `gdb-docs` | Debugging with GDB | Free Software Foundation | https://sourceware.org/gdb/current/onlinedocs/gdb.html/ | GFDL 1.3 atau lebih baru (dicek di halaman judul manual) | tidak | terdaftar | Perintah debugger: breakpoint, step, backtrace |
 
 ## Struktur data dan algoritma
 

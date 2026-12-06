@@ -87,6 +87,13 @@ export const references = {
     license: 'GFDL 1.3',
     licenseNote: 'atau versi lebih baru',
   },
+  'gdb-docs': {
+    title: 'Debugging with GDB',
+    author: 'Free Software Foundation',
+    url: 'https://sourceware.org/gdb/current/onlinedocs/gdb.html/',
+    license: 'GFDL 1.3',
+    licenseNote: 'atau versi lebih baru',
+  },
 } satisfies Record<string, Reference>;
 
 export type ReferenceKey = keyof typeof references;

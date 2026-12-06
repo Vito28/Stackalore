@@ -1,0 +1,152 @@
+---
+title: Memakai Debugger
+description: Menghentikan program di baris tertentu, menjalankannya langkah demi langkah, dan melihat isi variabel dengan gdb, VS Code, dan pdb Python.
+sumber:
+  - ref: gdb-docs
+    judul: "1 A Sample GDB Session"
+    url: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Sample-Session.html
+  - ref: gdb-docs
+    judul: "5.1.1 Setting Breakpoints"
+    url: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Set-Breaks.html
+  - ref: gdb-docs
+    judul: "5.2 Continuing and Stepping"
+    url: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Continuing-and-Stepping.html
+  - ref: gdb-docs
+    judul: "8.2 Backtraces"
+    url: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Backtrace.html
+  - ref: python-docs
+    judul: "pdb, The Python Debugger"
+    url: https://docs.python.org/3/library/pdb.html
+---
+
+<BackToLesson href="/docs/cpp/membaca-error-dan-debugging" label="Membaca Error & Debugging" />
+
+## Kenapa butuh debugger?
+
+Dengan teknik [cetak isi variabel](/docs/cpp/membaca-error-dan-debugging#2-cetak-isi-variabel), setiap kali ingin melihat variabel lain kita harus menambah baris `cerr`, mengompilasi ulang, lalu menjalankan lagi. **Debugger** adalah program yang menjalankan programmu dengan cara lain: ia bisa **menghentikannya** di baris mana pun, menampilkan isi **semua** variabel saat itu, lalu melanjutkannya **satu baris demi satu baris**. Kodenya sendiri tidak perlu diubah.
+
+Hampir semua debugger memakai istilah yang sama:
+
+| Istilah | Arti | gdb (C++) | pdb (Python) | VS Code |
+| --- | --- | --- | --- | --- |
+| Breakpoint | Tanda "berhenti di baris ini" | `break 7` | `break 7` | Klik di kiri nomor baris, atau <kbd>F9</kbd> |
+| Continue | Jalan terus sampai breakpoint berikutnya | `continue` (`c`) | `continue` (`c`) | <kbd>F5</kbd> |
+| Step over | Jalankan satu baris. Panggilan fungsi di baris itu dikerjakan sekaligus | `next` (`n`) | `next` (`n`) | <kbd>F10</kbd> |
+| Step into | Jalankan satu baris, tetapi **masuk** ke fungsi yang dipanggil | `step` (`s`) | `step` (`s`) | <kbd>F11</kbd> |
+| Step out | Jalan terus sampai fungsi sekarang selesai | `finish` | `return` (`r`) | <kbd>Shift</kbd> <kbd>F11</kbd> |
+| Lihat nilai | Tampilkan isi variabel atau ekspresi | `print total` (`p`) | `p total` | Panel **Variables** dan **Watch** |
+| Pantau nilai | Tampilkan nilai otomatis setiap kali berhenti | `display total` | `display total` | Panel **Watch** |
+| Call stack | Fungsi mana memanggil fungsi mana sampai ke baris ini | `backtrace` (`bt`) | `where` (`w`) | Panel **Call Stack** |
+
+## Contoh: mencari bug penjumlahan
+
+Program berikut seharusnya menghitung 1 + 2 + … + `n`. Untuk `n = 4` hasilnya seharusnya 10, tetapi yang tercetak 6. Ini bug yang sama dengan contoh [tabel trace](/docs/cpp/membaca-error-dan-debugging#tabel-trace), kali ini dibungkus fungsi.
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int jumlahSampai(int n) {
+    int total = 0;
+    for (int i = 1; i < n; i++) {
+        total += i;
+    }
+    return total;
+}
+
+int main() {
+    int hasil = jumlahSampai(4);
+    cout << hasil << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def jumlah_sampai(n):
+    total = 0
+    for i in range(1, n):
+        total += i
+    return total
+
+
+hasil = jumlah_sampai(4)
+print(hasil)
+```
+
+Di C++, baris `total += i;` adalah baris 7. Di Python, baris `total += i` adalah baris 4.
+
+### Dengan gdb (C++)
+
+Kompilasi dengan `-g` agar compiler menyimpan informasi nomor baris dan nama variabel, dan dengan `-O0` agar compiler tidak menata ulang kode (dengan optimasi, sebagian variabel bisa tampil sebagai `<optimized out>`):
+
+```bash
+g++ -g -O0 jumlah.cpp -o jumlah
+gdb ./jumlah
+```
+
+Setelah gdb terbuka, ketik perintah berikut satu per satu:
+
+| Perintah | Yang terjadi |
+| --- | --- |
+| `break 7` | Pasang breakpoint di baris `total += i;` |
+| `run` | Jalankan program. Program berhenti di baris 7, **sebelum** baris itu dikerjakan |
+| `print i` lalu `print total` | Tampilkan `1` dan `0`: putaran pertama, belum ada yang dijumlahkan |
+| `display total` | Tampilkan `total` setiap kali program berhenti |
+| `continue` | Lanjut sampai breakpoint lagi. Ulangi dan perhatikan `i` dan `total` |
+| `print i < n` | Saat `i` bernilai 3, ini masih `true` (`1`). Setelah `continue` berikutnya, program tidak berhenti lagi di baris 7 dan langsung selesai |
+| `quit` | Keluar dari gdb |
+
+Dari sini terlihat bahwa baris 7 hanya dikunjungi untuk `i` = 1, 2, 3, dan tidak pernah untuk `i = 4`. Penyebabnya ada di kondisi `i < n`.
+
+### Dengan pdb (Python)
+
+Python punya debugger bawaan, **pdb**. Jalankan `python3 -m pdb jumlah.py`, lalu pakai perintah yang hampir sama. Berikut sesi sungguhan yang dipersingkat; baris yang diawali `(Pdb)` adalah perintah yang kita ketik:
+
+```txt title="Sesi pdb"
+> jumlah.py(1)<module>()
+-> def jumlah_sampai(n):
+(Pdb) break 4
+Breakpoint 1 at jumlah.py:4
+(Pdb) continue
+> jumlah.py(4)jumlah_sampai()
+-> total += i
+(Pdb) p i, total
+(1, 0)
+(Pdb) continue
+> jumlah.py(4)jumlah_sampai()
+-> total += i
+(Pdb) p i, total
+(2, 1)
+(Pdb) where
+  jumlah.py(8)<module>()
+-> hasil = jumlah_sampai(4)
+> jumlah.py(4)jumlah_sampai()
+-> total += i
+```
+
+Perintah `where` memperlihatkan call stack: baris 8 memanggil `jumlah_sampai`, yang sekarang berhenti di baris 4. Cara lain memakai pdb adalah menulis `breakpoint()` di baris mana pun dalam kode. Saat baris itu tercapai, program berhenti dan pdb terbuka.
+
+### Dengan VS Code
+
+Di VS Code, semua perintah di atas tersedia sebagai tombol:
+
+1. Klik di sebelah kiri nomor baris `total += i` sampai muncul titik merah. Itulah breakpoint.
+2. Tekan <kbd>F5</kbd> untuk mulai men-debug. Untuk C++, VS Code membutuhkan ekstensi C/C++ dan debugger seperti gdb, yang biasanya ikut terpasang bersama compiler MinGW atau bisa dipasang terpisah. Untuk Python cukup ekstensi Python.
+3. Saat program berhenti, lihat panel **Variables** di sisi kiri. Tekan <kbd>F10</kbd> untuk maju satu baris, dan perhatikan `i` dan `total` berubah.
+
+## Mencari baris penyebab crash
+
+Di C++, program yang crash karena [rekursi tanpa akhir](/docs/cpp/pendalaman/call-stack) atau pointer yang salah hanya mencetak `Segmentation fault`, tanpa nomor baris. Jalankan program yang sama di dalam gdb (`gdb ./program`, lalu `run`). Saat crash terjadi, gdb menghentikan program tepat di baris penyebabnya. Ketik `backtrace` (`bt`) untuk melihat urutan pemanggilan fungsi sampai ke baris itu, mirip traceback Python. Cara ini melengkapi [sanitizer](/docs/cpp/membaca-error-dan-debugging#sanitizer-menangkap-kesalahan-saat-program-berjalan), dan tetap bisa dipakai di compiler yang tidak menyediakan sanitizer.
+
+<Callout title="Debugger tidak menggantikan berpikir">
+  Debugger memperlihatkan **apa** yang terjadi, tetapi kamu tetap harus tahu **apa yang seharusnya** terjadi. Sebelum menekan <kbd>F10</kbd>, tebak dulu nilai variabel di langkah berikutnya. Bug ada di langkah pertama ketika tebakanmu dan isi variabel berbeda.
+</Callout>
+
+## Rangkuman
+
+- **Debugger** menghentikan program di **breakpoint**, lalu menjalankannya langkah demi langkah sambil menampilkan isi variabel.
+- **Step over** (`next`, <kbd>F10</kbd>) mengerjakan satu baris sekaligus, **step into** (`step`, <kbd>F11</kbd>) masuk ke fungsi yang dipanggil, **continue** (<kbd>F5</kbd>) jalan sampai breakpoint berikutnya.
+- Untuk gdb, kompilasi dengan `g++ -g -O0`. Python punya `pdb` dan `breakpoint()` bawaan.
+- Saat program C++ crash, jalankan di gdb lalu ketik `backtrace` untuk menemukan baris penyebabnya.
+
+<BackToLesson href="/docs/cpp/membaca-error-dan-debugging" label="Membaca Error & Debugging" />

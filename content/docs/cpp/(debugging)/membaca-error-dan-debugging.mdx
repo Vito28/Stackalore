@@ -95,6 +95,30 @@ nilai.cpp:6:13: error: ‘umr’ was not declared in this scope; did you mean �
 
 Format pesan bisa sedikit berbeda antar-compiler dan versinya (misalnya tanda kutip), tetapi strukturnya sama.
 
+### Error dari linker
+
+Sebagian error muncul **setelah** kompilasi berhasil, saat bagian-bagian program disambungkan menjadi satu berkas yang bisa dijalankan. Tahap ini dikerjakan oleh **linker**. Contohnya, program berikut menulis [deklarasi](/docs/cpp/fungsi#urutan-penulisan-fungsi-di-c) `kuadrat`, tetapi lupa menulis definisinya:
+
+```cpp title="kuadrat.cpp" check="skip"
+#include <iostream>
+using namespace std;
+
+int kuadrat(int x);          // deklarasi ada, definisi tidak pernah ditulis
+
+int main() {
+    cout << kuadrat(5) << endl;
+    return 0;
+}
+```
+
+```txt title="Output g++"
+/usr/bin/ld: /tmp/ccNpFVhA.o: in function `main':
+kuadrat.cpp:(.text+0xe): undefined reference to `kuadrat(int)'
+collect2: error: ld returned 1 exit status
+```
+
+Ciri error linker: ada kata `ld` atau `collect2`, `undefined reference to`, dan **tidak ada nomor baris**. Compiler puas karena deklarasinya ada, tetapi linker tidak menemukan isi fungsinya. Penyebab yang paling sering adalah definisi yang lupa ditulis, nama atau tipe parameter definisi yang berbeda dari deklarasinya, atau `main` yang salah ketik (`undefined reference to 'main'`; di MinGW Windows pesannya bisa menyebut `WinMain`).
+
 ## Membaca pesan error Python
 
 Python menampilkan **traceback**: jejak pemanggilan fungsi sampai titik terjadinya error. Cara membacanya: **mulai dari baris paling bawah**.
@@ -135,12 +159,18 @@ ZeroDivisionError: division by zero
 | `ValueError: invalid literal for int()` | `int()` menerima teks yang bukan angka |
 | `IndexError: list index out of range` | Indeks melewati batas list |
 | `ZeroDivisionError: division by zero` | Membagi dengan nol |
+| `KeyError: 'budi'` | Kunci `'budi'` tidak ada di dict. Periksa dengan `in` atau pakai `.get()` |
+| `TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'` | Memakai hasil fungsi yang lupa `return`, sehingga hasilnya `None` |
+| `AttributeError: 'NoneType' object has no attribute 'append'` | Variabelnya berisi `None`, sering karena menyimpan hasil fungsi yang tidak mengembalikan apa pun |
+| `UnboundLocalError: cannot access local variable 'skor' ...` | Mengisi variabel global dari dalam fungsi (lihat [Fungsi](/docs/cpp/fungsi#mengubah-variabel-global-di-python)) |
+| `RecursionError: maximum recursion depth exceeded` | Rekursi tanpa kasus dasar yang tercapai |
 
 ## Runtime error di C++
 
 Python selalu menunjukkan baris penyebab runtime error. C++ tidak semurah hati itu:
 
 - **Pembagian bilangan bulat dengan nol** biasanya membuat program langsung berhenti dengan pesan singkat seperti `Floating point exception (core dumped)`, **tanpa nomor baris**.
+- **Pembagian bilangan pecahan dengan nol** justru tidak error sama sekali. Hasilnya `inf` atau `nan`, yang lalu menyebar ke hitungan berikutnya tanpa pesan apa pun (lihat [Ketelitian Bilangan Pecahan](/docs/cpp/pendalaman/bilangan-pecahan#inf-dan-nan)). Python tetap berhenti dengan `ZeroDivisionError`.
 - **[Rekursi](/docs/cpp/rekursi) yang tidak pernah berhenti** menghabiskan ruang _call stack_, sehingga program berhenti dengan `Segmentation fault`, juga tanpa nomor baris. Python lebih jelas: ia menampilkan `RecursionError`. Penjelasannya ada di [Call Stack & Rekursi](/docs/cpp/pendalaman/call-stack).
 - **Indeks di luar batas** sering tidak menimbulkan pesan apa pun. Program berikut seharusnya hanya menjumlahkan 3 elemen, tetapi perulangannya berjalan 4 kali:
 
@@ -221,9 +251,30 @@ READ of size 4 at 0x50200000001c thread T0
 
 Sanitizer membuat program lebih lambat, jadi pakai saat menguji saja. Fitur ini belum tentu tersedia di semua compiler, misalnya `g++` dari MinGW di Windows.
 
+### Tanpa sanitizer: `.at()` dan mode debug
+
+Jika sanitizer tidak tersedia, ada dua cara lain untuk menangkap indeks di luar batas pada `vector`.
+
+**Pertama, ganti `data[i]` dengan `data.at(i)`.** `.at()` selalu memeriksa indeksnya. Jika `total.cpp` memakai `total += data.at(i);`, program langsung berhenti dengan pesan yang jelas:
+
+```txt title="Output"
+terminate called after throwing an instance of 'std::out_of_range'
+  what():  vector::_M_range_check: __n (which is 3) >= this->size() (which is 3)
+```
+
+Pesannya berarti "indeks 3 diminta, padahal ukurannya hanya 3". Kekurangannya, kita harus mengubah kode di setiap tempat.
+
+**Kedua, kompilasi dengan mode debug pustaka standar** tanpa mengubah kode sama sekali:
+
+```bash
+g++ -D_GLIBCXX_DEBUG total.cpp -o total
+```
+
+Dengan opsi ini, `data[i]` biasa pun ikut diperiksa, dan program berhenti dengan pesan `attempt to subscript container with out-of-bounds index 3, but container only holds 3 elements`. Opsi ini khusus untuk `g++` (termasuk MinGW) dan membuat program lebih lambat, jadi pakai saat menguji saja.
+
 ## Teknik debugging
 
-**Debugging** adalah proses menemukan dan memperbaiki penyebab kesalahan. Berikut teknik yang bisa dipakai tanpa alat khusus.
+**Debugging** adalah proses menemukan dan memperbaiki penyebab kesalahan. Berikut teknik yang paling sering dipakai, dari yang cukup dengan pensil sampai yang memakai alat bantu.
 
 ### 1. Tabel trace [#tabel-trace]
 
@@ -274,7 +325,15 @@ for i in range(1, n):
 
 `print` di versi Python menulis ke output biasa, bukan ke aliran error seperti `cerr`. Akibatnya baris debug bercampur dengan output program, dan penguji otomatis akan menganggap jawabanmu salah jika baris itu lupa dihapus. Agar terpisah seperti `cerr`, tulis `print(..., file=sys.stderr)` setelah `import sys`.
 
-### 3. Uji dengan kasus batas
+### 3. Hentikan program dengan debugger
+
+Teknik nomor 2 mengharuskan kita mengubah kode dan mengompilasi ulang setiap kali ingin melihat variabel lain. **Debugger** melakukannya tanpa mengubah kode: pasang **breakpoint** di sebuah baris, jalankan programnya, dan program akan berhenti di baris itu. Setelah itu kita bisa melihat isi semua variabel, lalu maju satu baris demi satu baris sambil memperhatikan nilainya berubah. Debugger juga bisa menunjukkan baris penyebab `Segmentation fault` di C++.
+
+<DeepDive href="/docs/cpp/pendalaman/debugger" title="Memakai debugger">
+  Breakpoint, step over, step into, dan melihat isi variabel dengan gdb, VS Code, dan pdb Python, lengkap dengan contoh mencari bug penjumlahan.
+</DeepDive>
+
+### 4. Uji dengan kasus batas
 
 Kebanyakan bug bersembunyi di nilai-nilai ekstrem. Setiap kali program selesai ditulis, coba input berikut:
 
@@ -286,11 +345,71 @@ Kebanyakan bug bersembunyi di nilai-nilai ekstrem. Setiap kali program selesai d
 | Bilangan sangat besar | [Overflow](/docs/cpp/variabel-dan-tipe-data#batas-tipe-data-overflow) pada `int` |
 | Huruf saat diminta angka | [`cin` dalam mode gagal](/docs/cpp/pendalaman/buffer#saat-input-gagal) |
 
-### 4. Uji setiap fungsi secara terpisah
+### 5. Uji setiap fungsi dengan `assert`
 
-Fungsi kecil mudah diuji dengan contoh yang jawabannya sudah pasti. Misalnya untuk `isPrima` dari materi [Fungsi](/docs/cpp/fungsi): `isPrima(1)` harus `false`, `isPrima(2)` harus `true`, dan `isPrima(9)` harus `false`. Jika satu saja salah, kamu tahu persis fungsi mana yang perlu diperiksa.
+Fungsi kecil mudah diuji dengan contoh yang jawabannya sudah pasti. Misalnya untuk `isPrima` dari materi [Fungsi](/docs/cpp/fungsi): `isPrima(1)` harus `false`, `isPrima(2)` harus `true`, dan `isPrima(9)` harus `false`. Daripada memeriksa hasilnya dengan mata setiap kali, tuliskan harapan itu sebagai `assert`. `assert(kondisi)` tidak melakukan apa pun jika kondisinya benar, dan langsung menghentikan program jika kondisinya salah.
 
-### 5. Jelaskan kodenya baris demi baris
+```cpp tab="C++" check="skip"
+#include <iostream>
+#include <cassert>
+using namespace std;
+
+bool isPrima(int n) {
+    for (int i = 2; i * i <= n; i++) {
+        if (n % i == 0) {
+            return false;
+        }
+    }
+    return true;                 // ✗ lupa: 0 dan 1 bukan prima
+}
+
+int main() {
+    assert(isPrima(2) == true);
+    assert(isPrima(9) == false);
+    assert(isPrima(1) == false);
+    cout << "Semua uji lolos" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+def is_prima(n):
+    i = 2
+    while i * i <= n:
+        if n % i == 0:
+            return False
+        i += 1
+    return True                  # ✗ lupa: 0 dan 1 bukan prima
+
+
+assert is_prima(2) == True
+assert is_prima(9) == False
+assert is_prima(1) == False
+print("Semua uji lolos")
+```
+
+```txt title="Output C++"
+prima: prima.cpp:17: int main(): Assertion `isPrima(1) == false' failed.
+Aborted (core dumped)
+```
+
+Dua `assert` pertama lolos tanpa suara. `assert` ketiga gagal dan menunjuk baris serta kondisinya, sehingga kita langsung tahu kasus mana yang salah. Python menampilkan traceback yang berakhir dengan `AssertionError`. Simpan `assert` seperti ini, lalu jalankan lagi setiap kali fungsinya diubah. Jika semua lolos, perubahanmu tidak merusak yang sudah benar.
+
+<Callout type="info" title="assert bisa dimatikan">
+  Jika program C++ dikompilasi dengan `-DNDEBUG`, atau Python dijalankan dengan `python -O`, semua `assert` dilewati. Karena itu `assert` dipakai untuk **menguji** kode, bukan untuk memeriksa input pengguna.
+</Callout>
+
+### 6. Kecilkan masalahnya
+
+Jika bug hanya muncul pada input besar atau program panjang, kecilkan dulu sebelum menelusuri. Buang sebagian input dan periksa apakah kesalahannya masih muncul. Nonaktifkan sebagian kode dengan menjadikannya komentar. Ulangi sampai tersisa input dan kode terkecil yang masih salah; contoh sekecil itu biasanya bisa langsung ditelusuri dengan tabel trace.
+
+Jika kamu bahkan belum menemukan input yang membuat program salah, buat komputer mencarikannya: bandingkan programmu dengan solusi sederhana yang jelas benar untuk ribuan input sekaligus. Teknik ini disebut **stress test**.
+
+<DeepDive href="/docs/cpp/pendalaman/stress-test" title="Stress test">
+  Contoh fungsi "nilai terbesar kedua" yang lolos semua contoh, lalu tertangkap salah saat dibandingkan dengan solusi brute force pada semua input kecil.
+</DeepDive>
+
+### 7. Jelaskan kodenya baris demi baris
 
 Jelaskan program kepada teman, atau bahkan kepada benda mati, baris demi baris. Teknik yang terkenal dengan nama _rubber duck debugging_ ini ampuh karena memaksa kita membaca **apa yang benar-benar ditulis**, bukan apa yang kita kira sudah ditulis.
 
@@ -315,7 +434,9 @@ Gunakan daftar periksa berikut setiap kali menerima kode dari AI, forum, atau in
 - Pesan error C++ berformat `file:baris:kolom: error: pesan`. Periksa juga baris sebelum yang ditunjuk, dan perbaiki error paling atas dulu.
 - Traceback Python dibaca dari bawah: jenis error, lokasi, lalu pemanggilnya.
 - Kompilasi C++ dengan `-Wall -Wextra`. Gunakan `-fsanitize=address,undefined` untuk menangkap kesalahan saat program berjalan.
-- Teknik debugging: tabel trace, mencetak isi variabel, kasus batas, menguji fungsi terpisah, dan menjelaskan kode baris demi baris.
+- Error linker (`undefined reference to ...`) tidak punya nomor baris: biasanya definisi fungsi tidak ditemukan.
+- Tanpa sanitizer, pakai `.at()` atau `-D_GLIBCXX_DEBUG` untuk menangkap indeks di luar batas.
+- Teknik debugging: tabel trace, mencetak isi variabel, **debugger**, kasus batas, menguji fungsi dengan **`assert`**, mengecilkan masalah (**stress test**), dan menjelaskan kode baris demi baris.
 - Kode dari AI tetap tanggung jawabmu: pahami, uji, dan telusuri sebelum dipakai.
 
 ## Latihan

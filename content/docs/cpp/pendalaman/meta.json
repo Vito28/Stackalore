@@ -14,6 +14,8 @@
     "kompleksitas-waktu",
     "call-stack",
     "memoisasi",
-    "bilangan-pecahan"
+    "bilangan-pecahan",
+    "debugger",
+    "stress-test"
   ]
 }
