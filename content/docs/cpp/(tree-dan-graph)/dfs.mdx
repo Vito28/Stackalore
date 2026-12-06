@@ -648,6 +648,8 @@ Di visualisasi berikut, perhatikan cat yang menyebar dari satu sel ke sel lain, 
 
 Fungsi `isi` boleh dipanggil dengan sel di luar denah, karena pemeriksaan batas adalah hal **pertama** yang dilakukannya. Urutan kedua `if` itu penting: `grid[i][j]` baru boleh dibaca setelah dipastikan `i` dan `j` berada di dalam batas.
 
+Pada beberapa soal, sel yang hanya bersentuhan di sudut juga dianggap tersambung, misalnya piksel pada gambar atau pulau pada peta. Cukup perluas `dr` dan `dc` menjadi delapan arah seperti tabel [delapan arah](/docs/cpp/matriks#delapan-arah) dari materi Matriks. Pada denah di atas, hasilnya tidak berubah karena tidak ada lantai yang hanya bersentuhan di sudut.
+
 ### Mendeteksi siklus di graph tak berarah
 
 Saat DFS berada di `u` dan menemukan tetangga `v` yang **sudah dikunjungi**, artinya `v` bisa dicapai lewat dua jalan: jalan yang dulu dipakai untuk mengunjungi `v`, dan jalan yang sekarang tiba di `u`. Dua jalan itu membentuk siklus.

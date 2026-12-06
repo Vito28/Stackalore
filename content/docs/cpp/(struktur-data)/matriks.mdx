@@ -623,6 +623,98 @@ Pemeriksaan batas ditaruh **sebelum** `grid[nr][nc]`. Berkat [evaluasi malas](/d
 
 String Python tidak bisa diubah per karakter. Jika programmu perlu mengubah isi grid (misalnya menandai sel yang sudah dikunjungi), simpan setiap baris sebagai list karakter dengan `grid.append(list(input()))`, lalu tampilkan lagi dengan `print("".join(grid[i]))`. `"".join(...)` menyambung semua karakter di dalam list menjadi satu string.
 
+### Delapan arah
+
+Beberapa soal juga menghitung sel yang hanya bersentuhan di **sudut**, misalnya permainan Minesweeper: angka di setiap kotak menunjukkan banyak bom di **delapan** kotak sekelilingnya. Langkah raja di catur juga delapan arah. Caranya sama, hanya tabel arahnya ditambah empat diagonal:
+
+| `d` | Arah | `dr[d]` | `dc[d]` |
+| --- | --- | --- | --- |
+| 0–3 | atas, bawah, kiri, kanan | -1, 1, 0, 0 | 0, 0, -1, 1 |
+| 4 | kiri atas | -1 | -1 |
+| 5 | kanan atas | -1 | 1 |
+| 6 | kiri bawah | 1 | -1 |
+| 7 | kanan bawah | 1 | 1 |
+
+Program berikut membaca papan Minesweeper dengan `*` sebagai bom, lalu mengganti setiap kotak lain dengan banyak bom di sekelilingnya.
+
+```cpp tab="C++" input="3 4\n*...\n..*.\n...."
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+int main() {
+    int r, c;
+    cin >> r >> c;
+    vector<string> grid(r);
+    for (int i = 0; i < r; i++) {
+        cin >> grid[i];
+    }
+
+    int dr[8] = {-1, 1, 0, 0, -1, -1, 1, 1};   // 4 arah lurus, lalu 4 diagonal
+    int dc[8] = {0, 0, -1, 1, -1, 1, -1, 1};
+
+    for (int i = 0; i < r; i++) {
+        for (int j = 0; j < c; j++) {
+            if (grid[i][j] == '*') {
+                cout << '*';
+                continue;
+            }
+            int bom = 0;
+            for (int d = 0; d < 8; d++) {
+                int nr = i + dr[d];
+                int nc = j + dc[d];
+                if (nr >= 0 && nr < r && nc >= 0 && nc < c && grid[nr][nc] == '*') {
+                    bom++;
+                }
+            }
+            cout << bom;
+        }
+        cout << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+r, c = map(int, input().split())
+grid = []
+for i in range(r):
+    grid.append(input())
+
+dr = [-1, 1, 0, 0, -1, -1, 1, 1]   # 4 arah lurus, lalu 4 diagonal
+dc = [0, 0, -1, 1, -1, 1, -1, 1]
+
+for i in range(r):
+    baris = ""
+    for j in range(c):
+        if grid[i][j] == "*":
+            baris += "*"
+            continue
+        bom = 0
+        for d in range(8):
+            nr = i + dr[d]
+            nc = j + dc[d]
+            if nr >= 0 and nr < r and nc >= 0 and nc < c and grid[nr][nc] == "*":
+                bom += 1
+        baris += str(bom)
+    print(baris)
+```
+
+```txt title="Contoh jalannya program"
+3 4
+*...
+..*.
+....
+*211
+12*1
+0111
+```
+
+Pemeriksaan batas tetap wajib, dan sekarang lebih sering terpakai: sel di pojok hanya punya 3 tetangga di dalam grid, dan sel di pinggir 5.
+
+Kedelapan arah juga bisa dibuat tanpa tabel, dengan dua perulangan `for (int di = -1; di <= 1; di++)` dan `for (int dj = -1; dj <= 1; dj++)`. Ingat untuk melewati `di == 0 && dj == 0`, karena itu sel itu sendiri, bukan tetangganya. Jika lupa, setiap bom ikut menghitung dirinya.
+
 <Callout title="Grid adalah graph">
   Bayangkan setiap sel terbuka sebagai titik, dan dua sel terbuka yang bertetangga sebagai titik yang terhubung. Pertanyaan seperti "apakah ada jalan dari pintu masuk ke pintu keluar?" atau "berapa langkah paling sedikit untuk sampai?" akan kamu jawab di [DFS](/docs/cpp/dfs) dan [BFS](/docs/cpp/bfs), dengan pola empat arah yang sama persis.
 </Callout>
