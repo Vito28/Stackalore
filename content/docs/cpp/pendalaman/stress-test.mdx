@@ -35,11 +35,13 @@ int terbesarKedua(vector<int> data) {
 }
 ```
 
-Diuji dengan `70 80 90`, hasilnya `80`. Benar. Diuji dengan `90 90 70`, hasilnya `90`. Benar juga. Apakah fungsinya sudah benar? Kita tidak tahu, karena kita hanya mencoba input yang **terpikirkan**. Bug biasanya bersembunyi justru di input yang tidak terpikirkan.
+Diuji dengan `70 80 90`, hasilnya `80`. Benar. Diuji dengan `90 90 70`, hasilnya `90`. Benar juga.
+
+Apakah fungsinya sudah benar? Kita tidak tahu, karena kita hanya mencoba input yang **terpikirkan**. Bug biasanya bersembunyi justru di input yang tidak terpikirkan.
 
 ## Idenya: bandingkan dengan solusi yang jelas benar
 
-Hampir selalu ada cara **sederhana** untuk menyelesaikan masalah yang sama, walaupun lambat. Untuk nilai terbesar kedua: urutkan datanya, lalu ambil elemen kedua dari belakang. Cara ini lebih lambat, tetapi begitu sederhana sehingga kita yakin benar. Solusi seperti ini sering disebut solusi brute force.
+Hampir selalu ada cara **sederhana** untuk menyelesaikan masalah yang sama, walaupun lambat. Untuk nilai terbesar kedua, cara paling lugasnya: urutkan datanya, lalu ambil elemen kedua dari belakang. Cara ini lebih lambat, tetapi begitu sederhana sehingga kita yakin benar. Pada masalah lain, solusi pembanding sering berupa brute force, yaitu mencoba semua kemungkinan.
 
 **Stress test** adalah program yang mencoba banyak sekali input, menjalankan kedua solusi untuk setiap input, lalu berhenti begitu hasil keduanya berbeda. Input itulah bukti bahwa solusi cepat kita salah.
 
@@ -143,7 +145,9 @@ Data `1 3 2` cukup kecil untuk ditelusuri dengan tangan:
 | 3 | ya | 3 | 1 |
 | 2 | **tidak** | 3 | 1 |
 
-Masalahnya terlihat di baris terakhir: `2` lebih kecil dari `pertama`, tetapi lebih besar dari `kedua`, dan fungsi tidak pernah memeriksa kemungkinan itu. Bug ini muncul setiap kali nilai terbesar kedua datang **setelah** nilai terbesar. Contoh `70 80 90` dan `90 90 70` kebetulan tidak pernah begitu. Perbaikannya, tambahkan satu cabang:
+Masalahnya terlihat di baris terakhir: `2` lebih kecil dari `pertama`, tetapi lebih besar dari `kedua`, dan fungsi tidak pernah memeriksa kemungkinan itu. Bug ini muncul jika **semua** nilai terbesar kedua datang setelah nilai terbesar. Pada `2 1 3 2`, misalnya, `2` yang pertama sudah tercatat sebelum `3` datang, jadi hasilnya kebetulan benar, dan contoh `70 80 90` serta `90 90 70` juga tidak pernah begitu.
+
+Perbaikannya, tambahkan satu cabang:
 
 ```cpp tab="C++"
 if (x >= pertama) {
@@ -168,12 +172,12 @@ Setelah diperbaiki, stress test yang sama mencetak `Semua 27 uji cocok`.
 
 Mencoba semua input kecil punya dua keuntungan. Pertama, banyak bug sudah muncul pada data berukuran 2 atau 3, karena yang diuji adalah **urutan** dan **hubungan** antarnilai, bukan banyaknya. Kedua, input gagal yang ditemukan pasti kecil, sehingga mudah ditelusuri dengan [tabel trace](/docs/cpp/membaca-error-dan-debugging#tabel-trace) seperti di atas.
 
-Jika data kecil semuanya lolos, naikkan ukurannya, atau pakai bilangan **acak** untuk membuat ribuan data yang lebih besar. Bilangan acak dibuat dengan `<random>` di C++ dan modul `random` di Python:
+Jika data kecil semuanya lolos, naikkan ukurannya, atau pakai bilangan **acak** untuk membuat ribuan data yang lebih besar. Bilangan acak dibuat dengan [`<random>`](/docs/cpp/pustaka/random) di C++ dan modul `random` di Python:
 
 ```cpp tab="C++"
 #include <random>
 
-mt19937 acak(42);                               // 42 adalah benih: hasilnya bisa diulang
+mt19937 acak(42);                               // 42 adalah seed: hasilnya bisa diulang
 uniform_int_distribution<int> nilaiAcak(1, 100);
 int x = nilaiAcak(acak);                        // bilangan acak 1 sampai 100
 ```
@@ -181,11 +185,11 @@ int x = nilaiAcak(acak);                        // bilangan acak 1 sampai 100
 ```python tab="Python"
 import random
 
-random.seed(42)                  # 42 adalah benih: hasilnya bisa diulang
+random.seed(42)                  # 42 adalah seed: hasilnya bisa diulang
 x = random.randint(1, 100)       # bilangan acak 1 sampai 100
 ```
 
-Dengan benih yang sama, urutan bilangan acaknya selalu sama, sehingga input yang gagal bisa dimunculkan lagi. Urutan bilangan acak C++ dan Python berbeda walaupun benihnya sama.
+Bilangan acak ini sebenarnya **acak semu** (_pseudo-random_): dihitung dari sebuah angka awal yang disebut **seed**. Dengan seed yang sama dan compiler yang sama, urutannya selalu sama, sehingga input yang gagal bisa dimunculkan lagi. Compiler lain boleh memberi urutan lain, karena standar C++ tidak menetapkan cara `uniform_int_distribution` mengubah bilangan dari `mt19937` menjadi rentang 1–100. Urutan bilangan acak C++ dan Python juga berbeda walaupun seed-nya sama.
 
 <Callout type="warning" title="Solusi pembanding harus benar-benar sederhana">
   Stress test hanya berguna jika solusi pembandingnya benar. Pilih cara yang paling lugas walaupun lambat, misalnya mengurutkan atau mencoba semua kemungkinan, dan jangan menyalin logika dari solusi yang sedang diuji.
@@ -193,13 +197,15 @@ Dengan benih yang sama, urutan bilangan acaknya selalu sama, sehingga input yang
 
 ## Mengecilkan input yang gagal
 
-Kadang input yang gagal datang dari luar, misalnya laporan pengguna berisi 1.000 angka. Sebelum menelusuri, **kecilkan dulu**: buang separuh data, lalu jalankan lagi. Jika masih gagal, buang separuh lagi. Jika tidak gagal lagi, kembalikan separuh itu dan coba buang separuh yang lain. Ulangi sampai tidak ada lagi bagian yang bisa dibuang. Input 1.000 angka sering menyusut menjadi 2 atau 3 angka, yang langsung bisa ditelusuri dengan tangan.
+Kadang input yang gagal datang dari luar, misalnya laporan pengguna berisi 1.000 angka. Sebelum menelusuri, **kecilkan dulu**: buang separuh data, lalu jalankan lagi. Jika masih gagal, buang separuh lagi. Jika tidak gagal lagi, kembalikan separuh itu dan coba buang separuh yang lain.
+
+Kadang kedua separuh sama-sama tidak bisa dibuang, karena bug baru muncul jika satu angka dari separuh pertama bertemu satu angka dari separuh kedua. Saat itu, coba buang potongan yang lebih kecil: seperempat, lalu seperdelapan, sampai potongannya tinggal satu angka. Ulangi sampai tidak ada lagi bagian yang bisa dibuang. Input 1.000 angka sering menyusut menjadi 2 atau 3 angka, yang langsung bisa ditelusuri dengan tangan.
 
 ## Rangkuman
 
 - Lolos beberapa contoh belum berarti benar. Bug bersembunyi di input yang tidak terpikirkan.
-- **Stress test** membandingkan solusi yang diuji dengan solusi **brute force** yang lambat tetapi jelas benar, untuk banyak input sekaligus.
-- Mulailah dengan **semua input kecil**: hasilnya input gagal yang mudah ditelusuri. Lanjutkan dengan input acak yang lebih besar, dengan benih tetap.
-- Input gagal yang besar dikecilkan dulu dengan membuang separuhnya berulang kali.
+- **Stress test** membandingkan solusi yang diuji dengan solusi pembanding yang lambat tetapi jelas benar (misalnya mengurutkan atau brute force), untuk banyak input sekaligus.
+- Mulailah dengan **semua input kecil**: hasilnya input gagal yang mudah ditelusuri. Lanjutkan dengan input acak yang lebih besar, dengan seed tetap.
+- Input gagal yang besar dikecilkan dulu dengan membuang separuhnya berulang kali, lalu potongan yang lebih kecil jika separuh tidak bisa dibuang.
 
 <BackToLesson href="/docs/cpp/membaca-error-dan-debugging" label="Membaca Error & Debugging" />
