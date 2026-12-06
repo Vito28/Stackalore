@@ -1,0 +1,959 @@
+---
+title: SVD dan Word Embedding
+description: Memadatkan vektor kata yang panjang dan jarang dengan SVD terpotong, memahami cara word2vec belajar dari pasangan kata, dan memakai embedding untuk mencari kata mirip dan analogi.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 5: Embeddings, §5.5 Word2vec, §5.6 Visualizing Embeddings, §5.7 Semantic properties of embeddings"
+    url: https://web.stanford.edu/~jurafsky/slp3/5.pdf
+  - ref: sklearn-docs
+    judul: "2.5.2 Truncated singular value decomposition and latent semantic analysis"
+    url: https://scikit-learn.org/stable/modules/decomposition.html#lsa
+  - ref: sklearn-docs
+    judul: "sklearn.decomposition.TruncatedSVD"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.TruncatedSVD.html
+---
+
+## Vektor yang panjang dan penuh nol
+
+Di materi [Vektor Kata dan PPMI](/docs/nlp/vektor-kata), setiap kata mendapat vektor sepanjang kosakata. Korpus 14 kalimat kita punya 33 tipe kata, jadi setiap vektor berisi 33 angka. Berapa banyak yang bukan nol?
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+def ppmi(M):
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        return np.maximum(np.log2((M / N) / harapan), 0)
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+P = ppmi(np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float))
+
+print("Ukuran:", P.shape)
+print(f"Sel bernilai nol: {(P == 0).mean():.0%}")
+print("Bukan nol di baris kopi:", int((P[kosakata.index("kopi")] > 0).sum()))
+```
+
+```txt title="Output"
+Ukuran: (33, 33)
+Sel bernilai nol: 85%
+Bukan nol di baris kopi: 10
+```
+
+Vektor seperti ini disebut **vektor jarang** (_sparse vector_): panjang, tetapi hampir semua isinya nol. Di korpus sungguhan dengan 50.000 tipe kata, setiap vektor berisi 50.000 angka, dan hampir semuanya nol.
+
+Selain boros, vektor jarang punya masalah yang lebih penting. Dua kata hanya terlihat mirip jika mereka berbagi kata konteks yang **persis** sama. Jika `kopi` sering muncul di dekat `seduh` dan `teh` di dekat `celup`, kolom `seduh` dan `celup` tetap dianggap tidak berhubungan, padahal keduanya sama-sama cara membuat minuman.
+
+Yang kita inginkan adalah **vektor padat** (_dense vector_): pendek, misalnya 5 sampai 300 angka, dan hampir semua angkanya bukan nol. Vektor padat untuk kata disebut **embedding**. Ada dua cara utama untuk mendapatkannya: memadatkan matriks PPMI, atau melatih model yang menebak tetangga kata.
+
+## Memadatkan dengan SVD
+
+Bayangkan matriks PPMI sebagai tabel nilai mahasiswa di 33 mata kuliah. Nilai-nilai itu tidak acak: mahasiswa yang pandai kalkulus biasanya juga pandai fisika. Daripada menyimpan 33 nilai, kita bisa meringkas setiap mahasiswa dengan beberapa angka saja, misalnya "kemampuan hitung" dan "kemampuan bahasa", tanpa kehilangan banyak informasi.
+
+**SVD** (_singular value decomposition_) melakukan peringkasan ini secara otomatis. Ia memecah matriks menjadi beberapa **pola** yang diurutkan dari yang paling penting. Besarnya kepentingan setiap pola disebut **nilai singular** (_singular value_). Jika kita hanya menyimpan k pola teratas, cara ini disebut **SVD terpotong** (_truncated SVD_), dan setiap kata kini diwakili oleh k angka saja.
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+def ppmi(M):
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        return np.maximum(np.log2((M / N) / harapan), 0)
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+P = ppmi(np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float))
+
+U, S, Vt = np.linalg.svd(P)
+print("Nilai singular teratas:", np.round(S[:6], 2).tolist())
+
+k = 5
+E = U[:, :k] * S[:k]
+# arah setiap pola bisa terbalik; samakan agar nilai terbesarnya positif
+E = E * np.sign(E[np.abs(E).argmax(axis=0), range(k)])
+
+for kata in ["kopi", "teh", "laptop"]:
+    print(f"{kata:7}", " ".join(f"{x:6.2f}" for x in E[kosakata.index(kata)]))
+```
+
+```txt title="Output"
+Nilai singular teratas: [13.46, 11.04, 10.06, 8.57, 8.24, 7.64]
+kopi      2.37   2.17   2.58   0.26   0.48
+teh       2.14   2.21   2.37   0.32   0.27
+laptop    0.19   2.90  -2.60   0.01  -1.25
+```
+
+- `np.linalg.svd(P)` mengembalikan tiga bagian: `U` (satu baris per kata), `S` (nilai singular, sudah urut dari terbesar), dan `Vt` (satu baris per pola). Mengalikan ketiganya kembali menghasilkan `P` semula.
+- `U[:, :k] * S[:k]` mengambil k kolom pertama `U` dan mengalikan setiap kolom dengan nilai singularnya. Hasilnya `E`, matriks 33 × 5: setiap kata kini punya 5 angka.
+- SVD tidak peduli arah: sebuah pola dan kebalikannya (semua tanda dibalik) sama-sama sah. Baris terakhir sebelum `for` memilih arah yang tetap, supaya angka yang dicetak sama di setiap komputer.
+
+Kelima angka itu tidak punya nama seperti "kemampuan hitung". Namun lihat polanya: `kopi` dan `teh` punya angka yang hampir sama di setiap kolom, dan `laptop` sangat berbeda.
+
+## Kemiripan setelah dipadatkan
+
+Bandingkan kemiripan kosinus pasangan kata yang sama dengan vektor PPMI (33 angka) dan embedding SVD (5 angka):
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+def ppmi(M):
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        return np.maximum(np.log2((M / N) / harapan), 0)
+
+def kosinus(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+P = ppmi(np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float))
+U, S, Vt = np.linalg.svd(P)
+E = U[:, :5] * S[:5]
+i = {w: n for n, w in enumerate(kosakata)}
+
+print(f"{'':12}{'PPMI':>7}{'SVD-5':>7}")
+for a, b in [("kopi", "teh"), ("laptop", "hp"), ("kopi", "laptop"), ("teh", "hp")]:
+    print(f"{a + '-' + b:12}{kosinus(P[i[a]], P[i[b]]):7.3f}{kosinus(E[i[a]], E[i[b]]):7.3f}")
+```
+
+```txt title="Output"
+               PPMI  SVD-5
+kopi-teh      0.555  0.997
+laptop-hp     0.940  0.999
+kopi-laptop   0.022 -0.032
+teh-hp        0.091  0.068
+```
+
+Pasangan yang mirip menjadi jauh lebih mirip (`kopi`–`teh` naik dari 0,555 ke hampir 1), dan pasangan yang tidak berhubungan tetap mendekati 0. SVD menemukan bahwa kata konteks seperti `minum`, `segelas`, `dingin`, dan `kafe` cenderung muncul bersama, lalu meringkasnya menjadi satu pola. Akibatnya, dua kata yang berbagi **sebagian** konteks itu pun dianggap dekat.
+
+Perhatikan juga bahwa kosinus `kopi`–`laptop` kini bisa negatif. Angka embedding boleh negatif, sehingga kemiripan kosinusnya berkisar dari −1 sampai 1, tidak lagi 0 sampai 1 seperti vektor hitungan.
+
+## TruncatedSVD di scikit-learn
+
+Untuk matriks besar, menghitung SVD lengkap lalu membuang sebagian besar polanya sangat boros. scikit-learn menyediakan `TruncatedSVD`, yang langsung menghitung k pola teratas saja dan bisa menerima matriks jarang dari `CountVectorizer` atau `TfidfVectorizer`.
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+from sklearn.decomposition import TruncatedSVD
+from sklearn.metrics.pairwise import cosine_similarity
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+def ppmi(M):
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        return np.maximum(np.log2((M / N) / harapan), 0)
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+P = ppmi(np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float))
+
+svd = TruncatedSVD(n_components=5, random_state=0)
+E = svd.fit_transform(P)
+S = cosine_similarity(E)
+
+def paling_mirip(kata, k=3):
+    i = kosakata.index(kata)
+    calon = [(round(S[i][j], 2), kosakata[j]) for j in range(len(kosakata)) if j != i]
+    calon.sort(key=lambda p: (-p[0], p[1]))
+    return calon[:k]
+
+print("Ukuran embedding:", E.shape)
+for kata in ["kopi", "laptop"]:
+    print(kata, "->", ", ".join(f"{w} ({s:.2f})" for s, w in paling_mirip(kata)))
+```
+
+```txt title="Output"
+Ukuran embedding: (33, 5)
+kopi -> teh (1.00), segelas (0.97), saya (0.96)
+laptop -> hp (1.00), baterai (0.97), dia (0.97)
+```
+
+- `TruncatedSVD(n_components=5)` menyimpan 5 pola teratas. `random_state` membuat hasilnya tetap, karena `TruncatedSVD` memakai cara acak yang cepat untuk menemukan pola-pola itu.
+- `fit_transform(P)` mengembalikan embedding setiap baris, sama seperti `U[:, :k] * S[:k]` sebelumnya.
+
+Tetangga `kopi` sekarang semuanya berasal dari kalimat-kalimat tentang minuman, dan tetangga `laptop` dari kalimat-kalimat tentang gawai. Dengan 5 angka saja, ruang embedding sudah memisahkan kedua kelompok itu.
+
+<Callout type="info" title="SVD untuk dokumen: LSA">
+  `TruncatedSVD` juga bisa dipakai langsung pada matriks dokumen-term TF-IDF. Hasilnya, setiap **dokumen** mendapat vektor padat, dan dua dokumen bisa terlihat mirip meskipun tidak berbagi kata yang persis sama. Cara ini disebut _latent semantic analysis_ (LSA), dan sudah dipakai di mesin pencari sejak akhir 1980-an.
+</Callout>
+
+## Word2vec: belajar dengan menebak tetangga
+
+Cara kedua tidak menghitung matriks sama sekali. Ia mengubah masalahnya menjadi permainan tebak-tebakan: diberi dua kata, **apakah kata kedua benar-benar tetangga kata pertama di korpus?**
+
+Contoh latihannya diambil dari korpus itu sendiri, sehingga tidak perlu label buatan manusia:
+
+| Kata target | Kata kedua | Asalnya | Jawaban |
+| --- | --- | --- | --- |
+| `kopi` | `minum` | Tetangga di "saya minum kopi panas" | Ya (1) |
+| `kopi` | `panas` | Tetangga di kalimat yang sama | Ya (1) |
+| `kopi` | `baterai` | Kata acak dari kosakata | Tidak (0) |
+| `kopi` | `toko` | Kata acak dari kosakata | Tidak (0) |
+
+Pasangan "Ya" diambil dari jendela konteks, persis seperti matriks ko-okurensi. Pasangan "Tidak" dibuat dengan mengambil kata acak, disebut **sampel negatif** (_negative sample_). Cara ini disebut **skip-gram dengan negative sampling**, inti dari word2vec.
+
+Setiap kata punya dua vektor acak kecil: vektor sebagai kata target (w) dan vektor sebagai kata konteks (c). Tebakan "apakah c tetangga w?" dihitung dari hasil kali titik keduanya, lalu dimasukkan ke fungsi **sigmoid** (_sigmoid_) agar menjadi peluang antara 0 dan 1:
+
+```txt
+                          1
+σ(x) = ──────────    peluang tetangga = σ(w · c)
+        1 + e^(−x)
+```
+
+Hasil kali titik yang besar menghasilkan peluang mendekati 1, dan yang sangat negatif mendekati 0. Belajarnya sederhana: untuk pasangan asli yang tebakannya terlalu kecil, geser w dan c sedikit agar saling mendekat; untuk sampel negatif yang tebakannya terlalu besar, geser agar saling menjauh. Besar geseran sebanding dengan selisih antara jawaban (1 atau 0) dan tebakan.
+
+```python run="python"
+import numpy as np
+from collections import Counter
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+kalimat = [k.split() for k in KORPUS]
+frek = Counter(w for k in kalimat for w in k)
+kosakata = sorted(frek)
+idx = {w: i for i, w in enumerate(kosakata)}
+
+# pasangan asli: (target, konteks) dari jendela 2
+asli = [(idx[k[i]], idx[k[j]])
+        for k in kalimat for i in range(len(k))
+        for j in range(max(0, i - 2), min(len(k), i + 3)) if j != i]
+T = np.array([t for t, _ in asli])
+K = np.array([c for _, c in asli])
+
+rng = np.random.default_rng(0)
+W = rng.normal(0, 0.1, (len(kosakata), 10))    # vektor kata target
+C = rng.normal(0, 0.1, (len(kosakata), 10))    # vektor kata konteks
+p_acak = np.array([frek[w] for w in kosakata]) ** 0.75
+p_acak = p_acak / p_acak.sum()
+
+def sigmoid(x):
+    return 1 / (1 + np.exp(-x))
+
+laju = 0.05
+for putaran in range(501):
+    negatif = rng.choice(len(kosakata), size=(len(T), 3), p=p_acak)
+    tt = np.concatenate([T, np.repeat(T, 3)])
+    kk = np.concatenate([K, negatif.ravel()])
+    jawaban = np.concatenate([np.ones(len(T)), np.zeros(3 * len(T))])
+    tebakan = sigmoid(np.sum(W[tt] * C[kk], axis=1))
+    if putaran in (0, 100, 500):
+        print(f"putaran {putaran:3}: asli {tebakan[:len(T)].mean():.2f}, acak {tebakan[len(T):].mean():.2f}")
+    geser = laju * (jawaban - tebakan)
+    dW = geser[:, None] * C[kk]
+    dC = geser[:, None] * W[tt]
+    np.add.at(W, tt, dW)
+    np.add.at(C, kk, dC)
+
+E = W / np.linalg.norm(W, axis=1, keepdims=True)
+for a, b in [("kopi", "teh"), ("laptop", "hp"), ("kopi", "laptop")]:
+    print(f"{a}-{b}: {E[idx[a]] @ E[idx[b]]:.2f}")
+```
+
+```txt title="Output"
+putaran   0: asli 0.50, acak 0.50
+putaran 100: asli 0.55, acak 0.14
+putaran 500: asli 0.54, acak 0.14
+kopi-teh: 0.62
+laptop-hp: 0.77
+kopi-laptop: 0.02
+```
+
+- `asli` berisi semua pasangan (target, konteks) dari jendela 2, sebagai nomor kata. Untuk setiap pasangan asli, `rng.choice(..., p=p_acak)` mengambil 3 sampel negatif. Peluang terambilnya sebanding dengan frekuensi kata dipangkatkan 0,75, sehingga kata langka sedikit lebih sering terambil daripada jika memakai frekuensi biasa.
+- `np.sum(W[tt] * C[kk], axis=1)` menghitung hasil kali titik untuk semua pasangan sekaligus, lalu `sigmoid` mengubahnya menjadi tebakan.
+- `geser = laju * (jawaban - tebakan)`: untuk pasangan asli (jawaban 1), geserannya positif sehingga w mendekat ke c; untuk sampel negatif (jawaban 0), geserannya negatif sehingga w menjauh. `np.add.at` menjumlahkan semua geseran ke baris yang sesuai, termasuk jika satu kata muncul di banyak pasangan.
+
+Di putaran 0, tebakan untuk pasangan asli dan acak sama-sama 0,5: model belum tahu apa-apa. Setelah 100 putaran, tebakan untuk pasangan acak turun ke 0,14, sedangkan pasangan asli tetap di atas 0,5. Model sudah bisa membedakan keduanya. Tebakan pasangan asli tidak bisa mendekati 1, karena kata umum seperti `di` juga sering terambil sebagai sampel negatif. Embedding yang kita pakai adalah `W` hasil belajar, dan sebagai efek sampingnya, `laptop` dan `hp` menjadi dekat. Hasilnya masih kasar karena korpusnya hanya 14 kalimat; word2vec yang sungguhan dilatih dengan miliaran kata.
+
+<Callout title="Kenapa butuh sampel negatif?">
+  Tanpa pasangan "Tidak", cara termudah menjawab "Ya" untuk semua pasangan adalah membuat semua vektor sama dan sangat panjang. Sampel negatif memaksa model membedakan tetangga asli dari kata sembarang, dan dari situlah makna muncul.
+</Callout>
+
+## Analogi dengan aritmetika vektor
+
+Embedding yang dilatih dengan korpus besar punya sifat yang mengejutkan: **arah** di ruang embedding sering bermakna. Selisih `raja − pria` hampir sama dengan selisih `ratu − wanita`, karena keduanya sama-sama mewakili "kebangsawanan". Akibatnya, analogi "pria : raja = wanita : ?" bisa dijawab dengan aritmetika: hitung `raja − pria + wanita`, lalu cari kata yang vektornya paling dekat.
+
+Kita tidak bisa melatih embedding sebesar itu di sini, jadi contoh berikut memakai vektor buatan tangan dengan tiga dimensi yang diberi nama. Embedding sungguhan tidak punya nama dimensi, tetapi arah-arah seperti ini muncul sendiri dari data.
+
+```python run="python"
+import numpy as np
+
+#                      bangsawan  laki-laki  usia
+VEKTOR = {
+    "raja":     np.array([0.9, 0.9, 0.7]),
+    "ratu":     np.array([0.9, 0.1, 0.7]),
+    "pangeran": np.array([0.8, 0.9, 0.2]),
+    "putri":    np.array([0.8, 0.1, 0.2]),
+    "pria":     np.array([0.1, 0.9, 0.5]),
+    "wanita":   np.array([0.1, 0.1, 0.5]),
+    "kakek":    np.array([0.1, 0.9, 0.9]),
+    "nenek":    np.array([0.1, 0.1, 0.9]),
+}
+
+def kosinus(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+def analogi(a, b, c):
+    """a : b = c : ?"""
+    target = VEKTOR[b] - VEKTOR[a] + VEKTOR[c]
+    calon = [(kosinus(target, v), w) for w, v in VEKTOR.items() if w not in (a, b, c)]
+    return max(calon)[1]
+
+print("pria : raja = wanita :", analogi("pria", "raja", "wanita"))
+print("pria : kakek = wanita :", analogi("pria", "kakek", "wanita"))
+print("raja : pangeran = ratu :", analogi("raja", "pangeran", "ratu"))
+```
+
+```txt title="Output"
+pria : raja = wanita : ratu
+pria : kakek = wanita : nenek
+raja : pangeran = ratu : putri
+```
+
+`VEKTOR[b] - VEKTOR[a]` adalah "arah" dari a ke b. Menambahkannya ke c berarti berjalan ke arah yang sama dari titik c. Kata a, b, dan c sendiri dikeluarkan dari calon, karena hasilnya sering paling dekat dengan salah satu dari mereka.
+
+<Callout type="warning" title="Embedding juga menyerap bias">
+  Embedding belajar dari teks buatan manusia, termasuk stereotipnya. Embedding yang dilatih dari berita bisa menganggap `perawat` lebih dekat ke `wanita` dan `insinyur` lebih dekat ke `pria`. Periksa bias seperti ini sebelum memakai embedding untuk keputusan yang menyangkut orang, misalnya menyaring lamaran kerja.
+</Callout>
+
+## Satu kata, satu vektor
+
+Semua cara di atas memberi **satu vektor untuk setiap tipe kata**. Embedding seperti ini disebut **embedding statis** (_static embedding_). Masalahnya, banyak kata punya lebih dari satu makna:
+
+| Kalimat | Makna `bisa` |
+| --- | --- |
+| "**bisa** ular kobra sangat berbahaya" | Racun |
+| "besok aku **bisa** datang" | Mampu |
+
+Embedding statis untuk `bisa` adalah campuran kedua makna itu, sesuai seberapa sering masing-masing muncul di korpus. Ia tidak bisa berubah mengikuti kalimat tempatnya muncul. Materi terakhir seri ini, [Menuju Transformer](/docs/nlp/menuju-transformer), membahas embedding yang berubah sesuai konteksnya.
+
+## Kesalahan yang sering terjadi
+
+### Dimensi terlalu sedikit
+
+```python run="python"
+import numpy as np
+
+# matriks kecil: dua kelompok kata (minuman, gawai) dan satu kata umum
+P = np.array([
+    [2.0, 1.5, 0.0, 0.0, 0.5],   # kopi
+    [1.8, 1.7, 0.0, 0.0, 0.4],   # teh
+    [0.0, 0.0, 2.1, 1.4, 0.5],   # laptop
+    [0.0, 0.0, 1.9, 1.6, 0.4],   # hp
+])
+U, S, Vt = np.linalg.svd(P)
+
+def kos_kopi_laptop(k):
+    E = U[:, :k] * S[:k]
+    return E[0] @ E[2] / (np.linalg.norm(E[0]) * np.linalg.norm(E[2]))
+
+print(f"k=1: {kos_kopi_laptop(1):.2f}")   # ✗ semua kata searah
+print(f"k=2: {kos_kopi_laptop(2):.2f}")   # ✓
+```
+
+```txt title="Output"
+k=1: 1.00
+k=2: 0.04
+```
+
+Dengan satu dimensi, setiap kata hanya berupa satu angka di garis yang sama, sehingga kosinus dua kata yang bertanda sama selalu 1. Embedding kehilangan kemampuan membedakan. Pilih k cukup besar untuk menampung kelompok-kelompok makna di korpus; untuk korpus nyata biasanya 50 sampai 300.
+
+### Membandingkan angka embedding dari dua kali SVD
+
+```python run="python"
+import numpy as np
+
+P = np.array([[2.0, 1.5, 0.0], [1.8, 1.7, 0.1], [0.0, 0.2, 2.1]])
+U, S, Vt = np.linalg.svd(P)
+U2, Vt2 = -U, -Vt                       # pola yang sama, arah dibalik
+
+print(np.allclose(U * S @ Vt, P), np.allclose(U2 * S @ Vt2, P))
+print(np.round(U[0, :2], 2), np.round(U2[0, :2], 2))   # ✗ angkanya berbeda
+
+kos = lambda A: A[0] @ A[1] / (np.linalg.norm(A[0]) * np.linalg.norm(A[1]))
+print(f"{kos(U * S):.3f} {kos(U2 * S):.3f}")            # ✓ kosinusnya sama
+```
+
+```txt title="Output"
+True True
+[-0.71  0.08] [ 0.71 -0.08]
+0.993 0.993
+```
+
+Kedua hasil sama-sama sah, karena keduanya menghasilkan kembali matriks `P`. Angka embedding dari dua kali menjalankan SVD (atau dari dua versi pustaka) bisa berbeda tanda, dan embedding dari dua pelatihan word2vec bahkan bisa berbeda sepenuhnya. Jangan membandingkan angka embedding secara langsung; bandingkan kemiripan antar kata di dalam ruang yang sama.
+
+### Kata yang tidak ada di kosakata
+
+```python run="python"
+import numpy as np
+
+VEKTOR = {"kopi": np.array([0.9, 0.1]), "teh": np.array([0.8, 0.2])}
+
+try:
+    print(VEKTOR["kupi"])                       # ✗ salah ketik
+except KeyError as e:
+    print("KeyError:", e)
+
+kalimat = "kopi kupi teh".split()
+dikenal = [VEKTOR[w] for w in kalimat if w in VEKTOR]   # ✓ lewati kata asing
+print(len(dikenal), "dari", len(kalimat), "kata dikenal")
+```
+
+```txt title="Output"
+KeyError: 'kupi'
+2 dari 3 kata dikenal
+```
+
+Embedding statis hanya punya vektor untuk kata yang ada di korpus latih. Salah ketik, singkatan baru, atau nama produk akan membuat `KeyError`. Periksa kata dengan `in` sebelum mengambil vektornya, lalu putuskan apa yang dilakukan dengan kata asing: dilewati, atau diganti vektor nol.
+
+## Rangkuman
+
+- Vektor PPMI adalah **vektor jarang**: sepanjang kosakata dan hampir semuanya nol. **Embedding** adalah **vektor padat**: pendek (5–300 angka) dan hampir semuanya bukan nol.
+- **SVD** memecah matriks menjadi pola-pola yang diurutkan menurut **nilai singular**. **SVD terpotong** menyimpan k pola teratas, sehingga setiap kata diwakili k angka. Di scikit-learn: `TruncatedSVD(n_components=k)`.
+- Setelah dipadatkan, kata yang berbagi sebagian konteks pun menjadi dekat. Kosinus embedding berkisar −1 sampai 1.
+- **Word2vec** (skip-gram dengan negative sampling) belajar membedakan tetangga asli dari **sampel negatif**. Tebakannya σ(w · c), dengan **sigmoid** mengubah skor menjadi peluang.
+- Arah di ruang embedding bisa bermakna, sehingga analogi bisa dijawab dengan `b − a + c`. Embedding juga menyerap bias dari teksnya.
+- **Embedding statis** memberi satu vektor untuk setiap tipe kata, sehingga kata bermakna ganda seperti `bisa` tidak bisa dibedakan.
+- Pilih dimensi yang cukup, bandingkan kemiripan (bukan angka mentah) embedding, dan tangani kata di luar kosakata.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai SVD, sigmoid, word2vec, dan analogi dari materi ini, beserta matriks ko-okurensi dan PPMI dari materi sebelumnya. Bilangan ditampilkan dengan dua angka di belakang koma kecuali disebutkan lain.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Seberapa jarang?">
+  Baris pertama berisi `r` dan `k`, lalu `r` baris matriks. Tampilkan persentase sel yang bernilai nol (tanpa angka di belakang koma), lalu banyak sel bukan nol di setiap baris.
+
+  ```txt title="Contoh input"
+  3 4
+  0 2 0 0
+  1 0 0 3
+  0 0 0 0
+  ```
+
+  ```txt title="Contoh output"
+  Nol: 75%
+  1 2 0
+  ```
+
+  <Pembahasan>
+    `(M == 0)` menghasilkan array `True`/`False`, dan rata-ratanya adalah proporsi sel nol, karena `True` dihitung 1. Format `:.0%` mengalikan dengan 100 dan menambahkan tanda persen.
+
+    ```python run="python" input="3 4\n0 2 0 0\n1 0 0 3\n0 0 0 0"
+    import numpy as np
+
+    r, k = map(int, input().split())
+    M = np.array([list(map(int, input().split())) for _ in range(r)])
+
+    print(f"Nol: {(M == 0).mean():.0%}")
+    print(" ".join(str(int(x)) for x in (M != 0).sum(axis=1)))
+    ```
+
+    ```txt title="Output"
+    Nol: 75%
+    1 2 0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Sigmoid">
+  Baca beberapa bilangan pecahan di satu baris, lalu tampilkan sigmoid setiap bilangan dengan tiga angka di belakang koma, dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `-2 0 2 5` | `0.119 0.500 0.881 0.993` |
+
+  <Pembahasan>
+    σ(0) = 1 / (1 + 1) = 0,5: hasil kali titik nol berarti model belum condong ke mana pun. Sigmoid juga simetris: σ(−x) = 1 − σ(x), sehingga σ(−2) = 1 − 0,881.
+
+    ```python run="python" input="-2 0 2 5"
+    import math
+
+    angka = map(float, input().split())
+    print(" ".join(f"{1 / (1 + math.exp(-x)):.3f}" for x in angka))
+    ```
+
+    ```txt title="Output"
+    0.119 0.500 0.881 0.993
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Pasangan latih skip-gram">
+  Tanpa menjalankan kode, tuliskan semua pasangan asli (target, konteks) dari kalimat "budi minum kopi pahit" dengan jendela 1. Lalu sebutkan dua contoh sampel negatif yang mungkin untuk target `kopi`, jika kosakata korpus juga memuat `laptop`, `toko`, dan `manis`.
+
+  <Pembahasan>
+    Dengan jendela 1, setiap kata berpasangan dengan tetangga langsungnya:
+
+    | Target | Konteks |
+    | --- | --- |
+    | `budi` | `minum` |
+    | `minum` | `budi`, `kopi` |
+    | `kopi` | `minum`, `pahit` |
+    | `pahit` | `kopi` |
+
+    Jadi ada 6 pasangan asli. Sampel negatif untuk `kopi` diambil acak dari kosakata, misalnya (`kopi`, `laptop`) dan (`kopi`, `toko`), dengan jawaban 0. Sampel negatif bisa saja kebetulan kata yang sebenarnya cocok, seperti `manis`; dengan banyak data, kesalahan kecil seperti ini tertutup oleh pasangan asli yang jauh lebih banyak.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Merekonstruksi matriks">
+  Baris pertama berisi `r`, `c`, dan `k`, lalu `r` baris matriks. Pecah matriks dengan `np.linalg.svd`, lalu susun kembali hanya dari `k` pola teratas, dan tampilkan hasilnya dengan satu angka di belakang koma.
+
+  ```txt title="Contoh input"
+  3 3 1
+  4 4 0
+  3 3 0
+  0 0 1
+  ```
+
+  ```txt title="Contoh output"
+  4.0 4.0 0.0
+  3.0 3.0 0.0
+  0.0 0.0 0.0
+  ```
+
+  <Petunjuk>
+    Menyusun kembali dengan k pola berarti `U[:, :k] * S[:k] @ Vt[:k]`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dua baris pertama adalah satu pola yang sama dengan ukuran berbeda (4, 4 dan 3, 3), dan pola ini punya nilai singular terbesar. Dengan k = 1, pola itu tersimpan sempurna, sedangkan pola kecil di baris ketiga hilang. Inilah yang dilakukan SVD terpotong: menyimpan pola besar, membuang yang kecil. Hasil rekonstruksi tidak bergantung pada arah pola, karena tanda yang terbalik di `U` dan `Vt` saling meniadakan.
+
+    ```python run="python" input="3 3 1\n4 4 0\n3 3 0\n0 0 1"
+    import numpy as np
+
+    r, c, k = map(int, input().split())
+    M = np.array([list(map(float, input().split())) for _ in range(r)])
+
+    U, S, Vt = np.linalg.svd(M)
+    R = U[:, :k] * S[:k] @ Vt[:k]
+    for baris in R.tolist():
+        print(" ".join(f"{x + 0.0:.1f}" for x in baris))
+    ```
+
+    ```txt title="Output"
+    4.0 4.0 0.0
+    3.0 3.0 0.0
+    0.0 0.0 0.0
+    ```
+
+    `x + 0.0` mengubah `-0.0` (nol bertanda minus yang kadang muncul dari perhitungan pecahan) menjadi `0.0`, supaya tidak tercetak `-0.0`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Menjawab analogi">
+  Baris pertama berisi `n`, lalu `n` baris berisi satu kata diikuti angka-angka vektornya. Baris terakhir berisi tiga kata `a b c`. Tampilkan jawaban analogi "a : b = c : ?" dengan cara materi ini, beserta kosinusnya (tiga angka di belakang koma).
+
+  ```txt title="Contoh input"
+  6
+  indonesia 0.9 0.1 0.1
+  jakarta 0.9 0.1 0.9
+  jepang 0.1 0.9 0.1
+  tokyo 0.1 0.9 0.9
+  thailand 0.5 0.5 0.1
+  bangkok 0.5 0.5 0.9
+  indonesia jakarta jepang
+  ```
+
+  ```txt title="Contoh output"
+  tokyo 1.000
+  ```
+
+  <Pembahasan>
+    `jakarta − indonesia` adalah arah "ibu kota dari" (dimensi ketiga naik). Menambahkannya ke `jepang` menghasilkan [0,1; 0,9; 0,9], persis vektor `tokyo`. Kata a, b, dan c dikeluarkan dari calon.
+
+    ```python run="python" input="6\nindonesia 0.9 0.1 0.1\njakarta 0.9 0.1 0.9\njepang 0.1 0.9 0.1\ntokyo 0.1 0.9 0.9\nthailand 0.5 0.5 0.1\nbangkok 0.5 0.5 0.9\nindonesia jakarta jepang"
+    import numpy as np
+
+    n = int(input())
+    vektor = {}
+    for _ in range(n):
+        kata, *angka = input().split()
+        vektor[kata] = np.array([float(x) for x in angka])
+    a, b, c = input().split()
+
+    target = vektor[b] - vektor[a] + vektor[c]
+    calon = []
+    for w, v in vektor.items():
+        if w not in (a, b, c):
+            calon.append((round(target @ v / (np.linalg.norm(target) * np.linalg.norm(v)), 6), w))
+    skor, jawaban = max(calon)
+    print(jawaban, f"{skor:.3f}")
+    ```
+
+    ```txt title="Output"
+    tokyo 1.000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Satu langkah word2vec">
+  Baris pertama berisi vektor target `w`, baris kedua vektor konteks `c`, baris ketiga berisi jawaban (`1` untuk pasangan asli, `0` untuk sampel negatif) dan laju belajar. Lakukan satu langkah pembaruan seperti di materi: `geser = laju × (jawaban − σ(w · c))`, lalu `w ← w + geser × c` dan `c ← c + geser × w` (keduanya memakai nilai **lama**). Tampilkan tebakan sebelum, `w` baru, `c` baru, dan tebakan sesudah, dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  0.5 -0.2
+  0.1 0.4
+  1 0.5
+  ```
+
+  ```txt title="Contoh output"
+  sebelum 0.493
+  w 0.525 -0.099
+  c 0.227 0.349
+  sesudah 0.521
+  ```
+
+  <Pembahasan>
+    w · c = 0,05 − 0,08 = −0,03, sehingga tebakannya 0,493, sedikit di bawah 0,5. Karena ini pasangan asli, geserannya positif (0,5 × 0,507 ≈ 0,254): `w` bergerak ke arah `c` dan sebaliknya, sehingga tebakan sesudahnya naik. Pembaruan `c` harus memakai `w` lama, karena itu `w` dan `c` baru dihitung di satu baris.
+
+    ```python run="python" input="0.5 -0.2\n0.1 0.4\n1 0.5"
+    import numpy as np
+
+    w = np.array([float(x) for x in input().split()])
+    c = np.array([float(x) for x in input().split()])
+    jawaban, laju = input().split()
+    jawaban, laju = int(jawaban), float(laju)
+
+    def sigmoid(x):
+        return 1 / (1 + np.exp(-x))
+
+    tebakan = sigmoid(w @ c)
+    print(f"sebelum {tebakan:.3f}")
+    geser = laju * (jawaban - tebakan)
+    w, c = w + geser * c, c + geser * w
+    print("w", " ".join(f"{x:.3f}" for x in w))
+    print("c", " ".join(f"{x:.3f}" for x in c))
+    print(f"sesudah {sigmoid(w @ c):.3f}")
+    ```
+
+    ```txt title="Output"
+    sebelum 0.493
+    w 0.525 -0.099
+    c 0.227 0.349
+    sesudah 0.521
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Vektor kalimat">
+  Cara sederhana membuat vektor kalimat adalah merata-ratakan embedding kata-katanya, sambil melewati kata yang tidak dikenal. Baris pertama berisi `n`, lalu `n` baris kata dan vektornya, lalu dua kalimat. Tampilkan kemiripan kosinus kedua vektor kalimat dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  5
+  harganya 0.1 0.1 0.9
+  murah 0.9 0.2 0.1
+  terjangkau 0.8 0.3 0.1
+  mahal -0.8 0.2 0.1
+  banget 0.1 0.9 0.1
+  harganya murah banget
+  harganya terjangkau banget gan
+  ```
+
+  ```txt title="Contoh output"
+  0.997
+  ```
+
+  <Pembahasan>
+    Dengan bag of words, kedua ulasan ini hanya mirip 0,667 (lihat awal materi [Vektor Kata dan PPMI](/docs/nlp/vektor-kata)). Dengan rata-rata embedding, `murah` dan `terjangkau` yang vektornya berdekatan membuat kedua kalimat hampir identik. Kata `gan` tidak ada di kamus vektor, sehingga dilewati.
+
+    ```python run="python" input="5\nharganya 0.1 0.1 0.9\nmurah 0.9 0.2 0.1\nterjangkau 0.8 0.3 0.1\nmahal -0.8 0.2 0.1\nbanget 0.1 0.9 0.1\nharganya murah banget\nharganya terjangkau banget gan"
+    import numpy as np
+
+    n = int(input())
+    vektor = {}
+    for _ in range(n):
+        kata, *angka = input().split()
+        vektor[kata] = np.array([float(x) for x in angka])
+
+    def vektor_kalimat(kalimat):
+        dikenal = [vektor[w] for w in kalimat.split() if w in vektor]
+        return np.mean(dikenal, axis=0)
+
+    a = vektor_kalimat(input())
+    b = vektor_kalimat(input())
+    print(f"{a @ b / (np.linalg.norm(a) * np.linalg.norm(b)):.3f}")
+    ```
+
+    ```txt title="Output"
+    0.997
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Berapa dimensi yang cukup?">
+  Salah satu cara memilih k adalah menyimpan pola sampai jumlah kuadrat nilai singularnya mencapai minimal 90% dari jumlah kuadrat semua nilai singular. Baris pertama berisi `r` dan `c`, lalu `r` baris matriks. Tampilkan nilai singular (dua angka di belakang koma), lalu k terkecil yang memenuhi syarat itu.
+
+  ```txt title="Contoh input"
+  4 4
+  3 2 0 0
+  2 3 0 0
+  0 0 1 1
+  0 0 1 0
+  ```
+
+  ```txt title="Contoh output"
+  5.00 1.62 1.00 0.62
+  k = 2
+  ```
+
+  <Pembahasan>
+    Jumlah kuadratnya 25 + 2,62 + 1 + 0,38 = 29. Pola pertama saja menyimpan 25/29 ≈ 86%, belum cukup; dua pola menyimpan 27,62/29 ≈ 95%. `np.cumsum` menjumlahkan secara berjalan, dan `np.argmax` pada array `True`/`False` memberi posisi `True` pertama.
+
+    ```python run="python" input="4 4\n3 2 0 0\n2 3 0 0\n0 0 1 1\n0 0 1 0"
+    import numpy as np
+
+    r, c = map(int, input().split())
+    M = np.array([list(map(float, input().split())) for _ in range(r)])
+
+    S = np.linalg.svd(M, compute_uv=False)
+    print(" ".join(f"{s:.2f}" for s in S))
+    porsi = np.cumsum(S ** 2) / np.sum(S ** 2)
+    print("k =", int(np.argmax(porsi >= 0.9)) + 1)
+    ```
+
+    ```txt title="Output"
+    5.00 1.62 1.00 0.62
+    k = 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="LSA menghubungkan dokumen">
+  Baris pertama berisi `n`, lalu `n` dokumen, lalu dua nomor dokumen `i j`. Tampilkan kosinus dokumen i dan j dengan TF-IDF biasa, lalu setelah TF-IDF dipadatkan dengan `TruncatedSVD(n_components=2, random_state=0)`.
+
+  ```txt title="Contoh input"
+  4
+  harga cabai naik tajam
+  harga cabai dan bawang naik
+  bawang merah langka
+  timnas menang laga perdana
+  1 3
+  ```
+
+  ```txt title="Contoh output"
+  TF-IDF: 0.00
+  LSA: 1.00
+  ```
+
+  <Pembahasan>
+    Dokumen 1 dan 3 tidak punya kata yang sama, sehingga kosinus TF-IDF-nya 0. Namun keduanya terhubung lewat dokumen 2, yang memuat `harga cabai` sekaligus `bawang`. SVD menangkap bahwa kata-kata itu sering muncul bersama, lalu meringkasnya menjadi satu pola "harga bahan pangan", sehingga di ruang 2 dimensi dokumen 1 dan 3 menjadi dekat. Dokumen 4 tentang sepak bola menempati pola lain.
+
+    ```python run="python" input="4\nharga cabai naik tajam\nharga cabai dan bawang naik\nbawang merah langka\ntimnas menang laga perdana\n1 3"
+    from sklearn.decomposition import TruncatedSVD
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    i, j = (int(x) - 1 for x in input().split())
+
+    X = TfidfVectorizer().fit_transform(korpus)
+    Z = TruncatedSVD(n_components=2, random_state=0).fit_transform(X)
+
+    print(f"TF-IDF: {cosine_similarity(X)[i][j]:.2f}")
+    print(f"LSA: {cosine_similarity(Z)[i][j]:.2f}")
+    ```
+
+    ```txt title="Output"
+    TF-IDF: 0.00
+    LSA: 1.00
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Menguji embedding dengan penilaian manusia">
+  Embedding biasanya diuji dengan membandingkan kosinusnya dengan skor kemiripan yang diberikan manusia. Yang dibandingkan adalah **urutannya**: apakah pasangan yang dinilai manusia paling mirip juga mendapat kosinus tertinggi? Baris pertama berisi `n`, lalu `n` baris kata dan vektornya, lalu `m`, lalu `m` baris berisi dua kata dan skor manusia (0–10). Tampilkan kosinus setiap pasangan (dua angka di belakang koma), lalu korelasi Spearman antara kosinus dan skor manusia (tiga angka di belakang koma) dengan `scipy.stats.spearmanr`.
+
+  ```txt title="Contoh input"
+  5
+  mobil 0.9 0.1 0.2
+  motor 0.8 0.3 0.1
+  sepeda 0.6 0.5 0.1
+  kucing 0.1 0.9 0.3
+  anjing 0.2 0.8 0.4
+  4
+  mobil motor 8.5
+  kucing anjing 7.9
+  motor sepeda 6.2
+  mobil kucing 0.9
+  ```
+
+  ```txt title="Contoh output"
+  mobil motor 0.97
+  kucing anjing 0.98
+  motor sepeda 0.94
+  mobil kucing 0.27
+  Spearman: 0.800
+  ```
+
+  <Petunjuk>
+    Korelasi Spearman bernilai 1 jika urutan kedua daftar persis sama, dan −1 jika terbalik. `spearmanr(a, b)` mengembalikan objek yang nilai korelasinya ada di indeks `[0]`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Manusia menilai `mobil`–`motor` paling mirip, sedangkan embedding ini memberi kosinus tertinggi pada `kucing`–`anjing`. Hanya urutan dua teratas yang tertukar, sehingga korelasinya 0,8, masih tinggi. Kumpulan data seperti ini (pasangan kata dengan skor manusia) adalah cara standar membandingkan berbagai metode embedding.
+
+    ```python run="python" input="5\nmobil 0.9 0.1 0.2\nmotor 0.8 0.3 0.1\nsepeda 0.6 0.5 0.1\nkucing 0.1 0.9 0.3\nanjing 0.2 0.8 0.4\n4\nmobil motor 8.5\nkucing anjing 7.9\nmotor sepeda 6.2\nmobil kucing 0.9"
+    import numpy as np
+    from scipy.stats import spearmanr
+
+    n = int(input())
+    vektor = {}
+    for _ in range(n):
+        kata, *angka = input().split()
+        vektor[kata] = np.array([float(x) for x in angka])
+
+    m = int(input())
+    kos, manusia = [], []
+    for _ in range(m):
+        a, b, skor = input().split()
+        k = vektor[a] @ vektor[b] / (np.linalg.norm(vektor[a]) * np.linalg.norm(vektor[b]))
+        kos.append(float(k))
+        manusia.append(float(skor))
+        print(a, b, f"{k:.2f}")
+
+    print(f"Spearman: {spearmanr(kos, manusia)[0]:.3f}")
+    ```
+
+    ```txt title="Output"
+    mobil motor 0.97
+    kucing anjing 0.98
+    motor sepeda 0.94
+    mobil kucing 0.27
+    Spearman: 0.800
+    ```
+  </Pembahasan>
+</Soal>

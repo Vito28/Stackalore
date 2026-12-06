@@ -241,10 +241,8 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | pemodelan topik | topic modeling |
 | peluang / peluang bersyarat | probability / conditional probability |
 | aturan rantai (peluang) | chain rule of probability |
-| asumsi Markov | Markov assumption |
 | estimasi kemungkinan maksimum (MLE) | maximum likelihood estimation |
 | log-peluang | log probability |
-| _underflow_ (tetap Inggris, ditulis miring) | underflow |
 | Laplace smoothing / add-k (tetap Inggris, ditulis biasa) | Laplace (add-one) smoothing / add-k smoothing |
 | kata asing (token `<UNK>`) | unknown word / out-of-vocabulary word |
 | backoff (tetap Inggris, ditulis biasa) | backoff |
@@ -268,6 +266,46 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | teks kembar | duplicate text |
 | analisis error | error analysis |
 | penandaan negasi | negation marking |
+| hipotesis distribusional | distributional hypothesis |
+| vektor kata | word vector |
+| kata target / kata konteks | target word / context word |
+| peluang gabungan | joint probability |
+| PMI / PPMI (tetap disingkat) | pointwise mutual information / positive PMI |
+| vektor jarang / vektor padat | sparse vector / dense vector |
+| SVD (tetap disingkat) / nilai singular | singular value decomposition / singular value |
+| SVD terpotong | truncated SVD |
+| sampel negatif | negative sample (skip-gram with negative sampling) |
+| embedding statis | static embedding |
+| LSA (tetap disingkat) | latent semantic analysis |
+| POS tagging, tag set (tetap Inggris, ditulis biasa) | POS tagging, tag set |
+| entitas bernama | named entity |
+| label BIO | BIO tagging (begin, inside, outside) |
+| rentang (token) | span |
+| kamus entitas | gazetteer |
+| baseline (tetap Inggris, ditulis biasa) | baseline |
+| label emas | gold label |
+| peluang transisi / peluang emisi / peluang awal | transition / emission / initial probability |
+| asumsi Markov / rantai Markov | Markov assumption / Markov chain |
+| hidden Markov model, HMM (tetap Inggris, ditulis biasa) | hidden Markov model |
+| keadaan tersembunyi / pengamatan | hidden state / observation |
+| algoritma Viterbi | Viterbi algorithm |
+| penunjuk balik | backpointer |
+| underflow (tetap Inggris, ditulis biasa) | underflow |
+| algoritma maju | forward algorithm |
+| klaster / pusat klaster | cluster / centroid |
+| KMeans (tetap Inggris, ditulis biasa) | k-means |
+| topik / proporsi topik | topic / document-topic proportion |
+| LDA (tetap disingkat) | latent Dirichlet allocation |
+| NMF (tetap disingkat) | non-negative matrix factorization |
+| galat rekonstruksi / titik siku | reconstruction error / elbow |
+| subkata / tokenisasi subkata | subword / subword tokenization |
+| BPE (tetap disingkat) / aturan penggabungan | byte-pair encoding / merge |
+| penanda akhir kata | end-of-word marker |
+| embedding kontekstual | contextual embedding |
+| attention (tetap Inggris, ditulis biasa) / mekanisme perhatian | attention mechanism |
+| query, key, value (tetap Inggris, ditulis biasa) | query, key, value |
+| embedding posisi | positional embedding |
+| model bahasa besar | large language model (LLM) |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

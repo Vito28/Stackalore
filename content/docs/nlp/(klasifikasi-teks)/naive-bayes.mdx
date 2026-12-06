@@ -673,7 +673,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   </Petunjuk>
 
   <Pembahasan>
-    Skor log adalah log dari prior × likelihood. Mengembalikannya dengan `exp`, lalu membagi dengan totalnya, sama dengan langkah normalisasi di contoh pesan penipuan. Mengurangi skor terbesar tidak mengubah hasil pembagian, tetapi mencegah _underflow_ untuk skor yang sangat negatif, seperti −900.
+    Skor log adalah log dari prior × likelihood. Mengembalikannya dengan `exp`, lalu membagi dengan totalnya, sama dengan langkah normalisasi di contoh pesan penipuan. Mengurangi skor terbesar tidak mengubah hasil pembagian, tetapi mencegah underflow untuk skor yang sangat negatif, seperti −900.
 
     ```python run="python" input="-8.553 -10.345"
     import math

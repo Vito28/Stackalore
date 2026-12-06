@@ -1,0 +1,973 @@
+---
+title: POS Tagging dan NER
+description: Memberi label pada setiap kata dalam kalimat, yaitu kelas kata dan entitas bernama, dengan data berlabel, label BIO, baseline tag paling sering, dan baseline kamus.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 18: Sequence Labeling for Parts of Speech and Named Entities, §18.1–18.3, §18.6 Evaluation of Named Entity Recognition"
+    url: https://web.stanford.edu/~jurafsky/slp3/18.pdf
+---
+
+## Satu kata, satu label
+
+Sampai materi sebelumnya, kita memperlakukan teks sebagai kumpulan kata: bag of words tidak peduli urutan, dan vektor kata memberi satu vektor untuk setiap tipe kata. Sekarang kita ingin memberi **label pada setiap token** di kalimat. Lihat kata `bisa` di dua kalimat ini:
+
+| Kalimat | `bisa` di sini | Jenisnya |
+| --- | --- | --- |
+| "saya **bisa** datang besok" | Mampu | Kata bantu, menerangkan kata kerja `datang` |
+| "**bisa** ular itu berbahaya" | Racun | Kata benda |
+
+Tulisannya sama, tetapi perannya berbeda, dan hanya kalimat di sekitarnya yang bisa memberi tahu mana yang benar. Tugas memberi satu label untuk setiap token disebut **pelabelan urutan** (_sequence labeling_). Materi ini membahas dua tugas pelabelan urutan yang paling umum: kelas kata dan entitas bernama.
+
+## Kelas kata
+
+**Kelas kata** (_part of speech_, POS) mengelompokkan kata menurut perannya di kalimat: kata benda, kata kerja, kata sifat, dan seterusnya. Memberi label kelas kata pada setiap token disebut **POS tagging**, dan daftar label yang dipakai disebut **tag set**.
+
+Kita memakai 10 dari 17 tag di tag set Universal Dependencies, yang dirancang agar bisa dipakai di banyak bahasa, termasuk bahasa Indonesia:
+
+| Tag | Kelas kata | Contoh |
+| --- | --- | --- |
+| `NOUN` | Kata benda | `buku`, `rumah`, `ular` |
+| `PROPN` | Nama diri | `Budi`, `Medan`, `Telkom` |
+| `VERB` | Kata kerja | `makan`, `membeli`, `diperbaiki` |
+| `ADJ` | Kata sifat | `baru`, `besar`, `rusak` |
+| `ADV` | Kata keterangan | `besok`, `sangat`, `baru` (di "baru datang") |
+| `PRON` | Kata ganti | `saya`, `dia`, `mereka` |
+| `AUX` | Kata bantu | `bisa`, `akan`, `sedang` |
+| `ADP` | Kata depan | `di`, `ke`, `dari` |
+| `DET` | Penentu | `itu`, `ini` |
+| `NUM` | Bilangan | `dua`, `2019` |
+
+Tag set lengkap juga punya label untuk kata hubung, partikel, dan tanda baca. Cara memberi label beberapa kata, misalnya apakah `sudah` termasuk `AUX` atau `ADV`, bisa berbeda antarkorpus. Yang penting, satu korpus konsisten dengan pedomannya sendiri.
+
+## Data berlabel
+
+Untuk belajar memberi label, program butuh contoh kalimat yang sudah dilabeli manusia. Format yang sering dipakai adalah `kata/TAG`, dipisah spasi:
+
+```python run="python"
+from collections import Counter
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+print(baca(LATIH[1]))
+tag = Counter(t for baris in LATIH for _, t in baca(baris))
+print(tag.most_common(4))
+```
+
+```txt title="Output"
+[('bisa', 'NOUN'), ('ular', 'NOUN'), ('itu', 'DET'), ('berbahaya', 'ADJ')]
+[('NOUN', 15), ('VERB', 8), ('ADJ', 6), ('PRON', 5)]
+```
+
+- `token.rsplit("/", 1)` memotong di garis miring **terakhir** saja, menghasilkan `["bisa", "NOUN"]`. `tuple(...)` mengubahnya menjadi pasangan `(kata, tag)`.
+- Setiap kalimat menjadi list pasangan. Panjang list kata dan list tag selalu sama: inilah ciri pelabelan urutan.
+
+`NOUN` adalah tag yang paling sering, seperti di hampir semua korpus. Korpus berlabel sungguhan berisi puluhan ribu kalimat, dan membuatnya butuh banyak waktu ahli bahasa. Itulah sebabnya korpus seperti ini sangat berharga.
+
+## Ambiguitas
+
+Berapa banyak kata yang tag-nya lebih dari satu? Kumpulkan semua tag untuk setiap kata:
+
+```python run="python"
+from collections import Counter, defaultdict
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+tag_kata = defaultdict(Counter)
+for baris in LATIH:
+    for kata, tag in baca(baris):
+        tag_kata[kata][tag] += 1
+
+ambigu = sorted(k for k in tag_kata if len(tag_kata[k]) > 1)
+for kata in ambigu:
+    print(kata, dict(tag_kata[kata]))
+print(f"{len(ambigu)} dari {len(tag_kata)} tipe kata ambigu")
+```
+
+```txt title="Output"
+baru {'ADJ': 2, 'ADV': 1}
+bisa {'AUX': 3, 'NOUN': 1}
+jalan {'NOUN': 1, 'VERB': 2}
+sedang {'AUX': 1, 'ADJ': 1}
+4 dari 35 tipe kata ambigu
+```
+
+Hanya sedikit **tipe** kata yang ambigu. Namun kata ambigu biasanya kata yang sering dipakai, seperti `bisa` dan `baru`, sehingga porsinya di antara **token** jauh lebih besar. Di korpus bahasa Inggris yang besar, kebanyakan tipe kata hanya punya satu tag, tetapi lebih dari separuh token di teks sehari-hari adalah kata ambigu.
+
+## Baseline: tag paling sering
+
+Cara paling sederhana memberi tag: untuk setiap kata, pakai tag yang paling sering dimilikinya di data latih. Cara sederhana yang dipakai sebagai titik pembanding disebut **baseline**. Metode yang lebih rumit baru layak dipakai jika hasilnya mengalahkan baseline. Jangan remehkan baseline ini: untuk bahasa Inggris dengan data latih yang besar, akurasinya sudah sekitar 92%.
+
+Kita uji pada kalimat yang **tidak** ada di data latih. Kata yang tidak pernah dilihat diberi tag `NOUN`, tag yang paling umum.
+
+```python run="python"
+from collections import Counter, defaultdict
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+UJI = [
+    "Andi/PROPN bisa/AUX membeli/VERB rumah/NOUN baru/ADJ",
+    "bisa/NOUN ular/NOUN itu/DET mematikan/ADJ",
+    "jalan/NOUN ke/ADP kampus/NOUN sedang/AUX diperbaiki/VERB",
+    "dia/PRON baru/ADV makan/VERB tiga/NUM pisang/NOUN",
+]
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+tag_kata = defaultdict(Counter)
+for baris in LATIH:
+    for kata, tag in baca(baris):
+        tag_kata[kata][tag] += 1
+paling_sering = {kata: c.most_common(1)[0][0] for kata, c in tag_kata.items()}
+
+def beri_tag(kata_kata):
+    return [paling_sering.get(k, "NOUN") for k in kata_kata]
+
+benar = total = 0
+for baris in UJI:
+    pasangan = baca(baris)
+    tebakan = beri_tag([k for k, _ in pasangan])
+    for (kata, emas), tebak in zip(pasangan, tebakan):
+        total += 1
+        if tebak == emas:
+            benar += 1
+        else:
+            print(f"  {kata}: seharusnya {emas}, ditebak {tebak}")
+print(f"Akurasi: {benar}/{total} = {benar / total:.2f}")
+```
+
+```txt title="Output"
+  Andi: seharusnya PROPN, ditebak NOUN
+  bisa: seharusnya NOUN, ditebak AUX
+  mematikan: seharusnya ADJ, ditebak NOUN
+  jalan: seharusnya NOUN, ditebak VERB
+  diperbaiki: seharusnya VERB, ditebak NOUN
+  baru: seharusnya ADV, ditebak ADJ
+  tiga: seharusnya NUM, ditebak NOUN
+Akurasi: 12/19 = 0.63
+```
+
+- `c.most_common(1)[0][0]` mengambil tag dengan hitungan terbesar. Jika ada yang seri, `Counter` memilih tag yang lebih dulu ditemui.
+- `paling_sering.get(k, "NOUN")` memberi `NOUN` untuk kata yang tidak ada di kamus.
+- Tag yang benar dari data uji disebut **label emas** (_gold label_). **Akurasi** adalah proporsi token yang tebakannya sama dengan label emas.
+
+Kesalahannya terbagi dua jenis. Kata yang **belum dikenal** (`Andi`, `mematikan`, `diperbaiki`, `tiga`) semuanya ditebak `NOUN`. Kata yang **ambigu** (`bisa`, `jalan`, `baru`) selalu diberi tag yang paling sering, tanpa melihat kalimatnya.
+
+## Menebak kata yang belum dikenal
+
+Kata yang belum dikenal punya petunjuk dari bentuknya sendiri. Di bahasa Indonesia, imbuhan sangat membantu:
+
+| Petunjuk | Tebakan | Contoh |
+| --- | --- | --- |
+| Huruf pertama kapital | `PROPN` | `Andi`, `Surabaya` |
+| Semuanya angka, atau kata bilangan | `NUM` | `2019`, `tiga` |
+| Awalan `me`, `di`, `ber` | `VERB` | `diperbaiki`, `berlari` |
+| Selain itu | `NOUN` | `pisang` |
+
+```python run="python"
+from collections import Counter, defaultdict
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+UJI = [
+    "Andi/PROPN bisa/AUX membeli/VERB rumah/NOUN baru/ADJ",
+    "bisa/NOUN ular/NOUN itu/DET mematikan/ADJ",
+    "jalan/NOUN ke/ADP kampus/NOUN sedang/AUX diperbaiki/VERB",
+    "dia/PRON baru/ADV makan/VERB tiga/NUM pisang/NOUN",
+]
+BILANGAN = {"satu", "dua", "tiga", "empat", "lima", "sepuluh", "seratus"}
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+tag_kata = defaultdict(Counter)
+for baris in LATIH:
+    for kata, tag in baca(baris):
+        tag_kata[kata][tag] += 1
+paling_sering = {kata: c.most_common(1)[0][0] for kata, c in tag_kata.items()}
+
+def tebak_asing(kata):
+    if kata[0].isupper():
+        return "PROPN"
+    if kata.isdigit() or kata in BILANGAN:
+        return "NUM"
+    if kata.startswith(("me", "di", "ber")):
+        return "VERB"
+    return "NOUN"
+
+def beri_tag(kata_kata):
+    return [paling_sering.get(k) or tebak_asing(k) for k in kata_kata]
+
+benar = total = 0
+for baris in UJI:
+    pasangan = baca(baris)
+    tebakan = beri_tag([k for k, _ in pasangan])
+    for (kata, emas), tebak in zip(pasangan, tebakan):
+        total += 1
+        if tebak == emas:
+            benar += 1
+        else:
+            print(f"  {kata}: seharusnya {emas}, ditebak {tebak}")
+print(f"Akurasi: {benar}/{total} = {benar / total:.2f}")
+```
+
+```txt title="Output"
+  bisa: seharusnya NOUN, ditebak AUX
+  mematikan: seharusnya ADJ, ditebak VERB
+  jalan: seharusnya NOUN, ditebak VERB
+  baru: seharusnya ADV, ditebak ADJ
+Akurasi: 15/19 = 0.79
+```
+
+`kata.startswith(("me", "di", "ber"))` menerima tuple, dan bernilai `True` jika kata diawali salah satunya. `paling_sering.get(k) or tebak_asing(k)` memanggil `tebak_asing` hanya jika kata tidak ada di kamus, karena `get` mengembalikan `None` dan `None or x` bernilai `x`.
+
+Tiga kata asing kini benar. `mematikan` masih salah: bentuknya seperti kata kerja, tetapi di kalimat itu ia berperan sebagai kata sifat. Sisa kesalahannya adalah kata ambigu, dan untuk itu kita harus melihat **tetangganya**. Setelah `itu` atau di awal kalimat sebelum `ular`, `bisa` hampir pasti kata benda; setelah kata ganti, `bisa` hampir pasti kata bantu. Materi berikutnya, [HMM dan Viterbi](/docs/nlp/hmm-dan-viterbi), memakai urutan tag seperti ini.
+
+<Callout type="info" title="Pelabelan urutan sebagai klasifikasi">
+  Tugas memberi tag juga bisa dipandang sebagai klasifikasi setiap token, dengan ciri seperti kata itu sendiri, imbuhannya, huruf kapitalnya, dan kata di kiri-kanannya. Pengklasifikasi seperti [Naive Bayes](/docs/nlp/naive-bayes) bisa dipakai untuk itu. Kelemahannya, setiap token ditebak sendiri-sendiri, tanpa memastikan urutan tag-nya masuk akal.
+</Callout>
+
+## Pengenalan entitas bernama
+
+Tugas pelabelan kedua adalah menemukan nama-nama penting di teks: nama orang, tempat, dan organisasi. Tugas ini disebut **pengenalan entitas bernama** (_named entity recognition_, NER), dan setiap nama yang ditemukan disebut **entitas bernama** (_named entity_).
+
+| Jenis | Arti | Contoh |
+| --- | --- | --- |
+| `PER` | Orang | `Budi Santoso`, `Dina` |
+| `LOC` | Tempat | `Medan`, `Jakarta`, `Danau Toba` |
+| `ORG` | Organisasi | `Bank Indonesia`, `Universitas Sumatera Utara` |
+
+NER dipakai di mana-mana: portal berita menautkan nama tokoh ke halaman profilnya, aplikasi bank mengenali nama penerima di pesan transfer, dan mesin pencari tahu bahwa `Medan` di kueri adalah kota.
+
+Bedanya dengan POS tagging, sebuah entitas sering terdiri atas **beberapa token**: `Universitas Sumatera Utara` adalah satu organisasi yang terdiri atas tiga kata. Jadi yang kita cari sebenarnya adalah **rentang** (_span_) token, bukan label per kata.
+
+## Label BIO
+
+Agar NER tetap bisa ditulis sebagai satu label per token, kita pakai **label BIO**:
+
+| Label | Arti |
+| --- | --- |
+| `B-JENIS` | Token pertama (_begin_) sebuah entitas |
+| `I-JENIS` | Token lanjutan (_inside_) entitas yang sama |
+| `O` | Bukan bagian entitas mana pun (_outside_) |
+
+```python run="python"
+kalimat = "Dina kuliah di Universitas Sumatera Utara di Medan".split()
+entitas = [(0, 1, "PER"), (3, 6, "ORG"), (7, 8, "LOC")]   # (awal, akhir, jenis); akhir tidak termasuk
+
+def ke_bio(n, entitas):
+    label = ["O"] * n
+    for awal, akhir, jenis in entitas:
+        label[awal] = "B-" + jenis
+        for i in range(awal + 1, akhir):
+            label[i] = "I-" + jenis
+    return label
+
+for kata, label in zip(kalimat, ke_bio(len(kalimat), entitas)):
+    print(f"{kata:11} {label}")
+```
+
+```txt title="Output"
+Dina        B-PER
+kuliah      O
+di          O
+Universitas B-ORG
+Sumatera    I-ORG
+Utara       I-ORG
+di          O
+Medan       B-LOC
+```
+
+Kenapa butuh `B` dan tidak cukup `I` dan `O` saja? Karena dua entitas bisa bersebelahan. Di "kereta Jakarta Bandung berangkat", `Jakarta` dan `Bandung` adalah dua tempat. Labelnya `B-LOC B-LOC`; jika hanya ada `I`, keduanya akan terbaca sebagai satu tempat bernama "Jakarta Bandung".
+
+Kebalikannya, mengubah label BIO kembali menjadi daftar entitas, dibutuhkan setiap kali kita membaca hasil model:
+
+```python run="python"
+def dari_bio(kalimat, label):
+    hasil = []
+    for i, l in enumerate(label):
+        if l.startswith("B-"):
+            hasil.append([i, i + 1, l[2:]])
+        elif l.startswith("I-") and hasil and hasil[-1][1] == i and hasil[-1][2] == l[2:]:
+            hasil[-1][1] = i + 1                     # sambung ke entitas sebelumnya
+    return [(jenis, " ".join(kalimat[a:b])) for a, b, jenis in hasil]
+
+kalimat = "kereta dari Jakarta Bandung tiba di Stasiun Gambir".split()
+label = ["O", "O", "B-LOC", "B-LOC", "O", "O", "B-LOC", "I-LOC"]
+for jenis, teks in dari_bio(kalimat, label):
+    print(jenis, teks)
+```
+
+```txt title="Output"
+LOC Jakarta
+LOC Bandung
+LOC Stasiun Gambir
+```
+
+Label `I-` hanya menyambung jika token tepat sebelumnya adalah bagian entitas berjenis sama (`hasil[-1][1] == i`). Dengan begitu, `B-LOC B-LOC` tetap menjadi dua entitas.
+
+## Baseline kamus
+
+Cara paling sederhana untuk NER adalah memakai **kamus entitas** (_gazetteer_): daftar nama orang, tempat, dan organisasi yang sudah diketahui. Telusuri kalimat dari kiri; di setiap posisi, cari nama **terpanjang** di kamus yang cocok dengan token-token mulai posisi itu.
+
+```python run="python"
+KAMUS = {
+    "budi santoso": "PER",
+    "bank indonesia": "ORG",
+    "universitas sumatera utara": "ORG",
+    "indonesia": "LOC",
+    "medan": "LOC",
+    "jakarta": "LOC",
+}
+PANJANG_MAKS = max(len(nama.split()) for nama in KAMUS)
+
+def ner_kamus(kalimat):
+    label = ["O"] * len(kalimat)
+    i = 0
+    while i < len(kalimat):
+        for n in range(min(PANJANG_MAKS, len(kalimat) - i), 0, -1):
+            nama = " ".join(kalimat[i:i + n]).lower()
+            if nama in KAMUS:
+                label[i] = "B-" + KAMUS[nama]
+                for j in range(i + 1, i + n):
+                    label[j] = "I-" + KAMUS[nama]
+                i += n
+                break
+        else:
+            i += 1
+    return label
+
+for teks in ["Budi Santoso bekerja di Bank Indonesia", "Siti pindah dari Medan ke Jakarta", "medan perang itu sunyi"]:
+    kalimat = teks.split()
+    print(" ".join(f"{k}/{l}" for k, l in zip(kalimat, ner_kamus(kalimat))))
+```
+
+```txt title="Output"
+Budi/B-PER Santoso/I-PER bekerja/O di/O Bank/B-ORG Indonesia/I-ORG
+Siti/O pindah/O dari/O Medan/B-LOC ke/O Jakarta/B-LOC
+medan/B-LOC perang/O itu/O sunyi/O
+```
+
+- `range(min(PANJANG_MAKS, ...), 0, -1)` mencoba panjang terbesar dulu, sehingga `Bank Indonesia` dikenali sebagai organisasi, bukan `Bank` diikuti tempat `Indonesia`.
+- `for ... else` menjalankan bagian `else` jika perulangan selesai **tanpa** `break`, yaitu jika tidak ada nama yang cocok di posisi itu. Posisi itu dilewati.
+
+Hasilnya memperlihatkan dua kelemahan kamus. `Siti` tidak dikenali karena tidak ada di kamus, padahal nama orang tidak terbatas. Sebaliknya, `medan` di "medan perang" ditandai sebagai kota, karena kamus tidak melihat konteks. Huruf kapital adalah petunjuk penting di sini, dan itulah sebabnya kita tidak menerapkan case folding sebelum NER.
+
+## Mengevaluasi NER
+
+Akurasi per token menyesatkan untuk NER, karena sebagian besar token berlabel `O`. Program yang menjawab `O` untuk semua token sudah mendapat akurasi tinggi tanpa menemukan satu entitas pun.
+
+Karena itu, NER dievaluasi per **entitas**: sebuah tebakan dianggap benar hanya jika awal, akhir, **dan** jenisnya sama persis dengan label emas. Dari situ dihitung dua angka:
+
+- **presisi** (_precision_) = entitas yang benar / semua entitas yang ditebak, yaitu seberapa bisa dipercaya tebakan kita;
+- **recall** = entitas yang benar / semua entitas di label emas, yaitu seberapa banyak entitas yang berhasil ditemukan.
+
+Keduanya digabung menjadi satu angka, **F1**, yaitu rata-rata harmonis: 2 × presisi × recall / (presisi + recall). Pembahasan lengkap ketiga ukuran ini ada di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
+
+```python run="python"
+def entitas(label):
+    hasil = []
+    for i, l in enumerate(label):
+        if l.startswith("B-"):
+            hasil.append([i, i + 1, l[2:]])
+        elif l.startswith("I-") and hasil and hasil[-1][1] == i and hasil[-1][2] == l[2:]:
+            hasil[-1][1] = i + 1
+    return {tuple(e) for e in hasil}
+
+# kemarin sore Budi Santoso dari Bank Indonesia berkunjung ke kantor kami di Medan untuk rapat
+emas = ["O", "O", "B-PER", "I-PER", "O", "B-ORG", "I-ORG", "O", "O", "O", "O", "O", "B-LOC", "O", "O"]
+tebak = ["O", "O", "B-PER", "O", "O", "B-ORG", "I-ORG", "O", "O", "O", "O", "O", "O", "O", "O"]
+semua_o = ["O"] * len(emas)
+
+for nama, prediksi in [("model", tebak), ("semua O", semua_o)]:
+    akurasi = sum(a == b for a, b in zip(emas, prediksi)) / len(emas)
+    e, t = entitas(emas), entitas(prediksi)
+    benar = len(e & t)
+    presisi = benar / len(t) if t else 0
+    recall = benar / len(e)
+    f1 = 2 * presisi * recall / (presisi + recall) if benar else 0
+    print(f"{nama:8} akurasi {akurasi:.2f}  presisi {presisi:.2f}  recall {recall:.2f}  F1 {f1:.2f}")
+```
+
+```txt title="Output"
+model    akurasi 0.87  presisi 0.50  recall 0.33  F1 0.40
+semua O  akurasi 0.67  presisi 0.00  recall 0.00  F1 0.00
+```
+
+`e & t` adalah irisan dua set: entitas yang ada di label emas **dan** di tebakan. Tebakan `B-PER O` untuk `Budi Santoso` dianggap salah, karena rentangnya hanya `Budi`, dan `Medan` terlewat. Model ini hanya menemukan 1 dari 3 entitas dengan benar, tetapi akurasi tokennya tetap tinggi. Program "semua O" bahkan mendapat akurasi token 0,67, padahal F1-nya 0.
+
+## Kesalahan yang sering terjadi
+
+### Memotong di garis miring pertama
+
+```python run="python"
+token = "km/jam/NOUN"
+try:
+    kata, tag = token.split("/")            # ✗ tiga potongan
+except ValueError as e:
+    print("ValueError:", e)
+
+kata, tag = token.rsplit("/", 1)            # ✓ potong di garis miring terakhir
+print(kata, tag)
+```
+
+```txt title="Output"
+ValueError: too many values to unpack (expected 2)
+km/jam NOUN
+```
+
+Kata sendiri bisa memuat `/`, seperti `km/jam` atau `dan/atau`. `split("/")` menghasilkan tiga potongan sehingga pembongkaran ke dua variabel gagal. Tag selalu berada di ujung, jadi potong hanya di garis miring terakhir dengan `rsplit("/", 1)`.
+
+### Label I- tanpa B-
+
+```python run="python"
+def dari_bio(kalimat, label):
+    hasil = []
+    for i, l in enumerate(label):
+        if l.startswith("B-"):
+            hasil.append([i, i + 1, l[2:]])
+        elif l.startswith("I-") and hasil and hasil[-1][1] == i and hasil[-1][2] == l[2:]:
+            hasil[-1][1] = i + 1
+    return [(jenis, " ".join(kalimat[a:b])) for a, b, jenis in hasil]
+
+kalimat = "rapat di Bank Indonesia besok".split()
+salah = ["O", "O", "I-ORG", "I-ORG", "O"]          # ✗ tidak ada B-ORG
+benar = ["O", "O", "B-ORG", "I-ORG", "O"]          # ✓
+print(dari_bio(kalimat, salah))
+print(dari_bio(kalimat, benar))
+```
+
+```txt title="Output"
+[]
+[('ORG', 'Bank Indonesia')]
+```
+
+Model yang memberi label per token secara terpisah bisa menghasilkan `I-ORG` tanpa `B-ORG` di depannya. Pembaca BIO yang ketat seperti di atas membuang entitas itu sama sekali. Perbaiki urutan label sebelum dibaca, misalnya dengan mengganti `I-` yang tidak didahului entitas sejenis menjadi `B-`, atau pakai model yang memperhitungkan urutan tag.
+
+### Membuang huruf kapital sebelum NER
+
+```python run="python"
+def cari_nama(kata_kata):
+    # kata berhuruf kapital yang bukan kata pertama kalimat
+    return [k for k in kata_kata[1:] if k[0].isupper()]
+
+teks = "kemarin Siti bertemu Andi di toko"
+print(cari_nama(teks.lower().split()))   # ✗ petunjuk kapital hilang
+print(cari_nama(teks.split()))           # ✓
+```
+
+```txt title="Output"
+[]
+['Siti', 'Andi']
+```
+
+Case folding membantu banyak tugas, tetapi untuk NER ia membuang salah satu petunjuk terkuat: nama diri ditulis dengan huruf kapital. Lakukan NER pada teks asli, dan terapkan case folding hanya untuk langkah lain yang memerlukannya.
+
+## Rangkuman
+
+- **Pelabelan urutan** memberi satu label untuk setiap token. Panjang urutan label selalu sama dengan panjang kalimat.
+- **Kelas kata** (POS) mengelompokkan kata menurut perannya; **POS tagging** memberi tag kelas kata dari sebuah **tag set** pada setiap token.
+- Data berlabel sering ditulis `kata/TAG`; baca dengan `rsplit("/", 1)`.
+- Sedikit tipe kata yang ambigu, tetapi kata ambigu sangat sering muncul. **Baseline** tag paling sering memakai tag terbanyak untuk setiap kata, dan bentuk kata (kapital, angka, imbuhan) untuk kata yang belum dikenal.
+- **Pengenalan entitas bernama** (NER) mencari rentang token yang merupakan nama orang (`PER`), tempat (`LOC`), atau organisasi (`ORG`).
+- **Label BIO** (`B-`, `I-`, `O`) mengubah rentang menjadi label per token, dan tetap bisa membedakan dua entitas yang bersebelahan.
+- Baseline **kamus entitas** mencocokkan nama terpanjang dari kiri, tetapi tidak mengenal nama baru dan tidak melihat konteks.
+- NER dievaluasi per entitas dengan **presisi**, **recall**, dan **F1**, bukan akurasi per token.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai format `kata/TAG`, baseline tag paling sering, label BIO, kamus entitas, dan evaluasi per entitas dari materi ini. Setiap input dibaca dengan `input()`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Menghitung tag">
+  Baca satu kalimat berformat `kata/TAG`. Tampilkan setiap tag dan jumlahnya, diurutkan menurut nama tag.
+
+  ```txt title="Contoh input"
+  Budi/PROPN makan/VERB nasi/NOUN goreng/ADJ di/ADP kantin/NOUN
+  ```
+
+  ```txt title="Contoh output"
+  ADJ 1
+  ADP 1
+  NOUN 2
+  PROPN 1
+  VERB 1
+  ```
+
+  <Pembahasan>
+    Ambil bagian setelah garis miring terakhir dari setiap token, lalu hitung dengan `Counter`.
+
+    ```python run="python" input="Budi/PROPN makan/VERB nasi/NOUN goreng/ADJ di/ADP kantin/NOUN"
+    from collections import Counter
+
+    hitung = Counter(token.rsplit("/", 1)[1] for token in input().split())
+    for tag, jumlah in sorted(hitung.items()):
+        print(tag, jumlah)
+    ```
+
+    ```txt title="Output"
+    ADJ 1
+    ADP 1
+    NOUN 2
+    PROPN 1
+    VERB 1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Tulis label BIO">
+  Tanpa menjalankan kode, tuliskan label BIO untuk setiap token kalimat berikut, dengan jenis `PER` dan `LOC`.
+
+  ```txt
+  Siti Aminah dan Andi berangkat dari Bandara Kualanamu menuju Danau Toba
+  ```
+
+  <Pembahasan>
+    | Token | Label |
+    | --- | --- |
+    | `Siti` | `B-PER` |
+    | `Aminah` | `I-PER` |
+    | `dan` | `O` |
+    | `Andi` | `B-PER` |
+    | `berangkat` | `O` |
+    | `dari` | `O` |
+    | `Bandara` | `B-LOC` |
+    | `Kualanamu` | `I-LOC` |
+    | `menuju` | `O` |
+    | `Danau` | `B-LOC` |
+    | `Toba` | `I-LOC` |
+
+    `Bandara` dan `Danau` adalah bagian dari nama tempat, jadi diberi `B-LOC`, bukan `O`. `Andi` diberi `B-PER` karena ia entitas baru, meskipun hanya terpisah satu kata dari `Siti Aminah`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Akurasi per token">
+  Baris pertama berisi tag emas, baris kedua tag tebakan, sama panjang. Tampilkan banyak tag yang benar, total, dan akurasinya (dua angka di belakang koma).
+
+  ```txt title="Contoh input"
+  PRON AUX VERB NOUN
+  PRON NOUN VERB NOUN
+  ```
+
+  ```txt title="Contoh output"
+  3/4 0.75
+  ```
+
+  <Pembahasan>
+    `zip` memasangkan tag emas dan tebakan di posisi yang sama, dan `sum` pada nilai `True`/`False` menghitung yang sama.
+
+    ```python run="python" input="PRON AUX VERB NOUN\nPRON NOUN VERB NOUN"
+    emas = input().split()
+    tebak = input().split()
+    benar = sum(a == b for a, b in zip(emas, tebak))
+    print(f"{benar}/{len(emas)} {benar / len(emas):.2f}")
+    ```
+
+    ```txt title="Output"
+    3/4 0.75
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Daftar kata ambigu">
+  Baris pertama berisi `n`, lalu `n` kalimat berformat `kata/TAG`. Tampilkan setiap kata yang punya lebih dari satu tag, diurutkan menurut abjad, diikuti tag-tag-nya yang juga diurutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  3
+  kami/PRON jalan/VERB pagi/NOUN
+  jalan/NOUN itu/DET rusak/ADJ
+  hari/NOUN sudah/ADV pagi/ADJ
+  ```
+
+  ```txt title="Contoh output"
+  jalan NOUN VERB
+  pagi ADJ NOUN
+  ```
+
+  <Pembahasan>
+    Simpan himpunan tag untuk setiap kata. Kata dengan himpunan berukuran lebih dari satu adalah kata ambigu.
+
+    ```python run="python" input="3\nkami/PRON jalan/VERB pagi/NOUN\njalan/NOUN itu/DET rusak/ADJ\nhari/NOUN sudah/ADV pagi/ADJ"
+    from collections import defaultdict
+
+    n = int(input())
+    tag_kata = defaultdict(set)
+    for _ in range(n):
+        for token in input().split():
+            kata, tag = token.rsplit("/", 1)
+            tag_kata[kata].add(tag)
+
+    for kata in sorted(tag_kata):
+        if len(tag_kata[kata]) > 1:
+            print(kata, " ".join(sorted(tag_kata[kata])))
+    ```
+
+    ```txt title="Output"
+    jalan NOUN VERB
+    pagi ADJ NOUN
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Dari BIO ke entitas">
+  Baris pertama berisi token kalimat, baris kedua label BIO-nya. Tampilkan setiap entitas dengan format `JENIS: teks`, sesuai urutan kemunculan.
+
+  ```txt title="Contoh input"
+  Andi dan Siti Aminah menginap di Hotel Danau Toba Parapat
+  B-PER O B-PER I-PER O O B-LOC I-LOC I-LOC B-LOC
+  ```
+
+  ```txt title="Contoh output"
+  PER: Andi
+  PER: Siti Aminah
+  LOC: Hotel Danau Toba
+  LOC: Parapat
+  ```
+
+  <Pembahasan>
+    Setiap `B-` membuka entitas baru; `I-` menyambung entitas terakhir hanya jika entitas itu berakhir tepat di token sebelumnya dan jenisnya sama. `Hotel Danau Toba` dan `Parapat` bersebelahan, tetapi tetap terpisah karena `Parapat` diawali `B-LOC`.
+
+    ```python run="python" input="Andi dan Siti Aminah menginap di Hotel Danau Toba Parapat\nB-PER O B-PER I-PER O O B-LOC I-LOC I-LOC B-LOC"
+    kalimat = input().split()
+    label = input().split()
+
+    hasil = []
+    for i, l in enumerate(label):
+        if l.startswith("B-"):
+            hasil.append([i, i + 1, l[2:]])
+        elif l.startswith("I-") and hasil and hasil[-1][1] == i and hasil[-1][2] == l[2:]:
+            hasil[-1][1] = i + 1
+
+    for awal, akhir, jenis in hasil:
+        print(f"{jenis}: {' '.join(kalimat[awal:akhir])}")
+    ```
+
+    ```txt title="Output"
+    PER: Andi
+    PER: Siti Aminah
+    LOC: Hotel Danau Toba
+    LOC: Parapat
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Tagger baseline">
+  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat tanpa tag. Beri tag dengan baseline materi ini: tag paling sering untuk kata yang dikenal; untuk kata asing, `PROPN` jika diawali huruf kapital, `NUM` jika semuanya angka, `VERB` jika diawali `me`, `di`, atau `ber`, dan `NOUN` untuk lainnya. Tampilkan hasilnya berformat `kata/TAG`.
+
+  ```txt title="Contoh input"
+  3
+  dia/PRON bisa/AUX berenang/VERB
+  kami/PRON bisa/AUX datang/VERB
+  bisa/NOUN ular/NOUN berbahaya/ADJ
+  Rina bisa menyanyi 3 lagu
+  ```
+
+  ```txt title="Contoh output"
+  Rina/PROPN bisa/AUX menyanyi/VERB 3/NUM lagu/NOUN
+  ```
+
+  <Pembahasan>
+    `bisa` dikenal dengan tag terbanyak `AUX` (2 lawan 1). Keempat kata lain belum dikenal, sehingga ditebak dari bentuknya.
+
+    ```python run="python" input="3\ndia/PRON bisa/AUX berenang/VERB\nkami/PRON bisa/AUX datang/VERB\nbisa/NOUN ular/NOUN berbahaya/ADJ\nRina bisa menyanyi 3 lagu"
+    from collections import Counter, defaultdict
+
+    n = int(input())
+    tag_kata = defaultdict(Counter)
+    for _ in range(n):
+        for token in input().split():
+            kata, tag = token.rsplit("/", 1)
+            tag_kata[kata][tag] += 1
+
+    def tebak(kata):
+        if kata in tag_kata:
+            return tag_kata[kata].most_common(1)[0][0]
+        if kata[0].isupper():
+            return "PROPN"
+        if kata.isdigit():
+            return "NUM"
+        if kata.startswith(("me", "di", "ber")):
+            return "VERB"
+        return "NOUN"
+
+    print(" ".join(f"{k}/{tebak(k)}" for k in input().split()))
+    ```
+
+    ```txt title="Output"
+    Rina/PROPN bisa/AUX menyanyi/VERB 3/NUM lagu/NOUN
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="NER dengan kamus">
+  Baris pertama berisi `n`, lalu `n` baris kamus berformat `nama|JENIS`, lalu satu kalimat. Tandai kalimat dengan label BIO memakai pencocokan terpanjang dari kiri (tidak membedakan huruf besar dan kecil), lalu tampilkan labelnya dipisah spasi.
+
+  ```txt title="Contoh input"
+  3
+  sumatera utara|LOC
+  universitas sumatera utara|ORG
+  medan|LOC
+  Mahasiswa Universitas Sumatera Utara dari Medan
+  ```
+
+  ```txt title="Contoh output"
+  O B-ORG I-ORG I-ORG O B-LOC
+  ```
+
+  <Pembahasan>
+    Di posisi `Universitas`, panjang 3 dicoba lebih dulu dan cocok dengan `universitas sumatera utara`. Jika kita mencoba yang terpendek dulu, `Sumatera Utara` akan salah dikenali sebagai tempat.
+
+    ```python run="python" input="3\nsumatera utara|LOC\nuniversitas sumatera utara|ORG\nmedan|LOC\nMahasiswa Universitas Sumatera Utara dari Medan"
+    n = int(input())
+    kamus = {}
+    for _ in range(n):
+        nama, jenis = input().split("|")
+        kamus[nama.lower()] = jenis
+    maks = max(len(nama.split()) for nama in kamus)
+    kalimat = input().split()
+
+    label = ["O"] * len(kalimat)
+    i = 0
+    while i < len(kalimat):
+        for p in range(min(maks, len(kalimat) - i), 0, -1):
+            nama = " ".join(kalimat[i:i + p]).lower()
+            if nama in kamus:
+                label[i] = "B-" + kamus[nama]
+                for j in range(i + 1, i + p):
+                    label[j] = "I-" + kamus[nama]
+                i += p
+                break
+        else:
+            i += 1
+    print(" ".join(label))
+    ```
+
+    ```txt title="Output"
+    O B-ORG I-ORG I-ORG O B-LOC
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Presisi, recall, dan F1 per entitas">
+  Baris pertama berisi label BIO emas, baris kedua label BIO tebakan. Tampilkan presisi, recall, dan F1 per entitas (dua angka di belakang koma). Sebuah tebakan benar hanya jika awal, akhir, dan jenisnya sama dengan entitas emas. Jika pembagi bernilai 0, anggap hasilnya 0.
+
+  ```txt title="Contoh input"
+  B-PER I-PER O B-ORG O B-LOC O B-LOC
+  B-PER I-PER O B-LOC O B-LOC O O
+  ```
+
+  ```txt title="Contoh output"
+  presisi 0.67
+  recall 0.50
+  F1 0.57
+  ```
+
+  <Pembahasan>
+    Emas punya 4 entitas, tebakan punya 3. Yang benar ada 2: orang di posisi 0–1 dan tempat di posisi 5. Tebakan `B-LOC` di posisi 3 salah jenis, karena emasnya `ORG`. Jadi presisi 2/3, recall 2/4, dan F1 = 2 × 0,667 × 0,5 / 1,167 ≈ 0,57.
+
+    ```python run="python" input="B-PER I-PER O B-ORG O B-LOC O B-LOC\nB-PER I-PER O B-LOC O B-LOC O O"
+    def entitas(label):
+        hasil = []
+        for i, l in enumerate(label):
+            if l.startswith("B-"):
+                hasil.append([i, i + 1, l[2:]])
+            elif l.startswith("I-") and hasil and hasil[-1][1] == i and hasil[-1][2] == l[2:]:
+                hasil[-1][1] = i + 1
+        return {tuple(e) for e in hasil}
+
+    emas = entitas(input().split())
+    tebak = entitas(input().split())
+    benar = len(emas & tebak)
+
+    presisi = benar / len(tebak) if tebak else 0
+    recall = benar / len(emas) if emas else 0
+    f1 = 2 * presisi * recall / (presisi + recall) if presisi + recall > 0 else 0
+    print(f"presisi {presisi:.2f}")
+    print(f"recall {recall:.2f}")
+    print(f"F1 {f1:.2f}")
+    ```
+
+    ```txt title="Output"
+    presisi 0.67
+    recall 0.50
+    F1 0.57
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Memperbaiki label BIO">
+  Model yang menebak setiap token secara terpisah bisa menghasilkan urutan BIO yang tidak sah: `I-X` yang tidak didahului `B-X` atau `I-X` dengan jenis yang sama. Baca satu baris label BIO, ganti setiap `I-X` yang tidak sah menjadi `B-X`, lalu tampilkan hasilnya dan banyak label yang diperbaiki.
+
+  ```txt title="Contoh input"
+  I-PER I-PER O I-LOC B-ORG I-LOC I-LOC
+  ```
+
+  ```txt title="Contoh output"
+  B-PER I-PER O B-LOC B-ORG B-LOC I-LOC
+  Diperbaiki: 3
+  ```
+
+  <Pembahasan>
+    Bandingkan setiap `I-X` dengan label **hasil perbaikan** sebelumnya, bukan label aslinya. Label kedua `I-PER` sah karena label pertama sudah diperbaiki menjadi `B-PER`. Label `I-LOC` setelah `B-ORG` tidak sah karena jenisnya berbeda, dan `I-LOC` terakhir menjadi sah setelah label sebelumnya diperbaiki.
+
+    ```python run="python" input="I-PER I-PER O I-LOC B-ORG I-LOC I-LOC"
+    label = input().split()
+    hasil = []
+    diperbaiki = 0
+    for l in label:
+        if l.startswith("I-"):
+            jenis = l[2:]
+            sebelum = hasil[-1] if hasil else "O"
+            if sebelum not in ("B-" + jenis, "I-" + jenis):
+                l = "B-" + jenis
+                diperbaiki += 1
+        hasil.append(l)
+
+    print(" ".join(hasil))
+    print("Diperbaiki:", diperbaiki)
+    ```
+
+    ```txt title="Output"
+    B-PER I-PER O B-LOC B-ORG B-LOC I-LOC
+    Diperbaiki: 3
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kamus dari data latih">
+  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `token/LABEL` dengan label BIO. Kumpulkan semua entitas di data latih menjadi kamus (`teks` huruf kecil → jenis). Lalu baca satu kalimat uji berformat sama, beri label dengan kamus itu (pencocokan terpanjang dari kiri), dan tampilkan entitas tebakan serta F1 per entitas terhadap label emas kalimat uji.
+
+  ```txt title="Contoh input"
+  2
+  Budi/B-PER bekerja/O di/O Bank/B-ORG Indonesia/I-ORG
+  Siti/B-PER tinggal/O di/O Medan/B-LOC
+  Budi/B-PER dan/O Rina/B-PER bertemu/O di/O Medan/B-LOC
+  ```
+
+  ```txt title="Contoh output"
+  PER: Budi
+  LOC: Medan
+  F1 0.80
+  ```
+
+  <Petunjuk>
+    Pakai ulang fungsi pembaca BIO (`entitas`) untuk dua keperluan: membangun kamus dari data latih, dan membandingkan tebakan dengan label emas.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kamus berisi `budi`, `bank indonesia`, `siti`, dan `medan`. Di kalimat uji, `Budi` dan `Medan` ditemukan, tetapi `Rina` tidak, karena belum pernah muncul di data latih. Presisinya 2/2 dan recall-nya 2/3, sehingga F1 = 0,8. Kamus yang dibangun dari data latih sangat presisi untuk nama yang sudah dikenal, tetapi tidak bisa menemukan nama baru.
+
+    ```python run="python" input="2\nBudi/B-PER bekerja/O di/O Bank/B-ORG Indonesia/I-ORG\nSiti/B-PER tinggal/O di/O Medan/B-LOC\nBudi/B-PER dan/O Rina/B-PER bertemu/O di/O Medan/B-LOC"
+    def baca(baris):
+        pasangan = [token.rsplit("/", 1) for token in baris.split()]
+        return [k for k, _ in pasangan], [l for _, l in pasangan]
+
+    def entitas(label):
+        hasil = []
+        for i, l in enumerate(label):
+            if l.startswith("B-"):
+                hasil.append([i, i + 1, l[2:]])
+            elif l.startswith("I-") and hasil and hasil[-1][1] == i and hasil[-1][2] == l[2:]:
+                hasil[-1][1] = i + 1
+        return {tuple(e) for e in hasil}
+
+    kamus = {}
+    for _ in range(int(input())):
+        kata, label = baca(input())
+        for a, b, jenis in entitas(label):
+            kamus[" ".join(kata[a:b]).lower()] = jenis
+    maks = max(len(nama.split()) for nama in kamus)
+
+    kata, emas = baca(input())
+    tebak = ["O"] * len(kata)
+    i = 0
+    while i < len(kata):
+        for p in range(min(maks, len(kata) - i), 0, -1):
+            nama = " ".join(kata[i:i + p]).lower()
+            if nama in kamus:
+                tebak[i] = "B-" + kamus[nama]
+                for j in range(i + 1, i + p):
+                    tebak[j] = "I-" + kamus[nama]
+                i += p
+                break
+        else:
+            i += 1
+
+    e, t = entitas(emas), entitas(tebak)
+    for a, b, jenis in sorted(t):
+        print(f"{jenis}: {' '.join(kata[a:b])}")
+    benar = len(e & t)
+    presisi = benar / len(t) if t else 0
+    recall = benar / len(e) if e else 0
+    f1 = 2 * presisi * recall / (presisi + recall) if benar else 0
+    print(f"F1 {f1:.2f}")
+    ```
+
+    ```txt title="Output"
+    PER: Budi
+    LOC: Medan
+    F1 0.80
+    ```
+  </Pembahasan>
+</Soal>

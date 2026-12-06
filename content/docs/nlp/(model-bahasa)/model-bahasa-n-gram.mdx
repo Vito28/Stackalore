@@ -255,7 +255,7 @@ hasil kali: 0.0
 jumlah log: -921.034
 ```
 
-Hasil kali yang sebenarnya, 10 pangkat −400, terlalu kecil untuk bilangan pecahan biasa, sehingga dibulatkan menjadi 0. Kejadian ini disebut _underflow_. Akibatnya, semua kalimat panjang terlihat sama-sama "mustahil".
+Hasil kali yang sebenarnya, 10 pangkat −400, terlalu kecil untuk bilangan pecahan biasa, sehingga dibulatkan menjadi 0. Kejadian ini disebut underflow. Akibatnya, semua kalimat panjang terlihat sama-sama "mustahil".
 
 Solusinya adalah **log-peluang** (_log probability_). Logaritma mengubah perkalian menjadi penjumlahan:
 
@@ -309,7 +309,7 @@ log P =    -inf   P = 0.0000   dia suka es teh
 - Logaritma dari 0 tidak terdefinisi (`math.log(0)` menghasilkan `ValueError`). Karena itu, bigram yang tidak pernah muncul langsung mengembalikan `-math.inf`, yaitu minus tak hingga, yang mewakili log dari peluang 0.
 
 <Callout title="Selalu jumlahkan log-peluang">
-  Model bahasa hampir selalu menyimpan dan menjumlahkan log-peluang, bukan mengalikan peluang. Penjumlahan tidak mengalami _underflow_, dan juga lebih cepat dihitung. Ubah kembali ke peluang dengan `math.exp` hanya saat perlu ditampilkan.
+  Model bahasa hampir selalu menyimpan dan menjumlahkan log-peluang, bukan mengalikan peluang. Penjumlahan tidak mengalami underflow, dan juga lebih cepat dihitung. Ubah kembali ke peluang dengan `math.exp` hanya saat perlu ditampilkan.
 </Callout>
 
 ## Menebak kata berikutnya
@@ -484,7 +484,7 @@ Setiap kata tambahan mengalikan peluang dengan bilangan kurang dari 1, jadi kali
 - **Asumsi Markov** menyederhanakannya: bigram hanya melihat 1 kata terakhir, trigram 2 kata terakhir.
 - Token `<s>` dan `</s>` menandai awal dan akhir kalimat, sehingga model bisa menilai kata pertama dan tahu kapan kalimat selesai. Bigram dihitung per kalimat.
 - Satu bigram yang belum pernah dilihat membuat peluang seluruh kalimat menjadi 0.
-- Jumlahkan **log-peluang** alih-alih mengalikan peluang, supaya tidak terjadi _underflow_.
+- Jumlahkan **log-peluang** alih-alih mengalikan peluang, supaya tidak terjadi underflow.
 - Kalimat panjang hampir selalu berpeluang lebih kecil; bandingkan dengan rata-rata log-peluang per token.
 
 ## Latihan

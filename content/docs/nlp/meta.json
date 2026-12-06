@@ -9,6 +9,9 @@
     "(pra-pemrosesan)",
     "(representasi-teks)",
     "(model-bahasa)",
-    "(klasifikasi-teks)"
+    "(klasifikasi-teks)",
+    "(makna-kata)",
+    "(pelabelan-urutan)",
+    "(topik-dan-lanjutan)"
   ]
 }

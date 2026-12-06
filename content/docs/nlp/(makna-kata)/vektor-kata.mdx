@@ -1,0 +1,983 @@
+---
+title: Vektor Kata dan PPMI
+description: Mewakili makna kata dengan kata-kata di sekitarnya, membangun matriks ko-okurensi, menimbangnya dengan PMI dan PPMI, lalu mencari kata yang paling mirip.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 5: Embeddings, §5.1 Lexical Semantics, §5.2 Vector Semantics: The Intuition, §5.3 Simple count-based embeddings"
+    url: https://web.stanford.edu/~jurafsky/slp3/5.pdf
+  - ref: jurafsky-slp
+    judul: "Lampiran J: Pointwise Mutual Information (PMI)"
+    url: https://web.stanford.edu/~jurafsky/slp3/J.pdf
+---
+
+## Kata yang mirip, tetapi tulisannya berbeda
+
+Di materi [Kemiripan Kosinus](/docs/nlp/kemiripan-kosinus), dua dokumen dianggap mirip hanya jika memuat kata yang **persis** sama. Akibatnya, dua ulasan ini dianggap hanya sedikit mirip:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+ulasan = ["harganya murah banget", "harganya terjangkau banget"]
+X = CountVectorizer().fit_transform(ulasan)
+print(f"{cosine_similarity(X)[0][1]:.3f}")
+```
+
+```txt title="Output"
+0.667
+```
+
+Bagi kita, `murah` dan `terjangkau` hampir sama artinya. Bagi bag of words, keduanya adalah dua kolom yang tidak berhubungan, sama jauhnya seperti `murah` dan `rusak`. Program tidak tahu apa-apa tentang **makna** kata.
+
+Materi ini membuat setiap kata punya vektornya sendiri, dengan cara yang membuat kata-kata yang bermakna dekat juga punya vektor yang dekat. Vektor seperti ini disebut **vektor kata** (_word vector_).
+
+## Kenali kata dari tetangganya
+
+Misalkan kamu belum pernah mendengar kata `kopdar`, lalu membaca pesan-pesan ini:
+
+- "nanti malam **kopdar** di kafe dekat kampus"
+- "**kopdar** komunitas fotografi ditunda minggu depan"
+- "seru banget **kopdar** kemarin, akhirnya ketemu langsung"
+
+Tanpa kamus pun, kamu bisa menebak bahwa `kopdar` adalah sejenis pertemuan. Kata-kata di sekitarnya (`kafe`, `komunitas`, `ketemu langsung`) sama dengan kata-kata yang biasa muncul di sekitar `rapat`, `reuni`, atau `nongkrong`.
+
+Gagasan ini disebut **hipotesis distribusional** (_distributional hypothesis_): kata-kata yang muncul di lingkungan yang mirip cenderung bermakna mirip. Ahli bahasa J. R. Firth meringkasnya pada 1957: _"You shall know a word by the company it keeps"_, kenali kata dari teman-temannya.
+
+Jadi, untuk memberi kata sebuah vektor, kita cukup **menghitung kata-kata yang muncul di dekatnya**.
+
+## Matriks ko-okurensi
+
+Kita pakai korpus kecil berisi kalimat tentang minuman dan gawai. Untuk setiap kata, yang disebut **kata target** (_target word_), kita lihat 2 kata di kirinya dan 2 kata di kanannya. Daerah itu disebut **jendela konteks** (_context window_), dan setiap kata di dalamnya disebut **kata konteks** (_context word_).
+
+Misalnya, di kalimat "saya minum **kopi** panas di kafe" dengan jendela 2, kata konteks untuk `kopi` adalah `saya`, `minum`, `panas`, dan `di`.
+
+Hitung semua pasangan (kata target, kata konteks) di seluruh korpus, dan hasilnya adalah tabel: baris untuk kata target, kolom untuk kata konteks, isinya berapa kali keduanya muncul berdekatan. Tabel ini disebut **matriks ko-okurensi** (_co-occurrence matrix_).
+
+```python run="python"
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            kiri = max(0, i - jendela)
+            kanan = min(len(kata), i + jendela + 1)
+            for j in range(kiri, kanan):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+h = kookurensi(KORPUS)
+kolom = ["minum", "enak", "segelas", "membeli", "baterai", "di"]
+print(f"{'':8}" + "".join(f"{k:>8}" for k in kolom))
+for target in ["kopi", "teh", "laptop", "hp"]:
+    print(f"{target:8}" + "".join(f"{h[target][k]:>8}" for k in kolom))
+```
+
+```txt title="Output"
+           minum    enak segelas membeli baterai      di
+kopi           1       1       1       0       0       2
+teh            1       1       1       0       0       3
+laptop         0       0       0       1       1       2
+hp             0       0       0       1       1       3
+```
+
+- `hitung[target][konteks]` menyimpan berapa kali pasangan itu muncul. `defaultdict(Counter)` membuat `Counter` kosong secara otomatis untuk kata target yang baru pertama kali ditemui.
+- `max(0, ...)` dan `min(len(kata), ...)` menjaga jendela tidak keluar dari kalimat. Kata di awal kalimat hanya punya tetangga di kanan.
+- `if j != i` mencegah kata dihitung sebagai konteks untuk dirinya sendiri.
+
+Lihat baris `kopi` dan `teh`: keduanya muncul di dekat `minum`, `enak`, dan `segelas`, tetapi tidak pernah di dekat `membeli` atau `baterai`. Baris `laptop` dan `hp` kebalikannya. Kolom `di` besar di keempat baris. Setiap baris sekarang adalah **vektor** untuk kata itu, dengan satu kolom untuk setiap kata di kosakata.
+
+<Callout type="info" title="Matriks dokumen-term dan matriks kata-kata">
+  Di materi [Bag of Words](/docs/nlp/bag-of-words), barisnya dokumen dan kolomnya kata. Di sini baris dan kolomnya sama-sama kata, sehingga matriksnya persegi: |V| × |V|. Yang dihitung pun berbeda: bukan "kata ini ada di dokumen itu", melainkan "kata ini muncul di dekat kata itu".
+</Callout>
+
+## Kemiripan antar kata
+
+Karena setiap kata sekarang berupa vektor, kemiripan dua kata bisa dihitung dengan kemiripan kosinus yang sudah kita kenal:
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+M = np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float)
+indeks = {w: i for i, w in enumerate(kosakata)}
+
+def kosinus(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+print("Ukuran matriks:", M.shape)
+for a, b in [("kopi", "teh"), ("laptop", "hp"), ("kopi", "laptop"), ("teh", "hp")]:
+    print(f"{a:6} {b:6} {kosinus(M[indeks[a]], M[indeks[b]]):.3f}")
+```
+
+```txt title="Output"
+Ukuran matriks: (33, 33)
+kopi   teh    0.764
+laptop hp     0.891
+kopi   laptop 0.385
+teh    hp     0.579
+```
+
+- `M` adalah matriks NumPy berukuran 33 × 33, karena korpus kita punya 33 tipe kata. Baris ke-i adalah vektor kata `kosakata[i]`.
+- `a @ b` adalah hasil kali titik dua vektor NumPy, dan `np.linalg.norm(a)` adalah panjangnya. Isinya sama dengan fungsi `titik` dan `panjang` yang kita tulis sendiri di materi kemiripan kosinus.
+
+`kopi`–`teh` dan `laptop`–`hp` memang paling mirip. Namun `teh`–`hp` mendapat 0,579, padahal teh dan hp tidak ada hubungannya. Dari mana kemiripan sebesar itu?
+
+## Masalah kata yang ada di mana-mana
+
+Jawabannya ada di kolom `di`. Kata `di` muncul di dekat hampir semua kata benda di korpus ini, sehingga nilainya besar di vektor `teh` maupun `hp`. Hasil kali titik keduanya pun terdongkrak oleh kolom yang sebenarnya tidak memberi informasi apa-apa.
+
+Ini masalah yang sama dengan yang kita temui di [TF-IDF](/docs/nlp/tf-idf): hitungan mentah memberi bobot terbesar pada kata yang paling umum. Kata konteks yang berguna adalah yang muncul di dekat kata target **lebih sering daripada yang kita duga**, bukan yang muncul paling sering.
+
+## Pointwise mutual information
+
+Bagaimana mengukur "lebih sering daripada yang diduga"? Kita pakai peluang. Misalkan total semua hitungan di matriks adalah N. Maka:
+
+- **peluang gabungan** (_joint probability_) P(w, c) = hitungan(w, c) / N, yaitu peluang sebuah pasangan acak adalah (w, c);
+- P(w) = jumlah baris w / N, yaitu peluang kata target acak adalah w;
+- P(c) = jumlah kolom c / N, yaitu peluang kata konteks acak adalah c.
+
+Jika w dan c tidak saling berhubungan, kemunculan keduanya tidak saling memengaruhi, sehingga pasangan (w, c) diharapkan muncul dengan peluang P(w) × P(c). Perbandingan antara yang **teramati** dan yang **diharapkan** inilah yang kita ukur:
+
+```txt
+                  P(w, c)
+PMI(w, c) = log2 ───────────
+                 P(w) × P(c)
+```
+
+Ukuran ini disebut **PMI** (_pointwise mutual information_). Logaritma basis 2 membuat hasilnya mudah dibaca:
+
+| PMI | Perbandingan | Artinya |
+| --- | --- | --- |
+| 1 | 2 kali dari yang diharapkan | Saling menarik |
+| 0 | Persis seperti yang diharapkan | Tidak berhubungan |
+| −1 | Setengah dari yang diharapkan | Saling menghindar |
+
+Mari hitung untuk dua pasangan:
+
+```python run="python"
+import math
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+h = kookurensi(KORPUS)
+N = sum(sum(baris.values()) for baris in h.values())
+jumlah_kolom = Counter()
+for baris in h.values():
+    jumlah_kolom.update(baris)
+
+def pmi(w, c):
+    p_wc = h[w][c] / N
+    p_w = sum(h[w].values()) / N
+    p_c = jumlah_kolom[c] / N
+    print(f"P({w},{c}) = {p_wc:.4f}, P({w}) = {p_w:.4f}, P({c}) = {p_c:.4f}")
+    return math.log2(p_wc / (p_w * p_c))
+
+print("N =", N)
+print(f"PMI = {pmi('teh', 'dingin'):.2f}")
+print(f"PMI = {pmi('teh', 'di'):.2f}")
+```
+
+```txt title="Output"
+N = 236
+P(teh,dingin) = 0.0042, P(teh) = 0.0551, P(dingin) = 0.0339
+PMI = 1.18
+P(teh,di) = 0.0127, P(teh) = 0.0551, P(di) = 0.1271
+PMI = 0.86
+```
+
+Pasangan `teh`–`di` muncul 3 kali, lebih sering daripada `teh`–`dingin` yang hanya 1 kali. Namun `di` sendiri sangat umum (sekitar 13% semua kata konteks), sehingga 3 kali itu tidak terlalu mengejutkan. Sebaliknya, `dingin` jauh lebih jarang, dan ketika muncul, ia selalu berada di dekat minuman. PMI menangkap perbedaan itu: 1,18 untuk `dingin`, hanya 0,86 untuk `di`.
+
+`jumlah_kolom.update(baris)` menambahkan semua hitungan sebuah `Counter` ke `Counter` lain, sehingga setelah perulangan, `jumlah_kolom[c]` berisi jumlah kolom c.
+
+## PPMI
+
+PMI bisa negatif, dan untuk pasangan yang tidak pernah muncul bersama, hitungannya 0 sehingga PMI-nya log2(0), yaitu minus tak hingga. Nilai negatif juga sulit dipercaya di korpus kecil: kata yang tidak pernah bertemu mungkin hanya kebetulan belum bertemu.
+
+Karena itu, yang biasa dipakai adalah **PPMI** (_positive pointwise mutual information_): semua nilai negatif diganti 0.
+
+```txt
+PPMI(w, c) = max(PMI(w, c), 0)
+```
+
+Dengan NumPy, seluruh matriks bisa diubah sekaligus:
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+def ppmi(M):
+    N = M.sum()
+    p_w = M.sum(axis=1) / N
+    p_c = M.sum(axis=0) / N
+    harapan = np.outer(p_w, p_c)
+    with np.errstate(divide="ignore"):
+        pmi = np.log2((M / N) / harapan)
+    return np.maximum(pmi, 0)
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+M = np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float)
+P = ppmi(M)
+indeks = {w: i for i, w in enumerate(kosakata)}
+
+def kosinus(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+print(f"{'':14}{'hitungan':>9}{'PPMI':>7}")
+for a, b in [("kopi", "teh"), ("laptop", "hp"), ("kopi", "laptop"), ("teh", "hp")]:
+    i, j = indeks[a], indeks[b]
+    print(f"{a + '-' + b:14}{kosinus(M[i], M[j]):9.3f}{kosinus(P[i], P[j]):7.3f}")
+```
+
+```txt title="Output"
+               hitungan   PPMI
+kopi-teh          0.764  0.555
+laptop-hp         0.891  0.940
+kopi-laptop       0.385  0.022
+teh-hp            0.579  0.091
+```
+
+- `M.sum(axis=1)` menjumlahkan setiap baris, dan `M.sum(axis=0)` setiap kolom.
+- `np.outer(p_w, p_c)` membuat matriks berisi P(w) × P(c) untuk setiap pasangan sekaligus.
+- `np.log2(0)` menghasilkan `-inf` disertai peringatan. `np.errstate(divide="ignore")` mematikan peringatan itu di dalam blok `with`, karena `-inf` memang akan diganti 0 oleh `np.maximum(pmi, 0)`.
+
+Pasangan yang tidak berhubungan turun drastis: `teh`–`hp` dari 0,579 menjadi 0,091. Pasangan yang memang mirip tetap tinggi. Kolom `di` tidak lagi mendominasi, karena PPMI-nya kecil untuk hampir semua kata.
+
+<Callout type="warning" title="PMI memihak kata yang langka">
+  Kata konteks yang hanya muncul sekali bisa mendapat PMI yang sangat tinggi dengan satu-satunya kata target di dekatnya, padahal itu mungkin kebetulan. Di korpus nyata, kata yang terlalu jarang biasanya dibuang dulu (seperti `min_df` di `CountVectorizer`), atau peluang kata konteks sedikit diperbesar untuk kata yang jarang.
+</Callout>
+
+## Kata paling mirip
+
+Dengan matriks PPMI, kita bisa mencari tetangga terdekat setiap kata: hitung kosinusnya dengan semua kata lain, lalu ambil yang tertinggi.
+
+```python run="python"
+import numpy as np
+from collections import Counter, defaultdict
+
+KORPUS = [
+    "saya minum kopi panas di kafe",
+    "saya minum teh manis di rumah",
+    "kopi hitam enak diminum pagi hari",
+    "teh hangat enak diminum sore hari",
+    "dia membeli laptop baru di toko",
+    "dia membeli hp baru di toko",
+    "laptop ini cepat dan baterainya awet",
+    "hp ini cepat dan baterainya awet",
+    "kopi dan teh dijual di kafe",
+    "laptop dan hp dijual di toko",
+    "segelas kopi dingin di kafe",
+    "segelas teh dingin di kafe",
+    "baterai laptop habis di kelas",
+    "baterai hp habis di kelas",
+]
+
+def kookurensi(korpus, jendela=2):
+    hitung = defaultdict(Counter)
+    for kalimat in korpus:
+        kata = kalimat.split()
+        for i, target in enumerate(kata):
+            for j in range(max(0, i - jendela), min(len(kata), i + jendela + 1)):
+                if j != i:
+                    hitung[target][kata[j]] += 1
+    return hitung
+
+def ppmi(M):
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        return np.maximum(np.log2((M / N) / harapan), 0)
+
+h = kookurensi(KORPUS)
+kosakata = sorted(h)
+P = ppmi(np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float))
+
+# normalisasi setiap baris, sehingga kosinus cukup dihitung dengan hasil kali titik
+P = P / np.linalg.norm(P, axis=1, keepdims=True)
+S = P @ P.T
+
+def paling_mirip(kata, k=3):
+    i = kosakata.index(kata)
+    calon = [(round(S[i][j], 6), kosakata[j]) for j in range(len(kosakata)) if j != i]
+    calon.sort(key=lambda p: (-p[0], p[1]))
+    return calon[:k]
+
+for kata in ["kopi", "laptop", "dingin"]:
+    print(kata, "->", ", ".join(f"{w} ({s:.2f})" for s, w in paling_mirip(kata)))
+```
+
+```txt title="Output"
+kopi -> teh (0.56), minum (0.49), kafe (0.42)
+laptop -> hp (0.94), membeli (0.54), habis (0.36)
+dingin -> panas (0.47), teh (0.36), dijual (0.36)
+```
+
+- `np.linalg.norm(P, axis=1, keepdims=True)` menghitung panjang setiap baris. Membagi `P` dengannya membuat setiap baris berpanjang 1, persis seperti normalisasi L2 di TF-IDF.
+- `P @ P.T` mengalikan matriks dengan transposnya, sehingga `S[i][j]` adalah hasil kali titik baris i dan baris j. Karena semua baris sudah berpanjang 1, `S` adalah matriks kemiripan kosinus semua pasangan kata.
+
+`teh` dan `hp` muncul di puncak, sesuai harapan. Namun perhatikan tetangga berikutnya: `minum` dan `kafe` untuk `kopi`, `membeli` untuk `laptop`.
+
+<Callout type="warning" title="Mirip belum tentu sinonim">
+  Vektor kata dari ko-okurensi menangkap kata yang **berhubungan** (`kopi`–`minum`, `kopi`–`kafe`), bukan hanya kata yang **sama artinya** (`kopi`–`teh`). Antonim pun sering bertetangga, karena `mahal` dan `murah` muncul di konteks yang sama. Periksa daftar tetangga dengan mata sebelum memakainya sebagai daftar sinonim.
+</Callout>
+
+## Ukuran jendela
+
+Jendela konteks adalah pilihan kita, dan pilihannya mengubah jenis kemiripan yang didapat:
+
+| Jendela | Kata konteks yang tertangkap | Kata yang jadi mirip |
+| --- | --- | --- |
+| Kecil (1–3) | Tetangga langsung, sering satu frasa | Kata yang bisa saling menggantikan: `kopi`–`teh`, `laptop`–`hp` |
+| Besar (5–10 atau satu kalimat) | Kata-kata di topik yang sama | Kata yang satu topik: `kopi`–`kafe`–`barista` |
+
+Untuk mencari kata yang bisa saling menggantikan, jendela kecil biasanya lebih baik. Untuk mengelompokkan kata menurut topik, jendela besar lebih cocok.
+
+## Kesalahan yang sering terjadi
+
+### Menghitung log dari nol
+
+```python run="python"
+import math
+
+hitungan, total, p_w, p_c = 0, 270, 0.0444, 0.0148
+try:
+    print(math.log2((hitungan / total) / (p_w * p_c)))      # ✗
+except ValueError as e:
+    print("ValueError:", e)
+
+pmi = math.log2((hitungan / total) / (p_w * p_c)) if hitungan > 0 else float("-inf")
+print(max(pmi, 0))                                          # ✓ PPMI = 0
+```
+
+```txt title="Output"
+ValueError: math domain error
+0
+```
+
+Sebagian besar pasangan kata tidak pernah muncul bersama, sehingga hitungannya 0. `math.log2(0)` melempar `ValueError`, dan `np.log2(0)` menghasilkan `-inf` beserta peringatan. Periksa hitungan nol lebih dulu, atau pakai `np.errstate` lalu ganti `-inf` dengan 0 lewat PPMI.
+
+### Kata dihitung sebagai konteks dirinya sendiri
+
+```python run="python"
+from collections import Counter
+
+kata = "kopi susu kopi gula".split()
+salah = Counter()
+benar = Counter()
+for i in range(len(kata)):
+    for j in range(max(0, i - 1), min(len(kata), i + 2)):
+        if kata[i] == "kopi":
+            salah[kata[j]] += 1          # ✗ j == i ikut terhitung
+            if j != i:
+                benar[kata[j]] += 1      # ✓
+print(dict(sorted(salah.items())))
+print(dict(sorted(benar.items())))
+```
+
+```txt title="Output"
+{'gula': 1, 'kopi': 2, 'susu': 2}
+{'gula': 1, 'susu': 2}
+```
+
+Tanpa `if j != i`, setiap kemunculan kata menambah 1 ke kolom dirinya sendiri. Akibatnya setiap vektor punya nilai besar di "kolomnya sendiri", dan kemiripan antara dua kata yang berbeda menjadi lebih kecil daripada seharusnya. Lewati posisi kata target saat menghitung konteks.
+
+### Huruf besar dan kecil tidak disamakan
+
+```python run="python"
+from collections import Counter
+
+kalimat = ["Kopi susu enak", "kopi susu manis"]
+salah = Counter(k for kal in kalimat for k in kal.split())            # ✗
+benar = Counter(k for kal in kalimat for k in kal.lower().split())    # ✓
+print(sorted(salah))
+print(sorted(benar))
+```
+
+```txt title="Output"
+['Kopi', 'enak', 'kopi', 'manis', 'susu']
+['enak', 'kopi', 'manis', 'susu']
+```
+
+`Kopi` di awal kalimat dan `kopi` di tengah kalimat menjadi dua baris yang berbeda, masing-masing dengan hitungan yang hanya setengahnya. Di korpus kecil, separuh data seperti ini sangat berarti. Lakukan case folding dan [normalisasi teks](/docs/nlp/normalisasi-teks) lain sebelum menghitung ko-okurensi.
+
+## Rangkuman
+
+- **Hipotesis distribusional**: kata yang muncul di lingkungan yang mirip cenderung bermakna mirip. Jadi makna kata bisa diwakili oleh kata-kata di sekitarnya.
+- **Matriks ko-okurensi** menghitung berapa kali setiap **kata target** muncul bersama setiap **kata konteks** di dalam **jendela konteks**. Setiap baris adalah **vektor kata**.
+- Kemiripan dua kata dihitung dengan kemiripan kosinus vektornya.
+- Hitungan mentah didominasi kata yang ada di mana-mana seperti `di` dan `dan`, sehingga kata yang tidak berhubungan ikut terlihat mirip.
+- **PMI** = log2 (P(w, c) / (P(w) × P(c))): seberapa sering pasangan muncul dibandingkan dengan yang diharapkan jika keduanya tidak berhubungan.
+- **PPMI** mengganti PMI negatif (termasuk minus tak hingga dari hitungan nol) dengan 0.
+- Tetangga terdekat dari vektor ko-okurensi adalah kata yang **berhubungan**, belum tentu sinonim. Jendela kecil cenderung memberi kata yang bisa saling menggantikan, jendela besar memberi kata yang satu topik.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai matriks ko-okurensi, PMI, PPMI, dan kemiripan kosinus dari materi ini. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca, kata dipisah spasi, dan kalimat yang berbeda tidak saling menjadi konteks.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Isi jendela konteks">
+  Baca satu kalimat, satu kata target, dan ukuran jendela `k`, masing-masing di satu baris. Untuk **setiap** kemunculan kata target, tampilkan kata-kata konteksnya dipisah spasi, satu baris per kemunculan.
+
+  ```txt title="Contoh input"
+  kopi susu atau kopi hitam pakai gula
+  kopi
+  2
+  ```
+
+  ```txt title="Contoh output"
+  susu atau
+  susu atau hitam pakai
+  ```
+
+  <Pembahasan>
+    Kemunculan pertama `kopi` ada di awal kalimat, jadi hanya punya tetangga di kanan. Kemunculan kedua punya dua tetangga di kiri dan dua di kanan. Batas `max(0, ...)` dan `min(len(kata), ...)` menjaga indeks tetap di dalam kalimat.
+
+    ```python run="python" input="kopi susu atau kopi hitam pakai gula\nkopi\n2"
+    kata = input().split()
+    target = input()
+    k = int(input())
+
+    for i, w in enumerate(kata):
+        if w == target:
+            konteks = [kata[j] for j in range(max(0, i - k), min(len(kata), i + k + 1)) if j != i]
+            print(" ".join(konteks))
+    ```
+
+    ```txt title="Output"
+    susu atau
+    susu atau hitam pakai
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Menghitung PMI">
+  Baca empat bilangan bulat di satu baris: hitungan(w, c), jumlah baris w, jumlah kolom c, dan total N. Tampilkan PMI-nya dengan tiga angka di belakang koma, atau `-inf` jika hitungan(w, c) bernilai 0.
+
+  | Input | Output |
+  | --- | --- |
+  | `4 20 10 400` | `3.000` |
+  | `0 20 10 400` | `-inf` |
+
+  <Pembahasan>
+    P(w, c) = 4/400 = 0,01, sedangkan P(w) × P(c) = 0,05 × 0,025 = 0,00125. Perbandingannya 8, dan log2(8) = 3: pasangan ini muncul 8 kali lebih sering daripada yang diharapkan.
+
+    ```python run="python" input="4 20 10 400"
+    import math
+
+    wc, w, c, N = map(int, input().split())
+    if wc == 0:
+        print("-inf")
+    else:
+        print(f"{math.log2((wc / N) / ((w / N) * (c / N))):.3f}")
+    ```
+
+    ```txt title="Output"
+    3.000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Tebak isi baris">
+  Tanpa menjalankan kode, tuliskan baris matriks ko-okurensi untuk kata `nasi` dari korpus dua kalimat berikut, dengan jendela 1.
+
+  ```txt
+  nasi goreng pakai telur
+  telur dadar dan nasi putih
+  ```
+
+  <Pembahasan>
+    Dengan jendela 1, hanya tetangga langsung yang dihitung.
+
+    | Kemunculan | Kiri | Kanan |
+    | --- | --- | --- |
+    | Kalimat 1, `nasi` | (tidak ada) | `goreng` |
+    | Kalimat 2, `nasi` | `dan` | `putih` |
+
+    Baris `nasi` berisi `dan` = 1, `goreng` = 1, `putih` = 1, dan 0 untuk kata lain (`pakai`, `telur`, `dadar`, `nasi`). Kata `telur` tidak masuk, karena jaraknya lebih dari 1 dari setiap `nasi`, dan `telur` di akhir kalimat 1 tidak bertetangga dengan `nasi` di kalimat 2.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Baris ko-okurensi">
+  Baris pertama berisi `n`, lalu `n` baris kalimat, lalu satu kata target, lalu ukuran jendela `k`. Tampilkan semua kata konteks untuk kata target beserta hitungannya, dari hitungan terbesar. Jika hitungannya sama, urutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  3
+  es teh manis dingin
+  teh manis hangat
+  es jeruk manis dingin
+  manis
+  1
+  ```
+
+  ```txt title="Contoh output"
+  dingin 2
+  teh 2
+  hangat 1
+  jeruk 1
+  ```
+
+  <Pembahasan>
+    Cukup satu `Counter` untuk kata target. Pengurutan memakai kunci `(-hitungan, kata)` agar hitungan besar di depan dan kata dengan hitungan sama diurutkan menurut abjad.
+
+    ```python run="python" input="3\nes teh manis dingin\nteh manis hangat\nes jeruk manis dingin\nmanis\n1"
+    from collections import Counter
+
+    n = int(input())
+    korpus = [input().split() for _ in range(n)]
+    target = input()
+    k = int(input())
+
+    hitung = Counter()
+    for kata in korpus:
+        for i, w in enumerate(kata):
+            if w == target:
+                for j in range(max(0, i - k), min(len(kata), i + k + 1)):
+                    if j != i:
+                        hitung[kata[j]] += 1
+
+    for w, c in sorted(hitung.items(), key=lambda p: (-p[1], p[0])):
+        print(w, c)
+    ```
+
+    ```txt title="Output"
+    dingin 2
+    teh 2
+    hangat 1
+    jeruk 1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Matriks PPMI">
+  Baris pertama berisi `r` dan `k`, lalu `r` baris matriks ko-okurensi berukuran `r × k`. Tampilkan matriks PPMI-nya dengan dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  2 3
+  4 0 1
+  1 3 1
+  ```
+
+  ```txt title="Contoh output"
+  0.68 0.00 0.00
+  0.00 1.00 0.00
+  ```
+
+  <Pembahasan>
+    N = 10. Untuk sel kiri atas, P(w, c) = 4/10 = 0,4, sedangkan P(w) = 5/10 dan P(c) = 5/10, sehingga PMI = log2(0,4 / 0,25) = log2(1,6) ≈ 0,68. Sel kanan atas punya P(w, c) = 0,1 dan harapan 0,5 × 0,2 = 0,1, jadi PMI-nya tepat 0. Sel yang hitungannya 0 menjadi `-inf`, lalu diganti 0.
+
+    ```python run="python" input="2 3\n4 0 1\n1 3 1"
+    import numpy as np
+
+    r, k = map(int, input().split())
+    M = np.array([list(map(int, input().split())) for _ in range(r)], dtype=float)
+
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        P = np.maximum(np.log2((M / N) / harapan), 0)
+
+    for baris in P.tolist():
+        print(" ".join(f"{x:.2f}" for x in baris))
+    ```
+
+    ```txt title="Output"
+    0.68 0.00 0.00
+    0.00 1.00 0.00
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Tetangga dari hitungan mentah">
+  Baris pertama berisi `n`, lalu `n` baris kalimat, lalu satu kata target. Bangun matriks ko-okurensi dengan jendela 2 (hitungan mentah, tanpa PPMI), lalu tampilkan 3 kata yang paling mirip dengan kata target menurut kemiripan kosinus, dengan tiga angka di belakang koma. Jika skornya sama, urutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  5
+  aku naik motor ke kampus
+  aku naik mobil ke kantor
+  dia naik sepeda ke sekolah
+  motor dan mobil parkir di depan
+  sepeda parkir di belakang
+  motor
+  ```
+
+  ```txt title="Contoh output"
+  naik 0.594
+  kantor 0.577
+  mobil 0.577
+  ```
+
+  <Pembahasan>
+    Hasilnya memperlihatkan kelemahan hitungan mentah: `naik` dan `kantor` ikut di atas, sejajar dengan `mobil`. Vektor `motor` dan `naik` sama-sama punya hitungan di kolom `aku` dan `ke`, kata yang muncul di hampir setiap kalimat. Coba ganti matriksnya dengan PPMI dan bandingkan hasilnya.
+
+    ```python run="python" input="5\naku naik motor ke kampus\naku naik mobil ke kantor\ndia naik sepeda ke sekolah\nmotor dan mobil parkir di depan\nsepeda parkir di belakang\nmotor"
+    import numpy as np
+    from collections import Counter, defaultdict
+
+    n = int(input())
+    korpus = [input().split() for _ in range(n)]
+    target = input()
+
+    h = defaultdict(Counter)
+    for kata in korpus:
+        for i, w in enumerate(kata):
+            for j in range(max(0, i - 2), min(len(kata), i + 3)):
+                if j != i:
+                    h[w][kata[j]] += 1
+
+    kosakata = sorted(h)
+    M = np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float)
+    M = M / np.linalg.norm(M, axis=1, keepdims=True)
+    t = kosakata.index(target)
+    skor = (M @ M[t]).tolist()
+
+    calon = [(round(skor[j], 6), kosakata[j]) for j in range(len(kosakata)) if j != t]
+    for s, w in sorted(calon, key=lambda p: (-p[0], p[1]))[:3]:
+        print(w, f"{s:.3f}")
+    ```
+
+    ```txt title="Output"
+    naik 0.594
+    kantor 0.577
+    mobil 0.577
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Pengaruh ukuran jendela">
+  Baris pertama berisi `n`, lalu `n` baris kalimat, lalu dua kata `a` dan `b` di satu baris. Untuk jendela 1, 2, dan 3, tampilkan kemiripan kosinus vektor hitungan `a` dan `b` dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  4
+  harga kopi susu naik
+  harga teh susu turun
+  kopi enak di kafe
+  teh enak di rumah
+  kopi harga
+  ```
+
+  ```txt title="Contoh output"
+  1 0.000
+  2 0.365
+  3 0.433
+  ```
+
+  <Pembahasan>
+    Dengan jendela 1, `kopi` dan `harga` tidak punya tetangga langsung yang sama, sehingga kemiripannya 0. Semakin lebar jendela, semakin banyak kata konteks yang sama di antara keduanya (misalnya `susu` dan `naik`), sehingga keduanya terlihat makin mirip. Jendela besar menangkap kata yang satu topik, bukan kata yang bisa saling menggantikan.
+
+    ```python run="python" input="4\nharga kopi susu naik\nharga teh susu turun\nkopi enak di kafe\nteh enak di rumah\nkopi harga"
+    import numpy as np
+    from collections import Counter, defaultdict
+
+    n = int(input())
+    korpus = [input().split() for _ in range(n)]
+    a, b = input().split()
+
+    def vektor(k):
+        h = defaultdict(Counter)
+        for kata in korpus:
+            for i, w in enumerate(kata):
+                for j in range(max(0, i - k), min(len(kata), i + k + 1)):
+                    if j != i:
+                        h[w][kata[j]] += 1
+        kosakata = sorted(set(w for kata in korpus for w in kata))
+        return {w: np.array([h[w][c] for c in kosakata], dtype=float) for w in kosakata}
+
+    for k in [1, 2, 3]:
+        v = vektor(k)
+        kos = v[a] @ v[b] / (np.linalg.norm(v[a]) * np.linalg.norm(v[b]))
+        print(k, f"{kos:.3f}")
+    ```
+
+    ```txt title="Output"
+    1 0.000
+    2 0.365
+    3 0.433
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Menghaluskan peluang konteks">
+  Untuk mengurangi keberpihakan PMI pada kata konteks yang langka, peluang kata konteks bisa dihitung dari jumlah kolom yang dipangkatkan α (biasanya 0,75):
+
+  ```txt
+                jumlah_kolom(c)^α
+  Pα(c) = ────────────────────────────
+           jumlah semua jumlah_kolom^α
+  ```
+
+  Baris pertama berisi `r`, `k`, dan `α`, lalu `r` baris matriks ko-okurensi. Tampilkan matriks PPMI dengan P(c) diganti Pα(c), dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  2 3 0.75
+  4 0 1
+  1 3 1
+  ```
+
+  ```txt title="Contoh output"
+  0.81 0.00 0.00
+  0.00 0.94 0.00
+  ```
+
+  <Petunjuk>
+    Pangkat α < 1 memperkecil selisih antara hitungan besar dan kecil. Akibatnya, kolom yang jarang mendapat peluang sedikit lebih besar daripada seharusnya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Jumlah kolomnya 5, 3, dan 2. Setelah dipangkatkan 0,75, kolom pertama yang paling umum mendapat Pα(c) yang lebih kecil daripada P(c) biasa, sehingga PPMI-nya naik dari 0,68 (soal 5) menjadi 0,81. Kolom kedua yang lebih jarang mendapat Pα(c) yang lebih besar, sehingga PPMI-nya turun dari 1,00 menjadi 0,94. Dengan α = 1, hasilnya sama persis dengan PPMI biasa.
+
+    ```python run="python" input="2 3 0.75\n4 0 1\n1 3 1"
+    import numpy as np
+
+    r, k, alfa = input().split()
+    r, alfa = int(r), float(alfa)
+    M = np.array([list(map(int, input().split())) for _ in range(r)], dtype=float)
+
+    N = M.sum()
+    p_w = M.sum(axis=1) / N
+    kolom = M.sum(axis=0) ** alfa
+    p_c = kolom / kolom.sum()
+    with np.errstate(divide="ignore"):
+        P = np.maximum(np.log2((M / N) / np.outer(p_w, p_c)), 0)
+
+    for baris in P.tolist():
+        print(" ".join(f"{x:.2f}" for x in baris))
+    ```
+
+    ```txt title="Output"
+    0.81 0.00 0.00
+    0.00 0.94 0.00
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Jendela berbobot jarak">
+  Tetangga langsung biasanya lebih penting daripada kata yang lebih jauh. Ubah penghitungan ko-okurensi agar kata konteks yang berjarak `d` dari kata target menyumbang `1/d`, bukan 1. Baris pertama berisi `n`, lalu `n` kalimat, lalu kata target, lalu ukuran jendela `k`. Tampilkan kata konteks dan bobotnya (dua angka di belakang koma), dari bobot terbesar; jika sama, menurut abjad.
+
+  ```txt title="Contoh input"
+  2
+  nasi goreng telur mata sapi
+  nasi uduk pakai telur balado
+  telur
+  2
+  ```
+
+  ```txt title="Contoh output"
+  balado 1.00
+  goreng 1.00
+  mata 1.00
+  pakai 1.00
+  nasi 0.50
+  sapi 0.50
+  uduk 0.50
+  ```
+
+  <Pembahasan>
+    Jarak antara posisi i dan j adalah `abs(i - j)`. Di kalimat kedua, `nasi` berjarak 3 dari `telur`, di luar jendela, sehingga hanya kemunculan di kalimat pertama (jarak 2) yang menyumbang 0,5. Pembobotan jarak seperti ini dipakai oleh beberapa metode embedding, karena tetangga langsung biasanya lebih erat hubungannya.
+
+    ```python run="python" input="2\nnasi goreng telur mata sapi\nnasi uduk pakai telur balado\ntelur\n2"
+    from collections import defaultdict
+
+    n = int(input())
+    korpus = [input().split() for _ in range(n)]
+    target = input()
+    k = int(input())
+
+    bobot = defaultdict(float)
+    for kata in korpus:
+        for i, w in enumerate(kata):
+            if w == target:
+                for j in range(max(0, i - k), min(len(kata), i + k + 1)):
+                    if j != i:
+                        bobot[kata[j]] += 1 / abs(i - j)
+
+    for w, b in sorted(bobot.items(), key=lambda p: (-round(p[1], 6), p[0])):
+        print(w, f"{b:.2f}")
+    ```
+
+    ```txt title="Output"
+    balado 1.00
+    goreng 1.00
+    mata 1.00
+    pakai 1.00
+    nasi 0.50
+    sapi 0.50
+    uduk 0.50
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kata yang tidak cocok">
+  Dari empat kata, satu biasanya tidak sekelompok dengan tiga lainnya. Baris pertama berisi `n`, lalu `n` kalimat, lalu empat kata di satu baris. Bangun matriks PPMI dengan jendela 2. Untuk setiap kata, hitung rata-rata kemiripan kosinusnya dengan tiga kata lain dan tampilkan dengan tiga angka di belakang koma. Terakhir, tampilkan kata dengan rata-rata terkecil.
+
+  ```txt title="Contoh input"
+  6
+  pagi minum kopi panas
+  sore minum teh panas
+  malam minum susu hangat
+  kopi susu pakai gula
+  laptop baru dipakai kuliah
+  tablet baru dipakai kuliah
+  kopi teh susu laptop
+  ```
+
+  ```txt title="Contoh output"
+  kopi 0.156
+  teh 0.090
+  susu 0.072
+  laptop 0.000
+  Tidak cocok: laptop
+  ```
+
+  <Pembahasan>
+    `laptop` tidak punya satu pun kata konteks yang sama dengan ketiga minuman, sehingga rata-ratanya 0. Setelah setiap baris PPMI dinormalisasi, kosinus cukup dihitung dengan hasil kali titik. Tugas "kata yang tidak cocok" seperti ini juga dipakai peneliti untuk menguji seberapa baik sebuah metode vektor kata menangkap makna.
+
+    ```python run="python" input="6\npagi minum kopi panas\nsore minum teh panas\nmalam minum susu hangat\nkopi susu pakai gula\nlaptop baru dipakai kuliah\ntablet baru dipakai kuliah\nkopi teh susu laptop"
+    import numpy as np
+    from collections import Counter, defaultdict
+
+    n = int(input())
+    korpus = [input().split() for _ in range(n)]
+    uji = input().split()
+
+    h = defaultdict(Counter)
+    for kata in korpus:
+        for i, w in enumerate(kata):
+            for j in range(max(0, i - 2), min(len(kata), i + 3)):
+                if j != i:
+                    h[w][kata[j]] += 1
+
+    kosakata = sorted(h)
+    M = np.array([[h[w][c] for c in kosakata] for w in kosakata], dtype=float)
+    N = M.sum()
+    harapan = np.outer(M.sum(axis=1) / N, M.sum(axis=0) / N)
+    with np.errstate(divide="ignore"):
+        P = np.maximum(np.log2((M / N) / harapan), 0)
+    P = P / np.linalg.norm(P, axis=1, keepdims=True)
+
+    vektor = {w: P[kosakata.index(w)] for w in uji}
+    rata = []
+    for w in uji:
+        lain = [float(vektor[w] @ vektor[x]) for x in uji if x != w]
+        r = sum(lain) / len(lain)
+        rata.append((round(r, 6), w))
+        print(w, f"{r:.3f}")
+
+    print("Tidak cocok:", min(rata)[1])
+    ```
+
+    ```txt title="Output"
+    kopi 0.156
+    teh 0.090
+    susu 0.072
+    laptop 0.000
+    Tidak cocok: laptop
+    ```
+  </Pembahasan>
+</Soal>
