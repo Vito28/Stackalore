@@ -73,7 +73,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | kasus tepi | edge case |
 | ruang lingkup | scope |
 | invarian perulangan | loop invariant |
-| akhir input | end of file (EOF) |
+| input habis | end of file (EOF) |
 | nilai kebenaran (dari nilai yang bukan `bool`) | truthiness |
 
 ## Struktur data dan algoritma
