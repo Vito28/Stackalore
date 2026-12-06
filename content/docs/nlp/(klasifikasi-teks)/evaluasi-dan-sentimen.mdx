@@ -633,7 +633,9 @@ print(f"data uji: akurasi={benar / len(uji):.1%} F1(neg)={f1_score(y_uji, tebaka
 data uji: akurasi=100.0% F1(neg)=1.000
 ```
 
-Angka inilah yang kita laporkan. Model final menebak benar semua 12 ulasan uji, bahkan lebih tinggi daripada di data validasi. Itu kebetulan dari 12 ulasan ini, bukan tanda model menjadi lebih baik: satu kesalahan saja sudah menurunkan akurasi sekitar 8 poin, jadi angkanya masih sangat kasar. Yang penting adalah urutannya: setelah data uji dipakai, kita **tidak** kembali mengubah model karena hasilnya. Jika kita melakukannya, data uji berubah menjadi data validasi kedua, dan kita butuh data uji baru.
+Angka inilah yang kita laporkan. Model final menebak benar semua 12 ulasan uji, bahkan lebih tinggi daripada di data validasi.
+
+Itu kebetulan dari 12 ulasan ini, bukan tanda model menjadi lebih baik: satu kesalahan saja sudah menurunkan akurasi sekitar 8 poin, jadi angkanya masih sangat kasar. Yang penting adalah urutannya: setelah data uji dipakai, kita **tidak** kembali mengubah model karena hasilnya. Jika kita melakukannya, data uji berubah menjadi data validasi kedua, dan kita butuh data uji baru.
 
 <Callout title="Tiga bagian data">
   Data latih untuk `fit`, data validasi untuk memilih ambang, hiperparameter, dan perbaikan, lalu data uji sekali di akhir untuk angka yang dilaporkan.
