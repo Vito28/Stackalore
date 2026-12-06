@@ -135,6 +135,15 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-vali
 | indeks (baris DataFrame) | index |
 | rekayasa fitur | feature engineering |
 | kuartil / median | quartile / median |
+| rata-rata | mean |
+| pencilan | outlier |
+| varians | variance |
+| vektor | vector (matematika) |
+| hasil kali titik | dot product |
+| bobot / bias (model) | weight / bias |
+| jarak Euclidean | Euclidean distance |
+| kemiringan / turunan | slope / derivative |
+| korelasi | correlation |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

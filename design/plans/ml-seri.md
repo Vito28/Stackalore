@@ -20,9 +20,9 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 | No | Slug | Judul | Isi | Status |
 | --- | --- | --- | --- | --- |
 | 1 | `python-untuk-ml` | Python untuk ML | Comprehension (list, dict), `enumerate`, `zip`, `lambda` dan `sorted(key=)`, slicing, f-string dengan pembulatan | selesai |
-| 2 | `numpy` | NumPy | `np.array`, `shape`, operasi per elemen, indeks dan slicing 2D, boolean mask, agregasi dengan `axis`, broadcasting, `default_rng` | belum |
+| 2 | `numpy` | NumPy | `np.array`, `shape`, operasi per elemen, indeks dan slicing 2D, boolean mask, agregasi dengan `axis`, broadcasting, `default_rng` | selesai |
 | 3 | `pandas` | pandas | `Series`, `DataFrame`, memilih kolom dan baris (`loc`, `iloc`), filter, kolom baru, `sort_values`, `groupby`, `describe`, `value_counts`, nilai hilang, `read_csv` | selesai |
-| 4 | `matematika-untuk-ml` | Matematika Secukupnya | Rata-rata, varians, simpangan baku, vektor dan hasil kali titik, jarak Euclidean, kemiringan dan turunan secara intuitif, korelasi | belum |
+| 4 | `matematika-untuk-ml` | Matematika Secukupnya | Rata-rata, varians, simpangan baku, vektor dan hasil kali titik, jarak Euclidean, kemiringan dan turunan secara intuitif, korelasi | selesai |
 
 ### Modul 2: Dasar Machine Learning `(dasar)`
 

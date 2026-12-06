@@ -1,5 +1,5 @@
 {
   "title": "Persiapan",
   "icon": "Wrench",
-  "pages": ["python-untuk-ml", "numpy", "pandas"]
+  "pages": ["python-untuk-ml", "numpy", "pandas", "matematika-untuk-ml"]
 }
