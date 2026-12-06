@@ -105,7 +105,7 @@ print("Program tetap berjalan")
 Program tetap berjalan
 ```
 
-Di C++, `stoi` (_string to int_) mengubah string menjadi `int` dan melempar exception `invalid_argument` jika teksnya tidak diawali angka. Perhatikan urutan baris yang dijalankan untuk dua input berbeda:
+Di C++, `stoi` (_string to int_) mengubah string menjadi `int` dan melempar exception `invalid_argument` jika teksnya tidak diawali angka. Jika angkanya terlalu besar untuk `int`, misalnya `"99999999999"`, `stoi` melempar jenis lain, `out_of_range`. Perhatikan urutan baris yang dijalankan untuk dua input berbeda:
 
 | Input | Yang terjadi |
 | --- | --- |
@@ -137,7 +137,7 @@ Setiap exception punya **jenis**, dan blok penangkap hanya menangkap jenis yang 
 | `IndexError` | `out_of_range` | `nilai[10]` di Python, `nilai.at(10)` di C++ |
 | `KeyError` | `out_of_range` | Kunci yang tidak ada: `d["x"]` di Python, `m.at("x")` di C++ |
 | `ZeroDivisionError` | – (lihat di bawah) | `10 / 0` di Python |
-| `TypeError` | – (ditolak compiler) | `"umur: " + 20` di Python |
+| `TypeError` | – (ditolak compiler) | `"umur: " + 20` di Python. Padanannya di C++, `s + 20` dengan `s` bertipe `string`, ditolak compiler. Hati-hati: literal `"umur: " + 20` justru lolos kompilasi dan membaca memori sembarangan (_undefined behavior_) |
 | `FileNotFoundError` | – (lihat materi berikutnya) | Membuka berkas yang tidak ada |
 
 Satu blok `try` boleh diikuti beberapa blok penangkap. Program memeriksanya dari atas ke bawah dan menjalankan yang **pertama** cocok dengan jenis exception-nya, mirip `else if`:
@@ -520,7 +520,7 @@ except ValueError:
     print("Input bukan bilangan bulat")
 ```
 
-Gaya Python di sini sering disebut "lebih mudah minta maaf daripada minta izin" (_EAFP, easier to ask for forgiveness than permission_): coba saja, lalu tangani jika gagal. Gaya C++ di atas adalah kebalikannya: periksa dulu, baru bertindak.
+Gaya Python di sini sering disebut "lebih mudah minta maaf daripada minta izin" (_EAFP, easier to ask for forgiveness than permission_): coba saja, lalu tangani jika gagal. Versi C++ di atas tidak memakai exception: ia juga mencoba membaca dulu, tetapi kegagalannya dilaporkan lewat status `cin` yang diperiksa dengan `if`. Gaya yang benar-benar "periksa dulu, baru bertindak" memeriksa teksnya sebelum diubah, misalnya memastikan setiap karakternya angka seperti di Soal 9.
 
 ## Kesalahan yang sering terjadi
 
@@ -553,7 +553,7 @@ try {
 }
 ```
 
-Saat ditangkap tanpa `&`, exception **disalin** ke variabel bertipe `exception`, dan hanya bagian induknya yang ikut tersalin. Pesan `data kosong` milik `invalid_argument` hilang, dan `e.what()` hanya menghasilkan `std::exception`. Perbaikannya, selalu tangkap dengan `const` dan `&`: `catch (const exception& e)`. Compiler juga memperingatkannya jika dikompilasi dengan `-Wall`.
+Saat ditangkap tanpa `&`, exception **disalin** ke variabel bertipe `exception`, dan hanya bagian induknya yang ikut tersalin. Pesan `data kosong` milik `invalid_argument` hilang, dan `e.what()` hanya menghasilkan teks umum (di g++, `std::exception`). Perbaikannya, selalu tangkap dengan `const` dan `&`: `catch (const exception& e)`. Compiler juga memperingatkannya jika dikompilasi dengan `-Wall`.
 
 ### Penangkap umum ditulis lebih dulu
 
@@ -799,7 +799,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   - `Pembagian dengan nol` jika membagi dengan 0.
   - `Operator tidak dikenal` untuk operator lain.
 
-  Satu baris yang salah tidak boleh menghentikan baris-baris berikutnya.
+  Angka di input selalu bilangan bulat dari 0 sampai 10000, dan teks yang bukan angka tidak pernah diawali angka, misalnya `x` atau `abc`. Satu baris yang salah tidak boleh menghentikan baris-baris berikutnya.
 
   ```txt title="Contoh input"
   5
@@ -1392,7 +1392,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
   - `tidak ada koma` jika baris tidak berisi `,`.
   - `nilai bukan angka` jika bagian setelah koma bukan bilangan bulat.
-  - `nilai di luar 0-100` jika angkanya di luar rentang itu.
+  - `nilai di luar 0-100` jika angkanya di luar rentang itu, termasuk angka yang sangat besar seperti `99999999999`.
+
+  Bagian setelah koma tidak pernah berisi spasi.
 
   Jika tidak ada baris yang valid, tampilkan `Tidak ada data valid` sebagai pengganti rata-rata.
 
@@ -1419,7 +1421,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   <Pembahasan>
     Pola "satu fungsi memeriksa satu baris dan melempar alasan kegagalannya" sangat umum saat membaca data dari berkas, yang akan kamu pelajari di materi berikutnya. Semua aturan validasi ada di satu tempat, dan perulangan utamanya tetap pendek.
 
-    Di C++, setelah `cin >> n`, karakter ganti baris masih tertinggal di buffer, jadi kita memanggil `getline` sekali untuk membuangnya. Penjelasannya ada di [Buffer](/docs/cpp/pendalaman/buffer#newline-tertinggal). Untuk memastikan seluruh teks nilai berupa angka, C++ memakai parameter kedua `stoi`, yang mencatat berapa karakter yang berhasil dibaca.
+    Di C++, setelah `cin >> n`, karakter ganti baris masih tertinggal di buffer, jadi kita memanggil `getline` sekali untuk membuangnya. Penjelasannya ada di [Buffer](/docs/cpp/pendalaman/buffer#newline-tertinggal). Untuk memastikan seluruh teks nilai berupa angka, C++ memakai parameter kedua `stoi`, yang mencatat berapa karakter yang berhasil dibaca. Angka yang terlalu besar untuk `int` membuat `stoi` melempar `out_of_range`; angka itu jelas di luar 0–100, jadi ditangkap terpisah agar alasannya sama dengan versi Python, yang sanggup menyimpan bilangan sebesar apa pun.
 
     ```cpp tab="C++" run="none" input="5\nBudi,80\nAni 90\nCitra,sembilan\nDodi,120\nEka,65"
     #include <iostream>
@@ -1438,7 +1440,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
         size_t terbaca = 0;
         try {
             nilai = stoi(teks, &terbaca);
-        } catch (const exception& e) {
+        } catch (const out_of_range& e) {      // angka terlalu besar untuk int
+            throw out_of_range("nilai di luar 0-100");
+        } catch (const invalid_argument& e) {
             throw invalid_argument("nilai bukan angka");
         }
         if (terbaca != teks.size()) {
@@ -1550,7 +1554,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={9} level="sulit" judul="Konversi aman tanpa exception">
-  Tidak semua lingkungan C++ mengizinkan exception, termasuk Playground situs ini. Tulis fungsi `bool keInt(const string& s, int& hasil)` di C++ yang mengembalikan `false` jika `s` bukan bilangan bulat, atau `true` dan mengisi `hasil` jika valid. Bilangan valid hanya berisi angka, boleh diawali `-`, dan panjangnya paling banyak 9 karakter agar muat di `int`. Di Python, tulis `ke_int(s)` yang mengembalikan `None` jika gagal.
+  Tidak semua lingkungan C++ mengizinkan exception, termasuk Playground situs ini. Tulis fungsi `bool keInt(const string& s, int& hasil)` di C++ yang mengembalikan `false` jika `s` bukan bilangan bulat, atau `true` dan mengisi `hasil` jika valid. Bilangan valid hanya berisi angka, boleh diawali `-`, dan paling banyak 9 digit (tanda minus tidak dihitung) agar muat di `int`. Di Python, tulis `ke_int(s)` yang mengembalikan `None` jika gagal.
 
   Baca `q` potongan teks dalam satu baris. Untuk setiap potongan, tampilkan dua kali nilainya, atau `abaikan <teks>` jika tidak valid.
 
@@ -1568,7 +1572,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Petunjuk>
-    Bangun nilainya digit demi digit: `hasil = hasil * 10 + (c - '0')`. Tanda minus diproses terakhir. Di Python, `try`/`except` di dalam `ke_int` mengubah exception menjadi `None`. Jangan lupa aturan panjang 9 karakter juga harus berlaku di Python, walaupun Python sanggup menampung bilangan sebesar apa pun.
+    Bangun nilainya digit demi digit: `hasil = hasil * 10 + (c - '0')`. Tanda minus diproses terakhir. Di Python, `try`/`except` di dalam `ke_int` mengubah exception menjadi `None`. Jangan lupa aturan 9 digit juga harus berlaku di Python, walaupun Python sanggup menampung bilangan sebesar apa pun.
   </Petunjuk>
 
   <Pembahasan>
@@ -1576,7 +1580,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
     Versi Python membungkus exception menjadi `None`. Pola ini wajar jika kegagalan memang hal biasa dan pemanggil selalu siap menanganinya.
 
-    Batas 9 karakter dihitung tanpa tanda minus, jadi nilai terbesarnya 999.999.999. Nilai ini dan dua kali lipatnya masih muat di `int` (batasnya sekitar 2,1 miliar). Karena itu `1000000000` (10 digit) diabaikan, sedangkan `007` diterima sebagai 7.
+    Batas 9 digit tidak menghitung tanda minus, jadi nilai terbesarnya 999.999.999. Nilai ini dan dua kali lipatnya masih muat di `int` (batasnya sekitar 2,1 miliar). Karena itu `1000000000` (10 digit) diabaikan, sedangkan `007` diterima sebagai 7.
 
     ```cpp tab="C++" input="5\n21 -4 x9 1000000000 007"
     #include <iostream>
