@@ -109,7 +109,7 @@ Kedua garis memisahkan data dengan sempurna, tetapi titik terdekat ke garis A ha
 
 ## Margin dan support vector
 
-Bayangkan sebuah "jalan" yang dibentangkan sepanjang garis pemisah, lalu dilebarkan ke kedua sisi sampai menyentuh titik data. Jalan kosong itu disebut **margin**. Garis pemisah adalah marka tengah jalan, dan **lebar margin** adalah lebar seluruh jalan, yaitu dua kali jarak garis ke titik terdekatnya. SVM mencari garis dengan **jalan paling lebar** yang tidak berisi satu titik pun.
+Bayangkan sebuah "jalan" yang dibentangkan sepanjang garis pemisah, lalu dilebarkan ke kedua sisi sampai menyentuh titik data. Jalan kosong itu disebut **margin**. Garis pemisah adalah marka tengah jalan, dan **lebar margin** (_margin width_) adalah lebar seluruh jalan, yaitu dua kali jarak garis ke titik terdekatnya. SVM mencari garis dengan **jalan paling lebar** yang tidak berisi satu titik pun.
 
 Titik-titik yang menyentuh tepi jalan disebut **support vector**. Namanya berasal dari peran mereka: merekalah yang "menyangga" jalan itu.
 
@@ -158,7 +158,7 @@ Yang kita dapat dari model:
 | `support_` | Posisi baris support vector di `X` |
 | `n_support_` | Banyak support vector per kelas: 2 dan 1 |
 | `coef_`, `intercept_` | Bobot `w` dan bias `b` garis pemisah. Hanya tersedia untuk `kernel="linear"` |
-| `decision_function(X)` | Nilai `w · x + b` untuk setiap titik, yang kita sebut **skor** |
+| `decision_function(X)` | Nilai `w · x + b` untuk setiap titik, yang kita sebut **skor** (_decision function_) |
 
 Garisnya adalah `0,33 × kuis + 0,33 × tugas − 3 = 0`. Kalikan kedua ruas dengan 3, dan hasilnya `kuis + tugas = 9`: **garis B** yang tadi kita tebak. (Angka aslinya 0,3332 dan −2,9987, bukan tepat 1/3 dan −3, karena algoritmanya berhenti saat hasilnya sudah cukup dekat.)
 
@@ -203,7 +203,9 @@ for nama, baris in [("10 titik ", list(range(10))), ("3 titik SV", hanya_sv)]:
 
 Garis SVM tidak berubah sedikit pun setelah tujuh titik dibuang. Garis regresi logistik berubah, karena log loss setiap titik selalu lebih dari 0, sehingga setiap titik ikut menarik garisnya. Kamu bisa menggeser mahasiswa yang nilainya jauh dari batas, misalnya (9, 7) menjadi (10, 10), dan garis SVM tetap sama.
 
-Sifat ini punya dua sisi. Sisi baiknya, model akhir hanya perlu mengingat support vector, dan titik yang jauh dari batas tidak mengganggu. Sisi buruknya, garis sangat bergantung pada sedikit titik di dekat batas. Jika salah satunya adalah data yang aneh, seluruh garis ikut bergeser. Itu masalah yang kita bahas berikutnya.
+Sifat ini punya dua sisi. Sisi baiknya, model akhir hanya perlu mengingat support vector, dan titik yang jauh dari batas tidak mengganggu.
+
+Sisi buruknya, garis sangat bergantung pada sedikit titik di dekat batas. Jika salah satunya adalah data yang aneh, seluruh garis ikut bergeser. Itu masalah yang kita bahas berikutnya.
 
 ## Soft margin dan parameter `C`
 
@@ -342,7 +344,9 @@ for s, h, l in zip(skor, hinge, log_loss):
 | 0 sampai 1 | Benar, tetapi di dalam jalan | Masih ada, mengecil sampai 0 | Masih ada |
 | 1 ke atas | Benar dan di luar jalan | **Tepat 0** | Kecil, tetapi tidak pernah 0 |
 
-Perbedaan di baris terakhir adalah kuncinya. Titik yang sudah benar dan berada di luar jalan tidak menyumbang hinge loss sama sekali, sehingga tidak ikut menarik garis. Hanya titik dengan skor kurang dari 1, yaitu support vector, yang berpengaruh. Itulah sebabnya garis SVM tidak berubah saat tujuh titik dibuang, sedangkan garis regresi logistik berubah: log loss tidak pernah 0, jadi setiap titik ikut berpengaruh walau sedikit.
+Perbedaan di baris terakhir adalah kuncinya. Titik yang sudah benar dan berada di luar jalan tidak menyumbang hinge loss sama sekali, sehingga tidak ikut menarik garis. Yang menentukan garis hanyalah titik dengan `y × f` paling besar 1, yaitu yang berada di tepi jalan, di dalam jalan, atau di sisi yang salah. Titik-titik inilah support vector.
+
+Itulah sebabnya garis SVM tidak berubah saat tujuh titik dibuang, sedangkan garis regresi logistik berubah: log loss tidak pernah 0, jadi setiap titik ikut berpengaruh walau sedikit.
 
 Nama _hinge_ (engsel) berasal dari bentuk grafiknya: garis miring yang tiba-tiba patah menjadi datar di skor 1, seperti engsel pintu.
 
@@ -410,13 +414,17 @@ w = [ 0.05  0.15 -3.77]  b = 2.02
 
 Akurasinya melonjak dari 0,55 menjadi 1,0, dengan model yang **tetap linear**. Bobot `x1` dan `x2` hampir 0, sedangkan bobot kolom baru −3,77. Jadi batasnya kira-kira `−3,77 × (x1² + x2²) + 2,02 = 0`, yaitu `x1² + x2² = 0,54`: sebuah **lingkaran** dengan jari-jari √0,54 ≈ 0,73, tepat di antara kedua cincin.
 
-Inilah idenya. Data yang tidak terpisah garis di ruang aslinya bisa terpisah setelah kita menambah dimensi baru. Di ruang tiga dimensi (x1, x2, x1² + x2²), titik-titik lingkaran dalam berada di "lantai bawah" dan lingkaran luar di "lantai atas", sehingga sebuah bidang datar bisa memisahkannya. Mengubah fitur asli menjadi fitur baru seperti ini disebut **pemetaan fitur** (_feature mapping_). Kamu sudah pernah melakukannya di [regresi polinomial](/docs/machine-learning/evaluasi-regresi#regresi-polinomial) dengan `PolynomialFeatures`.
+Inilah idenya. Data yang tidak terpisah garis di ruang aslinya bisa terpisah setelah kita menambah dimensi baru. Di ruang tiga dimensi (x1, x2, x1² + x2²), titik-titik lingkaran dalam berada di "lantai bawah" dan lingkaran luar di "lantai atas", sehingga sebuah bidang datar bisa memisahkannya.
+
+Mengubah fitur asli menjadi fitur baru seperti ini disebut **pemetaan fitur** (_feature mapping_). Kamu sudah pernah melakukannya di [regresi polinomial](/docs/machine-learning/evaluasi-regresi#regresi-polinomial) dengan `PolynomialFeatures`.
 
 ### Kernel trick
 
 Masalahnya, untuk data nyata kita jarang tahu fitur baru apa yang dibutuhkan. Menambahkan semua kemungkinan (semua kuadrat, semua perkalian dua fitur, pangkat tiga, ...) membuat banyak sekali kolom. Data kanker payudara dengan 30 fitur akan punya 465 kolom hanya untuk kuadrat dan perkalian dua fitur.
 
-SVM punya jalan pintas. Ternyata, saat dilatih dan saat menebak, SVM tidak perlu fitur hasil pemetaan itu sendiri. Ia hanya perlu **hasil kali titik** antara dua titik setelah dipetakan. Dan untuk banyak pemetaan, hasil kali titik itu bisa dihitung langsung dari fitur asli, tanpa membuat kolom barunya. Fungsi yang menghitungnya disebut **kernel**, dan jalan pintas ini disebut **kernel trick**.
+SVM punya jalan pintas. Saat dilatih dan saat menebak, SVM tidak perlu fitur hasil pemetaan itu sendiri. Ia hanya perlu **hasil kali titik** antara dua titik setelah dipetakan (kita buktikan sebentar lagi).
+
+Untuk banyak pemetaan, hasil kali titik itu bisa dihitung langsung dari fitur asli, tanpa membuat kolom barunya. Fungsi yang menghitungnya disebut **kernel**, dan jalan pintas ini disebut **kernel trick**.
 
 Contoh dengan angka. Pemetaan `φ(x) = (x1², √2 × x1 × x2, x2²)` mengubah titik dua dimensi menjadi tiga dimensi. Hasil kali titik dua titik setelah dipetakan ternyata sama dengan kuadrat hasil kali titik aslinya:
 
@@ -450,6 +458,33 @@ Cara panjang membuat dua vektor tiga dimensi lalu mengalikannya. Cara pintas han
 | `"rbf"` (bawaan) | `exp(−gamma × ‖a − b‖²)` | Bentuk apa pun, bergantung `gamma` | `gamma`, `C` |
 
 Kernel `poly` dengan `degree=2` dan `coef0=0` adalah persis contoh angka di atas (dengan `gamma` sebagai pengali).
+
+Bagaimana SVM menebak tanpa fitur hasil pemetaan? Skor titik baru `x` adalah jumlah `bobotᵢ × K(svᵢ, x)` untuk setiap support vector `svᵢ`, ditambah `b`. Bobot itu tersimpan di atribut `dual_coef_`. Kita cek dengan kernel `poly` derajat 2 pada data kuis–tugas di awal materi:
+
+```python run="python"
+import numpy as np
+from sklearn.svm import SVC
+
+X = np.array([[1, 2], [2, 4], [4, 2], [1, 4], [3, 1],
+              [6, 6], [8, 5], [7, 8], [5, 9], [9, 7]])
+y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+model = SVC(kernel="poly", degree=2, gamma=1, coef0=0, C=1000).fit(X, y)
+
+baru = np.array([5, 5])
+K = (model.support_vectors_ @ baru) ** 2      # kernel: kuadrat hasil kali titik
+skor_manual = model.dual_coef_[0] @ K + model.intercept_[0]
+print("banyak support vector:", len(model.support_vectors_))
+print("skor manual          :", round(float(skor_manual), 3))
+print("decision_function    :", round(float(model.decision_function([baru])[0]), 3))
+```
+
+```txt title="Output"
+banyak support vector: 3
+skor manual          : 0.186
+decision_function    : 0.186
+```
+
+Kedua skor sama. Fitur titik baru hanya dipakai di dalam `K`, jadi kolom hasil pemetaan tidak pernah dibuat, baik saat menebak maupun saat dilatih.
 
 ### Kernel RBF: kemiripan berdasarkan jarak
 
@@ -595,7 +630,7 @@ gamma = 100
 -0.75  . . . . . . o o o o o o . o o . .
 ```
 
-Dengan `gamma = 0.1`, batasnya hampir berupa garis miring. Dengan `gamma = 1`, batasnya melengkung mengikuti bentuk bulan sabit. Dengan `gamma = 100`, muncul pulau-pulau kecil kelas 1 di tengah daerah kelas 0: model menghafal titik-titik derau.
+Dengan `gamma = 0.1`, batasnya hampir berupa garis miring. Dengan `gamma = 1`, batasnya melengkung mengikuti bentuk bulan sabit. Dengan `gamma = 100`, muncul pulau-pulau kecil kelas 1 di tengah daerah kelas 0: model menghafal titik-titik noise.
 
 <Callout title="Arah C dan gamma">
   Untuk kedua hiperparameter, nilai **besar** membuat model lebih rumit dan lebih mudah overfitting. `C` besar menghukum pelanggaran dengan keras; `gamma` besar membuat batas berkelok di sekitar setiap titik. Keduanya saling berpengaruh, jadi dicari **bersamaan** dengan grid logaritmik (0,01, 0,1, 1, 10, ...).
@@ -769,7 +804,7 @@ P(jinak) : [0.416]
 
 Dua kerabat `SVC` yang perlu kamu kenal namanya:
 
-- **`SVR`** (_Support Vector Regression_) memakai ide jalan untuk regresi. Kali ini jalannya selebar `epsilon` di sekitar garis tebakan, dan titik yang berada **di dalam** jalan dianggap sudah cukup benar (loss-nya 0). Hiperparameternya sama: `kernel`, `C`, `gamma`, ditambah `epsilon`.
+- **`SVR`** (_Support Vector Regression_) memakai ide jalan untuk regresi. Kali ini jalannya membentang sejauh `epsilon` di atas dan di bawah garis tebakan (lebar seluruhnya 2 × `epsilon`), dan titik yang berada **di dalam** jalan dianggap sudah cukup benar (loss-nya 0). Hiperparameternya sama: `kernel`, `C`, `gamma`, ditambah `epsilon`.
 - **`LinearSVC`** hanya untuk batas lurus, tetapi memakai algoritma lain yang jauh lebih cepat untuk data besar. `SVC` biasa makin lambat dengan cepat saat data bertambah: dokumentasi scikit-learn menyebut waktunya naik paling sedikit sebanding kuadrat banyaknya sampel, sehingga tidak praktis di atas puluhan ribu sampel.
 
 ```python run="python"
@@ -945,7 +980,7 @@ Skor SVM bisa negatif dan bisa lebih dari 1, dan skor 0,5 tidak berarti peluang 
 ## Rangkuman
 
 - **SVM** memilih garis pemisah yang paling jauh dari titik terdekat di kedua sisi. Jarak titik ke garis `w · x + b = 0` adalah `|w · x + b| / ‖w‖`.
-- **Margin** adalah "jalan" di sekitar garis pemisah; lebarnya `2 / ‖w‖`. Titik di tepi jalan (skor −1 atau +1) adalah **support vector**, dan hanya merekalah yang menentukan garis.
+- **Margin** adalah "jalan" di sekitar garis pemisah; lebarnya `2 / ‖w‖`. Titik di tepi jalan (skor −1 atau +1) **atau di dalamnya** adalah **support vector**, dan hanya merekalah yang menentukan garis.
 - **`SVC(kernel="linear")`** memberi `support_vectors_`, `n_support_`, `coef_`, dan `intercept_`. `decision_function` memberi skor `w · x + b`.
 - **Soft margin** mengizinkan titik melanggar margin. **`C`** mengatur mahalnya pelanggaran: `C` kecil = margin lebar dan regularisasi kuat (risiko underfitting), `C` besar = margin sempit (risiko overfitting). Sama arahnya dengan `C` di regresi logistik.
 - **Hinge loss** `max(0, 1 − y × f)` bernilai 0 untuk titik yang benar dan di luar margin, berbeda dengan log loss yang tidak pernah 0. Karena itu titik yang jauh dari batas tidak berpengaruh.
@@ -987,7 +1022,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Beb
 </Soal>
 
 <Soal no={2} level="mudah" judul="Margin mana yang lebih lebar?">
-  Dua SVM linear dilatih pada data yang berbeda. Model P punya `w = (3, 4)`, model Q punya `w = (0.3, 0.4)`. Hitung lebar margin masing-masing dengan tangan. Model mana yang marginnya lebih lebar? Periksa dengan program.
+  Dua SVM linear dilatih pada data yang berbeda. Model P punya `w = (3, 4)`, model Q punya `w = (0.3, 0.4)`. Hitung lebar margin masing-masing dengan tangan.
+
+  Model mana yang marginnya lebih lebar? Periksa dengan program.
 
   ```txt title="Output"
   P: 0.4
@@ -1065,7 +1102,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Beb
   </Petunjuk>
 
   <Pembahasan>
-    Titik terdekat antar kelas adalah 3 dan 7, jadi keduanya support vector. Batasnya di tengah: 5. Margin membentang dari 3 sampai 7, lebarnya 4. Dari `lebar = 2 / ‖w‖ = 4` didapat `w = 0,5`, dan dari `0,5 × 5 + b = 0` didapat `b = −2,5`. Skor support vector: `0,5 × 3 − 2,5 = −1` dan `0,5 × 7 − 2,5 = 1`, tepat di tepi margin.
+    Titik terdekat antar kelas adalah 3 dan 7, jadi keduanya support vector. Batasnya di tengah: 5. Margin membentang dari 3 sampai 7, lebarnya 4.
+
+    Dari `lebar = 2 / ‖w‖ = 4` didapat `w = 0,5`, dan dari `0,5 × 5 + b = 0` didapat `b = −2,5`. Skor support vector: `0,5 × 3 − 2,5 = −1` dan `0,5 × 7 − 2,5 = 1`, tepat di tepi margin.
 
     ```python run="python"
     import numpy as np
