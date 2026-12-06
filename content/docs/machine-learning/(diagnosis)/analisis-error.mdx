@@ -18,7 +18,7 @@ sumber:
 
 ## Satu angka, banyak cerita
 
-Di [Bias dan Varians](/docs/machine-learning/bias-dan-variance), learning curve memberi tahu **apakah** model underfitting atau overfitting. Di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi), matriks kebingungan memberi tahu **berapa** kesalahan dari setiap jenis. Keduanya masih meringkas seluruh data menjadi beberapa angka. Pertanyaan berikutnya belum terjawab: **di mana** model salah, dan **kenapa**?
+Di [Bias dan Varians](/docs/machine-learning/bias-dan-variance), kurva belajar memberi tahu **apakah** model underfitting atau overfitting. Di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi), matriks kebingungan memberi tahu **berapa** kesalahan dari setiap jenis. Keduanya masih meringkas seluruh data menjadi beberapa angka. Pertanyaan berikutnya belum terjawab: **di mana** model salah, dan **kenapa**?
 
 Bayangkan model peringatan dini kampus dengan akurasi 85%. Kedengarannya lumayan. Tetapi bisa saja model itu 91% benar untuk mahasiswa biasa dan hanya 64% benar untuk mahasiswa yang kuliah sambil bekerja, yaitu kelompok yang justru paling butuh bantuan. Angka 85% menyembunyikan perbedaan itu.
 
@@ -95,7 +95,7 @@ Di proyek nyata kamu tidak tahu apa yang tersembunyi. Karena itu analisis error 
 
 ## Membaca contoh yang salah
 
-Langkah pertama terdengar sepele: kumpulkan baris yang salah ditebak, lalu **baca**. Kita gabungkan fitur, label asli, tebakan, dan peluang ke satu DataFrame. Lalu kita hitung seberapa yakin model pada tebakannya: peluang kelas yang ia pilih.
+Langkah pertama terdengar sepele: kumpulkan baris yang salah ditebak, lalu **baca**. Kita gabungkan fitur, label asli, tebakan, dan peluang ke satu DataFrame. Lalu kita hitung **keyakinan** (_confidence_) model pada tebakannya, yaitu peluang kelas yang ia pilih.
 
 ```python run="python"
 import numpy as np
@@ -165,7 +165,7 @@ Dua dugaan dari sepuluh baris. Belum bukti, tetapi sudah jauh lebih berguna dari
 
 ### Mengelompokkan kesalahan
 
-Setelah membaca, beri setiap kesalahan **kategori penyebab** yang kamu buat sendiri, lalu hitung banyaknya per kategori. Di proyek nyata kategori ini diisi dengan tangan saat membaca 50–100 contoh. Di sini kita tiru dengan aturan sederhana dari dugaan tadi, plus satu kategori untuk kesalahan yang memang dekat ambang (model ragu).
+Setelah membaca, beri setiap kesalahan **kategori kesalahan** (_error category_) yang kamu buat sendiri, lalu hitung banyaknya per kategori. Di proyek nyata kategori ini diisi dengan tangan saat membaca 50–100 contoh. Di sini kita tiru dengan aturan sederhana dari dugaan tadi, plus satu kategori untuk kesalahan yang memang dekat ambang (model ragu).
 
 ```python run="python"
 import numpy as np
@@ -381,13 +381,15 @@ rentang_ipk
 
 `pd.cut` memakai rentang yang tertutup di kanan: `(2.5, 2.75]` berisi nilai lebih dari 2,5 sampai 2,75. `include_lowest=True` membuat nilai terkecil (1,80) ikut masuk rentang pertama. Hasilnya kolom bertipe kategori, sehingga `groupby` perlu `observed=False` agar rentang yang kosong pun tetap tampil (dan agar tidak muncul peringatan di pandas versi lama).
 
-Polanya berbeda dari pemotongan "bekerja". Akurasi terendah ada di IPK 2,51–3,00. Di IPK tinggi hampir semua tepat waktu (4% terlambat), di IPK rendah kebanyakan terlambat (63%); di tengah, kedua kelompok bercampur dan memang sulit dibedakan. Subgrup seperti ini **wajar** lebih buruk, karena kesalahannya berasal dari ketidakpastian yang memang ada. Bandingkan dengan subgrup "bekerja": kesalahannya berasal dari informasi yang **hilang**, dan itu bisa diperbaiki.
+Polanya berbeda dari pemotongan "bekerja". Akurasi terendah ada di IPK 2,51–3,00.
+
+Di IPK tinggi hampir semua tepat waktu (4% terlambat), di IPK rendah kebanyakan terlambat (63%); di tengah, kedua kelompok bercampur dan memang sulit dibedakan. Subgrup seperti ini **wajar** lebih buruk, karena kesalahannya berasal dari ketidakpastian yang memang ada. Bandingkan dengan subgrup "bekerja": kesalahannya berasal dari informasi yang **hilang**, dan itu bisa diperbaiki.
 
 ## Residual per subgrup untuk regresi
 
 Untuk regresi, gantinya akurasi adalah residual. Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#analisis-residual-mencari-pola-kesalahan), kita mengurutkan residual menurut tebakan untuk mencari pola melengkung. Sekarang kita potong residual per subgrup, dengan dua angka per subgrup:
 
-- **Rata-rata residual**: tanda dan besar **kesalahan yang searah**. Jika jauh dari 0, model selalu menebak terlalu rendah (positif) atau terlalu tinggi (negatif) untuk subgrup itu.
+- **Rata-rata residual**: tanda dan besar **kesalahan yang searah**. Jika jauh dari 0, model cenderung menebak terlalu rendah (positif) atau terlalu tinggi (negatif) untuk subgrup itu. Jika MAE hampir sama dengan nilai mutlak rata-rata residual, hampir semua kesalahannya searah.
 - **MAE**: besar kesalahan rata-rata, tanpa melihat arah.
 
 Contohnya data lama pengiriman 600 paket dari gudang di Medan ke lima kota. Model hanya tahu jarak dan berat paket.
@@ -453,7 +455,9 @@ Gunungsitoli       382      57.5     45.1      12.4
 
 MAE keseluruhan 3,5 jam terdengar baik. Pemotongan per kota menunjukkan Gunungsitoli dengan rata-rata residual +11,1 jam: model **selalu** menebak terlalu cepat, karena tidak tahu soal kapal. Lima residual terbesar pun semuanya ke Gunungsitoli.
 
-Perhatikan juga Sibolga, yang rata-rata residualnya −5,2 jam. Model menebak terlalu lama untuk Sibolga, padahal tidak ada yang aneh dengan pengiriman ke sana. Penyebabnya, garis regresi ikut dimiringkan oleh paket-paket Gunungsitoli yang jaraknya mirip tetapi jauh lebih lama. Satu subgrup yang bermasalah bisa merusak tebakan untuk subgrup lain. Perbaikannya bukan model yang lebih rumit, tetapi fitur yang menjelaskan penyebabnya, misalnya kolom `lewat_laut`.
+Perhatikan juga Sibolga, yang rata-rata residualnya −5,2 jam. Model menebak terlalu lama untuk Sibolga, padahal tidak ada yang aneh dengan pengiriman ke sana.
+
+Penyebabnya, garis regresi ikut dimiringkan oleh paket-paket Gunungsitoli yang jaraknya mirip tetapi jauh lebih lama. Satu subgrup yang bermasalah bisa merusak tebakan untuk subgrup lain. Perbaikannya bukan model yang lebih rumit, tetapi fitur yang menjelaskan penyebabnya, misalnya kolom `lewat_laut`.
 
 ## Memeriksa label dan data
 
@@ -627,7 +631,9 @@ bekerja          0.745
 skripsi_selesai  0.963  <- curigai!
 ```
 
-IPK sendirian hanya sedikit di atas baseline, begitu juga kehadiran. `skripsi_selesai` sendirian langsung di atas 0,95, lebih tinggi dari model tiga fitur kita. Satu kolom yang bisa menebak target hampir sempurna, padahal masalahnya sulit, adalah tanda bahaya. Tanyakan pertanyaan dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#fitur-yang-sah-tersedia-saat-keputusan-diambil): apakah nilai ini sudah ada pada saat prediksi dibuat? Untuk `skripsi_selesai`, jawabannya tidak, jadi kolom itu dibuang.
+IPK sendirian hanya sedikit di atas baseline, begitu juga kehadiran. `skripsi_selesai` sendirian langsung di atas 0,95, lebih tinggi dari model tiga fitur kita. Satu kolom yang bisa menebak target hampir sempurna, padahal masalahnya sulit, adalah tanda bahaya.
+
+Tanyakan pertanyaan dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#fitur-yang-sah-tersedia-saat-keputusan-diambil): apakah nilai ini sudah ada pada saat prediksi dibuat? Untuk `skripsi_selesai`, jawabannya tidak, jadi kolom itu dibuang.
 
 <Callout type="info" title="Batas 0,95 hanya contoh">
   Tidak ada angka batas yang berlaku untuk semua masalah. Yang dicari adalah fitur yang skornya jauh di atas fitur lain dan di atas apa yang masuk akal untuk masalahnya. Untuk tugas yang memang mudah, akurasi 0,99 bisa wajar.
@@ -795,7 +801,9 @@ Laporan ini menjawab tiga pertanyaan pembaca: seberapa bagus modelnya, untuk sia
 
 Pemotongan error tidak hanya mencari tempat untuk memperbaiki skor. Saat subgrupnya adalah **kelompok orang**, perbedaan kinerja bisa berarti model memperlakukan satu kelompok lebih buruk. Ini menyangkut **keadilan** (_fairness_) model.
 
-Lihat lagi model kita. Mahasiswa yang kuliah sambil bekerja sering berasal dari keluarga yang secara ekonomi lebih sulit. Model versi pertama paling sering salah justru pada mereka. Jika negatif palsunya menumpuk di kelompok ini, mahasiswa yang paling butuh bantuan malah tidak dipanggil konselor. Jika positif palsunya yang menumpuk, mereka dicap "berisiko" tanpa alasan. Keduanya merugikan kelompok yang sama.
+Lihat lagi model kita. Mahasiswa yang kuliah sambil bekerja sering berasal dari keluarga yang secara ekonomi lebih sulit. Model versi pertama paling sering salah justru pada mereka.
+
+Jika negatif palsunya menumpuk di kelompok ini, mahasiswa yang paling butuh bantuan malah tidak dipanggil konselor. Jika positif palsunya yang menumpuk, mereka dicap "berisiko" tanpa alasan. Keduanya merugikan kelompok yang sama.
 
 Ini sambungan langsung dari [bias data di Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#etika-dan-bias-data): data yang kurang mewakili atau kurang lengkap untuk satu kelompok membuat model lebih buruk untuk kelompok itu. Analisis error adalah alat untuk **melihat** ketimpangan itu dengan angka. Tiga kebiasaan sederhana sudah banyak membantu:
 
@@ -899,9 +907,9 @@ Model yang lebih rumit memang bisa membuat "kesalahan" di data latih hilang, tet
 ## Rangkuman
 
 - Satu angka metrik menyembunyikan **di mana** model salah. **Analisis error** memeriksa kesalahan secara sistematis untuk menemukan pola dan penyebabnya.
-- Mulai dengan **membaca contoh yang salah**: kumpulkan fitur, label, tebakan, dan peluang ke satu DataFrame, lalu urutkan dari yang **paling yakin**. Beri setiap kesalahan **kategori penyebab** dan hitung banyaknya per kategori.
+- Mulai dengan **membaca contoh yang salah**: kumpulkan fitur, label, tebakan, dan peluang ke satu DataFrame, lalu urutkan dari yang **paling yakin**. Beri setiap kesalahan **kategori kesalahan** dan hitung banyaknya per kategori.
 - **Pemotongan error** (_error slicing_): hitung metrik per **subgrup** dengan `groupby`, untuk kolom kategori langsung, untuk kolom numerik setelah `pd.cut` (`observed=False`). Selalu sertakan **jumlah** data; subgrup kecil memberi angka yang goyah.
-- Untuk regresi, potong **rata-rata residual** dan MAE per subgrup. Rata-rata residual jauh dari 0 berarti model selalu salah ke satu arah untuk subgrup itu.
+- Untuk regresi, potong **rata-rata residual** dan MAE per subgrup. Rata-rata residual jauh dari 0 berarti model cenderung salah ke satu arah untuk subgrup itu.
 - Tidak semua kesalahan adalah kesalahan model. Periksa **label berisik** (sering ada di kesalahan yang paling yakin), **duplikat antara data latih dan validasi/uji** (`merge`), dan **fitur yang terlalu bagus** (latih model satu fitur bergantian).
 - Ubah temuan menjadi **tindakan**: kumpulkan data, tambah fitur, perbaiki label, buang fitur bocor, atau geser ambang. Urutkan menurut **dampak** = banyaknya kesalahan × biayanya.
 - **Laporan error** memuat kinerja keseluruhan, subgrup yang lemah beserta jumlahnya, penyebab, tindakan, dan apa yang belum diperiksa.
@@ -1451,7 +1459,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   <Pembahasan>
-    `mean()` membagi banyaknya yang tertangkap dengan **semua** mahasiswa di fakultas itu, termasuk yang tepat waktu. Itu bukan recall. Recall dibagi banyaknya mahasiswa yang **benar-benar terlambat**. Di Teknik ada 2 yang tertangkap dari 3 yang terlambat, jadi recall-nya 0,667, bukan 2/6 = 0,333. Di Hukum ketiganya tertangkap, jadi recall-nya 1,0, bukan 0,5. Perbaikannya: jumlahkan `tertangkap` dan `asli` per fakultas, lalu bagi.
+    `mean()` membagi banyaknya yang tertangkap dengan **semua** mahasiswa di fakultas itu, termasuk yang tepat waktu. Itu bukan recall. Recall dibagi banyaknya mahasiswa yang **benar-benar terlambat**.
+
+    Di Teknik ada 2 yang tertangkap dari 3 yang terlambat, jadi recall-nya 0,667, bukan 2/6 = 0,333. Di Hukum ketiganya tertangkap, jadi recall-nya 1,0, bukan 0,5. Perbaikannya: jumlahkan `tertangkap` dan `asli` per fakultas, lalu bagi.
 
     ```python run="python"
     import pandas as pd

@@ -18,7 +18,9 @@ sumber:
 
 ## Lebih banyak fitur, belum tentu lebih baik
 
-Sejauh ini kita hampir selalu memberi model **semua** kolom yang ada. Beberapa materi sudah memberi tanda bahwa itu tidak selalu bijak. Di [k-Nearest Neighbors](/docs/machine-learning/knn#fitur-yang-tidak-relevan-ikut-dihitung), kolom acak menurunkan akurasi kNN. Di [Decision Tree](/docs/machine-learning/decision-tree#kepentingan-fitur), jari-jari dan keliling sel ternyata membawa informasi yang hampir sama. Di [PCA](/docs/machine-learning/pca), kita meringkas kolom-kolom yang saling mengulang menjadi kolom baru.
+Sejauh ini kita hampir selalu memberi model **semua** kolom yang ada. Beberapa materi sudah memberi tanda bahwa itu tidak selalu bijak.
+
+Di [k-Nearest Neighbors](/docs/machine-learning/knn#fitur-yang-tidak-relevan-ikut-dihitung), kolom acak menurunkan akurasi kNN. Di [Decision Tree](/docs/machine-learning/decision-tree#kepentingan-fitur), jari-jari dan keliling sel ternyata membawa informasi yang hampir sama. Di [PCA](/docs/machine-learning/pca), kita meringkas kolom-kolom yang saling mengulang menjadi kolom baru.
 
 Mari kita ukur masalahnya dengan validasi silang. Data kanker payudara punya 30 fitur yang memang diukur dokter. Kita tambahkan 20 dan 50 kolom angka acak, yang sama sekali tidak berhubungan dengan diagnosis.
 
@@ -57,8 +59,8 @@ Kedua model memburuk walaupun informasi yang berguna tidak berkurang sedikit pun
 
 Kolom acak hanyalah satu masalah. Secara umum, fitur yang terlalu banyak membawa beberapa kerugian:
 
-- **Kebisingan.** Fitur yang tidak berhubungan dengan target memberi model kesempatan untuk menghafal kebetulan, yaitu overfitting.
-- **Fitur kembar.** Fitur yang hampir sama (jari-jari, keliling, luas) tidak menambah informasi, tetapi membuat koefisien dan kepentingan fitur sulit dibaca.
+- **Noise.** Fitur yang tidak berhubungan dengan target memberi model kesempatan untuk menghafal kebetulan, yaitu overfitting.
+- **Fitur redundan** (_redundant feature_), sehari-hari kita sebut **fitur kembar**. Fitur yang hampir sama (jari-jari, keliling, luas) tidak menambah informasi, tetapi membuat koefisien dan kepentingan fitur sulit dibaca.
 - **Kutukan dimensi.** Seperti di [kNN](/docs/machine-learning/knn#kutukan-dimensi), makin banyak dimensi, makin "jarang" data di dalamnya, dan makin banyak data yang dibutuhkan.
 - **Lambat dan mahal.** Setiap kolom harus dikumpulkan, disimpan, dibersihkan, dan dihitung, untuk setiap data baru.
 - **Sulit dijelaskan.** Model dengan 8 fitur bermakna jauh lebih mudah diterangkan ke dokter atau dosen daripada model dengan 200 fitur.
@@ -236,7 +238,16 @@ manual  jam_belajar: 48.08  umur: 0.07
 f_classif: [48.08, 0.07]
 ```
 
-Untuk jam belajar: rata-rata semua 5,9, sehingga `antar = 5 × 2,5² + 5 × 2,5² = 62,5`. Setiap kelas punya jumlah kuadrat simpangan 5,2, sehingga `dalam = 10,4`. Jadi `F = (62,5 / 1) / (10,4 / 8) = 48,08`. `f_classif` menghitung hal yang sama untuk setiap kolom sekaligus. Ia juga mengembalikan angka kedua, _p-value_, yang tidak kita pakai di sini.
+Untuk jam belajar:
+
+```txt
+rata-rata semua  = 5,9
+antar            = 5 × 2,5² + 5 × 2,5² = 62,5
+dalam            = 5,2 + 5,2 = 10,4    (jumlah kuadrat simpangan setiap kelas)
+F                = (62,5 / 1) / (10,4 / 8) = 48,08
+```
+
+`f_classif` menghitung hal yang sama untuk setiap kolom sekaligus. Ia juga mengembalikan angka kedua, p-value, yang tidak kita pakai di sini.
 
 ### `SelectKBest`
 
@@ -367,7 +378,7 @@ Enam fitur teratas menurut MI sama dengan enam teratas menurut F, hanya urutanny
 | `mutual_info_regression` | Numerik atau diskrit | Angka | Hubungan apa pun |
 | `chi2` | Tidak negatif (frekuensi, 0/1) | Kategori | Ketergantungan antara frekuensi dan kelas |
 
-Pasangkan fungsi `_classif` dengan klasifikasi dan `_regression` dengan regresi. `SelectKBest(f_regression)` pada label kelas tetap berjalan tanpa error, tetapi skornya tidak bermakna.
+Pasangkan fungsi `_classif` dengan klasifikasi dan `_regression` dengan regresi. Pada label multikelas seperti 0, 1, 2, `f_regression` menganggap kelas sebagai angka berurutan, sehingga skornya tidak bermakna walaupun tetap berjalan tanpa error. (Pada label biner hasilnya kebetulan sama dengan `f_classif`.)
 
 ## Metode wrapper
 
@@ -477,7 +488,9 @@ akurasi uji: 0.979
 
 Kali ini scaler kita masukkan ke Pipeline, supaya ia hanya belajar dari lipatan latih di setiap putaran. Pipeline sendiri tidak punya `coef_`, jadi kita beri tahu RFECV di mana bobotnya berada: `importance_getter="named_steps.model.coef_"`, yaitu `coef_` milik langkah bernama `"model"`.
 
-`cv_results_["mean_test_score"]` berisi skor untuk 1, 2, ..., 30 fitur. RFECV memilih 22 fitur (0,981), tetapi lihat tabelnya: 5 fitur sudah mendapat 0,969 ± 0,009, dan 8 fitur 0,972. Selisih 0,01 itu kira-kira sebesar simpangan bakunya sendiri. Jika model harus dijelaskan ke dokter, 5 atau 8 fitur bisa menjadi pilihan yang lebih masuk akal daripada 22. Angka "terbaik" dari RFECV adalah titik awal untuk memutuskan, bukan keputusan akhir.
+`cv_results_["mean_test_score"]` berisi skor untuk 1, 2, ..., 30 fitur. RFECV memilih 22 fitur (0,981), tetapi lihat tabelnya: 5 fitur sudah mendapat 0,969 ± 0,009, dan 8 fitur 0,972. Selisih 0,01 itu kira-kira sebesar simpangan bakunya sendiri.
+
+Jika model harus dijelaskan ke dokter, 5 atau 8 fitur bisa menjadi pilihan yang lebih masuk akal daripada 22. Angka "terbaik" dari RFECV adalah titik awal untuk memutuskan, bukan keputusan akhir.
 
 ### Seleksi maju dan mundur
 
@@ -584,7 +597,13 @@ Dengan `C = 0.03`, model hanya memakai 9 dari 30 fitur, dan akurasi validasi sil
 
 ### `SelectFromModel`
 
-`SelectFromModel` membungkus model apa pun yang punya `coef_` atau `feature_importances_`. Ia melatih model itu, lalu menyimpan fitur yang kepentingannya paling sedikit sebesar `threshold`. Untuk model L1, ambang bawaannya hampir 0 (`1e-5`), jadi yang disimpan adalah fitur yang bobotnya tidak nol. Untuk model lain, bawaannya rata-rata kepentingan (`"mean"`). Kita juga bisa menulis `"median"` untuk menyimpan separuh fitur.
+`SelectFromModel` membungkus model apa pun yang punya `coef_` atau `feature_importances_`. Ia melatih model itu, lalu menyimpan fitur yang kepentingannya paling sedikit sebesar `threshold`:
+
+| `threshold` | Fitur yang disimpan |
+| --- | --- |
+| Bawaan untuk model L1: `1e-5` (hampir 0) | Fitur yang bobotnya tidak nol |
+| Bawaan untuk model lain: `"mean"` | Fitur yang kepentingannya paling sedikit rata-rata kepentingan |
+| `"median"` | Separuh fitur dengan kepentingan terbesar |
 
 ```python run="python"
 from sklearn.datasets import load_breast_cancer
@@ -623,7 +642,9 @@ jari-jari, keliling, luas yang ikut:
 
 Sejak [Decision Tree](/docs/machine-learning/decision-tree#kepentingan-fitur), kita dijanjikan cara yang lebih andal untuk mengukur kepentingan fitur. `feature_importances_` dihitung dari data latih dan dari cara pohon memisahkan data, sehingga ia bisa tertipu. Di [Ensemble](/docs/machine-learning/ensemble#menafsirkan-feature_importances_-hutan-sebagai-sebab), kolom `nim` yang hanya nomor acak mendapat kepentingan besar, karena nilainya unik untuk setiap mahasiswa sehingga mudah dipakai menghafal.
 
-Gagasan **kepentingan permutasi** (_permutation importance_) sangat sederhana. Jika sebuah fitur penting, merusaknya akan membuat model banyak salah. Cara merusaknya: **kocok** isi kolom itu di data uji, sehingga setiap baris mendapat nilai milik baris lain. Sebaran nilainya tetap sama, tetapi hubungannya dengan label putus. Lalu lihat seberapa besar skor turun.
+Gagasan **kepentingan permutasi** (_permutation importance_) sangat sederhana. Jika sebuah fitur penting, merusaknya akan membuat model banyak salah.
+
+Cara merusaknya: **kocok** isi kolom itu di data uji, sehingga setiap baris mendapat nilai milik baris lain. Sebaran nilainya tetap sama, tetapi hubungannya dengan label putus. Lalu lihat seberapa besar skor turun.
 
 | Langkah | Jam belajar dikocok | NIM dikocok |
 | --- | --- | --- |
@@ -674,7 +695,9 @@ jam_belajar  turun 0.299 ± 0.043
 nim          turun -0.016 ± 0.020
 ```
 
-`feature_importances_` memberi `nim` 0,415, hampir sama pentingnya dengan jam belajar. Kepentingan permutasi menceritakan hal yang sangat berbeda. Mengocok jam belajar menurunkan akurasi uji sekitar 0,3. Mengocok NIM tidak menurunkan apa-apa; angkanya bahkan sedikit negatif, artinya model kebetulan sedikit lebih benar saat NIM diacak. Angka sekecil itu, yang lebih kecil dari simpangan bakunya sendiri, kita baca sebagai 0.
+`feature_importances_` memberi `nim` 0,415, hampir sama pentingnya dengan jam belajar. Kepentingan permutasi menceritakan hal yang sangat berbeda. Mengocok jam belajar menurunkan akurasi uji sekitar 0,3.
+
+Mengocok NIM tidak menurunkan apa-apa; angkanya bahkan sedikit negatif, artinya model kebetulan sedikit lebih benar saat NIM diacak. Angka sekecil itu, yang lebih kecil dari simpangan bakunya sendiri, kita baca sebagai 0.
 
 Pengocokan diulang 10 kali karena satu kali kocok bisa kebetulan beruntung atau sial. Rata-ratanya adalah kepentingan, dan simpangan bakunya menunjukkan seberapa yakin kita.
 
@@ -756,12 +779,14 @@ fitur yang skornya turun saat dikocok: 0 dari 30
 feature_importances_ terbesar: 0.147
 ```
 
-Model ini benar 95% di data uji, tetapi **tidak satu pun** dari 30 fiturnya menurunkan skor saat dikocok. Apakah semuanya tidak berguna? Tentu tidak. Saat `worst radius` dikocok, hutan masih punya `worst perimeter`, `worst area`, `mean radius`, dan kembaran lainnya yang membawa informasi yang sama. Model cukup berpaling ke kembarannya, sehingga skornya tidak turun.
+Model ini benar 95% di data uji, tetapi **tidak satu pun** dari 30 fiturnya menurunkan skor saat dikocok. Apakah semuanya tidak berguna? Tentu tidak.
 
-Dokumentasi scikit-learn menyarankan dua jalan keluar: kelompokkan fitur yang berkorelasi tinggi dan simpan satu wakil per kelompok (seperti filter korelasi di awal materi), atau kocok satu kelompok kembar **bersama-sama** (Latihan nomor 10).
+Saat `worst radius` dikocok, hutan masih punya `worst perimeter`, `worst area`, `mean radius`, dan kembaran lainnya yang membawa informasi yang sama. Model cukup berpaling ke kembarannya, sehingga skornya tidak turun.
+
+Dokumentasi scikit-learn menyarankan mengelompokkan fitur yang berkorelasi tinggi dan menyimpan satu wakil per kelompok (seperti filter korelasi di awal materi). Cara lain adalah mengocok satu kelompok kembar **bersama-sama** (Latihan nomor 10).
 
 <Callout title="Ringkasan: dua ukuran kepentingan">
-  `feature_importances_`: cepat, dari data latih, hanya untuk model pohon, condong ke fitur yang nilai uniknya banyak. Kepentingan permutasi: lebih lambat, dari data uji, untuk model apa pun, tetapi fitur kembar saling menutupi. Keduanya mengukur kepentingan **bagi model ini**, bukan pengaruh di dunia nyata.
+  `feature_importances_`: cepat, dari data latih, hanya untuk model pohon, condong ke fitur yang nilai uniknya banyak. Kepentingan permutasi: lebih lambat, biasanya dihitung di data uji, untuk model apa pun, tetapi fitur kembar saling menutupi. Keduanya mengukur kepentingan **bagi model ini**, bukan pengaruh di dunia nyata.
 </Callout>
 
 Kepentingan permutasi juga dipakai untuk menjelaskan model kepada orang lain. Itu dibahas lebih jauh di [Interpretasi Model](/docs/machine-learning/interpretasi-model).
@@ -884,7 +909,9 @@ embedded (hutan)     25    0  0.982 ± 0.011
 | Embedded (L1, `C = 0.03`) | 9 | 0 | 0,958 ± 0,010 |
 | Embedded (hutan, median) | 25 | 0 | 0,982 ± 0,011 |
 
-Semua metode berhasil membuang ke-20 kolom acak. Filter dengan 10 fitur sedikit **lebih buruk** daripada tanpa seleksi, karena 10 tempatnya banyak terisi fitur ukuran sel yang kembar. RFE dan L1 memakai jumlah fitur yang sama sedikitnya dengan skor yang setara dengan memakai semua kolom. Hutan dengan ambang median menyimpan 25 fitur, semuanya fitur asli, dan mendapat skor tertinggi. Pemenangnya akan berbeda di data lain, jadi selalu bandingkan dengan validasi silang.
+Semua metode berhasil membuang ke-20 kolom acak. Filter dengan 10 fitur sedikit **lebih buruk** daripada tanpa seleksi, karena 10 tempatnya banyak terisi fitur ukuran sel yang kembar. RFE dan L1 memakai jumlah fitur yang sama sedikitnya dengan skor yang setara dengan memakai semua kolom.
+
+Hutan dengan ambang median menyimpan 25 fitur, semuanya fitur asli, dan mendapat skor tertinggi. Pemenangnya akan berbeda di data lain, jadi selalu bandingkan dengan validasi silang.
 
 | Situasi | Mulai dengan |
 | --- | --- |
@@ -936,9 +963,11 @@ korelasi dengan nyaman: {'panas': 0.029, 'ac_nyala': -0.008}
 ['panas', 'ac_nyala']    akurasi 0.903
 ```
 
-Masing-masing fitur korelasinya hampir 0, dan sendirian tidak lebih baik dari melempar koin. Bersama-sama, keduanya menebak 90% dengan benar. Inilah [interaksi fitur](/docs/machine-learning/decision-tree#interaksi-fitur-dan-batas-berbentuk-kotak): kegunaan satu fitur bergantung pada nilai fitur lain. Filter yang menilai fitur satu per satu akan membuang keduanya. Sebelum membuang fitur hanya karena skor filternya rendah, periksa dengan model yang melihat fitur bersama-sama.
+Masing-masing fitur korelasinya hampir 0, dan sendirian tidak lebih baik dari melempar koin. Bersama-sama, keduanya menebak 90% dengan benar. Inilah [interaksi fitur](/docs/machine-learning/decision-tree#interaksi-fitur-dan-batas-berbentuk-kotak): kegunaan satu fitur bergantung pada nilai fitur lain.
 
-### Menghitung kepentingan permutasi di data latih
+Filter yang menilai fitur satu per satu akan membuang keduanya. Sebelum membuang fitur hanya karena skor filternya rendah, periksa dengan model yang melihat fitur bersama-sama.
+
+### Membaca kepentingan permutasi di data latih sebagai kinerja di data baru
 
 ```python run="python"
 import numpy as np
@@ -958,7 +987,7 @@ X_latih, X_uji, y_latih, y_uji = train_test_split(
 )
 hutan = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_latih, y_latih)
 
-# ✗ dihitung di data latih: ikut mengukur hafalan
+# dihitung di data latih: ikut mengukur hafalan
 latih = permutation_importance(hutan, X_latih, y_latih, n_repeats=10, random_state=42)
 print("✗ latih:", dict(zip(X.columns, np.round(latih.importances_mean, 3).tolist())))
 
@@ -972,7 +1001,9 @@ print("✓ uji  :", dict(zip(X.columns, np.round(uji.importances_mean, 3).tolist
 ✓ uji  : {'jam_belajar': 0.299, 'nim': -0.021}
 ```
 
-Di data latih, hutan sudah menghafal setiap mahasiswa, sebagian lewat NIM-nya. Mengocok NIM merusak hafalan itu, sehingga akurasi latih turun dan NIM tampak penting (0,198). Di data uji, hafalan itu tidak berguna sejak awal, sehingga NIM tidak penting. Hitung kepentingan permutasi di data uji atau data validasi.
+Di data latih, hutan sudah menghafal setiap mahasiswa, sebagian lewat NIM-nya. Mengocok NIM merusak hafalan itu, sehingga akurasi latih turun dan NIM tampak penting (0,198). Di data uji, hafalan itu tidak berguna sejak awal, sehingga NIM tidak penting.
+
+Menghitung di data latih sendiri sah, asalkan angkanya tidak dibaca sebagai kemampuan menebak data baru. Justru bandingkan keduanya: fitur yang penting di data latih tetapi tidak di data uji, seperti NIM, adalah tanda hafalan. Untuk menilai fitur mana yang berguna bagi data baru, pakai angka dari data uji atau data validasi.
 
 ### Membuang satu kembar, lalu mengira kembarannya sangat penting
 
@@ -1067,7 +1098,7 @@ Diukur di data uji dan dengan model apa pun, kepentingan tetap hanya menjawab "s
 
 ## Rangkuman
 
-- Fitur yang terlalu banyak membawa **kebisingan**, fitur kembar, **kutukan dimensi**, biaya, dan model yang sulit dijelaskan. Menambah 20 kolom acak saja sudah menurunkan akurasi kNN dan regresi logistik.
+- Fitur yang terlalu banyak membawa **noise**, fitur kembar, **kutukan dimensi**, biaya, dan model yang sulit dijelaskan. Menambah 20 kolom acak saja sudah menurunkan akurasi kNN dan regresi logistik.
 - **Seleksi fitur** memilih sebagian **kolom asli**; **reduksi dimensi** (PCA) membuat **kolom baru** dari campuran semua kolom.
 - **Metode filter** menilai setiap fitur dengan statistik, tanpa model: `VarianceThreshold` (kolom konstan), filter **matriks korelasi** (buang salah satu dari pasangan di atas 0,95), dan `SelectKBest` dengan **skor F** (`f_classif`, beda rata-rata antarkelas) atau **informasi bersama** (`mutual_info_classif`, hubungan bentuk apa pun; isi `random_state`). Cepat, tetapi menilai fitur sendiri-sendiri.
 - **Metode wrapper** mencoba himpunan fitur lewat model. **Eliminasi fitur rekursif** (`RFE`) membuang fitur terlemah satu per satu; `RFECV` memilih banyaknya dengan validasi silang (`cv_results_["mean_test_score"]`). `SequentialFeatureSelector` melakukan **seleksi maju** atau **eliminasi mundur** untuk model apa pun, tetapi mahal.
@@ -1418,7 +1449,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Sem
   </Petunjuk>
 
   <Pembahasan>
-    Fungsinya adalah dua perulangan: luar untuk setiap kolom, dalam untuk setiap ulangan. Hasilnya tidak sama persis dengan `permutation_importance` karena urutan kocokannya berbeda, dan itu wajar. Yang penting, keduanya sepakat bahwa `proline` dan `alcohol` adalah dua fitur terpenting. Urutan keduanya bertukar karena selisihnya kecil (0,021 di hitungan manual, 0,005 di scikit-learn) dibanding goyangan akibat pengocokan. Peringkat ketiga pun berbeda, karena nilai-nilai di sekitarnya juga berdekatan. Jangan membaca urutan fitur yang kepentingannya hampir sama sebagai hal yang pasti.
+    Fungsinya adalah dua perulangan: luar untuk setiap kolom, dalam untuk setiap ulangan. Hasilnya tidak sama persis dengan `permutation_importance` karena urutan kocokannya berbeda, dan itu wajar.
+
+    Yang penting, keduanya sepakat bahwa `proline` dan `alcohol` adalah dua fitur terpenting. Urutan keduanya bertukar karena selisihnya kecil (0,021 di hitungan manual, 0,005 di scikit-learn) dibanding goyangan akibat pengocokan. Peringkat ketiga pun berbeda, karena nilai-nilai di sekitarnya juga berdekatan. Jangan membaca urutan fitur yang kepentingannya hampir sama sebagai hal yang pasti.
 
     ```python run="python"
     import numpy as np

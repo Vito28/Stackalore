@@ -25,7 +25,9 @@ Bayangkan kamu membuat model yang membaca angka tulisan tangan di formulir penda
 
 Pilihan untuk memperbaikinya banyak: kumpulkan lebih banyak formulir, tambah fitur, pakai model yang lebih rumit, atau tambah regularisasi. Masalahnya, setiap pilihan makan waktu, dan sebagian bisa sia-sia. Mengumpulkan dan melabeli 5.000 formulir baru butuh berminggu-minggu. Jika masalah modelnya ternyata terlalu sederhana, data sebanyak itu hampir tidak menaikkan skor.
 
-Dokter yang baik tidak langsung memberi obat. Ia memeriksa dulu: suhu, tekanan darah, hasil lab. Baru setelah tahu penyakitnya, ia memilih obat. Di materi ini kita belajar memeriksa model dengan cara yang sama. Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#underfitting-dan-overfitting) kamu sudah mengenal underfitting dan overfitting dari selisih skor latih dan uji. Sekarang kita membuatnya sistematis dengan empat alat: baseline, bias dan varians, kurva validasi, dan kurva belajar.
+Dokter yang baik tidak langsung memberi obat. Ia memeriksa dulu: suhu, tekanan darah, hasil lab. Baru setelah tahu penyakitnya, ia memilih obat. Di materi ini kita belajar memeriksa model dengan cara yang sama.
+
+Di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#underfitting-dan-overfitting) kamu sudah mengenal underfitting dan overfitting dari selisih skor latih dan uji. Sekarang kita membuatnya sistematis dengan empat alat: baseline, bias dan varians, kurva validasi, dan kurva belajar.
 
 ## Langkah pertama: bandingkan dengan baseline
 
@@ -66,7 +68,9 @@ Baseline menjawab satu pertanyaan saja: "apakah model belajar?" Jika skor model 
 
 Untuk memahami kenapa model salah, kita pakai contoh yang jawabannya kita ketahui persis. Suhu udara di Medan naik-turun sepanjang hari: paling dingin sekitar 24 °C pukul 02.00, paling panas sekitar 32 °C pukul 14.00. Kita tulis pola itu sebagai fungsi `suhu_asli(jam)`.
 
-Sekarang bayangkan 20 mahasiswa, masing-masing mencatat suhu 30 kali pada jam acak. Termometer mereka tidak sempurna, jadi setiap catatan meleset acak sekitar 1 °C. Setiap mahasiswa melatih model sendiri dari catatannya, lalu menebak suhu pukul 14.00. Karena datanya berbeda-beda, tebakan mereka juga berbeda-beda. Cara tebakan itu menyebar memberi tahu kita sifat modelnya.
+Sekarang bayangkan 20 mahasiswa, masing-masing mencatat suhu 30 kali pada jam acak. Termometer mereka tidak sempurna, jadi setiap catatan meleset acak sekitar 1 °C. Setiap mahasiswa melatih model sendiri dari catatannya, lalu menebak suhu pukul 14.00.
+
+Karena datanya berbeda-beda, tebakan mereka juga berbeda-beda. Cara tebakan itu menyebar memberi tahu kita sifat modelnya.
 
 Kita coba tiga model: garis lurus (regresi linear), [regresi polinomial](/docs/machine-learning/evaluasi-regresi#regresi-polinomial) derajat 4, dan pohon regresi tanpa batas kedalaman.
 
@@ -229,7 +233,9 @@ Model yang lebih rumit biasanya menurunkan bias tetapi menaikkan varians. Tujuan
 
 ## Kurva validasi: mencari kerumitan yang pas
 
-Kembali ke angka tulisan tangan. Pohon `max_depth=4` mendapat 0,57. Apakah pohonnya terlalu dangkal (bias) atau justru terlalu dalam (varians)? Satu angka tidak cukup untuk menjawab. Kita perlu melihat bagaimana skor latih dan skor validasi berubah ketika kerumitan model diubah sedikit demi sedikit.
+Kembali ke angka tulisan tangan. Pohon `max_depth=4` mendapat 0,57. Apakah pohonnya terlalu dangkal (bias) atau justru terlalu dalam (varians)?
+
+Satu angka tidak cukup untuk menjawab. Kita perlu melihat bagaimana skor latih dan skor validasi berubah ketika kerumitan model diubah sedikit demi sedikit.
 
 Tabel atau grafik seperti itu disebut **kurva validasi** (_validation curve_). Kamu sebenarnya sudah membuatnya dengan tangan di [Validasi Silang](/docs/machine-learning/validasi-silang#tuning-hiperparameter): mencoba beberapa `max_depth` dengan `cross_val_score`. Fungsi `validation_curve` mengerjakannya sekaligus, dan juga mengembalikan skor latih.
 
@@ -285,12 +291,14 @@ Cara membacanya dari kiri ke kanan:
 | Tengah | 8 sampai 10 | Skor validasi mulai mendatar | Daerah yang paling baik |
 | Kanan | 12 dan `None` | Skor latih hampir 1, skor validasi tidak naik lagi, selisih makin lebar | Overfitting, varians tinggi |
 
-Jadi pohon `max_depth=4` kita jelas ada di daerah kiri. Skor latihnya sendiri hanya sekitar 0,59: model itu bahkan tidak sanggup mempelajari data latihnya. Obatnya adalah model yang **lebih rumit**. Apakah data yang lebih banyak juga bisa membantu? Kurva belajar di bagian berikutnya menjawabnya.
+Jadi pohon `max_depth=4` kita jelas ada di daerah kiri. Skor latihnya sendiri hanya sekitar 0,59: model itu bahkan tidak sanggup mempelajari data latihnya. Obatnya adalah model yang **lebih rumit**.
+
+Apakah data yang lebih banyak juga bisa membantu? Kurva belajar di bagian berikutnya menjawabnya.
 
 Perhatikan juga bahwa di daerah kanan, skor validasi tidak turun tajam; ia hanya berhenti naik. Overfitting tidak selalu membuat skor validasi anjlok. Tandanya yang paling bisa diandalkan adalah **selisih** yang terus melebar sementara skor validasi tidak membaik.
 
-<Callout type="info" title="Kurva validasi bukan alat tuning">
-  `validation_curve` hanya mengubah satu hiperparameter dan tidak memilih apa pun. Untuk memilih nilai terbaik, tetap pakai `GridSearchCV` pada data latih seperti di [Validasi Silang](/docs/machine-learning/validasi-silang#gridsearchcv). Kurva validasi dipakai untuk memahami di daerah mana model kita berada.
+<Callout type="info" title="Kurva validasi atau GridSearchCV?">
+  Kurva validasi boleh dipakai untuk memilih satu hiperparameter, karena skor validasinya dihitung dengan validasi silang di data latih, sama seperti `GridSearchCV`. Namun `GridSearchCV` di [Validasi Silang](/docs/machine-learning/validasi-silang#gridsearchcv) lebih praktis untuk beberapa hiperparameter sekaligus, dan langsung melatih ulang model terbaik. Kelebihan kurva validasi adalah memperlihatkan di daerah mana model kita berada.
 </Callout>
 
 ## Kurva belajar: apakah data tambahan membantu?
@@ -377,7 +385,8 @@ Setelah diagnosisnya jelas, pilihan obatnya bisa diambil dari tabel ini. Obat un
 | | Buang fitur yang tidak berguna | [Seleksi Fitur](/docs/machine-learning/seleksi-fitur) |
 | | Bagging atau random forest: merata-ratakan banyak model | [Ensemble](/docs/machine-learning/ensemble#bagging-satu-model-banyak-versi-data) |
 | | Penghentian dini pada boosting | [Ensemble](/docs/machine-learning/ensemble#menambah-pohon-boosting-terus-menerus) |
-| **Di bawah baseline** | Cari bug, label yang salah, atau kebocoran data, sebelum menyentuh modelnya | [Analisis Error](/docs/machine-learning/analisis-error) |
+| **Di bawah baseline** | Cari bug, label yang salah, fitur yang tidak berhubungan dengan target, atau pemrosesan yang berbeda antara data latih dan validasi, sebelum menyentuh modelnya | [Analisis Error](/docs/machine-learning/analisis-error) |
+| **Terlalu bagus untuk masalahnya** | Curigai kebocoran data: fitur yang memuat jawaban, atau persiapan data yang di-`fit` sebelum pembagian | [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data) |
 
 Pohon `max_depth=4` untuk angka tulisan tangan didiagnosis bias tinggi, jadi resepnya model yang lebih rumit. Kurva validasi menyarankan pohon yang lebih dalam (sekitar 0,85). Tetapi pohon dalam membawa varians tinggi, dan obat untuk varians tinggi adalah random forest. Kita periksa ketiganya dengan `cross_validate`.
 
@@ -938,7 +947,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
   Untuk setiap situasi, tuliskan diagnosisnya dan dua tindakan yang paling masuk akal.
 
   1. Regresi harga rumah di Medan dengan `LinearRegression` dan tiga fitur. R² latih 0,62, R² validasi 0,60. Kurva belajar sudah mendatar sejak 2.000 data.
-  2. Pohon keputusan tanpa batas kedalaman untuk menebak kelulusan mahasiswa. Akurasi latih 1,00, validasi 0,78. Kurva belajarnya: validasi masih naik di ujung.
+  2. Decision tree tanpa batas kedalaman untuk menebak kelulusan mahasiswa. Akurasi latih 1,00, validasi 0,78. Kurva belajarnya: validasi masih naik di ujung.
   3. Regresi logistik dengan `C=0.001` pada data dengan 30 fitur. Akurasi latih 0,81, validasi 0,80. Regresi logistik yang sama dengan `C` bawaan mencapai 0,95 di tempat lain untuk data serupa.
   4. Model klasifikasi dua kelas mendapat akurasi validasi 0,52, sedangkan `DummyClassifier(strategy="most_frequent")` mendapat 0,55.
 
@@ -948,7 +957,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
     | 1 | Bias tinggi: R² latih dan validasi sama-sama rendah dan berdekatan, kurva belajar sudah mendatar | Tambah fitur (luas tanah, lokasi, jumlah kamar) atau rekayasa fitur; pakai model yang lebih lentur seperti regresi polinomial atau random forest. Jangan mengumpulkan data lagi |
     | 2 | Varians tinggi: selisih 0,22, validasi masih naik | Batasi pohon (`max_depth`, `min_samples_leaf`) atau ganti dengan random forest; tambah data jika mudah didapat |
     | 3 | Bias tinggi karena regularisasi terlalu kuat (`C` kecil berarti denda besar) | Naikkan `C`, lalu buat kurva validasi untuk `C` |
-    | 4 | Di bawah baseline: model tidak belajar apa pun yang berguna | Jangan diagnosis bias dan varians dulu. Periksa bug, label, kebocoran, dan apakah fiturnya berhubungan dengan target |
+    | 4 | Di bawah baseline: model tidak belajar apa pun yang berguna | Jangan diagnosis bias dan varians dulu. Periksa bug, label, pemrosesan yang berbeda antara latih dan validasi, dan apakah fiturnya berhubungan dengan target |
   </Pembahasan>
 </Soal>
 
@@ -1016,15 +1025,15 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
 </Soal>
 
 <Soal no={9} level="sulit" judul="Data tambahan mengobati varians, bukan bias">
-  Ulangi dekomposisi galat di materi untuk dua model, garis (`LinearRegression`) dan regresi polinomial derajat 8 (`StandardScaler`, `PolynomialFeatures(degree=8)`, `LinearRegression`), dengan banyak catatan per data latih 20, 80, dan 320. Pakai 50 data latih untuk setiap ukuran, satu `default_rng(42)` untuk semuanya, dan jam uji yang sama seperti di materi. Cetak bias² dan varians (2 angka di belakang koma). Apa yang terjadi pada bias dan varians setiap model saat data bertambah?
+  Ulangi dekomposisi galat di materi untuk dua model, garis (`LinearRegression`) dan regresi polinomial derajat 8 (`StandardScaler`, `PolynomialFeatures(degree=8)`, `LinearRegression`), dengan banyak catatan per data latih 40, 80, dan 320. Pakai 50 data latih untuk setiap ukuran, satu `default_rng(42)` untuk semuanya, dan jam uji yang sama seperti di materi. Cetak bias² dan varians (2 angka di belakang koma). Apa yang terjadi pada bias dan varians setiap model saat data bertambah?
 
   ```txt title="Output"
     n  model       bias²  varians
-   20  garis        6.99     1.02
-   20  derajat 8   12.77   963.85
-   80  garis        7.00     0.25
-   80  derajat 8    0.00     0.19
-  320  garis        6.97     0.06
+   40  garis        6.97     0.48
+   40  derajat 8    0.05     2.33
+   80  garis        6.98     0.22
+   80  derajat 8    0.00     0.31
+  320  garis        6.97     0.05
   320  derajat 8    0.00     0.04
   ```
 
@@ -1055,7 +1064,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
     suhu_benar = suhu_asli(jam_uji.ravel())
 
     print("  n  model       bias²  varians")
-    for n in [20, 80, 320]:
+    for n in [40, 80, 320]:
         semua_data = []
         for _ in range(50):
             jam = rng.uniform(0, 24, n)
@@ -1069,31 +1078,36 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
 
     ```txt title="Output"
       n  model       bias²  varians
-     20  garis        6.99     1.02
-     20  derajat 8   12.77   963.85
-     80  garis        7.00     0.25
-     80  derajat 8    0.00     0.19
-    320  garis        6.97     0.06
+     40  garis        6.97     0.48
+     40  derajat 8    0.05     2.33
+     80  garis        6.98     0.22
+     80  derajat 8    0.00     0.31
+    320  garis        6.97     0.05
     320  derajat 8    0.00     0.04
     ```
 
     | Model | Bias² saat data bertambah | Varians saat data bertambah |
     | --- | --- | --- |
-    | Garis | Tetap sekitar 7 | Turun dari 1,02 ke 0,06 |
-    | Derajat 8 | Turun ke 0,00 | Anjlok dari 963,85 ke 0,04 |
+    | Garis | Tetap sekitar 7 | Turun dari 0,48 ke 0,05 |
+    | Derajat 8 | Hampir 0 di semua ukuran | Anjlok dari 2,33 ke 0,04 |
 
-    Bias² garis sama sekali tidak bergerak: garis lurus tetap tidak bisa melengkung, berapa pun datanya. Data tambahan hanya menurunkan variansnya. Sebaliknya, derajat 8 dengan 20 catatan sangat liar. Di ujung-ujung hari yang catatannya jarang, beberapa kurva melonjak jauh sekali, sampai rata-ratanya pun ikut meleset (bias² 12,77). Dengan 80 catatan atau lebih, variansnya jatuh dan derajat 8 jauh lebih baik daripada garis. Inilah inti kurva belajar: **data tambahan mengobati varians, bukan bias**.
+    Bias² garis sama sekali tidak bergerak: garis lurus tetap tidak bisa melengkung, berapa pun datanya. Data tambahan hanya menurunkan variansnya. Sebaliknya, kurva derajat 8 cukup lentur untuk mengikuti pola suhu, jadi bias²-nya hampir 0 sejak awal. Masalahnya hanya varians: dengan 40 catatan, kurvanya masih liar di ujung-ujung hari yang catatannya jarang.
+
+    Angka 0,05 di 40 catatan pun bukan bias sungguhan. Rata-rata 50 kurva masih ikut bergoyang, kira-kira sebesar varians / 50 = 2,33 / 50 ≈ 0,05, dan goyangan itu terbawa ke perkiraan bias². Dengan 80 catatan atau lebih, variansnya jatuh dan derajat 8 jauh lebih baik daripada garis. Inilah inti kurva belajar: **data tambahan mengobati varians, bukan bias**.
   </Pembahasan>
 </Soal>
 
 <Soal no={10} level="sulit" judul="Diagnosis lengkap pada data wine">
-  Pada `load_wine`, bandingkan baseline `DummyClassifier(strategy="most_frequent")`, pohon `max_depth=1`, pohon penuh, dan `RandomForestClassifier(n_estimators=100, random_state=42)` dengan `cross_validate(..., return_train_score=True)`. Cetak akurasi latih, akurasi validasi, dan simpangan baku validasi (3 angka di belakang koma). Beri diagnosis setiap model dan jelaskan kenapa random forest adalah obat yang tepat untuk pohon penuh, tetapi bukan untuk pohon `max_depth=1`.
+  Pada `load_wine`, bandingkan lima model dengan `cross_validate(..., return_train_score=True)`: baseline `DummyClassifier(strategy="most_frequent")`, pohon `max_depth=1`, pohon penuh, `RandomForestClassifier(n_estimators=100, random_state=42)`, dan hutan 100 stump `RandomForestClassifier(n_estimators=100, max_depth=1, random_state=42)`. Cetak akurasi latih, akurasi validasi, dan simpangan baku validasi (3 angka di belakang koma).
+
+  Beri diagnosis setiap model. Lalu jelaskan kenapa random forest adalah obat yang tepat untuk pohon penuh, dan kenapa hutan stump jauh lebih baik daripada satu stump, padahal setiap pohonnya hanya mengajukan satu pertanyaan.
 
   ```txt title="Output"
   baseline           latih 0.399  validasi 0.399 ± 0.015
   pohon max_depth=1  latih 0.678  validasi 0.623 ± 0.055
   pohon penuh        latih 1.000  validasi 0.893 ± 0.038
   random forest      latih 1.000  validasi 0.977 ± 0.021
+  hutan 100 stump    latih 0.985  validasi 0.966 ± 0.033
   ```
 
   <Pembahasan>
@@ -1111,6 +1125,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
         ("pohon max_depth=1", DecisionTreeClassifier(max_depth=1, random_state=42)),
         ("pohon penuh", DecisionTreeClassifier(random_state=42)),
         ("random forest", RandomForestClassifier(n_estimators=100, random_state=42)),
+        ("hutan 100 stump", RandomForestClassifier(n_estimators=100, max_depth=1, random_state=42)),
     ]
     for nama, model in semua_model:
         hasil = cross_validate(model, X, y, cv=cv, return_train_score=True)
@@ -1123,6 +1138,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
     pohon max_depth=1  latih 0.678  validasi 0.623 ± 0.055
     pohon penuh        latih 1.000  validasi 0.893 ± 0.038
     random forest      latih 1.000  validasi 0.977 ± 0.021
+    hutan 100 stump    latih 0.985  validasi 0.966 ± 0.033
     ```
 
     | Model | Gejala | Diagnosis |
@@ -1131,7 +1147,10 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
     | Pohon `max_depth=1` | Di atas baseline, tetapi latih (0,678) dan validasi (0,623) sama-sama rendah | Bias tinggi: satu pertanyaan tidak cukup untuk tiga jenis wine |
     | Pohon penuh | Latih 1,000, validasi 0,893; selisih sekitar 0,11 | Varians tinggi |
     | Random forest | Latih 1,000, validasi 0,977 | Paling baik; varians pohon penuh sudah ditekan |
+    | Hutan 100 stump | Latih 0,985, validasi 0,966 | Bias turun jauh dibanding satu stump |
 
-    Random forest merata-ratakan banyak pohon yang dilatih pada sampel bootstrap berbeda. Rata-rata itu menghapus kesalahan yang **berbeda-beda** antarpohon, yaitu varians. Seratus stump akan membuat kesalahan yang **sama**, karena masing-masing hanya bisa mengajukan satu pertanyaan; merata-ratakan kesalahan yang sama tidak menghapusnya. Untuk bias tinggi, obatnya model yang lebih rumit (pohon lebih dalam) atau boosting, yang menambal kesalahan stump satu demi satu.
+    Random forest merata-ratakan banyak pohon yang dilatih pada sampel bootstrap berbeda. Rata-rata itu menghapus kesalahan yang **berbeda-beda** antarpohon, yaitu varians. Karena itu ia cocok untuk pohon penuh, yang penyakitnya varians tinggi.
+
+    Hutan stump berhasil karena alasan lain. Setiap stump hanya boleh memilih dari sebagian fitur acak (`max_features="sqrt"`) dan dilatih pada sampel bootstrap berbeda, sehingga stump-stump itu mengajukan pertanyaan yang berbeda-beda. Suara gabungan dari banyak pertanyaan berbeda adalah model yang jauh lebih rumit daripada satu stump, sehingga biasnya turun. Jadi obat bias tinggi tetap model yang lebih rumit: pohon lebih dalam, boosting, atau gabungan banyak stump yang berbeda.
   </Pembahasan>
 </Soal>
