@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -241,6 +241,19 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | pembelajaran malas | lazy learning |
 | kutukan dimensi | curse of dimensionality |
 | jarak Manhattan | Manhattan distance |
+| lipatan | fold |
+| validasi silang berstrata | stratified k-fold |
+| tuning hiperparameter | hyperparameter tuning |
+| pencarian grid / pencarian acak | grid search / random search |
+| parameter (model) | model parameter |
+| deret waktu | time series |
+| putaran (validasi silang) | split / iteration |
+| peluang bersyarat | conditional probability |
+| teorema Bayes | Bayes' theorem |
+| saling bebas | independent |
+| asumsi naif | naive assumption |
+| sebaran normal / kurva lonceng | normal distribution / bell curve |
+| kalibrasi | calibration |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
