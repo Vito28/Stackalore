@@ -162,6 +162,9 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | IDF (tetap disingkat) | inverse document frequency |
 | normalisasi panjang vektor | length (L2) normalization |
 | kemiripan kosinus | cosine similarity |
+| hasil kali titik | dot product |
+| matriks kemiripan | similarity matrix |
+| kueri | query |
 | model bahasa | language model |
 | analisis sentimen | sentiment analysis |
 | matriks ko-okurensi | co-occurrence matrix |

@@ -1,0 +1,760 @@
+---
+title: Kemiripan Kosinus dan Pencarian
+description: Mengukur kemiripan dua dokumen dengan hasil kali titik dan kemiripan kosinus, lalu membangun mesin pencari mini dan fitur dokumen terkait dengan TF-IDF.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 5: Embeddings, §5.4 Cosine for Measuring Similarity"
+    url: https://web.stanford.edu/~jurafsky/slp3/5.pdf
+  - ref: jurafsky-slp
+    judul: "Bab 11: Information Retrieval and RAG, §11.1 Information Retrieval"
+    url: https://web.stanford.edu/~jurafsky/slp3/11.pdf
+  - ref: sklearn-docs
+    judul: "7.8.2 Cosine similarity (sklearn.metrics.pairwise)"
+    url: https://scikit-learn.org/stable/modules/metrics.html#cosine-similarity
+---
+
+## Seberapa mirip dua dokumen?
+
+Di [soal terakhir materi TF-IDF](/docs/nlp/tf-idf#latihan), kita mencari dokumen dengan menjumlahkan bobot kata kueri. Cara itu hanya melihat kata-kata kueri, bukan dokumen secara keseluruhan. Kita butuh satu angka yang menjawab pertanyaan yang lebih umum: **seberapa mirip dua vektor teks?**
+
+Pertanyaan ini muncul di banyak tempat. Mesin pencari membandingkan kueri dengan setiap dokumen. Portal berita menampilkan "berita terkait" yang mirip dengan berita yang sedang dibaca. Sistem tanya-jawab kampus mencari pertanyaan lama yang paling mirip dengan pertanyaan baru.
+
+## Hasil kali titik
+
+Ide pertama: dua dokumen mirip jika mereka memuat kata yang sama. Dalam bentuk vektor, kalikan nilai setiap kolom, lalu jumlahkan. Hasilnya disebut **hasil kali titik** (_dot product_):
+
+```txt
+a · b = a1×b1 + a2×b2 + ... + an×bn
+```
+
+Kolom yang bernilai 0 di salah satu vektor tidak menyumbang apa-apa. Hanya kata yang ada di **kedua** dokumen yang menambah skor.
+
+```python run="python"
+kosakata = ["jadwal", "kuliah", "ujian", "susulan", "beasiswa"]
+a = [1, 0, 1, 1, 0]   # jadwal ujian susulan
+b = [1, 1, 1, 0, 0]   # jadwal kuliah ujian
+c = [0, 0, 0, 0, 1]   # beasiswa
+
+def titik(x, y):
+    return sum(xi * yi for xi, yi in zip(x, y))
+
+print("a.b =", titik(a, b))
+print("a.c =", titik(a, c))
+```
+
+```txt title="Output"
+a.b = 2
+a.c = 0
+```
+
+`a` dan `b` sama-sama memuat `jadwal` dan `ujian`, jadi hasil kali titiknya 2. `a` dan `c` tidak punya kata yang sama, jadi 0.
+
+## Masalah panjang dokumen
+
+Hasil kali titik punya kelemahan: ia membesar jika dokumennya panjang. Bayangkan sebuah dokumen yang isinya `a` ditulis tiga kali:
+
+```python run="python"
+a = [1, 0, 1, 1, 0]          # jadwal ujian susulan
+b = [1, 1, 1, 0, 0]          # jadwal kuliah ujian
+a3 = [3, 0, 3, 3, 0]         # isi a diulang tiga kali
+
+def titik(x, y):
+    return sum(xi * yi for xi, yi in zip(x, y))
+
+print("a.b  =", titik(a, b))
+print("a3.b =", titik(a3, b))
+```
+
+```txt title="Output"
+a.b  = 2
+a3.b = 6
+```
+
+Isi `a3` sama persis dengan `a`, tetapi skornya terhadap `b` menjadi tiga kali lipat. Jika dipakai untuk pencarian, dokumen yang panjang atau yang mengulang-ulang kata akan selalu menang, meskipun tidak lebih relevan.
+
+## Kemiripan kosinus
+
+Perbaikannya adalah membagi hasil kali titik dengan panjang kedua vektor. Hasilnya disebut **kemiripan kosinus** (_cosine similarity_):
+
+```txt
+kosinus(a, b) = (a · b) / (panjang(a) × panjang(b))
+
+panjang(a) = √(a1² + a2² + ... + an²)
+```
+
+Namanya berasal dari geometri: nilai ini sama dengan kosinus sudut antara dua vektor. Bayangkan setiap dokumen sebagai panah dari titik nol. Dua panah yang searah membentuk sudut 0° (kosinus 1), dan dua panah yang tegak lurus membentuk sudut 90° (kosinus 0). Panjang panahnya tidak berpengaruh, hanya **arahnya**.
+
+```python run="python"
+import math
+
+def titik(x, y):
+    return sum(xi * yi for xi, yi in zip(x, y))
+
+def panjang(x):
+    return math.sqrt(titik(x, x))
+
+def kosinus(x, y):
+    return titik(x, y) / (panjang(x) * panjang(y))
+
+a = [1, 0, 1, 1, 0]
+b = [1, 1, 1, 0, 0]
+c = [0, 0, 0, 0, 1]
+a3 = [3, 0, 3, 3, 0]
+
+print(f"kosinus(a, b)  = {kosinus(a, b):.3f}")
+print(f"kosinus(a3, b) = {kosinus(a3, b):.3f}")
+print(f"kosinus(a, a3) = {kosinus(a, a3):.3f}")
+print(f"kosinus(a, c)  = {kosinus(a, c):.3f}")
+```
+
+```txt title="Output"
+kosinus(a, b)  = 0.667
+kosinus(a3, b) = 0.667
+kosinus(a, a3) = 1.000
+kosinus(a, c)  = 0.000
+```
+
+Sekarang `a` dan `a3` dianggap identik (1,000), dan skornya terhadap `b` sama. Karena hitungan kata tidak pernah negatif, kemiripan kosinus antar dokumen selalu berada di antara 0 (tidak ada kata yang sama) dan 1 (proporsi kata persis sama).
+
+| Kosinus | Arti untuk dua dokumen |
+| --- | --- |
+| 1 | Proporsi katanya persis sama (boleh beda panjang) |
+| Mendekati 1 | Banyak kata penting yang sama |
+| Mendekati 0 | Hanya sedikit atau tidak ada kata yang sama |
+| 0 | Tidak ada kata yang sama sama sekali |
+
+<Callout title="Kemiripan kosinus">
+  kosinus(a, b) = (a · b) / (panjang(a) × panjang(b)). Nilainya hanya bergantung pada arah vektor, bukan panjangnya. Untuk vektor hitungan atau TF-IDF, nilainya antara 0 dan 1.
+</Callout>
+
+## Kosinus dengan TF-IDF
+
+Hitungan mentah masih memberi bobot besar pada kata umum. Gabungkan kosinus dengan TF-IDF, dan kata yang muncul di semua dokumen hampir tidak berpengaruh.
+
+Ada satu kemudahan. `TfidfVectorizer` sudah membagi setiap baris dengan panjangnya, sehingga panjang setiap vektor adalah 1. Akibatnya, kosinus antara dua baris cukup dihitung dengan hasil kali titik. scikit-learn menyediakan `cosine_similarity` yang menghitung kosinus antara semua pasangan baris sekaligus:
+
+```python run="python"
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+judul = [
+    "jadwal ujian susulan semester ganjil",
+    "jadwal kuliah semester ganjil diumumkan",
+    "beasiswa prestasi semester ganjil dibuka",
+    "ujian susulan untuk mahasiswa sakit",
+]
+X = TfidfVectorizer().fit_transform(judul)
+S = cosine_similarity(X)
+
+for i, baris in enumerate(S.tolist(), start=1):
+    print(i, " ".join(f"{x:.2f}" for x in baris))
+```
+
+```txt title="Output"
+1 1.00 0.47 0.25 0.37
+2 0.47 1.00 0.23 0.00
+3 0.25 0.23 1.00 0.00
+4 0.37 0.00 0.00 1.00
+```
+
+`S` adalah **matriks kemiripan**: `S[i][j]` adalah kemiripan dokumen i dan j. Diagonalnya selalu 1 (setiap dokumen identik dengan dirinya), dan matriksnya simetris. Judul 1 paling mirip dengan judul 2 (0,47), karena keduanya berbagi tiga kata: `jadwal`, `semester`, dan `ganjil`. Judul 1 dan 4 hanya berbagi dua kata, `ujian susulan`, tetapi kemiripannya tetap cukup tinggi (0,37) karena kedua kata itu jarang di korpus ini. Sebaliknya, judul 3 hanya berbagi `semester ganjil` dengan judul lain, dan karena IDF kedua kata itu rendah, kemiripannya kecil (0,25 dan 0,23).
+
+## Mesin pencari mini
+
+Sekarang kita punya semua bahan untuk mesin pencari: anggap **kueri** sebagai dokumen pendek, ubah dengan vektorizer yang sama, lalu urutkan dokumen menurut kemiripan kosinusnya dengan kueri.
+
+<Pipeline steps={[
+  { label: 'Korpus', note: 'pengumuman kampus' },
+  { label: 'TfidfVectorizer.fit', note: 'kosakata + IDF', tool: true },
+  { label: 'Kueri', note: 'transform' },
+  { label: 'Kosinus', note: 'kueri vs setiap dokumen', tool: true },
+  { label: 'Hasil', note: 'urut dari skor tertinggi' },
+]} />
+
+```python run="python"
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+pengumuman = [
+    "jadwal ujian akhir semester ganjil sudah terbit",
+    "pendaftaran ujian susulan dibuka sampai jumat",
+    "beasiswa prestasi untuk mahasiswa semester tiga",
+    "perpustakaan tutup selama libur semester",
+    "syarat ujian susulan surat keterangan sakit",
+    "jadwal kuliah pengganti minggu depan",
+]
+
+vektorizer = TfidfVectorizer()
+X = vektorizer.fit_transform(pengumuman)
+
+def cari(kueri, k=3):
+    q = vektorizer.transform([kueri])
+    skor = cosine_similarity(q, X)[0].tolist()
+    peringkat = sorted(range(len(skor)), key=lambda i: (-round(skor[i], 6), i))
+    return [(i, skor[i]) for i in peringkat[:k] if skor[i] > 0]
+
+for kueri in ["ujian susulan", "jadwal semester", "wisuda"]:
+    print(f"Kueri: {kueri}")
+    hasil = cari(kueri)
+    if not hasil:
+        print("  (tidak ada hasil)")
+    for i, s in hasil:
+        print(f"  {s:.3f}  {pengumuman[i]}")
+```
+
+```txt title="Output"
+Kueri: ujian susulan
+  0.473  pendaftaran ujian susulan dibuka sampai jumat
+  0.473  syarat ujian susulan surat keterangan sakit
+  0.188  jadwal ujian akhir semester ganjil sudah terbit
+Kueri: jadwal semester
+  0.452  jadwal ujian akhir semester ganjil sudah terbit
+  0.290  jadwal kuliah pengganti minggu depan
+  0.211  perpustakaan tutup selama libur semester
+Kueri: wisuda
+  (tidak ada hasil)
+```
+
+- `vektorizer.transform([kueri])` memakai kosakata dan IDF dari korpus. Kata kueri yang tidak ada di korpus, seperti `wisuda`, diabaikan, sehingga vektornya bisa kosong.
+- `cosine_similarity(q, X)` menghasilkan matriks 1 × 6: kemiripan kueri dengan setiap dokumen. `[0]` mengambil baris satu-satunya.
+- `sorted(range(len(skor)), key=...)` mengurutkan **nomor dokumen** menurut skornya, dari yang terbesar. Nomor dokumen dipakai sebagai penentu jika skornya sama.
+
+Lihat hasil untuk "jadwal semester". Dokumen 1 memuat kedua kata, jadi berada di puncak. Dokumen 3 dan 4 sama-sama memuat `semester` saja, tetapi hanya dokumen 4 yang masuk tiga besar. Dokumen 4 lebih pendek, sehingga setelah vektornya dinormalisasi, porsi `semester` di dalamnya lebih besar. Dokumen yang pendek dan fokus lebih diuntungkan daripada dokumen panjang yang memuat kata yang sama.
+
+<Callout type="info" title="Mesin pencari sungguhan">
+  Mesin pencari nyata tidak menghitung kosinus dengan setiap dokumen satu per satu. Mereka memakai _inverted index_ (seperti di [latihan normalisasi teks](/docs/nlp/normalisasi-teks#latihan)) agar hanya dokumen yang memuat kata kueri yang diperiksa, dan biasanya memakai varian TF-IDF bernama BM25.
+</Callout>
+
+## Dokumen terkait
+
+Fitur "baca juga" di portal berita bekerja dengan cara yang sama, tetapi yang dibandingkan adalah dokumen dengan dokumen. Untuk setiap berita, cari berita **lain** dengan kosinus tertinggi:
+
+```python run="python"
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+berita = [
+    "harga cabai rawit naik tajam menjelang lebaran",
+    "timnas indonesia menang dua gol di laga perdana",
+    "pemerintah operasi pasar untuk tekan harga cabai",
+    "pelatih timnas puas dengan permainan di laga perdana",
+    "harga beras stabil di pasar induk",
+]
+S = cosine_similarity(TfidfVectorizer().fit_transform(berita)).tolist()
+
+for i in range(len(berita)):
+    kandidat = [(round(S[i][j], 6), j) for j in range(len(berita)) if j != i]
+    skor, j = max(kandidat, key=lambda p: (p[0], -p[1]))
+    print(f"{i + 1} -> {j + 1} ({skor:.2f})")
+```
+
+```txt title="Output"
+1 -> 3 (0.19)
+2 -> 4 (0.38)
+3 -> 5 (0.21)
+4 -> 2 (0.38)
+5 -> 3 (0.21)
+```
+
+`if j != i` membuang dokumen itu sendiri, karena kemiripannya dengan dirinya selalu 1. Dua berita tentang timnas saling terhubung, dan berita 1 terhubung ke berita 3 yang sama-sama tentang harga cabai. Namun berita 3 justru paling mirip dengan berita 5, karena keduanya memuat `harga` dan `pasar`. Kosinus hanya melihat kata yang sama, bukan topiknya.
+
+## Kesalahan yang sering terjadi
+
+### Kueri tanpa kata yang dikenal
+
+```python run="python"
+import math
+
+def kosinus(x, y):
+    titik = sum(a * b for a, b in zip(x, y))
+    return titik / (math.sqrt(sum(a * a for a in x)) * math.sqrt(sum(b * b for b in y)))
+
+dokumen = [1, 0, 1]
+kueri = [0, 0, 0]            # semua kata kueri tidak ada di kosakata
+try:
+    print(kosinus(dokumen, kueri))      # ✗
+except ZeroDivisionError:
+    print("ZeroDivisionError")
+```
+
+```txt title="Output"
+ZeroDivisionError
+```
+
+Jika semua kata kueri tidak ada di kosakata, vektornya nol dan panjangnya 0, sehingga rumus kosinus membagi dengan nol. Periksa panjang vektor dulu dan kembalikan 0 jika panjangnya 0. `cosine_similarity` dari scikit-learn sudah menangani kasus ini dengan memberi skor 0, seperti pada kueri "wisuda" di atas.
+
+### Memakai jarak biasa untuk dokumen yang berbeda panjang
+
+```python run="python"
+import math
+
+def jarak(x, y):
+    return math.sqrt(sum((a - b) ** 2 for a, b in zip(x, y)))
+
+def kosinus(x, y):
+    titik = sum(a * b for a, b in zip(x, y))
+    return titik / (math.sqrt(sum(a * a for a in x)) * math.sqrt(sum(b * b for b in y)))
+
+kueri = [1, 1, 0]              # ujian susulan
+panjang = [4, 4, 0]            # dokumen panjang tentang ujian susulan
+lain = [0, 1, 1]               # dokumen pendek tentang hal lain
+
+print(f"jarak  : panjang {jarak(kueri, panjang):.2f}, lain {jarak(kueri, lain):.2f}")   # ✗ 'lain' lebih dekat
+print(f"kosinus: panjang {kosinus(kueri, panjang):.2f}, lain {kosinus(kueri, lain):.2f}")  # ✓
+```
+
+```txt title="Output"
+jarak  : panjang 4.24, lain 1.41
+kosinus: panjang 1.00, lain 0.50
+```
+
+Jarak biasa (Euclid) menganggap dokumen panjang "jauh" dari kueri hanya karena angkanya besar, padahal isinya tepat tentang kueri itu. Kosinus hanya melihat arah, sehingga dokumen yang relevan tetap menang. Untuk membandingkan teks, pakai kosinus atau normalisasi vektornya dulu.
+
+### Membandingkan teks yang belum dinormalisasi
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+a = "Pengirimannya cepat"
+b = "dikirim dengan cepet"
+X = CountVectorizer().fit_transform([a, b])
+print(f"{cosine_similarity(X)[0][1]:.2f}")   # ✗ dianggap tidak mirip sama sekali
+
+a2 = "kirim cepat"      # setelah stemming dan kamus normalisasi
+b2 = "kirim cepat"
+X = CountVectorizer().fit_transform([a2, b2])
+print(f"{cosine_similarity(X)[0][1]:.2f}")   # ✓
+```
+
+```txt title="Output"
+0.00
+1.00
+```
+
+Kosinus hanya bisa melihat kata yang **persis** sama. `pengirimannya` dan `dikirim`, atau `cepat` dan `cepet`, adalah kolom yang berbeda. Terapkan [normalisasi teks](/docs/nlp/normalisasi-teks) yang sesuai, misalnya stemming dan kamus singkatan, sebelum membandingkan dokumen.
+
+## Rangkuman
+
+- **Hasil kali titik** menjumlahkan hasil kali setiap kolom; hanya kata yang ada di kedua dokumen yang menyumbang. Kelemahannya, nilainya membesar untuk dokumen panjang.
+- **Kemiripan kosinus** = hasil kali titik dibagi hasil kali panjang kedua vektor. Ia hanya melihat arah, sehingga panjang dokumen tidak berpengaruh. Untuk vektor teks, nilainya antara 0 dan 1.
+- Karena `TfidfVectorizer` sudah menormalisasi setiap baris, kosinus antar barisnya sama dengan hasil kali titik. `cosine_similarity` menghitung **matriks kemiripan** semua pasangan.
+- Mesin pencari mini: `fit` pada korpus, `transform` kueri, hitung kosinus dengan setiap dokumen, lalu urutkan.
+- Dokumen terkait: untuk setiap dokumen, cari dokumen **lain** dengan kosinus tertinggi.
+- Tangani vektor nol (kueri tanpa kata dikenal), hindari jarak Euclid untuk teks berbeda panjang, dan normalisasi teks sebelum membandingkan.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan materi-materi sebelumnya di modul ini. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca, dan nilai ditampilkan dengan tiga angka di belakang koma.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Hasil kali titik">
+  Baca dua vektor bilangan bulat yang panjangnya sama, masing-masing di satu baris, lalu tampilkan hasil kali titiknya.
+
+  ```txt title="Contoh input"
+  2 0 1 3
+  1 4 0 2
+  ```
+
+  ```txt title="Contoh output"
+  8
+  ```
+
+  <Pembahasan>
+    2×1 + 0×4 + 1×0 + 3×2 = 8. `zip` memasangkan elemen dengan posisi yang sama.
+
+    ```python run="python" input="2 0 1 3\n1 4 0 2"
+    a = list(map(int, input().split()))
+    b = list(map(int, input().split()))
+    print(sum(x * y for x, y in zip(a, b)))
+    ```
+
+    ```txt title="Output"
+    8
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Kosinus dua vektor">
+  Baca dua vektor seperti soal 1, lalu tampilkan kemiripan kosinusnya.
+
+  ```txt title="Contoh input"
+  1 1 0
+  2 2 0
+  ```
+
+  ```txt title="Contoh output"
+  1.000
+  ```
+
+  <Pembahasan>
+    Vektor kedua adalah vektor pertama dikali 2, jadi arahnya sama dan kosinusnya 1.
+
+    ```python run="python" input="1 1 0\n2 2 0"
+    import math
+
+    a = list(map(int, input().split()))
+    b = list(map(int, input().split()))
+    titik = sum(x * y for x, y in zip(a, b))
+    hasil = titik / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+    print(f"{hasil:.3f}")
+    ```
+
+    ```txt title="Output"
+    1.000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Tebak kosinusnya">
+  Tanpa menghitung dengan program, tentukan kosinus vektor hitungan (bukan TF-IDF) untuk setiap pasangan kalimat berikut, dan jelaskan alasannya.
+
+  1. `promo diskon` dan `diskon promo`
+  2. `promo diskon` dan `promo diskon promo diskon`
+  3. `promo diskon` dan `ongkir gratis`
+  4. `promo` dan `promo diskon`
+
+  <Pembahasan>
+    1. **1**: urutan diabaikan bag of words, jadi vektornya identik.
+    2. **1**: vektor kedua adalah vektor pertama dikali 2. Arahnya sama.
+    3. **0**: tidak ada kata yang sama, hasil kali titiknya 0.
+    4. **≈ 0,707**: vektornya [1, 0] dan [1, 1] (kolom `promo`, `diskon`). Hasil kali titik 1, panjangnya 1 dan √2, sehingga kosinusnya 1/√2. Sudut di antara keduanya 45°.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Kosinus dua kalimat">
+  Baca dua kalimat. Ubah keduanya menjadi vektor hitungan dengan kosakata gabungan (tanpa scikit-learn), lalu tampilkan kosinusnya.
+
+  ```txt title="Contoh input"
+  barang bagus pengiriman cepat
+  pengiriman cepat barang rusak
+  ```
+
+  ```txt title="Contoh output"
+  0.750
+  ```
+
+  <Pembahasan>
+    Kosakata gabungan berisi 5 kata. Vektornya [1, 1, 1, 1, 0] dan [0, 1, 1, 1, 1] (kolom `bagus`, `barang`, `cepat`, `pengiriman`, `rusak`). Hasil kali titiknya 3, panjang keduanya 2, sehingga kosinusnya 3/4.
+
+    ```python run="python" input="barang bagus pengiriman cepat\npengiriman cepat barang rusak"
+    import math
+    from collections import Counter
+
+    a = Counter(input().split())
+    b = Counter(input().split())
+    kosakata = sorted(set(a) | set(b))
+
+    va = [a[k] for k in kosakata]
+    vb = [b[k] for k in kosakata]
+    titik = sum(x * y for x, y in zip(va, vb))
+    hasil = titik / (math.sqrt(sum(x * x for x in va)) * math.sqrt(sum(y * y for y in vb)))
+    print(f"{hasil:.3f}")
+    ```
+
+    ```txt title="Output"
+    0.750
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Pasangan paling mirip">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Dengan `TfidfVectorizer` dan `cosine_similarity`, cari pasangan dokumen berbeda yang paling mirip. Tampilkan nomor keduanya (yang kecil dulu) dan skornya. Jika ada beberapa, pilih pasangan dengan nomor terkecil.
+
+  ```txt title="Contoh input"
+  4
+  harga cabai naik
+  timnas menang telak
+  cabai dan bawang naik
+  timnas kalah tipis
+  ```
+
+  ```txt title="Contoh output"
+  1 3 0.461
+  ```
+
+  <Pembahasan>
+    Periksa semua pasangan `i < j`, sehingga setiap pasangan hanya dihitung sekali dan dokumen tidak dibandingkan dengan dirinya sendiri. Skor dibulatkan sebelum dibandingkan agar selisih pembulatan komputer tidak menentukan pemenang.
+
+    ```python run="python" input="4\nharga cabai naik\ntimnas menang telak\ncabai dan bawang naik\ntimnas kalah tipis"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    S = cosine_similarity(TfidfVectorizer().fit_transform(korpus)).tolist()
+
+    terbaik = None
+    for i in range(n):
+        for j in range(i + 1, n):
+            skor = round(S[i][j], 6)
+            if terbaik is None or skor > terbaik[0]:
+                terbaik = (skor, i + 1, j + 1)
+
+    skor, i, j = terbaik
+    print(i, j, f"{skor:.3f}")
+    ```
+
+    ```txt title="Output"
+    1 3 0.461
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Pencarian dengan ambang">
+  Baris pertama berisi `n`, lalu `n` baris dokumen, lalu satu baris kueri, lalu satu bilangan pecahan `ambang`. Tampilkan nomor dan skor semua dokumen yang kemiripan kosinusnya dengan kueri (TF-IDF) **minimal** `ambang`, dari skor tertinggi. Jika tidak ada, tampilkan `Tidak ditemukan`.
+
+  ```txt title="Contoh input"
+  4
+  jadwal ujian akhir semester
+  ujian susulan dibuka
+  libur semester ganjil
+  jadwal kuliah pengganti
+  jadwal ujian
+  0.4
+  ```
+
+  ```txt title="Contoh output"
+  1 0.659
+  ```
+
+  <Pembahasan>
+    Ambang mencegah mesin pencari menampilkan dokumen yang hanya mirip sedikit. Dokumen 2 dan 4 masing-masing memuat satu kata kueri, tetapi skornya (0,344) di bawah 0,4, jadi tidak ditampilkan.
+
+    ```python run="python" input="4\njadwal ujian akhir semester\nujian susulan dibuka\nlibur semester ganjil\njadwal kuliah pengganti\njadwal ujian\n0.4"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    kueri = input()
+    ambang = float(input())
+
+    v = TfidfVectorizer()
+    X = v.fit_transform(korpus)
+    skor = cosine_similarity(v.transform([kueri]), X)[0].tolist()
+
+    hasil = [(round(s, 6), i + 1) for i, s in enumerate(skor) if s >= ambang]
+    if not hasil:
+        print("Tidak ditemukan")
+    for s, nomor in sorted(hasil, key=lambda p: (-p[0], p[1])):
+        print(nomor, f"{s:.3f}")
+    ```
+
+    ```txt title="Output"
+    1 0.659
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Normalisasi mengubah peringkat">
+  Baris pertama berisi `n`, lalu `n` baris dokumen, lalu satu baris kueri. Tampilkan nomor dokumen terbaik (kosinus TF-IDF tertinggi) dua kali: tanpa normalisasi, lalu setelah setiap dokumen dan kueri dinormalisasi dengan kamus `{"cepet": "cepat", "gak": "tidak", "dikirim": "kirim", "pengiriman": "kirim", "kiriman": "kirim"}` per token. Jika semua skor 0, tampilkan `-`.
+
+  ```txt title="Contoh input"
+  3
+  pengiriman cepet dan aman
+  barang bagus harga murah
+  kemasan rapi tapi lama
+  dikirim cepat
+  ```
+
+  ```txt title="Contoh output"
+  Tanpa normalisasi: -
+  Dengan normalisasi: 1
+  ```
+
+  <Pembahasan>
+    Tanpa normalisasi, kata kueri `dikirim` dan `cepat` tidak ada di korpus, sehingga semua skor 0. Setelah normalisasi, kueri menjadi `kirim cepat` dan dokumen 1 menjadi `kirim cepat dan aman`, sehingga keduanya cocok.
+
+    ```python run="python" input="3\npengiriman cepet dan aman\nbarang bagus harga murah\nkemasan rapi tapi lama\ndikirim cepat"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    KAMUS = {"cepet": "cepat", "gak": "tidak", "dikirim": "kirim", "pengiriman": "kirim", "kiriman": "kirim"}
+
+    def normal(teks):
+        return " ".join(KAMUS.get(t, t) for t in teks.split())
+
+    def terbaik(korpus, kueri):
+        v = TfidfVectorizer()
+        X = v.fit_transform(korpus)
+        skor = cosine_similarity(v.transform([kueri]), X)[0].tolist()
+        if max(skor) == 0:
+            return "-"
+        return skor.index(max(skor)) + 1
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    kueri = input()
+
+    print("Tanpa normalisasi:", terbaik(korpus, kueri))
+    print("Dengan normalisasi:", terbaik([normal(d) for d in korpus], normal(kueri)))
+    ```
+
+    ```txt title="Output"
+    Tanpa normalisasi: -
+    Dengan normalisasi: 1
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Pertanyaan yang pernah ditanyakan">
+  Layanan akademik menyimpan pasangan pertanyaan dan jawaban. Baris pertama berisi `n`, lalu `n` baris berformat `pertanyaan|jawaban`, lalu satu baris pertanyaan baru. Tampilkan jawaban dari pertanyaan lama yang paling mirip (kosinus TF-IDF antar **pertanyaan**), beserta skornya. Jika skor tertinggi kurang dari 0,2, tampilkan `Maaf, belum ada jawaban`.
+
+  ```txt title="Contoh input"
+  3
+  kapan batas pengisian krs|Batas pengisian KRS adalah 30 Agustus.
+  bagaimana cara mengurus surat aktif kuliah|Ajukan lewat portal akademik menu Surat.
+  di mana ruang ujian susulan|Ruang ujian susulan ada di gedung B lantai 2.
+  cara mengurus surat keterangan aktif kuliah
+  ```
+
+  ```txt title="Contoh output"
+  Ajukan lewat portal akademik menu Surat. (0.913)
+  ```
+
+  <Pembahasan>
+    Vektorizer di-`fit` hanya pada pertanyaan, karena yang dibandingkan adalah pertanyaan dengan pertanyaan. Jawaban disimpan terpisah dan hanya ditampilkan. `split("|", 1)` memecah di tanda `|` pertama saja.
+
+    Sistem tanya-jawab sederhana seperti ini, yaitu mencari pertanyaan lama yang mirip, masih dipakai di banyak layanan pelanggan sebagai langkah pertama sebelum diteruskan ke manusia.
+
+    ```python run="python" input="3\nkapan batas pengisian krs|Batas pengisian KRS adalah 30 Agustus.\nbagaimana cara mengurus surat aktif kuliah|Ajukan lewat portal akademik menu Surat.\ndi mana ruang ujian susulan|Ruang ujian susulan ada di gedung B lantai 2.\ncara mengurus surat keterangan aktif kuliah"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    n = int(input())
+    pertanyaan = []
+    jawaban = []
+    for _ in range(n):
+        p, j = input().split("|", 1)
+        pertanyaan.append(p)
+        jawaban.append(j)
+    baru = input()
+
+    v = TfidfVectorizer()
+    X = v.fit_transform(pertanyaan)
+    skor = cosine_similarity(v.transform([baru]), X)[0].tolist()
+    terbaik = skor.index(max(skor))
+
+    if skor[terbaik] < 0.2:
+        print("Maaf, belum ada jawaban")
+    else:
+        print(f"{jawaban[terbaik]} ({skor[terbaik]:.3f})")
+    ```
+
+    ```txt title="Output"
+    Ajukan lewat portal akademik menu Surat. (0.913)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Matriks kemiripan buatan sendiri">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Hitung matriks kemiripan kosinus dari vektor **hitungan** tanpa scikit-learn, lalu tampilkan matriksnya dengan dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  3
+  nasi goreng pedas
+  nasi goreng
+  es teh manis
+  ```
+
+  ```txt title="Contoh output"
+  1.00 0.82 0.00
+  0.82 1.00 0.00
+  0.00 0.00 1.00
+  ```
+
+  <Pembahasan>
+    Normalisasi setiap vektor lebih dulu (bagi dengan panjangnya), sehingga kosinus setiap pasangan cukup dihitung dengan hasil kali titik. Ini persis yang dilakukan `TfidfVectorizer` dengan `norm="l2"`. Dokumen 1 dan 2 berbagi dua kata dari tiga, sehingga kosinusnya 2 / (√3 × √2) ≈ 0,82.
+
+    ```python run="python" input="3\nnasi goreng pedas\nnasi goreng\nes teh manis"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    dokumen = [Counter(input().split()) for _ in range(n)]
+    kosakata = sorted(set(k for d in dokumen for k in d))
+
+    vektor = []
+    for d in dokumen:
+        v = [d[k] for k in kosakata]
+        p = math.sqrt(sum(x * x for x in v))
+        vektor.append([x / p for x in v])
+
+    for a in vektor:
+        print(" ".join(f"{sum(x * y for x, y in zip(a, b)):.2f}" for b in vektor))
+    ```
+
+    ```txt title="Output"
+    1.00 0.82 0.00
+    0.82 1.00 0.00
+    0.00 0.00 1.00
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Mengelompokkan dokumen yang mirip">
+  Dua dokumen dianggap satu kelompok jika kosinus TF-IDF-nya minimal `ambang`, dan pengelompokan ini menular: jika A mirip B dan B mirip C, ketiganya satu kelompok. Baris pertama berisi `n`, lalu `n` baris dokumen, lalu `ambang`. Tampilkan setiap kelompok sebagai daftar nomor dokumen, diurutkan menurut nomor terkecilnya.
+
+  ```txt title="Contoh input"
+  5
+  harga cabai naik tajam
+  harga cabai dan bawang naik
+  bawang merah langka menjelang lebaran
+  timnas menang telak pada laga perdana
+  laga perdana timnas ditonton ribuan
+  0.15
+  ```
+
+  ```txt title="Contoh output"
+  1 2 3
+  4 5
+  ```
+
+  <Petunjuk>
+    Anggap setiap dokumen sebagai simpul graph, dan pasangan yang mirip sebagai sisi. Kelompok adalah komponen terhubung, yang bisa dicari dengan BFS atau DFS dari seri C++.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dokumen 1 dan 3 tidak punya kata yang sama, tetapi keduanya mirip dengan dokumen 2 (lewat `harga cabai` dan `bawang`), sehingga ketiganya satu kelompok. Kelompok dicari dengan [BFS](/docs/cpp/bfs): mulai dari dokumen yang belum dikunjungi, lalu kunjungi semua dokumen yang mirip dengannya, dan seterusnya.
+
+    Mengelompokkan dokumen tanpa label seperti ini disebut klasterisasi. Modul terakhir seri ini membahas cara yang lebih umum untuk menemukan tema dokumen.
+
+    ```python run="python" input="5\nharga cabai naik tajam\nharga cabai dan bawang naik\nbawang merah langka menjelang lebaran\ntimnas menang telak pada laga perdana\nlaga perdana timnas ditonton ribuan\n0.15"
+    from collections import deque
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    ambang = float(input())
+    S = cosine_similarity(TfidfVectorizer().fit_transform(korpus)).tolist()
+
+    dikunjungi = [False] * n
+    for awal in range(n):
+        if dikunjungi[awal]:
+            continue
+        kelompok = []
+        antrean = deque([awal])
+        dikunjungi[awal] = True
+        while antrean:
+            i = antrean.popleft()
+            kelompok.append(i + 1)
+            for j in range(n):
+                if not dikunjungi[j] and S[i][j] >= ambang:
+                    dikunjungi[j] = True
+                    antrean.append(j)
+        print(" ".join(str(x) for x in sorted(kelompok)))
+    ```
+
+    ```txt title="Output"
+    1 2 3
+    4 5
+    ```
+  </Pembahasan>
+</Soal>
