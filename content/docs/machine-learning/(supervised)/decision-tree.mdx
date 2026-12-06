@@ -254,7 +254,9 @@ Entropi = −(p₁ × log₂ p₁ + p₂ × log₂ p₂ + ...)
 Root (0,6 lancar, 0,4 macet): −(0,6 × log₂ 0,6 + 0,4 × log₂ 0,4) ≈ 0,971
 ```
 
-Untuk dua kelas, entropi paling besar 1 (saat setengah-setengah). Penurunan entropi setelah pemisahan disebut **perolehan informasi** (_information gain_). Di scikit-learn, entropi dipakai dengan `criterion="entropy"`; bawaannya `criterion="gini"`. Dalam praktik keduanya hampir selalu memilih pemisahan yang mirip. Untuk data pinjaman ini, pohonnya bahkan sama persis.
+Untuk dua kelas, entropi paling besar 1 (saat setengah-setengah). Penurunan entropi setelah pemisahan disebut **perolehan informasi** (_information gain_). Di scikit-learn, entropi dipakai dengan `criterion="entropy"`; bawaannya `criterion="gini"`.
+
+Dalam praktik keduanya hampir selalu memilih pemisahan yang mirip. Untuk data pinjaman ini, pohonnya bahkan sama persis.
 
 ## Mencocokkan dengan scikit-learn
 
@@ -309,10 +311,12 @@ Pohonnya sama dengan hasil hitungan kita: root `lama_kerja <= 2.50`, lalu `gaji 
 `get_depth()` mengembalikan kedalaman pohon (2) dan `get_n_leaves()` banyaknya daun (3).
 
 <Callout type="info" title="Ambang selalu di titik tengah">
-  scikit-learn menaruh ambang di tengah dua nilai data latih yang berurutan, seperti yang kita lakukan. Karena itu ambangnya bisa berupa angka yang tidak pernah muncul di data, misalnya 2,5 tahun atau 7,0 juta di antara gaji 6 dan 8.
+  scikit-learn menaruh ambang di tengah dua nilai data latih yang berurutan, seperti yang kita lakukan. Karena itu ambangnya bisa berupa angka yang tidak pernah muncul di data node itu, misalnya 2,5 tahun di antara lama kerja 2 dan 3.
 </Callout>
 
-Pohon ini juga memperlihatkan sesuatu yang sulit dilakukan model sebelumnya. Gaji hanya ditanyakan untuk pemohon yang masa kerjanya pendek; untuk yang sudah lama bekerja, gaji tidak dipedulikan. Pengaruh satu fitur yang bergantung pada nilai fitur lain disebut **interaksi fitur** (_feature interaction_). Regresi linear dan regresi logistik memberi setiap fitur satu bobot yang sama untuk semua orang, sehingga tidak bisa menangkapnya tanpa bantuan rekayasa fitur. Decision tree mendapatkannya dengan sendirinya.
+Pohon ini juga memperlihatkan sesuatu yang sulit dilakukan model sebelumnya. Gaji hanya ditanyakan untuk pemohon yang masa kerjanya pendek; untuk yang sudah lama bekerja, gaji tidak dipedulikan. Pengaruh satu fitur yang bergantung pada nilai fitur lain disebut **interaksi fitur** (_feature interaction_).
+
+Regresi linear dan regresi logistik memberi setiap fitur satu bobot yang sama untuk semua orang, sehingga tidak bisa menangkapnya tanpa bantuan rekayasa fitur. Decision tree mendapatkannya dengan sendirinya.
 
 ## Peluang dari daun: `predict_proba`
 
@@ -429,7 +433,7 @@ Kedua hiperparameter bekerja dengan cara berbeda. `max_depth` memotong semua cab
 
 ### Pemangkasan
 
-Cara lain adalah membiarkan pohon tumbuh penuh, lalu memotong cabang yang sumbangannya kecil. Proses ini disebut **pemangkasan** (_pruning_), istilah yang sama dengan pemangkasan di runut-balik: membuang cabang yang tidak layak diteruskan. scikit-learn memakai _cost-complexity pruning_ lewat parameter `ccp_alpha` (bawaannya `0.0`, tanpa pemangkasan). Makin besar `ccp_alpha`, makin mahal "harga" setiap daun, sehingga makin banyak cabang yang dipangkas.
+Cara lain adalah membiarkan pohon tumbuh penuh, lalu memotong cabang yang sumbangannya kecil. Proses ini disebut **pemangkasan** (_pruning_), istilah yang sama dengan pemangkasan di runut-balik: membuang cabang yang tidak layak diteruskan. scikit-learn memakai cost-complexity pruning lewat parameter `ccp_alpha` (bawaannya `0.0`, tanpa pemangkasan). Makin besar `ccp_alpha`, makin mahal "harga" setiap daun, sehingga makin banyak cabang yang dipangkas.
 
 ```python run="python"
 from sklearn.datasets import load_breast_cancer
@@ -495,7 +499,7 @@ print(export_text(model, feature_names=data.feature_names.tolist(), show_weights
 |   |   |   |--- weights: [132.00, 0.00] class: 0
 ```
 
-Baca dari atas. Jari-jari terbesar sel (`worst radius`) menjadi pertanyaan pertama. Jika jari-jarinya paling besar 16,80 **dan** titik cekung terbesarnya (`worst concave points`) paling besar 0,14, hampir semua pasien jinak: daun pertama berisi 3 ganas dan 248 jinak. Di sisi lain, jari-jari besar dengan kecekungan di atas 0,19 berakhir di daun berisi 132 ganas dan tidak ada yang jinak.
+Baca dari atas. Jari-jari terbesar sel (`worst radius`) menjadi pertanyaan pertama. Jika jari-jarinya paling besar 16,80 **dan** titik cekung terbesarnya (`worst concave points`) paling besar 0,14, hampir semua pasien jinak: daun pertama berisi 3 ganas dan 248 jinak. Di sisi lain, jari-jari besar dengan `texture error` di atas 0,47 dan kecekungan di atas 0,19 berakhir di daun berisi 132 ganas dan tidak ada yang jinak.
 
 Beberapa daun kecil terlihat mencurigakan. Daun kedua hanya berisi **satu** pasien, dan daun `[2.00, 3.00]` hanya berisi lima. Aturan yang didukung data sesedikit itu kemungkinan besar hafalan. Inilah yang dicegah `min_samples_leaf`.
 
@@ -543,17 +547,21 @@ worst perimeter: 0.0
 korelasi radius-perimeter: 0.993
 ```
 
-`worst radius` menyumbang 76% penurunan Gini, karena ia dipakai di root, tempat data paling banyak. Sebanyak 24 fitur lain mendapat 0, termasuk `worst perimeter` (keliling sel terbesar). Apakah keliling sel tidak berguna? Sama sekali tidak. Keliling dan jari-jari berkorelasi 0,993, sehingga keduanya membawa informasi yang hampir sama. Di root, `worst perimeter <= 112.80` memisahkan pasien latih **persis** sama dengan `worst radius <= 16.80`, dengan Gini yang sama. Pohon hanya perlu satu, dan yang lain mendapat 0.
+`worst radius` menyumbang 76% penurunan Gini, karena ia dipakai di root, tempat data paling banyak. Sebanyak 24 fitur lain mendapat 0, termasuk `worst perimeter` (keliling sel terbesar). Apakah keliling sel tidak berguna? Sama sekali tidak.
+
+Keliling dan jari-jari berkorelasi 0,993, sehingga keduanya membawa informasi yang hampir sama. Di root, `worst perimeter <= 112.80` menghasilkan isi kelas yang sama dengan `worst radius <= 16.80` di kedua sisi (25 ganas dan 259 jinak di kiri, 134 ganas dan 8 jinak di kanan), walaupun beberapa pasien bertukar sisi. Karena isinya sama, Gini-nya sama persis. Pohon hanya perlu satu, dan yang lain mendapat 0.
 
 <Callout type="warning" title="Kepentingan fitur hanya menggambarkan pohon ini">
-  `feature_importances_` menjawab "fitur mana yang paling banyak dipakai pohon ini", bukan "fitur mana yang paling berpengaruh di dunia nyata". Fitur yang berkorelasi saling berebut kepentingan, dan dokumentasi scikit-learn juga memperingatkan bahwa ukuran ini cenderung melebih-lebihkan fitur yang nilai uniknya sangat banyak. Cara memeriksa kepentingan yang lebih andal (misalnya _permutation importance_) dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
+  `feature_importances_` menjawab "fitur mana yang paling banyak dipakai pohon ini", bukan "fitur mana yang paling berpengaruh di dunia nyata". Fitur yang berkorelasi saling berebut kepentingan, dan dokumentasi scikit-learn juga memperingatkan bahwa ukuran ini cenderung melebih-lebihkan fitur yang nilai uniknya sangat banyak. Cara memeriksa kepentingan yang lebih andal (misalnya **kepentingan permutasi**, _permutation importance_) dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
 </Callout>
 
 ## Sifat-sifat decision tree
 
 ### Tidak perlu scaling
 
-Di [kNN](/docs/machine-learning/knn), fitur wajib diskalakan karena jarak dihitung dari semua fitur sekaligus. Decision tree tidak pernah menggabungkan dua fitur dalam satu hitungan. Setiap pertanyaan hanya membandingkan **satu** fitur dengan ambangnya, dan scaling tidak mengubah urutan nilai di dalam satu kolom. Gaji dalam juta atau dalam rupiah penuh menghasilkan pemisahan yang sama; hanya angka ambangnya yang ikut berubah (7,0 menjadi 7.000.000). Kamu sudah melihat buktinya di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kapan-scaling-perlu): akurasi decision tree sama persis dengan atau tanpa standardisasi.
+Di [kNN](/docs/machine-learning/knn), fitur wajib diskalakan karena jarak dihitung dari semua fitur sekaligus. Decision tree tidak pernah menggabungkan dua fitur dalam satu hitungan.
+
+Setiap pertanyaan hanya membandingkan **satu** fitur dengan ambangnya, dan scaling tidak mengubah urutan nilai di dalam satu kolom. Gaji dalam juta atau dalam rupiah penuh menghasilkan pemisahan yang sama; hanya angka ambangnya yang ikut berubah (7,0 menjadi 7.000.000). Kamu sudah melihat buktinya di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kapan-scaling-perlu): akurasi decision tree sama persis dengan atau tanpa standardisasi.
 
 ### Interaksi fitur dan batas berbentuk kotak
 
@@ -679,7 +687,9 @@ pembagian 4: worst perimeter <= 105.95, uji 0.937
 
 `model.tree_` menyimpan isi pohon sebagai array: `tree_.feature[0]` adalah nomor fitur yang ditanyakan di node 0 (root), dan `tree_.threshold[0]` ambangnya. Dari lima pembagian, pertanyaan root berganti-ganti di antara tiga fitur. Karena setiap node di bawahnya bergantung pada root, seluruh pohonnya ikut berubah, dan aturan yang tadinya kita jelaskan ke anggota koperasi bisa berganti hanya karena beberapa baris data berbeda.
 
-Sifat ini disebut **tidak stabil** (_unstable_): perubahan kecil pada data bisa menghasilkan pohon yang sangat berbeda. Pohon tunggal juga mudah overfitting jika tidak dibatasi. Kedua kelemahan ini menjadi alasan lahirnya **random forest**: latih ratusan pohon, masing-masing pada versi data yang sedikit berbeda, lalu gabungkan suara mereka. Pohon-pohon yang masing-masing tidak stabil, jika dirata-rata, menghasilkan tebakan yang jauh lebih stabil dan akurat. Itulah topik [Ensemble](/docs/machine-learning/ensemble), setelah kita belajar mengukur model klasifikasi dengan lebih teliti di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi).
+Sifat ini disebut **tidak stabil** (_unstable_): perubahan kecil pada data bisa menghasilkan pohon yang sangat berbeda. Pohon tunggal juga mudah overfitting jika tidak dibatasi.
+
+Kedua kelemahan ini menjadi alasan lahirnya **random forest**: latih ratusan pohon, masing-masing pada versi data yang sedikit berbeda, lalu gabungkan suara mereka. Pohon-pohon yang masing-masing tidak stabil, jika dirata-rata, menghasilkan tebakan yang jauh lebih stabil dan akurat. Itulah topik [Ensemble](/docs/machine-learning/ensemble), setelah kita belajar mengukur model klasifikasi dengan lebih teliti di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi).
 
 ## Kesalahan yang sering terjadi
 
@@ -708,7 +718,7 @@ latih 1.0 uji 0.79 daun 38
 latih 0.84 uji 0.84 daun 11
 ```
 
-`flip_y=0.1` membalik label sekitar 10% data secara acak, seperti kesalahan pencatatan di data nyata. Pohon tanpa batas membuat 38 daun untuk ikut menghafal label-label yang salah itu, sehingga akurasi latihnya sempurna tetapi akurasi ujinya hanya 0,79. Selalu pasang batas (`max_depth`, `min_samples_leaf`, atau `ccp_alpha`) dan bandingkan skor latih dengan skor uji. Akurasi latih 1.0 pada decision tree hampir selalu tanda menghafal, bukan tanda model yang bagus.
+`flip_y=0.1` mengacak ulang label sekitar 10% data, seperti kesalahan pencatatan di data nyata; dengan dua kelas, kira-kira separuhnya benar-benar berubah. Pohon tanpa batas membuat 38 daun untuk ikut menghafal label-label yang salah itu, sehingga akurasi latihnya sempurna tetapi akurasi ujinya hanya 0,79. Selalu pasang batas (`max_depth`, `min_samples_leaf`, atau `ccp_alpha`) dan bandingkan skor latih dengan skor uji. Akurasi latih 1.0 pada decision tree hampir selalu tanda menghafal, bukan tanda model yang bagus.
 
 ### Menafsirkan `feature_importances_` sebagai sebab
 
@@ -815,7 +825,9 @@ akurasi: 0.75
 akurasi: 0.917
 ```
 
-Pola sebenarnya adalah "Medan lancar, kota lain macet". Dengan nomor ordinal, Medan (1) terjepit di tengah, sehingga satu pertanyaan tidak bisa memisahkannya; pohon terpaksa menggabungkan Binjai dengan Medan. Aturan `kota <= 1.50` juga sulit dijelaskan ke siapa pun. Dengan one-hot, satu pertanyaan `kota_Medan <= 0.50` langsung tepat. Pohon yang lebih dalam bisa saja memisahkan kota ordinal dengan dua pertanyaan, tetapi itu memboroskan kedalaman dan membuat aturannya bergantung pada urutan abjad. Pakai `OneHotEncoder` untuk kategori nominal, dan `OrdinalEncoder(categories=[...])` hanya untuk kategori yang memang berurutan, seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kategori-yang-berurutan-ordinalencoder).
+Pola sebenarnya adalah "Medan lancar, kota lain macet". Dengan nomor ordinal, Medan (1) terjepit di tengah, sehingga satu pertanyaan tidak bisa memisahkannya; pohon terpaksa menggabungkan Binjai dengan Medan. Aturan `kota <= 1.50` juga sulit dijelaskan ke siapa pun.
+
+Dengan one-hot, satu pertanyaan `kota_Medan <= 0.50` langsung tepat. Pohon yang lebih dalam bisa saja memisahkan kota ordinal dengan dua pertanyaan, tetapi itu memboroskan kedalaman dan membuat aturannya bergantung pada urutan abjad. Pakai `OneHotEncoder` untuk kategori nominal, dan `OrdinalEncoder(categories=[...])` hanya untuk kategori yang memang berurutan, seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kategori-yang-berurutan-ordinalencoder).
 
 ## Rangkuman
 
@@ -823,7 +835,7 @@ Pola sebenarnya adalah "Medan lancar, kota lain macet". Dengan nomor ordinal, Me
 - **Impuritas Gini** `1 − Σ p²` mengukur seberapa campur sebuah node: 0 berarti **murni**, 0,5 berarti setengah-setengah (untuk dua kelas). **Entropi** adalah ukuran lain dengan sifat serupa (`criterion="entropy"`).
 - Setiap **pemisahan** dinilai dengan Gini anak-anaknya yang **dirata-rata dibobot** banyaknya data. Ambang dicoba di titik tengah setiap dua nilai berurutan, dan yang dipilih adalah penurunan Gini terbesar. Prosesnya **greedy** dan diulang di setiap anak sampai node murni atau batas tercapai.
 - `DecisionTreeClassifier(random_state=42)` dan `export_text(model, feature_names=...)` menampilkan aturan yang ditemukan; `show_weights=True` menampilkan isi setiap daun.
-- `predict_proba` pohon adalah **proporsi kelas di daun**. Pohon tanpa batas hanya memberi peluang 0 atau 1.
+- `predict_proba` pohon adalah **proporsi kelas di daun**. Pohon tanpa batas hampir selalu hanya memberi peluang 0 atau 1.
 - Pohon tanpa batas menghafal data latih (akurasi latih 1.0). Batasi dengan `max_depth`, `min_samples_leaf`, atau **pemangkasan** `ccp_alpha`, dan pilih nilainya dengan data validasi, bukan data uji.
 - Pohon **tidak perlu scaling**, menangkap **interaksi fitur** dengan sendirinya, dan punya batas keputusan **sejajar sumbu** (kotak-kotak), sehingga lemah untuk batas miring.
 - `feature_importances_` menunjukkan fitur yang paling banyak dipakai pohon, bukan penyebab. Fitur yang berkorelasi saling berebut kepentingan.
@@ -1255,7 +1267,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   </Petunjuk>
 
   <Pembahasan>
-    Dua pemisahan terbaik **seri**: `worst radius <= 16.8` dan `worst perimeter <= 112.8` membagi pasien latih menjadi dua kelompok yang persis sama, karena jari-jari dan keliling sel hampir selalu naik bersama. scikit-learn memilih salah satunya secara acak menurut `random_state`, dan dengan `random_state=42` yang terpilih `worst radius`. Itulah sebabnya `worst perimeter` mendapat kepentingan 0 di bagian Kepentingan fitur, dan root-nya bisa berganti saat `random_state` diganti. Pencarian kita memakai urutan kolom, jadi pada yang seri, `sort` yang stabil menaruh `worst radius` (kolom 20) lebih dulu.
+    Dua pemisahan terbaik **seri**: `worst radius <= 16.8` dan `worst perimeter <= 112.8` menghasilkan isi kelas yang sama di setiap sisi (25 ganas dan 259 jinak di kiri), sehingga Gini-nya seri persis, karena jari-jari dan keliling sel hampir selalu naik bersama. scikit-learn memilih salah satunya secara acak menurut `random_state`, dan dengan `random_state=42` yang terpilih `worst radius`. Itulah sebabnya `worst perimeter` mendapat kepentingan 0 di bagian Kepentingan fitur, dan root-nya bisa berganti saat `random_state` diganti. Pencarian kita memakai urutan kolom, jadi pada yang seri, `sort` yang stabil menaruh `worst radius` (kolom 20) lebih dulu.
 
     ```python run="python"
     import numpy as np
@@ -1304,7 +1316,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
 </Soal>
 
 <Soal no={10} level="sulit" judul="Memilih min_samples_leaf dengan data validasi">
-  Bagi `load_breast_cancer` menjadi data latih dan uji (`test_size=0.25`, `stratify=y`, `random_state=42`). Lalu bagi lagi data latih menjadi data latih kecil dan **data validasi** (`test_size=0.25`, `stratify`, `random_state=42`). Untuk `min_samples_leaf` 1, 5, 10, 20, dan 40, latih pohon (`random_state=42`) di data latih kecil dan ukur akurasi validasinya. Pilih nilai dengan akurasi validasi tertinggi; jika seri, pilih `min_samples_leaf` yang **lebih besar** (pohon lebih sederhana). Terakhir, latih ulang dengan nilai itu di seluruh data latih dan laporkan akurasi uji.
+  Bagi `load_breast_cancer` menjadi data latih dan uji (`test_size=0.25`, `stratify=y`, `random_state=42`). Lalu bagi lagi data latih menjadi data latih kecil dan **data validasi** (`test_size=0.25`, `stratify`, `random_state=42`).
+
+  Untuk `min_samples_leaf` 1, 5, 10, 20, dan 40, latih pohon (`random_state=42`) di data latih kecil dan ukur akurasi validasinya. Pilih nilai dengan akurasi validasi tertinggi; jika seri, pilih `min_samples_leaf` yang **lebih besar** (pohon lebih sederhana). Terakhir, latih ulang dengan nilai itu di seluruh data latih dan laporkan akurasi uji.
 
   ```txt title="Output"
   min_samples_leaf=1: validasi 0.907
