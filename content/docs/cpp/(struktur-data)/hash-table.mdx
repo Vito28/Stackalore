@@ -654,9 +654,83 @@ print(hash([3, 4]))      # TypeError: unhashable type: 'list'
 
 `hash<string>{}` membuat fungsi hash bawaan untuk string, lalu `("budi")` memanggilnya. Hasilnya bilangan yang sangat besar, dan `unordered_map` sendiri yang mengambil sisa baginya dengan banyak loker. `reserve` berguna jika kamu sudah tahu kira-kira berapa banyak kunci yang akan disimpan: tabel langsung dibuat cukup besar sehingga tidak perlu rehash berkali-kali.
 
-Kunci `unordered_map` harus punya fungsi hash. C++ sudah menyediakannya untuk bilangan, `char`, dan `string`, tetapi tidak untuk struct buatanmu. Cara termudah adalah menggabungkan anggotanya menjadi satu string, misalnya titik `(3, 4)` disimpan dengan kunci `to_string(x) + "," + to_string(y)`, yaitu `"3,4"`. Python langsung menerima tuple `(3, 4)` sebagai kunci.
-
 Satu hal lagi tentang `dict`. Lokernya tersebar seperti hash table lain, tetapi Python juga mencatat urutan masuk setiap kunci di daftar terpisah. Itulah sebabnya menelusuri `dict` mengikuti urutan masuk, sedangkan menelusuri `unordered_map` dan `set` Python tidak.
+
+### Kunci berupa pasangan atau struct
+
+Misalkan kita mencatat berapa kali seorang kurir singgah di setiap titik koordinat. Kuncinya terdiri dari dua bilangan, `x` dan `y`. Python langsung menerima tuple sebagai kunci `dict`: `kunjungan[(3, 4)] += 1`. Di C++, terjemahan langsungnya justru gagal dikompilasi:
+
+```cpp
+unordered_map<pair<int, int>, int> kunjungan;   // ✗ error: use of deleted function 'std::hash<std::pair<int, int> >::hash()'
+```
+
+Kunci `unordered_map` harus punya fungsi hash. C++ menyediakannya untuk bilangan, `char`, dan `string`, tetapi **tidak** untuk `pair` maupun struct buatanmu. Pesan errornya panjang, tetapi kata kuncinya `std::hash<...>`: tidak ada fungsi hash untuk tipe itu. Ada tiga jalan keluar yang mudah:
+
+| Cara | Contoh kunci untuk titik (3, 4) | Kapan dipakai |
+| --- | --- | --- |
+| Pakai `map` | `map<pair<int, int>, int>` dengan kunci `{3, 4}` | Paling sederhana. `pair` sudah bisa dibandingkan dengan `<`, jadi `map` menerimanya. Harganya O(log n) |
+| Gabung menjadi satu bilangan | `3 * 100000LL + 4`, yaitu `300004` | Batas nilainya diketahui. Di sini `y` harus di rentang 0 sampai 99.999 agar dua titik berbeda tidak pernah menghasilkan bilangan yang sama |
+| Gabung menjadi string | `to_string(3) + "," + to_string(4)`, yaitu `"3,4"` | Batasnya tidak diketahui. Pemisah `,` mencegah `(1, 23)` dan `(12, 3)` sama-sama menjadi `"123"` |
+
+Program berikut memakai cara kedua. Inputnya `n` titik singgah dengan koordinat 0 sampai 99.999, lalu dua titik yang ditanyakan.
+
+```cpp tab="C++" input="6\n3 4\n1 2\n3 4\n0 0\n3 4\n1 2\n3 4\n5 5"
+#include <iostream>
+#include <unordered_map>
+using namespace std;
+
+long long kunci(int x, int y) {
+    return x * 100000LL + y;                  // aman selama 0 <= y < 100000
+}
+
+int main() {
+    int n;
+    cin >> n;
+    unordered_map<long long, int> kunjungan;
+    for (int i = 0; i < n; i++) {
+        int x, y;
+        cin >> x >> y;
+        kunjungan[kunci(x, y)]++;
+    }
+    cout << kunjungan.size() << " titik berbeda" << endl;
+
+    for (int i = 0; i < 2; i++) {
+        int x, y;
+        cin >> x >> y;
+        auto it = kunjungan.find(kunci(x, y));
+        int banyak = (it != kunjungan.end()) ? it->second : 0;
+        cout << "(" << x << ", " << y << "): " << banyak << " kali" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+n = int(input())
+kunjungan = {}
+for i in range(n):
+    x, y = map(int, input().split())
+    kunjungan[(x, y)] = kunjungan.get((x, y), 0) + 1   # tuple langsung jadi kunci
+print(len(kunjungan), "titik berbeda")
+
+for i in range(2):
+    x, y = map(int, input().split())
+    print(f"({x}, {y}): {kunjungan.get((x, y), 0)} kali")
+```
+
+```txt title="Output"
+3 titik berbeda
+(3, 4): 3 kali
+(5, 5): 0 kali
+```
+
+`100000LL` membuat perkaliannya dihitung sebagai `long long`. Tanpa `LL`, `x * 100000` dihitung dalam `int` dan meluap begitu `x` lebih dari sekitar 21.000.
+
+<Callout type="warning" title="Objek class biasa sebagai kunci dict">
+  Di Python, objek dari `class` biasa memakai hash berdasarkan **identitas** objeknya, bukan isinya. Akibatnya `Titik(3, 4)` yang dibuat dua kali menjadi dua kunci berbeda, dan pencarian tidak pernah menemukan kunci yang dibuat di tempat lain. Pakai tuple `(x, y)`, atau `@dataclass(frozen=True)` yang membuat hash dari isi anggotanya.
+</Callout>
+
+Cara keempat di C++ adalah menulis fungsi hash sendiri untuk struct-mu. Cara ini butuh fitur yang belum dibahas di seri ini (menulis `operator==` dan sebuah struct berisi `operator()`), jadi pakai ketiga cara di atas dulu. Contohnya ada di halaman `std::hash` di cppreference.
 
 ### Memilih `map` atau `unordered_map`
 
