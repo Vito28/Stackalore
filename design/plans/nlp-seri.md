@@ -24,7 +24,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | 2 | Pra-pemrosesan `(pra-pemrosesan)` | `ekspresi-reguler` | Ekspresi Reguler | `re.findall`, `re.sub`, kelas karakter, kuantor, grup, ekstraksi nomor HP/harga/tagar | selesai |
 | 3 | | `tokenisasi` | Tokenisasi | Token vs tipe, hukum Herdan, tokenizer berbasis aturan (angka, URL, tagar, emoji, kata ulang, klitik), memecah kalimat | selesai |
 | 4 | | `normalisasi-teks` | Normalisasi Teks | Case folding, kamus slang, stopword (dan bahaya membuang negasi), stemming bahasa Indonesia berbasis aturan, lemmatization | selesai |
-| 5 | Representasi Teks `(representasi-teks)` | `bag-of-words` | Bag of Words | Kosakata, vektor hitungan, matriks dokumen-term, n-gram, `CountVectorizer`, `min_df`/`max_df`, sparse | rencana |
+| 5 | Representasi Teks `(representasi-teks)` | `bag-of-words` | Bag of Words | Kosakata, vektor hitungan, matriks dokumen-term, n-gram, `CountVectorizer`, `min_df`/`max_df`, sparse | selesai |
 | 6 | | `tf-idf` | TF-IDF | TF, DF, IDF, normalisasi L2, `TfidfVectorizer` (rumus smooth), tabel TF-IDF | rencana |
 | 7 | | `kemiripan-kosinus` | Kemiripan Kosinus dan Pencarian | Dot product, panjang vektor, kosinus, mesin pencari mini, dokumen mirip | rencana |
 | 8 | Model Bahasa `(model-bahasa)` | `model-bahasa-n-gram` | Model Bahasa N-gram | Peluang kalimat, aturan rantai, asumsi Markov, MLE bigram, token `<s>`/`</s>`, log-prob | rencana |
