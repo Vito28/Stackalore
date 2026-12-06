@@ -175,6 +175,7 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | siklus negatif | negative cycle |
 | NP-hard (tetap Inggris, ditulis biasa) | NP-hard |
 | generator expression (tetap Inggris, ditulis biasa) | generator expression |
+| asosiatif kanan | right-associative |
 
 ## Machine Learning
 

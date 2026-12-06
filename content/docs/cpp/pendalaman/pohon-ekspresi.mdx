@@ -41,11 +41,11 @@ Telusuri tree di atas dengan ketiga urutan:
 
 | Penelusuran | Hasil | Nama notasinya |
 | --- | --- | --- |
-| Preorder | `- * 2 + 3 4 10` | notasi prefix: operator sebelum operandnya |
-| Inorder | `2 * 3 + 4 - 10` | notasi infix, tetapi kurungnya hilang |
-| Postorder | `2 3 4 + * 10 -` | notasi postfix: operator sesudah operandnya |
+| Preorder | `- * 2 + 3 4 10` | **notasi prefix** (_prefix notation_): operator sebelum operandnya |
+| Inorder | `2 * 3 + 4 - 10` | **notasi infix** (_infix notation_), tetapi kurungnya hilang |
+| Postorder | `2 3 4 + * 10 -` | **notasi postfix** (_postfix notation_): operator sesudah operandnya |
 
-Postorder menghasilkan **notasi postfix**, bentuk yang kamu hitung dengan stack di soal "Menghitung ekspresi postfix" pada materi [Stack](/docs/cpp/stack). Preorder menghasilkan **notasi prefix** (_prefix notation_), cerminannya: operator ditulis lebih dulu. Keduanya tidak butuh kurung.
+Postorder menghasilkan notasi postfix, bentuk yang kamu hitung dengan stack di soal "Menghitung ekspresi postfix" pada materi [Stack](/docs/cpp/stack). Preorder menghasilkan notasi prefix, cerminannya: operator ditulis lebih dulu. Keduanya tidak butuh kurung.
 
 Inorder menghasilkan bentuk biasa, tetapi ada masalah. `2 * 3 + 4 - 10` dibaca orang sebagai `(2 * 3) + 4 - 10 = 0`, padahal tree-nya bernilai 4. Informasi "kerjakan `3 + 4` dulu" ada di bentuk tree, dan hilang saat ditulis berderet. Perbaikannya, tulis kurung di sekeliling setiap subtree yang bukan daun:
 
@@ -66,7 +66,7 @@ Nilai sebuah pohon ekspresi dihitung dengan pola rekursif yang sama dengan fungs
 ```cpp tab="C++"
 long long nilai(Node* root) {
     if (root->left == nullptr) {       // kasus dasar: daun berisi angka
-        return stoll(root->isi);
+        return stoll(root->isi);       // seperti stoi, tetapi hasilnya long long
     }
     long long a = nilai(root->left);   // subtree kiri dulu,
     long long b = nilai(root->right);  // lalu subtree kanan,
@@ -176,7 +176,7 @@ void cetakPostorder(Node* root) {
 
 long long nilai(Node* root) {
     if (root->left == nullptr) {       // kasus dasar: daun berisi angka
-        return stoll(root->isi);
+        return stoll(root->isi);       // seperti stoi, tetapi hasilnya long long
     }
     long long a = nilai(root->left);
     long long b = nilai(root->right);
