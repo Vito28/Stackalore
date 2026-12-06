@@ -157,6 +157,8 @@ print(X.toarray())
  [1 1 0 1 0 1 0 1]]
 ```
 
+`fit_transform` tidak mengembalikan list, jadi kita memanggil `X.toarray()` untuk menampilkannya sebagai **array NumPy**. Array NumPy adalah tabel angka dari pustaka NumPy yang bisa dihitung sekaligus, misalnya dijumlahkan per kolom; di sini cukup anggap ia seperti list berisi list. Kalau ingin mengenalnya lebih jauh, buka materi [NumPy](/docs/machine-learning/numpy) di seri Machine Learning.
+
 Hasilnya sama dengan versi buatan kita, padahal teksnya masih mengandung huruf kapital dan koma. Yang terjadi di balik layar:
 
 | Langkah | Yang dikerjakan `CountVectorizer` |
@@ -165,6 +167,7 @@ Hasilnya sama dengan versi buatan kita, padahal teksnya masih mengandung huruf k
 | `transform` | Menghitung kemunculan setiap kata kosakata di setiap dokumen |
 | `fit_transform` | Keduanya sekaligus, untuk data yang dipakai membangun kosakata |
 | `get_feature_names_out()` | Nama setiap kolom, sesuai urutan kosakata |
+| `build_analyzer()` | Fungsi yang memecah satu teks menjadi token dengan cara yang sama persis seperti `fit` |
 
 Setelah kosakata terbentuk, dokumen **baru** diubah dengan `transform` saja. Kata yang tidak ada di kosakata diabaikan, karena tidak punya kolom:
 
@@ -304,7 +307,7 @@ print(baru.shape, list(v.get_feature_names_out()))
 (1, 2) ['cepat', 'pengiriman']
 ```
 
-`fit` **membangun ulang** kosakata, sehingga kolom-kolom data baru tidak lagi sesuai dengan kolom data lama. Model yang dilatih dengan 4 kolom tidak bisa menerima data 2 kolom, dan arti setiap kolomnya pun berubah. Pakai `fit` atau `fit_transform` sekali pada data latih, lalu `transform` untuk semua data sesudahnya.
+`fit` **membangun ulang** kosakata, sehingga kolom-kolom data baru tidak lagi sesuai dengan kolom data lama. Model yang dilatih dengan 4 kolom tidak bisa menerima data 2 kolom, dan arti setiap kolomnya pun berubah. Pakai `fit` atau `fit_transform` sekali pada **data latih** (_training set_), yaitu data yang dipakai untuk membangun kosakata dan melatih model, lalu `transform` untuk semua data sesudahnya. Pembagian data latih dan data uji dibahas lengkap di materi [Smoothing dan Perplexity](/docs/nlp/smoothing-dan-perplexity#data-latih-dan-data-uji).
 
 ### Pola token bawaan membuang emoji dan kata satu huruf
 
@@ -327,14 +330,16 @@ print(list(v.get_feature_names_out()))              # ✓
 
 Pola bawaan `(?u)\b\w\w+\b` hanya mengambil deretan karakter kata yang panjangnya minimal 2. Emoji, angka satu digit, dan tanda baca hilang, padahal di contoh ini justru itulah petunjuk sentimennya. Atur `token_pattern`, atau berikan fungsi tokenisasimu sendiri lewat parameter `tokenizer`.
 
+Pola `\S+` di atas punya kelemahan sendiri: ia juga menempelkan tanda baca ke kata, sehingga `bagus` dan `bagus,` menjadi dua kolom berbeda. Buang tanda baca lebih dulu, atau pakai pola dari [tokenizer berbasis aturan](/docs/nlp/tokenisasi#tokenizer-berbasis-aturan).
+
 ### Mengira kolom mengikuti urutan kemunculan
 
 ```python run="python"
 from sklearn.feature_extraction.text import CountVectorizer
 
 v = CountVectorizer().fit(["zebra makan apel"])
-print(v.transform(["zebra makan apel"]).toarray())
-print(list(v.get_feature_names_out()))   # ✓ selalu cek nama kolom
+print(v.transform(["zebra makan apel"]).toarray())   # ✗ kolom pertama dikira zebra
+print(list(v.get_feature_names_out()))                # ✓ selalu cek nama kolom
 ```
 
 ```txt title="Output"
