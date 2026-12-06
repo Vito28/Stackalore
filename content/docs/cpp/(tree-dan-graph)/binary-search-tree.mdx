@@ -587,6 +587,126 @@ Penjelasan notasi ini ada di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu
 
 Tree yang miring juga membuat rekursi sangat dalam. Saat dicoba, memasukkan 1.000 bilangan terurut dengan `sisipkan` rekursif di Python sudah berhenti dengan `RecursionError`. Penjelasannya ada di <Term href="/docs/cpp/pendalaman/call-stack">call stack</Term>.
 
+### Menyisipkan tanpa rekursi
+
+Seperti `cariIteratif`, penyisipan juga bisa ditulis dengan perulangan sehingga tidak memakai call stack sama sekali. Ada satu kesulitan: begitu `p` sampai di `nullptr`, kita sudah kehilangan node yang harus disambungkan ke node baru. Solusinya sama dengan `prev` di [Linked List](/docs/cpp/linked-list#menghapus-sebuah-nilai): simpan node terakhir yang dilewati di variabel `induk`, satu langkah di belakang `p`.
+
+Program berikut menyisipkan `1` sampai `n` dalam urutan naik, kasus terburuk yang membuat tree miring, lalu mengukur tingginya dengan berjalan ke kanan terus.
+
+```cpp tab="C++" input="2000"
+#include <iostream>
+using namespace std;
+
+struct Node {
+    int data;
+    Node* left;
+    Node* right;
+};
+
+Node* sisipkanIteratif(Node* root, int x) {
+    Node* induk = nullptr;
+    Node* p = root;
+    while (p != nullptr) {
+        if (x == p->data) {
+            return root;                       // nilai kembar, diabaikan
+        }
+        induk = p;                             // ingat node terakhir sebelum turun
+        if (x < p->data) {
+            p = p->left;
+        } else {
+            p = p->right;
+        }
+    }
+    Node* baru = new Node{x, nullptr, nullptr};
+    if (induk == nullptr) {                    // tree kosong: node baru menjadi root
+        return baru;
+    }
+    if (x < induk->data) {
+        induk->left = baru;
+    } else {
+        induk->right = baru;
+    }
+    return root;
+}
+
+int main() {
+    int n;
+    cin >> n;
+    Node* root = nullptr;
+    for (int x = 1; x <= n; x++) {             // data terurut: tree menjadi miring
+        root = sisipkanIteratif(root, x);
+    }
+
+    int tinggi = 0;
+    Node* p = root;
+    while (p->right != nullptr) {              // semua node ada di jalur kanan
+        p = p->right;
+        tinggi++;
+    }
+    cout << "Nilai terbesar: " << p->data << endl;
+    cout << "Tinggi tree: " << tinggi << endl;
+
+    while (root != nullptr) {                  // bebaskan memori tanpa rekursi
+        Node* berikut = root->right;           // tree ini hanya punya anak kanan
+        delete root;
+        root = berikut;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self, data):
+        self.data = data
+        self.left = None
+        self.right = None
+
+
+def sisipkan_iteratif(root, x):
+    induk = None
+    p = root
+    while p is not None:
+        if x == p.data:
+            return root                        # nilai kembar, diabaikan
+        induk = p                              # ingat node terakhir sebelum turun
+        if x < p.data:
+            p = p.left
+        else:
+            p = p.right
+    baru = Node(x)
+    if induk is None:                          # tree kosong: node baru menjadi root
+        return baru
+    if x < induk.data:
+        induk.left = baru
+    else:
+        induk.right = baru
+    return root
+
+
+n = int(input())
+root = None
+for x in range(1, n + 1):                      # data terurut: tree menjadi miring
+    root = sisipkan_iteratif(root, x)
+
+tinggi = 0
+p = root
+while p.right is not None:                     # semua node ada di jalur kanan
+    p = p.right
+    tinggi += 1
+print("Nilai terbesar:", p.data)
+print("Tinggi tree:", tinggi)
+```
+
+```txt title="Output"
+Nilai terbesar: 2000
+Tinggi tree: 1999
+```
+
+Dengan `sisipkan` rekursif, versi Python program ini berhenti dengan `RecursionError` di sekitar bilangan ke-1.000. Versi perulangan menyelesaikannya tanpa masalah. Hanya saja, tree-nya tetap miring, jadi setiap penyisipan tetap O(n). Perulangan menghindari crash, tetapi tidak membuat tree yang miring menjadi cepat.
+
+Perhatikan juga cara memori dibebaskan. `hapusTree` dari materi Tree juga rekursif, jadi untuk tree yang sangat tinggi ia punya masalah yang sama. Karena tree ini hanya punya anak kanan, cukup telusuri jalur kanan seperti membebaskan linked list.
+
 <Callout type="info" title="BST yang menyeimbangkan diri">
   Ada jenis BST yang memperbaiki bentuknya sendiri setiap kali disisipi atau dihapus, misalnya **AVL tree** dan **red-black tree**. Keduanya menjamin tinggi tetap O(log n) berapa pun urutan datanya. Cara kerjanya di luar cakupan materi ini, tetapi kamu sudah memakai salah satunya (biasanya red-black tree) setiap kali memakai `set` atau `map` di C++.
 </Callout>
