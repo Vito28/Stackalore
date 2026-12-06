@@ -99,9 +99,9 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | pemangkasan | pruning |
 | kompleksitas waktu | time complexity |
 
-## Machine Learning (usulan, belum dipakai di materi)
+## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-validation, ensemble, pipeline, embedding, token
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-validation, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -120,6 +120,11 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-vali
 | data tidak seimbang | imbalanced data |
 | matriks kebingungan | confusion matrix |
 | presisi / recall / akurasi | precision / recall / accuracy |
+| ekspresi | expression |
+| fungsi anonim | anonymous function |
+| normalisasi min-max | min-max normalization |
+| pembersihan data | data cleaning |
+| rata-rata kesalahan mutlak | mean absolute error (MAE) |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

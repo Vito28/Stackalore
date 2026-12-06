@@ -21,6 +21,7 @@ export const licenses = {
   MIT: { url: 'https://opensource.org/license/mit', adaptable: true },
   'MIT-0': { url: 'https://opensource.org/license/mit-0', adaptable: true },
   'Hak cipta': { url: undefined, adaptable: false },
+  'BSD-3-Clause': { url: 'https://opensource.org/license/bsd-3-clause', adaptable: true },
 } as const;
 
 export type LicenseName = keyof typeof licenses;
@@ -80,6 +81,49 @@ export const references = {
     url: 'https://gcc.gnu.org/onlinedocs/gcc/',
     license: 'GFDL 1.3',
     licenseNote: 'atau versi lebih baru',
+  },
+  'sklearn-docs': {
+    title: 'scikit-learn User Guide',
+    author: 'Pengembang scikit-learn',
+    url: 'https://scikit-learn.org/stable/user_guide.html',
+    license: 'BSD-3-Clause',
+  },
+  'numpy-docs': {
+    title: 'NumPy Documentation',
+    author: 'Pengembang NumPy',
+    url: 'https://numpy.org/doc/stable/',
+    license: 'BSD-3-Clause',
+  },
+  'pandas-docs': {
+    title: 'pandas Documentation',
+    author: 'Pengembang pandas',
+    url: 'https://pandas.pydata.org/docs/',
+    license: 'BSD-3-Clause',
+  },
+  'google-mlcc': {
+    title: 'Machine Learning Crash Course',
+    author: 'Google for Developers',
+    url: 'https://developers.google.com/machine-learning/crash-course',
+    license: 'CC BY 4.0',
+    licenseNote: 'kode contoh berlisensi Apache 2.0',
+  },
+  islp: {
+    title: 'An Introduction to Statistical Learning with Applications in Python',
+    author: 'James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023',
+    url: 'https://www.statlearning.com/',
+    license: 'Hak cipta',
+  },
+  mml: {
+    title: 'Mathematics for Machine Learning',
+    author: 'Deisenroth, Faisal, Ong / Cambridge University Press, 2020',
+    url: 'https://mml-book.github.io/',
+    license: 'Hak cipta',
+  },
+  'molnar-iml': {
+    title: 'Interpretable Machine Learning, 3rd Edition',
+    author: 'Christoph Molnar',
+    url: 'https://christophm.github.io/interpretable-ml-book/',
+    license: 'CC BY-NC-SA 4.0',
   },
 } satisfies Record<string, Reference>;
 

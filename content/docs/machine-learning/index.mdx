@@ -1,6 +1,78 @@
 ---
-title: Machine Learning
-description: Materi machine learning sedang disiapkan.
+title: Pengantar Machine Learning
+description: Peta belajar machine learning dengan Python, dari NumPy dan pandas sampai evaluasi dan interpretasi model.
+sumber:
+  - ref: sklearn-docs
+    judul: User Guide
+    url: https://scikit-learn.org/stable/user_guide.html
+  - ref: islp
+  - ref: google-mlcc
 ---
 
-<ComingSoon subject="Machine Learning" />
+Seri ini mengajak kamu membuat program yang **belajar dari data**. Alih-alih menulis aturan satu per satu, kita memberi komputer banyak contoh, lalu membiarkannya menemukan pola sendiri: menebak harga rumah dari luasnya, menebak kelulusan dari jam belajar, atau mengelompokkan pelanggan yang mirip.
+
+Semua contoh ditulis dalam **Python**, karena hampir semua pustaka machine learning dibuat untuk Python. Tekan **Jalankan** di setiap blok kode untuk mencobanya langsung di browser. Hasil yang seharusnya muncul ditulis di blok **Output** di bawahnya.
+
+```python run="python"
+import numpy as np
+
+jam_belajar = np.array([1, 2, 3, 4, 5])
+nilai = np.array([55, 62, 70, 76, 84])
+
+# Cari garis lurus yang paling dekat dengan semua titik data
+kemiringan, titik_potong = np.polyfit(jam_belajar, nilai, 1)
+print(f"Setiap tambahan 1 jam belajar menaikkan nilai sekitar {kemiringan:.1f} poin")
+print(f"Tebakan nilai untuk 6 jam belajar: {kemiringan * 6 + titik_potong:.1f}")
+```
+
+```txt title="Output"
+Setiap tambahan 1 jam belajar menaikkan nilai sekitar 7.2 poin
+Tebakan nilai untuk 6 jam belajar: 91.0
+```
+
+Dua baris perhitungan itu sudah merupakan "model" kecil: ia belajar dari lima contoh, lalu menebak data yang belum pernah dilihatnya. Di seri ini kamu akan memahami apa yang terjadi di baliknya, kapan tebakannya bisa dipercaya, dan kapan tidak.
+
+## Urutan belajar
+
+Ikuti materi sesuai nomor. Setiap materi memakai konsep dari materi sebelumnya.
+
+<LessonList subject="machine-learning" />
+
+## Yang perlu kamu siapkan
+
+Seri ini melanjutkan [seri C++](/docs/cpp). Kamu dianggap sudah bisa menulis Python dasar: variabel, percabangan, perulangan, fungsi, list, dan dict. Kamu **tidak** perlu pengalaman statistik atau machine learning sebelumnya.
+
+- **Modul Persiapan** melengkapi Python yang belum dibahas di seri C++ (list comprehension, `lambda`, `zip`), lalu mengenalkan NumPy untuk mengolah angka dan pandas untuk mengolah tabel.
+- **Matematika** diperkenalkan secukupnya saat dibutuhkan, selalu dimulai dari contoh angka, bukan dari rumus.
+
+| Cara menjalankan | Keterangan |
+| --- | --- |
+| Tombol **Jalankan** di halaman ini | Tanpa instalasi. NumPy, pandas, dan scikit-learn dimuat otomatis saat pertama kali dipakai, jadi jalankan pertama bisa butuh beberapa detik |
+| [Google Colab](https://colab.research.google.com/) | Notebook online gratis, semua pustaka sudah terpasang |
+| Di komputer sendiri | Python 3 dari [python.org](https://www.python.org/downloads/), lalu `pip install numpy pandas scikit-learn` |
+
+<Callout title="Kenapa hanya Python?">
+  Seri C++ menulis setiap contoh dalam C++ dan Python. Seri ini memakai Python saja, karena NumPy, pandas, dan scikit-learn tidak punya padanan C++ yang lazim dipakai pemula. Cara berpikirnya tetap sama: data, perulangan, fungsi, dan struktur data yang sudah kamu kenal.
+</Callout>
+
+## Cakupan seri
+
+| Modul | Isi |
+| --- | --- |
+| Persiapan | Python untuk ML, NumPy, pandas, matematika secukupnya |
+| Dasar Machine Learning | Apa itu ML, alur proyek dan pemahaman bisnis, memahami data, menyiapkan data |
+| Supervised Learning | Regresi linear, penurunan gradien, regresi logistik, kNN, decision tree, dan cara mengevaluasinya |
+| Model Lanjutan | Ensemble, validasi silang, data tidak seimbang, Naive Bayes, SVM |
+| Unsupervised Learning | Clustering dan reduksi dimensi dengan PCA |
+| Diagnosis Model | Seleksi fitur, bias dan variance, analisis error, interpretasi model |
+
+Modul baru terbit bertahap mengikuti urutan di atas.
+
+Setelah seri ini, kamu bisa melanjutkan ke subjek **Natural Language Processing**, yang memakai alat dari seri ini untuk mengolah teks: membersihkan kalimat, mengubah kata menjadi angka, lalu mengklasifikasikan dokumen. Subjek **Deep Learning** juga dibangun di atas konsep yang sama, seperti fungsi kerugian, penurunan gradien, dan data latih.
+
+## Cara memakai dokumentasi ini
+
+- **Sidebar kiri** berisi materi yang dikelompokkan per modul. Di layar kecil, buka lewat tombol menu di pojok kiri atas.
+- **Latihan** di akhir setiap materi berisi 10 soal: 3 mudah, 4 menengah, dan 3 sulit. Data setiap soal sudah tertulis di dalam kode, dan pembahasannya tertutup sampai kamu membukanya.
+- Angka desimal di contoh selalu dibulatkan. Jika kamu menjalankan kode di komputer lain, digit terakhir yang tidak dibulatkan bisa sedikit berbeda, dan itu wajar.
+- Tekan <kbd>Ctrl</kbd> <kbd>K</kbd> untuk mencari materi dari mana saja.

@@ -42,12 +42,13 @@ Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh di
 
 | Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sklearn-docs` | scikit-learn User Guide | Pengembang scikit-learn | https://scikit-learn.org/stable/user_guide.html | Cek (BSD-3-Clause) | cek | kandidat | API dan perilaku algoritma ML klasik |
-| `numpy-docs` | NumPy Documentation | Pengembang NumPy | https://numpy.org/doc/stable/ | Cek (BSD-3-Clause) | cek | kandidat | Operasi array |
-| `pandas-docs` | pandas Documentation | Pengembang pandas | https://pandas.pydata.org/docs/ | Cek (BSD-3-Clause) | cek | kandidat | Pengolahan data tabel |
-| `islp` | An Introduction to Statistical Learning with Applications in Python | James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023 | https://www.statlearning.com/ | Hak cipta penerbit (PDF gratis) | tidak | kandidat | Regresi, klasifikasi, validasi, dasar statistik |
-| `mml` | Mathematics for Machine Learning | Deisenroth, Faisal, Ong / Cambridge University Press, 2020 | https://mml-book.github.io/ | Hak cipta penerbit (PDF gratis) | tidak | kandidat | Aljabar linear, kalkulus, probabilitas untuk ML |
-| `molnar-iml` | Interpretable Machine Learning | Christoph Molnar | https://christophm.github.io/interpretable-ml-book/ | Cek (CC BY-NC-SA) | tidak | kandidat | Interpretasi model klasifikasi |
+| `sklearn-docs` | scikit-learn User Guide | Pengembang scikit-learn | https://scikit-learn.org/stable/user_guide.html | BSD-3-Clause ([COPYING](https://github.com/scikit-learn/scikit-learn/blob/main/COPYING)) | ya | terdaftar | API dan perilaku algoritma ML klasik |
+| `numpy-docs` | NumPy Documentation | Pengembang NumPy | https://numpy.org/doc/stable/ | BSD-3-Clause ([license](https://numpy.org/doc/stable/license.html)) | ya | terdaftar | Operasi array |
+| `pandas-docs` | pandas Documentation | Pengembang pandas | https://pandas.pydata.org/docs/ | BSD-3-Clause ([LICENSE](https://github.com/pandas-dev/pandas/blob/main/LICENSE)) | ya | terdaftar | Pengolahan data tabel |
+| `google-mlcc` | Machine Learning Crash Course | Google for Developers | https://developers.google.com/machine-learning/crash-course | CC BY 4.0, kode Apache 2.0 (catatan kaki setiap halaman, [Site Policies](https://developers.google.com/site-policies)) | ya | terdaftar | Intuisi regresi, klasifikasi, metrik, data |
+| `islp` | An Introduction to Statistical Learning with Applications in Python | James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023 | https://www.statlearning.com/ | Hak cipta ("All Rights Reserved" di situs buku; PDF bisa diunduh) | tidak | terdaftar | Regresi, klasifikasi, validasi, dasar statistik |
+| `mml` | Mathematics for Machine Learning | Deisenroth, Faisal, Ong / Cambridge University Press, 2020 | https://mml-book.github.io/ | Hak cipta penulis, diterbitkan Cambridge University Press (PDF gratis) | tidak | terdaftar | Aljabar linear, kalkulus, probabilitas untuk ML |
+| `molnar-iml` | Interpretable Machine Learning, 3rd Edition | Christoph Molnar | https://christophm.github.io/interpretable-ml-book/ | CC BY-NC-SA 4.0 (dinyatakan di halaman depan buku) | tidak | terdaftar | Interpretasi model klasifikasi |
 | `jurafsky-slp` | Speech and Language Processing, 3rd Edition (draft) | Dan Jurafsky & James H. Martin | https://web.stanford.edu/~jurafsky/slp3/ | Hak cipta penulis | tidak | kandidat | Text mining dan NLP konvensional |
 
 ## Deep Learning

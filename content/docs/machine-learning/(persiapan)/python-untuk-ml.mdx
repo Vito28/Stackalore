@@ -1,0 +1,780 @@
+---
+title: Python untuk ML
+description: Gaya Python yang dipakai di seluruh seri Machine Learning, yaitu list comprehension, enumerate, zip, lambda, slicing, dan format angka.
+sumber:
+  - ref: python-docs
+    judul: "Tutorial 5.1.3, List Comprehensions"
+    url: https://docs.python.org/3/tutorial/datastructures.html#list-comprehensions
+  - ref: python-docs
+    judul: "Built-in Functions: enumerate, zip, sorted"
+    url: https://docs.python.org/3/library/functions.html
+  - ref: python-docs
+    judul: Sorting Techniques
+    url: https://docs.python.org/3/howto/sorting.html
+  - ref: py4e
+    judul: "Chapter 10, Tuples"
+    url: https://www.py4e.com/html3/10-tuples
+---
+
+## Data adalah kumpulan angka
+
+Di seri C++ kamu sudah menulis Python untuk membaca input, membuat perulangan, dan menyimpan data di list dan dict. Machine learning memakai semua itu, tetapi dalam jumlah yang jauh lebih besar: ratusan nilai ujian, ribuan harga rumah, jutaan transaksi.
+
+Pekerjaan kita akan selalu berbentuk "ambil kumpulan data, ubah setiap elemennya, saring yang perlu, lalu ringkas". Misalnya menambah 5 poin ke semua nilai, membuang data yang kosong, atau mengurutkan mahasiswa dari nilai tertinggi. Dengan perulangan biasa, setiap pekerjaan itu butuh 4–5 baris. Python punya cara yang lebih ringkas, dan cara itulah yang dipakai di dokumentasi NumPy, pandas, dan scikit-learn.
+
+Halaman ini mengenalkan enam alat: **list comprehension**, dict comprehension, `enumerate`, `zip`, `lambda`, dan slicing. Di akhir halaman, kita juga merapikan cara menampilkan angka desimal.
+
+Semua contoh di seri Machine Learning ditulis dalam Python saja, karena pustaka ML yang kita pakai adalah pustaka Python. Tekan **Jalankan** di setiap blok kode untuk mencobanya langsung. Hasil yang seharusnya muncul ditulis di blok **Output** di bawahnya.
+
+## List comprehension
+
+Dosen memberi tambahan 5 poin untuk semua nilai kuis. Dengan perulangan biasa, kita membuat list kosong lalu mengisinya satu per satu:
+
+```python run="python"
+nilai = [70, 85, 60, 92]
+
+nilai_baru = []
+for n in nilai:
+    nilai_baru.append(n + 5)
+
+print(nilai_baru)
+```
+
+```txt title="Output"
+[75, 90, 65, 97]
+```
+
+List comprehension menulis hal yang sama dalam satu baris:
+
+```python run="python"
+nilai = [70, 85, 60, 92]
+
+nilai_baru = [n + 5 for n in nilai]
+
+print(nilai_baru)
+```
+
+```txt title="Output"
+[75, 90, 65, 97]
+```
+
+Bacalah dari tengah: "untuk setiap `n` di `nilai`, hitung `n + 5`, lalu kumpulkan hasilnya dalam list". Bagian di depan `for` adalah **ekspresi** yang dihitung untuk setiap elemen. Kurung siku di luar menandakan hasilnya list baru; list `nilai` yang lama tidak berubah.
+
+| Perulangan biasa | List comprehension |
+| --- | --- |
+| `hasil = []` | – |
+| `for n in nilai:` | `for n in nilai` |
+| `    hasil.append(n + 5)` | `n + 5` ditulis di depan |
+| 3 baris | `hasil = [n + 5 for n in nilai]` |
+
+### Menyaring dengan `if`
+
+Tambahkan `if` di belakang untuk mengambil elemen yang memenuhi syarat saja. Contoh: ambil nilai yang lulus (≥ 70).
+
+```python run="python"
+nilai = [70, 85, 60, 92, 55]
+
+lulus = [n for n in nilai if n >= 70]
+print(lulus)
+print(len(lulus), "dari", len(nilai), "mahasiswa lulus")
+```
+
+```txt title="Output"
+[70, 85, 92]
+3 dari 5 mahasiswa lulus
+```
+
+Urutannya: ambil `n` dari `nilai`, periksa `n >= 70`, dan jika benar masukkan `n` ke hasil. Elemen yang tidak lolos syarat dibuang, sehingga panjang hasilnya bisa lebih pendek.
+
+### Memilih nilai dengan `if ... else`
+
+Kadang kita tidak ingin membuang elemen, tetapi mengubahnya menjadi salah satu dari dua nilai. Contoh: ubah setiap nilai menjadi label `"lulus"` atau `"gagal"`. Di sini dipakai operator ternary Python yang sudah kamu kenal dari [percabangan](/docs/cpp/percabangan#operator-ternary), dan letaknya di **depan** `for`.
+
+```python run="python"
+nilai = [70, 85, 60, 92, 55]
+
+label = ["lulus" if n >= 70 else "gagal" for n in nilai]
+print(label)
+```
+
+```txt title="Output"
+['lulus', 'lulus', 'gagal', 'lulus', 'gagal']
+```
+
+<Callout title="Letak if menentukan artinya">
+  `if` di **belakang** `for` menyaring: elemen yang tidak lolos dibuang. `if ... else` di **depan** `for` memilih nilai: semua elemen tetap ada, hanya isinya yang berbeda.
+</Callout>
+
+Proses ini, yaitu mengubah angka menjadi kategori, akan sering kita jumpai. Model klasifikasi nanti menghasilkan peluang 0,83, lalu kita ubah menjadi label "lulus" dengan aturan yang mirip.
+
+## Dict comprehension
+
+Kurung kurawal membuat **dict comprehension**, yang menghasilkan dict. Bentuknya `{kunci: nilai for ... in ...}`. Contoh: dari dict nilai, buat dict baru yang berisi nilai setelah ditambah 5.
+
+```python run="python"
+nilai = {"budi": 70, "dina": 85, "eko": 60}
+
+nilai_baru = {nama: n + 5 for nama, n in nilai.items()}
+print(nilai_baru)
+
+lulus = {nama: n for nama, n in nilai.items() if n >= 70}
+print(lulus)
+```
+
+```txt title="Output"
+{'budi': 75, 'dina': 90, 'eko': 65}
+{'budi': 70, 'dina': 85}
+```
+
+`nilai.items()` menghasilkan pasangan `(kunci, nilai)` untuk setiap isi dict, sehingga kita bisa memakai dua variabel sekaligus: `nama` dan `n`. Penyaringan dengan `if` bekerja sama seperti pada list comprehension.
+
+## `enumerate`: indeks dan isi sekaligus
+
+Kita ingin mencetak daftar nilai beserta nomor urutnya. Dengan cara C++, kita memakai indeks `i` dan mengambil `nilai[i]`. Python punya `enumerate`, yang memberi pasangan `(indeks, isi)` untuk setiap elemen.
+
+```python run="python"
+nama = ["budi", "dina", "eko"]
+
+for i, n in enumerate(nama):
+    print(i, n)
+
+for nomor, n in enumerate(nama, start=1):
+    print(f"{nomor}. {n}")
+```
+
+```txt title="Output"
+0 budi
+1 dina
+2 eko
+1. budi
+2. dina
+3. eko
+```
+
+Indeks dimulai dari 0 seperti biasa. `start=1` menggeser angka awalnya, berguna untuk nomor urut yang dibaca manusia. Isi list tidak ikut bergeser: elemen pertama tetap `nama[0]`.
+
+| Cara indeks | Cara `enumerate` |
+| --- | --- |
+| `for i in range(len(nama)):` | `for i, n in enumerate(nama):` |
+| `    print(i, nama[i])` | `    print(i, n)` |
+
+## `zip`: berjalan di beberapa list bersamaan
+
+Data ML sering tersimpan dalam beberapa list yang sejajar: list pertama berisi nama, list kedua berisi nilai, dan elemen ke-`i` dari keduanya milik orang yang sama. `zip` menyatukan list-list itu menjadi pasangan.
+
+```python run="python"
+nama = ["budi", "dina", "eko"]
+nilai = [70, 85, 60]
+
+for n, x in zip(nama, nilai):
+    print(n, "mendapat", x)
+
+print(list(zip(nama, nilai)))
+print(dict(zip(nama, nilai)))
+```
+
+```txt title="Output"
+budi mendapat 70
+dina mendapat 85
+eko mendapat 60
+[('budi', 70), ('dina', 85), ('eko', 60)]
+{'budi': 70, 'dina': 85, 'eko': 60}
+```
+
+Setiap putaran, `zip` mengambil satu elemen dari setiap list dan membungkusnya dalam sebuah **tuple**, yaitu deretan nilai yang tidak bisa diubah. `dict(zip(...))` adalah cara singkat membuat dict dari list kunci dan list nilai.
+
+`zip` juga cocok untuk menghitung sesuatu dari dua list sejajar. Contoh berikut menghitung selisih antara nilai tebakan dan nilai sebenarnya. Pola inilah yang nanti dipakai untuk mengukur kesalahan sebuah model.
+
+```python run="python"
+asli = [70, 85, 60]
+tebakan = [72, 80, 61]
+
+selisih = [t - a for a, t in zip(asli, tebakan)]
+print(selisih)
+```
+
+```txt title="Output"
+[2, -5, 1]
+```
+
+<Callout type="warning" title="zip berhenti di list terpendek">
+  Jika panjang list berbeda, `zip` diam-diam membuang sisa list yang lebih panjang, tanpa error. Periksa dulu `len(a) == len(b)`, atau pakai `zip(a, b, strict=True)` (Python 3.10 ke atas) agar muncul `ValueError` jika panjangnya berbeda.
+</Callout>
+
+## `lambda` dan `key`: mengurutkan menurut aturan sendiri
+
+Kita punya daftar mahasiswa sebagai pasangan `(nama, nilai)`, dan ingin mengurutkannya dari nilai tertinggi. `sorted` biasa membandingkan pasangan mulai dari elemen pertama, yaitu nama, sehingga hasilnya urut abjad. Kita perlu memberi tahu `sorted` bagian mana yang dibandingkan.
+
+```python run="python"
+data = [("budi", 70), ("dina", 85), ("eko", 60)]
+
+print(sorted(data))
+
+def ambil_nilai(pasangan):
+    return pasangan[1]
+
+print(sorted(data, key=ambil_nilai, reverse=True))
+```
+
+```txt title="Output"
+[('budi', 70), ('dina', 85), ('eko', 60)]
+[('dina', 85), ('budi', 70), ('eko', 60)]
+```
+
+Parameter `key` menerima sebuah [fungsi](/docs/cpp/fungsi). `sorted` memanggil fungsi itu untuk setiap elemen, lalu mengurutkan berdasarkan hasilnya. `reverse=True` membalik urutannya menjadi urutan turun.
+
+Fungsi `ambil_nilai` hanya dipakai sekali dan isinya satu baris. Untuk fungsi kecil seperti ini, Python punya **lambda**, yaitu **fungsi anonim** (_anonymous function_): fungsi tanpa nama yang ditulis langsung di tempat ia dipakai.
+
+```python run="python"
+data = [("budi", 70), ("dina", 85), ("eko", 60)]
+
+print(sorted(data, key=lambda p: p[1], reverse=True))
+print(max(data, key=lambda p: p[1]))
+print(min(data, key=lambda p: p[1]))
+```
+
+```txt title="Output"
+[('dina', 85), ('budi', 70), ('eko', 60)]
+('dina', 85)
+('eko', 60)
+```
+
+`lambda p: p[1]` sama artinya dengan fungsi `ambil_nilai` di atas: menerima `p`, lalu mengembalikan `p[1]`. `max` dan `min` juga menerima `key`, sehingga kita bisa mendapat mahasiswa dengan nilai tertinggi lengkap dengan namanya, bukan angkanya saja.
+
+| `def` | `lambda` |
+| --- | --- |
+| Punya nama, boleh banyak baris | Tanpa nama, hanya satu ekspresi |
+| `def f(p):` lalu `return p[1]` | `lambda p: p[1]` |
+| Untuk logika yang dipakai berulang | Untuk fungsi kecil sekali pakai, terutama `key` |
+
+<Callout type="info" title="Mengurutkan dengan dua kriteria">
+  Jika `key` mengembalikan tuple, Python membandingkan elemen pertamanya dulu, lalu elemen kedua jika seri. `key=lambda p: (-p[1], p[0])` mengurutkan nilai dari tertinggi, dan nama secara abjad untuk nilai yang sama. Tanda minus membalik urutan angka saja.
+</Callout>
+
+## Slicing: mengambil sebagian list
+
+Kamu sudah memakai slicing pada [string](/docs/cpp/string). List bisa dipotong dengan cara yang sama: `data[awal:akhir]` mengambil elemen dari indeks `awal` sampai **sebelum** `akhir`.
+
+```python run="python"
+data = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+print(data[0:3])
+print(data[:3])
+print(data[7:])
+print(data[-2:])
+print(data[::2])
+print(data[::-1])
+```
+
+```txt title="Output"
+[10, 20, 30]
+[10, 20, 30]
+[80, 90, 100]
+[90, 100]
+[10, 30, 50, 70, 90]
+[100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
+```
+
+| Bentuk | Artinya |
+| --- | --- |
+| `data[:3]` | 3 elemen pertama (awal yang kosong berarti 0) |
+| `data[7:]` | Dari indeks 7 sampai habis |
+| `data[-2:]` | 2 elemen terakhir (indeks negatif dihitung dari belakang) |
+| `data[::2]` | Setiap elemen kedua (angka ketiga adalah langkah) |
+| `data[::-1]` | Seluruh list dengan urutan terbalik |
+
+Di machine learning, slicing dipakai untuk membagi data. Misalnya 80% data pertama untuk melatih model dan 20% sisanya untuk mengujinya. Kita akan memakai cara yang lebih baik di materi berikutnya, tetapi idenya sama.
+
+```python run="python"
+data = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+batas = int(len(data) * 0.8)
+latih = data[:batas]
+uji = data[batas:]
+
+print("latih:", latih)
+print("uji  :", uji)
+```
+
+```txt title="Output"
+latih: [10, 20, 30, 40, 50, 60, 70, 80]
+uji  : [90, 100]
+```
+
+Karena `akhir` tidak ikut diambil, `data[:batas]` dan `data[batas:]` tidak pernah tumpang tindih dan tidak ada elemen yang terlewat. Itulah alasan Python memilih aturan "sampai sebelum `akhir`".
+
+## Menampilkan angka desimal
+
+Perhitungan ML hampir selalu menghasilkan bilangan desimal yang panjang. Komputer menyimpan desimal sebagai bilangan biner, sehingga hasil yang "seharusnya" bulat pun bisa sedikit meleset.
+
+```python run="python"
+print(0.1 + 0.2)
+print(sum([70, 85, 60]) / 3)
+
+rata = sum([70, 85, 60]) / 3
+print(round(rata, 2))
+print(f"{rata:.2f}")
+print(f"{0.8333:.1%}")
+```
+
+```txt title="Output"
+0.30000000000000004
+71.66666666666667
+71.67
+71.67
+83.3%
+```
+
+`round(x, 2)` membulatkan ke 2 angka di belakang koma dan menghasilkan angka. `f"{x:.2f}"` hanya mengatur tampilan, dan hasilnya string. Format `:.1%` mengalikan dengan 100 lalu menambah tanda persen, cocok untuk menampilkan akurasi.
+
+<Callout title="Selalu bulatkan sebelum menampilkan">
+  Di seluruh seri ini, angka desimal selalu ditampilkan dengan pembulatan, misalnya `:.3f`. Selain lebih mudah dibaca, angka di digit terakhir bisa sedikit berbeda antarkomputer dan antarversi pustaka, sedangkan hasil yang dibulatkan tetap sama.
+</Callout>
+
+## Contoh lengkap: merapikan data nilai
+
+Kita gabungkan semuanya. Data mentah berupa baris teks `"nama,nilai"`, seperti isi berkas CSV. Kita ingin mengubahnya menjadi angka, membuang baris yang nilainya kosong, lalu menampilkan tiga besar beserta rata-ratanya.
+
+```python run="python"
+baris = ["budi,70", "dina,85", "eko,", "fajar,92", "gita,78", "hana,"]
+
+# Pisahkan setiap baris menjadi [nama, nilai]
+pecahan = [b.split(",") for b in baris]
+
+# Buang baris yang nilainya kosong, lalu ubah nilai menjadi int
+data = [(nama, int(n)) for nama, n in pecahan if n != ""]
+print("Data bersih:", data)
+
+# Urutkan dari nilai tertinggi, ambil 3 teratas
+peringkat = sorted(data, key=lambda p: p[1], reverse=True)
+for posisi, (nama, n) in enumerate(peringkat[:3], start=1):
+    print(f"{posisi}. {nama} ({n})")
+
+rata = sum(n for _, n in data) / len(data)
+print(f"Rata-rata: {rata:.2f}")
+```
+
+```txt title="Output"
+Data bersih: [('budi', 70), ('dina', 85), ('fajar', 92), ('gita', 78)]
+1. fajar (92)
+2. dina (85)
+3. gita (78)
+Rata-rata: 81.25
+```
+
+Perhatikan tiga hal. `for nama, n in pecahan` langsung membongkar setiap list dua elemen menjadi dua variabel. `enumerate(peringkat[:3], start=1)` memberi pasangan `(posisi, (nama, n))`, sehingga kurung di `(nama, n)` dibutuhkan untuk membongkar tuple di dalamnya. Terakhir, `sum(n for _, n in data)` adalah comprehension tanpa kurung siku: hasilnya langsung dijumlahkan tanpa membuat list dulu.
+
+Membersihkan baris kosong seperti ini adalah bagian kecil dari pekerjaan yang disebut **pembersihan data**. Kita akan melakukannya dengan pandas di materi [pandas](/docs/machine-learning/pandas).
+
+## Kesalahan yang sering terjadi
+
+### `sort()` tidak mengembalikan list
+
+```python run="python"
+nilai = [70, 85, 60]
+
+urut = nilai.sort()  # ✗ sort() mengubah list di tempat dan mengembalikan None
+print(urut)
+
+urut = sorted(nilai)  # ✓ sorted() membuat list baru
+print(urut)
+```
+
+```txt title="Output"
+None
+[60, 70, 85]
+```
+
+`list.sort()` mengurutkan list aslinya dan mengembalikan `None`. Jika hasilnya disimpan ke variabel, variabel itu berisi `None`, dan error baru muncul di baris lain saat variabel itu dipakai. Pakai `sorted(nilai)` jika butuh list baru, atau panggil `nilai.sort()` tanpa menyimpan hasilnya.
+
+### Memakai comprehension untuk efek samping
+
+```python run="python"
+nama = ["budi", "dina"]
+
+[print(n) for n in nama]  # ✗ membuat list [None, None] yang tidak dipakai
+
+for n in nama:  # ✓ perulangan biasa untuk mencetak
+    print(n)
+```
+
+```txt title="Output"
+budi
+dina
+budi
+dina
+```
+
+Comprehension dibuat untuk **menghasilkan list baru**. Jika tujuannya hanya mencetak atau mengubah sesuatu di luar, perulangan biasa lebih jelas dibaca, dan tidak ada list sia-sia yang dibuat.
+
+### Comprehension yang terlalu padat
+
+```python run="python"
+nilai = {"budi": [70, 80], "dina": [90, 85], "eko": [50, 60]}
+
+# ✗ benar, tetapi sulit dibaca
+hasil = {k: round(sum(v) / len(v), 1) for k, v in nilai.items() if sum(v) / len(v) >= 70}
+print(hasil)
+
+# ✓ pecah menjadi dua langkah yang masing-masing jelas
+rata = {k: sum(v) / len(v) for k, v in nilai.items()}
+hasil = {k: round(r, 1) for k, r in rata.items() if r >= 70}
+print(hasil)
+```
+
+```txt title="Output"
+{'budi': 75.0, 'dina': 87.5}
+{'budi': 75.0, 'dina': 87.5}
+```
+
+Satu comprehension sebaiknya melakukan satu hal. Jika kamu harus membacanya dua kali untuk memahaminya, pecah menjadi beberapa langkah dengan nama variabel yang menjelaskan isinya.
+
+## Rangkuman
+
+- **List comprehension** `[ekspresi for x in data]` membuat list baru dari setiap elemen. `if` di belakang menyaring; `a if syarat else b` di depan memilih nilai.
+- **Dict comprehension** `{k: v for k, v in d.items()}` membuat dict baru dengan cara yang sama.
+- `enumerate(data, start=1)` memberi pasangan `(indeks, isi)`; `zip(a, b)` memberi pasangan dari beberapa list sejajar dan berhenti di list terpendek.
+- **lambda** adalah fungsi kecil tanpa nama. Pakai bersama `key=` di `sorted`, `max`, dan `min` untuk menentukan apa yang dibandingkan.
+- Slicing `data[awal:akhir:langkah]` mengambil sebagian list. `akhir` tidak ikut, sehingga `data[:k]` dan `data[k:]` membagi data tanpa tumpang tindih.
+- Tampilkan desimal dengan pembulatan: `round(x, 2)` atau `f"{x:.2f}"`.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data setiap soal sudah tertulis di dalam kode, jadi programmu tidak perlu membaca input. Cukup pakai alat dari halaman ini dan Python dasar dari seri C++.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Kuadrat setiap angka">
+  Diberikan `angka = [3, -1, 4, 0, 5]`. Buat list berisi kuadrat setiap angka dengan list comprehension, lalu tampilkan.
+
+  ```txt title="Output"
+  [9, 1, 16, 0, 25]
+  ```
+
+  <Pembahasan>
+    Ekspresinya `x ** 2` (atau `x * x`), ditulis di depan `for`.
+
+    ```python run="python"
+    angka = [3, -1, 4, 0, 5]
+
+    kuadrat = [x ** 2 for x in angka]
+    print(kuadrat)
+    ```
+
+    ```txt title="Output"
+    [9, 1, 16, 0, 25]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Daftar hadir bernomor">
+  Diberikan `hadir = ["andi", "budi", "citra"]`. Tampilkan setiap nama dengan nomor urut mulai dari 1 dan huruf awal kapital.
+
+  ```txt title="Output"
+  1. Andi
+  2. Budi
+  3. Citra
+  ```
+
+  <Petunjuk>
+    `enumerate` dengan `start=1`, dan method string `capitalize()`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `enumerate(hadir, start=1)` memberi nomor mulai dari 1, sedangkan `capitalize()` mengubah huruf pertama menjadi kapital.
+
+    ```python run="python"
+    hadir = ["andi", "budi", "citra"]
+
+    for nomor, nama in enumerate(hadir, start=1):
+        print(f"{nomor}. {nama.capitalize()}")
+    ```
+
+    ```txt title="Output"
+    1. Andi
+    2. Budi
+    3. Citra
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Harga per kota">
+  Diberikan dua list sejajar: `kota = ["Medan", "Bandung", "Surabaya"]` dan `harga = [850, 1200, 1100]` (harga rumah dalam juta rupiah). Gabungkan menjadi dict `kota → harga`, tampilkan dict-nya, lalu tampilkan harga rumah di Bandung.
+
+  ```txt title="Output"
+  {'Medan': 850, 'Bandung': 1200, 'Surabaya': 1100}
+  1200
+  ```
+
+  <Pembahasan>
+    `dict(zip(kota, harga))` memasangkan elemen ke-`i` dari kedua list.
+
+    ```python run="python"
+    kota = ["Medan", "Bandung", "Surabaya"]
+    harga = [850, 1200, 1100]
+
+    harga_kota = dict(zip(kota, harga))
+    print(harga_kota)
+    print(harga_kota["Bandung"])
+    ```
+
+    ```txt title="Output"
+    {'Medan': 850, 'Bandung': 1200, 'Surabaya': 1100}
+    1200
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Siapa saja yang lulus">
+  Diberikan `nama = ["budi", "dina", "eko", "fajar"]` dan `nilai = [65, 88, 72, 54]`. Buat list nama mahasiswa yang nilainya minimal 70 dengan **satu** list comprehension.
+
+  ```txt title="Output"
+  ['dina', 'eko']
+  ```
+
+  <Petunjuk>
+    Jalankan comprehension di atas `zip(nama, nilai)`, ambil namanya, dan saring dengan nilainya.
+  </Petunjuk>
+
+  <Pembahasan>
+    `zip` memberi pasangan `(nama, nilai)`. Ekspresi di depan hanya mengambil `n` (nama), sedangkan `if` di belakang memakai `x` (nilai) untuk menyaring.
+
+    ```python run="python"
+    nama = ["budi", "dina", "eko", "fajar"]
+    nilai = [65, 88, 72, 54]
+
+    lulus = [n for n, x in zip(nama, nilai) if x >= 70]
+    print(lulus)
+    ```
+
+    ```txt title="Output"
+    ['dina', 'eko']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Produk termahal dan termurah">
+  Diberikan `produk = [("buku", 45000), ("pulpen", 5000), ("tas", 250000), ("penggaris", 7000)]`. Tampilkan semua produk dari harga tertinggi ke terendah, lalu nama produk termurah.
+
+  ```txt title="Output"
+  tas: Rp250000
+  buku: Rp45000
+  penggaris: Rp7000
+  pulpen: Rp5000
+  Termurah: pulpen
+  ```
+
+  <Pembahasan>
+    Urutkan dengan `key=lambda p: p[1]` dan `reverse=True`. Untuk yang termurah, `min` dengan `key` yang sama mengembalikan pasangan utuh, lalu ambil namanya dengan `[0]`.
+
+    ```python run="python"
+    produk = [("buku", 45000), ("pulpen", 5000), ("tas", 250000), ("penggaris", 7000)]
+
+    for nama, harga in sorted(produk, key=lambda p: p[1], reverse=True):
+        print(f"{nama}: Rp{harga}")
+
+    termurah = min(produk, key=lambda p: p[1])
+    print("Termurah:", termurah[0])
+    ```
+
+    ```txt title="Output"
+    tas: Rp250000
+    buku: Rp45000
+    penggaris: Rp7000
+    pulpen: Rp5000
+    Termurah: pulpen
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Rata-rata setiap mahasiswa">
+  Diberikan dict berisi daftar nilai setiap mahasiswa:
+
+  ```python
+  nilai = {"budi": [70, 80, 75], "dina": [90, 85, 95], "eko": [60, 65, 58]}
+  ```
+
+  Buat dict baru `nama → rata-rata` dengan dict comprehension. Rata-rata dibulatkan ke 2 angka di belakang koma.
+
+  ```txt title="Output"
+  {'budi': 75.0, 'dina': 90.0, 'eko': 61.0}
+  ```
+
+  <Pembahasan>
+    Untuk setiap pasangan `(nama, daftar)`, rata-ratanya `sum(daftar) / len(daftar)`, lalu dibulatkan dengan `round(..., 2)`.
+
+    ```python run="python"
+    nilai = {"budi": [70, 80, 75], "dina": [90, 85, 95], "eko": [60, 65, 58]}
+
+    rata = {nama: round(sum(d) / len(d), 2) for nama, d in nilai.items()}
+    print(rata)
+    ```
+
+    ```txt title="Output"
+    {'budi': 75.0, 'dina': 90.0, 'eko': 61.0}
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Membagi data latih dan data uji">
+  Diberikan 12 data `data = [5, 8, 2, 9, 4, 7, 1, 6, 3, 10, 12, 11]`. Bagi menjadi 75% pertama untuk latih dan sisanya untuk uji dengan slicing. Tampilkan banyaknya data di setiap bagian dan isi data uji.
+
+  ```txt title="Output"
+  latih: 9 data
+  uji: 3 data
+  isi uji: [10, 12, 11]
+  ```
+
+  <Pembahasan>
+    Batasnya `int(12 * 0.75) = 9`. `data[:9]` mengambil indeks 0–8, dan `data[9:]` mengambil sisanya.
+
+    ```python run="python"
+    data = [5, 8, 2, 9, 4, 7, 1, 6, 3, 10, 12, 11]
+
+    batas = int(len(data) * 0.75)
+    latih = data[:batas]
+    uji = data[batas:]
+
+    print("latih:", len(latih), "data")
+    print("uji:", len(uji), "data")
+    print("isi uji:", uji)
+    ```
+
+    ```txt title="Output"
+    latih: 9 data
+    uji: 3 data
+    isi uji: [10, 12, 11]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Normalisasi min-max">
+  Model ML sering bekerja lebih baik jika semua angka berada di rentang yang sama. **Normalisasi min-max** mengubah setiap nilai `x` menjadi `(x - min) / (max - min)`, sehingga nilai terkecil menjadi 0 dan terbesar menjadi 1.
+
+  Diberikan `luas = [36, 45, 120, 72, 90]` (luas rumah dalam m²). Tampilkan hasil normalisasinya dengan 2 angka di belakang koma, dipisah spasi.
+
+  ```txt title="Output"
+  0.00 0.11 1.00 0.43 0.64
+  ```
+
+  <Petunjuk>
+    Hitung `min` dan `max` sekali saja di luar comprehension. Untuk menggabungkan string, pakai `" ".join(...)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Simpan `kecil = min(luas)` dan `besar = max(luas)` lebih dulu. Jika ditulis di dalam comprehension, `min` dan `max` akan dihitung ulang untuk setiap elemen. Hasilnya diformat dengan `:.2f` di dalam comprehension, lalu digabung dengan `join`.
+
+    ```python run="python"
+    luas = [36, 45, 120, 72, 90]
+
+    kecil = min(luas)
+    besar = max(luas)
+    normal = [(x - kecil) / (besar - kecil) for x in luas]
+
+    print(" ".join(f"{x:.2f}" for x in normal))
+    ```
+
+    ```txt title="Output"
+    0.00 0.11 1.00 0.43 0.64
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Kota paling sering muncul">
+  Diberikan data asal mahasiswa `asal = ["Medan", "Binjai", "Medan", "Deli Serdang", "Binjai", "Medan", "Siantar", "Deli Serdang"]`. Hitung berapa kali setiap kota muncul, lalu tampilkan dari yang paling sering. Kota dengan jumlah sama diurutkan menurut abjad.
+
+  ```txt title="Output"
+  Medan 3
+  Binjai 2
+  Deli Serdang 2
+  Siantar 1
+  ```
+
+  <Petunjuk>
+    Buat dict `kota → jumlah` dengan dict comprehension di atas `set(asal)` dan method `asal.count(kota)`. Untuk mengurutkan dengan dua kriteria, `key` boleh mengembalikan tuple.
+  </Petunjuk>
+
+  <Pembahasan>
+    `set(asal)` memberi setiap kota tepat sekali, dan `asal.count(k)` menghitung kemunculannya. Urutannya memakai `key=lambda p: (-p[1], p[0])`: jumlah dibalik dengan tanda minus agar yang terbesar di depan, lalu nama kota urut abjad jika jumlahnya sama.
+
+    ```python run="python"
+    asal = ["Medan", "Binjai", "Medan", "Deli Serdang", "Binjai", "Medan", "Siantar", "Deli Serdang"]
+
+    jumlah = {k: asal.count(k) for k in set(asal)}
+
+    for kota, n in sorted(jumlah.items(), key=lambda p: (-p[1], p[0])):
+        print(kota, n)
+    ```
+
+    ```txt title="Output"
+    Medan 3
+    Binjai 2
+    Deli Serdang 2
+    Siantar 1
+    ```
+
+    Urutan isi sebuah `set` tidak bisa ditebak, tetapi itu tidak masalah karena hasilnya diurutkan lagi. `asal.count(k)` menelusuri seluruh list untuk setiap kota, jadi untuk data besar kita akan memakai `value_counts` di [pandas](/docs/machine-learning/pandas).
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki program selisih tebakan">
+  Program berikut seharusnya menampilkan nilai asli dan tebakan setiap mahasiswa yang diurutkan dari selisih terbesar, lalu rata-rata selisih mutlaknya. Program ini tidak error, tetapi hasilnya salah.
+
+  ```python run="python"
+  nama = ["budi", "dina", "eko", "fajar"]
+  asli = [70, 85, 60, 90]
+  tebakan = [72, 80, 61]
+
+  selisih = [abs(t - a) for a, t in zip(asli, tebakan)]
+  data = list(zip(nama, selisih))
+  urut = data.sort(key=lambda p: p[1], reverse=True)
+
+  print(urut)
+  print(f"Rata-rata selisih: {sum(selisih) / len(nama):.2f}")
+  ```
+
+  ```txt title="Output"
+  None
+  Rata-rata selisih: 2.00
+  ```
+
+  Ada **dua** kesalahan. Data `tebakan` yang benar untuk `fajar` adalah `84`. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  [('fajar', 6), ('dina', 5), ('budi', 2), ('eko', 1)]
+  Rata-rata selisih: 3.50
+  ```
+
+  <Petunjuk>
+    Hitung panjang setiap list. Lalu ingat apa yang dikembalikan `list.sort()`.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `tebakan` hanya berisi 3 angka, sehingga `zip` diam-diam membuang `fajar`. Rata-ratanya pun salah karena jumlah 3 selisih dibagi 4. Tambahkan `84`, dan pakai `strict=True` agar kesalahan seperti ini langsung terlihat sebagai error.
+    2. `data.sort(...)` mengembalikan `None`. Pakai `sorted(data, ...)`.
+
+    ```python run="python"
+    nama = ["budi", "dina", "eko", "fajar"]
+    asli = [70, 85, 60, 90]
+    tebakan = [72, 80, 61, 84]
+
+    selisih = [abs(t - a) for a, t in zip(asli, tebakan, strict=True)]
+    data = list(zip(nama, selisih, strict=True))
+    urut = sorted(data, key=lambda p: p[1], reverse=True)
+
+    print(urut)
+    print(f"Rata-rata selisih: {sum(selisih) / len(selisih):.2f}")
+    ```
+
+    ```txt title="Output"
+    [('fajar', 6), ('dina', 5), ('budi', 2), ('eko', 1)]
+    Rata-rata selisih: 3.50
+    ```
+
+    Membagi dengan `len(selisih)` (bukan `len(nama)`) juga lebih aman, karena pembagi selalu sama dengan banyaknya angka yang dijumlahkan. Rata-rata selisih mutlak ini punya nama resmi, yaitu **rata-rata kesalahan mutlak** (_mean absolute error_, MAE), dan akan kita pakai untuk menilai model regresi.
+  </Pembahasan>
+</Soal>
