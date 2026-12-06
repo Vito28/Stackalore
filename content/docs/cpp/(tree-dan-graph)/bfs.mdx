@@ -605,7 +605,11 @@ BFS menghitung **banyak sisi**. Jika setiap sisi punya panjang atau waktu tempuh
 
 BFS dari stasiun 1 menemukan stasiun 3 di lapis 1, karena ada rel langsung 1 → 3. Namun rel itu memakan 10 menit, sedangkan rute 1 → 2 → 3 hanya 2 + 3 = 5 menit. Rute dengan sisi lebih banyak justru lebih cepat.
 
-Untuk graph berbobot (dengan bobot yang tidak negatif), algoritma yang umum dipakai adalah **algoritma Dijkstra**. Idenya mirip BFS, tetapi queue biasa diganti [antrean prioritas](/docs/cpp/heap-dan-priority-queue#prioritas-berupa-pasangan) yang berisi pasangan (jarak, simpul). Simpul yang diproses lebih dulu adalah simpul dengan total jarak sementara **terkecil**, bukan simpul yang paling lama menunggu. Dijkstra tidak dibahas di sini, tetapi kamu sudah punya semua bahan dasarnya.
+Untuk graph berbobot (dengan bobot yang tidak negatif), algoritma yang umum dipakai adalah **algoritma Dijkstra**. Idenya mirip BFS, tetapi queue biasa diganti [antrean prioritas](/docs/cpp/heap-dan-priority-queue#prioritas-berupa-pasangan) yang berisi pasangan (jarak, simpul). Simpul yang diproses lebih dulu adalah simpul dengan total jarak sementara **terkecil**, bukan simpul yang paling lama menunggu.
+
+<DeepDive href="/docs/cpp/pendalaman/dijkstra" title="Algoritma Dijkstra">
+  Relaksasi, antrean prioritas berisi (jarak, simpul), entri usang, menyusun rute, dan kenapa bobot negatif dilarang.
+</DeepDive>
 
 Jika semua sisi berbobot sama, misalnya semuanya 5 menit, BFS tetap benar. Hitung banyak sisinya dengan BFS, lalu kalikan dengan 5.
 

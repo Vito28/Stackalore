@@ -112,6 +112,11 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | argumen pertukaran | exchange argument |
 | contoh tandingan | counterexample |
 | graph berarah tanpa siklus (DAG) | directed acyclic graph |
+| relaksasi | relaxation |
+| penghapusan malas / entri usang | lazy deletion / stale entry |
+| predikat | predicate |
+| daftar tangkapan (lambda) | capture list |
+| lambda (tetap Inggris, ditulis biasa) | lambda |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

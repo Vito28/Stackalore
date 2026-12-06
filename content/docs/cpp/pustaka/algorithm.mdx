@@ -81,6 +81,8 @@ s = "".join(sorted(s))         # "ikop", string Python tidak bisa diubah di temp
 
 - `greater<int>()` adalah pembanding siap pakai dari `<functional>`.
 - Fungsi pembanding buatan sendiri, misalnya `bool lebihDulu(const Siswa& a, const Siswa& b)`, mengembalikan `true` jika `a` harus berada **sebelum** `b`. Selalu pakai `<` atau `>`, bukan `<=` atau `>=`.
+- Pembanding juga bisa ditulis langsung sebagai lambda: `sort(v.begin(), v.end(), [](const Siswa& a, const Siswa& b) { return a.nilai > b.nilai; })`, padanannya `v.sort(key=lambda s: s.nilai, reverse=True)`. Lihat [Lambda dan Pembanding](/docs/cpp/pendalaman/lambda-dan-pembanding).
+- Pembanding `<=` atau `>=` menjawab `true` untuk dua elemen yang sama, sehingga `sort` menganggap masing-masing harus di depan yang lain. Akibatnya `sort` bisa membaca di luar vector ([penjelasan](/docs/cpp/algoritma-pengurutan#kesalahan-yang-sering-terjadi)).
 - `sort` dan `stable_sort` butuh sekitar n log n langkah. Penjelasan lengkap, termasuk beberapa kunci sekaligus dan kestabilan, ada di [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan).
 
 ## Membalik
