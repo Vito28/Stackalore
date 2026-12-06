@@ -84,6 +84,8 @@ print(f"{m.nama} ({m.nim}): {m.nilai}")   # Ani (2302): 92
 
 Definisi `struct Mahasiswa { ... };` hanyalah **cetakan**. Ia belum menyimpan data apa pun, sama seperti kata `int` belum berisi angka. Data baru ada saat kita membuat variabel dari cetakan itu, misalnya `Mahasiswa m;`. Satu cetakan bisa dipakai untuk membuat variabel sebanyak apa pun.
 
+Karena itu anggota diakses lewat variabelnya (`m.nilai`), bukan lewat cetakannya: `Mahasiswa.nilai` ditolak compiler.
+
 <MemoryBoxes
   caption="Satu variabel m berisi tiga anggota. Ketiganya selalu bepergian bersama."
   items={[
@@ -104,7 +106,7 @@ Nama tipe struct biasanya diawali huruf kapital (`Mahasiswa`, `Titik`) agar muda
 Python tidak punya `struct`. Padanan terdekatnya adalah `class` yang hanya berisi fungsi khusus `__init__`:
 
 - `__init__` dipanggil otomatis saat objek dibuat dengan `Mahasiswa("Ani", 2302, 92)`. Dua garis bawah di depan dan di belakang nama menandai fungsi khusus milik Python.
-- `self` adalah objek yang sedang dibuat. Baris `self.nama = nama` membuat anggota `nama` pada objek itu, lalu mengisinya dengan parameter `nama`.
+- `self` adalah objek yang sedang dibuat. Baris `self.nama = nama` membuat anggota `nama` pada objek itu, lalu mengisinya dengan parameter `nama`. Tanpa `self.`, baris itu hanya mengisi variabel biasa di dalam `__init__`, dan objeknya tidak punya anggota `nama`.
 - Hasilnya disebut **objek**. Anggotanya diakses dengan titik, persis seperti di C++.
 
 `class` di Python sebenarnya bisa melakukan jauh lebih banyak, misalnya memiliki fungsinya sendiri dan mewarisi class lain. Itu termasuk pemrograman berorientasi objek (OOP) yang tidak dibahas di sini. Untuk saat ini, kita memakai `class` hanya sebagai pembungkus data.
@@ -123,7 +125,7 @@ a = {"Budi", 2301, 80};             // mengisi ulang semua anggota sekaligus
 Urutan nilai harus sama dengan urutan anggota di definisi struct. Jika tipenya tidak cocok, misalnya `{2301, "Budi", 78}`, compiler menolak karena `2301` tidak bisa dijadikan `string`. Namun jika dua anggota bertipe sama, seperti `nim` dan `nilai`, menukar urutannya **tidak** menimbulkan error: `{"Budi", 78, 2301}` akan diterima dengan NIM 78. Periksa urutannya dengan teliti.
 
 <Callout type="warning" title="Anggota yang belum diisi">
-  `Mahasiswa d;` tanpa nilai awal membuat `d.nim` dan `d.nilai` berisi angka sisa memori, sama seperti `int x;` biasa. Membacanya termasuk [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior). Cara aman: beri nilai bawaan langsung di definisi, misalnya `int nim = 0;` dan `int nilai = 0;`. Anggota `string` otomatis berisi teks kosong.
+  `Mahasiswa d;` tanpa nilai awal membuat `d.nim` dan `d.nilai` berisi angka sisa memori, sama seperti `int x;` biasa. Membacanya termasuk [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior). Cara aman: beri nilai bawaan langsung di definisi, misalnya `int nim = 0;` dan `int nilai = 0;`.
 </Callout>
 
 ```cpp
@@ -239,8 +241,8 @@ Cara membaca `kelas[i].nilai`: ambil elemen ke-`i` dari `kelas`, lalu ambil angg
 
 Menambah data ke vector berisi struct bisa langsung dengan kurung kurawal: `kelas.push_back({"Eka", 2305, 70});`. Padanannya di Python: `kelas.append(Mahasiswa("Eka", 2305, 70))`.
 
-<Callout type="info" title="Perulangan for-each menghasilkan salinan">
-  Di C++, `for (Mahasiswa m : kelas)` memberi `m` berupa **salinan** setiap elemen. Mengubah `m.nilai` di dalamnya tidak mengubah isi `kelas`. Di Python, `for m in kelas:` memberi nama untuk objek aslinya, jadi `m.nilai += 5` benar-benar mengubah data di dalam list.
+<Callout type="warning" title="Perulangan for-each menghasilkan salinan">
+  Di C++, `for (Mahasiswa m : kelas)` memberi `m` berupa **salinan** setiap elemen, jadi mengubah `m.nilai` tidak mengubah isi `kelas`. Untuk mengubah data aslinya, tambahkan `&` (artinya dibahas di bagian berikutnya): `for (Mahasiswa& m : kelas)`. Di Python, `for m in kelas:` sudah memberi nama untuk objek aslinya, jadi `m.nilai += 5` langsung mengubah data di dalam list.
 </Callout>
 
 ## Struct sebagai parameter fungsi
@@ -423,15 +425,15 @@ print(a)                    # Mahasiswa(nama='Ani', nim=2302, nilai=92)
 print(a == b)               # True, isinya dibandingkan
 ```
 
-Selain lebih ringkas, `@dataclass` memberi dua bonus: `print` menampilkan isi objek (class biasa hanya menampilkan sesuatu seperti `<__main__.Mahasiswa object at 0x7f...>`), dan `==` membandingkan isi anggota. Tulisan `nim: int` hanyalah [keterangan tipe](/docs/cpp/fungsi) yang tidak diperiksa saat program berjalan. Satu hal yang tidak berubah: `b = a` tetap membuat dua nama untuk objek yang sama.
+Selain lebih ringkas, `@dataclass` memberi dua bonus: `print` menampilkan isi objek (class biasa hanya menampilkan sesuatu seperti `<__main__.Mahasiswa object at 0x7f...>`), dan `==` membandingkan isi anggota. Tulisan `nim: int` hanyalah [petunjuk tipe](/docs/cpp/fungsi#membuat-dan-memanggil-fungsi) yang tidak diperiksa saat program berjalan. Satu hal yang tidak berubah: `b = a` tetap membuat dua nama untuk objek yang sama.
 
 <Callout type="info" title="struct atau class di C++?">
-  C++ juga punya kata kunci `class`. Untuk pembungkus data seperti di halaman ini, keduanya hampir sama. Bedanya hanya pada hak akses bawaan anggotanya, yang baru penting saat belajar OOP. Kebiasaan umumnya: pakai `struct` untuk kumpulan data sederhana.
+  C++ juga punya kata kunci `class`. Untuk pembungkus data seperti di halaman ini, keduanya hampir sama. Bedanya hanya pada hak akses bawaan, yang baru penting saat belajar OOP. Kebiasaan umumnya: pakai `struct` untuk kumpulan data sederhana.
 </Callout>
 
 ## Bahan dasar struktur data berikutnya
 
-Struct adalah batu bata untuk materi-materi berikutnya. [Stack](/docs/cpp/stack) dan [Queue](/docs/cpp/queue) bisa menyimpan elemen bertipe struct, misalnya antrean pelanggan yang masing-masing punya nama dan waktu kedatangan. [Linked List](/docs/cpp/linked-list) bahkan dibangun dari struct kecil bernama _node_ yang berisi data dan sambungan ke node berikutnya. Jadi pastikan kamu nyaman membuat struct, mengisinya, dan mengirimnya ke fungsi.
+Struct adalah batu bata untuk materi-materi berikutnya. [Stack](/docs/cpp/stack) dan [Queue](/docs/cpp/queue) bisa menyimpan elemen bertipe struct, misalnya antrean pelanggan yang masing-masing punya nama dan waktu kedatangan. [Linked List](/docs/cpp/linked-list) bahkan dibangun dari struct kecil bernama node yang berisi data dan sambungan ke node berikutnya. Jadi pastikan kamu nyaman membuat struct, mengisinya, dan mengirimnya ke fungsi.
 
 ## Rangkuman
 
@@ -445,7 +447,7 @@ Struct adalah batu bata untuk materi-materi berikutnya. [Stack](/docs/cpp/stack)
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**.
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal hanya memakai struct beserta materi sebelumnya: vector, string, perulangan, dan fungsi.
 
 ### Mudah
 
@@ -1062,7 +1064,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 ### Sulit
 
 <Soal no={8} level="sulit" judul="Irisan dua persegi panjang">
-  Dua persegi panjang di bidang koordinat memiliki sisi yang sejajar sumbu. Setiap persegi panjang diberikan dalam satu baris `x1 y1 x2 y2`: titik kiri bawah `(x1, y1)` dan titik kanan atas `(x2, y2)`, dengan `x1 < x2` dan `y1 < y2`.
+  Dua persegi panjang di bidang koordinat memiliki sisi yang sejajar sumbu. Setiap persegi panjang diberikan dalam satu baris `x1 y1 x2 y2`: titik kiri bawah `(x1, y1)` dan titik kanan atas `(x2, y2)`, dengan `x1 < x2` dan `y1 < y2`. Setiap koordinat bernilai antara -10.000 dan 10.000, jadi luasnya cukup disimpan di `int`.
 
   Tampilkan luas daerah yang tertutup **kedua** persegi panjang. Jika keduanya tidak beririsan, atau hanya bersentuhan di sisi atau sudut, tampilkan `0`. Gunakan struct `Titik` dan struct `PersegiPanjang` yang berisi dua `Titik`.
 

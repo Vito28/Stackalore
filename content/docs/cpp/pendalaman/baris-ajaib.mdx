@@ -108,13 +108,13 @@ using namespace std;
 
 Baris ini menyalin **hampir seluruh** pustaka standar sekaligus, jadi kamu tidak perlu menulis `#include` satu per satu. Baris ini sangat populer di _competitive programming_.
 
-<Callout type="warning" title="Kekurangannya">
-  - **Bukan bagian dari standar C++.** Baris ini hanya ada di compiler GCC (`g++`). Di compiler lain, seperti MSVC milik Visual Studio atau Clang di macOS, kode bisa gagal dikompilasi.
-  - **Memperlambat kompilasi** karena ribuan baris yang tidak dipakai ikut disalin.
-  - **Menyembunyikan pengetahuan.** Kamu jadi tidak tahu fitur mana berasal dari header mana.
+Namun baris ini punya tiga kekurangan:
 
-  Untuk belajar, tulis header yang benar-benar dibutuhkan.
-</Callout>
+- **Bukan bagian dari standar C++.** Header ini hanya ada di pustaka standar milik GCC (libstdc++). Compiler yang memakai pustaka standar lain, seperti MSVC milik Visual Studio atau Clang di macOS, bisa gagal mengompilasinya.
+- **Memperlambat kompilasi** karena ribuan baris yang tidak dipakai ikut disalin.
+- **Menyembunyikan pengetahuan.** Kamu jadi tidak tahu fitur mana berasal dari header mana.
+
+Untuk belajar, tulis header yang benar-benar dibutuhkan.
 
 ### `ios::sync_with_stdio(false); cin.tie(nullptr);`
 
@@ -131,7 +131,7 @@ Dua baris ini juga populer di _competitive programming_ untuk **mempercepat** `c
 - `ios::sync_with_stdio(false)` memutus sinkronisasi `cin`/`cout` dengan fungsi input-output bahasa C (`scanf`, `printf`). Setelah itu, `cin`/`cout` boleh memakai buffer sendiri yang lebih cepat.
 - `cin.tie(nullptr)` memutus "ikatan" antara `cin` dan `cout`. Biasanya `cout` di-flush setiap kali `cin` akan membaca. Ikatan ini dijelaskan di [Buffer output](/docs/cpp/pendalaman/buffer#buffer-output).
 
-<Callout type="warning" title="Efek samping">
+<Callout type="warning" title="Urutan input dan output bisa kacau">
   Setelah `sync_with_stdio(false)`, **jangan mencampur** `cin`/`cout` dengan `scanf`/`printf`, karena urutan output bisa kacau. Setelah `cin.tie(nullptr)`, pertanyaan seperti `"Umur: "` mungkin belum tampil saat program menunggu input. Untuk program interaktif biasa, kamu tidak membutuhkan kedua baris ini.
 </Callout>
 

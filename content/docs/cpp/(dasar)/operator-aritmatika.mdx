@@ -105,6 +105,21 @@ Untuk bilangan negatif, C++ dan Python bahkan memberi hasil berbeda:
 
 Kamu tidak perlu menghafal tabel ini. Cukup ingat bahwa **hasilnya bisa berbeda**, jadi berhati-hatilah saat memindahkan rumus yang melibatkan bilangan negatif dari satu bahasa ke bahasa lain.
 
+### Pembagian dengan nol
+
+Di matematika, 7 dibagi 0 tidak punya jawaban. Di program, pembagi nol biasanya datang dari input atau hasil hitungan, misalnya rata-rata dari 0 data. C++ dan Python menanganinya dengan cara berbeda:
+
+| Ekspresi | C++ | Python |
+| --- | --- | --- |
+| `7 / 0`, `7 % 0` (bilangan bulat) | _Undefined behavior_. Biasanya program langsung berhenti dengan pesan `Floating point exception` | Berhenti dengan `ZeroDivisionError` |
+| `7.0 / 0` (pecahan) | Tidak error: hasilnya <Term href="/docs/cpp/pendalaman/bilangan-pecahan#inf-dan-nan">`inf`</Term> (tak hingga), dan program berjalan terus | Berhenti dengan `ZeroDivisionError` |
+
+Pesan `Floating point exception` di C++ menyesatkan: penyebabnya justru pembagian **bilangan bulat**, dan pesan itu tidak menyebut baris mana yang salah. Kesalahan yang baru muncul saat program berjalan seperti ini disebut [runtime error](/docs/cpp/bahasa-pemrograman#sintaks-dan-semantik).
+
+<Callout type="error" title="Pastikan pembagi bukan nol sebelum membagi">
+  Jika pembagi berasal dari input atau hasil hitungan, periksa dulu bahwa nilainya bukan nol. Caranya dengan `if (jumlahSiswa != 0)` yang dipelajari di materi [Percabangan](/docs/cpp/percabangan), atau dengan [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit) di materi berikutnya.
+</Callout>
+
 ## Modulus (sisa bagi)
 
 Operator `%` menghasilkan **sisa** dari pembagian. Contohnya `17 % 5 = 2`, karena 17 = 5 × 3 + **2**.
@@ -113,10 +128,12 @@ Operator yang sering diremehkan ini ternyata sangat berguna:
 
 | Kegunaan | Ekspresi | Contoh |
 | --- | --- | --- |
-| Mengecek genap / ganjil | `n % 2` | `0` berarti genap, `1` berarti ganjil |
+| Mengecek genap / ganjil | `n % 2` | `0` berarti genap, selain itu ganjil |
 | Mengecek kelipatan | `n % k == 0` | `15 % 5 == 0` → 15 kelipatan 5 |
 | Mengambil digit terakhir | `n % 10` | `1234 % 10` → `4` |
 | Membuang digit terakhir | `n / 10` (C++) · `n // 10` (Python) | `1234 / 10` → `123` |
+
+Untuk mengecek ganjil, tulis `n % 2 != 0`, bukan `n % 2 == 1`. Tanda `!=` berarti "tidak sama dengan" dan dibahas di [Operator Perbandingan & Logika](/docs/cpp/operator-perbandingan-dan-logika#operator-perbandingan). Di C++, `n % 2` untuk bilangan ganjil negatif menghasilkan `-1` (lihat [pembagian dengan bilangan negatif](#pembagian-dengan-bilangan-negatif)), sehingga `-3 % 2 == 1` bernilai `false`.
 
 Contoh penerapannya: mengubah total detik menjadi jam, menit, dan detik.
 
@@ -196,7 +213,7 @@ Seperti di matematika, tidak semua operator dikerjakan dari kiri ke kanan. Perka
 | 3 | `*` `/` `%` | `*` `/` `//` `%` |
 | 4 (paling akhir) | `+` `-` | `+` `-` |
 
-Operator dengan prioritas **sama** dikerjakan dari **kiri ke kanan**.
+Operator dengan prioritas **sama** dikerjakan dari **kiri ke kanan**. Satu pengecualian ada di Python: `**` dikerjakan dari **kanan ke kiri**, jadi `2 ** 3 ** 2` adalah `2 ** 9` = `512`, bukan `8 ** 2` = `64`. `**` juga lebih kuat daripada tanda minus di depan angka, sehingga `-2 ** 2` bernilai `-4`. Tulis `(-2) ** 2` jika yang dimaksud adalah `4`.
 
 ```cpp
 cout << 2 + 3 * 4 << endl;      // 14, perkalian dulu
@@ -238,6 +255,7 @@ x = 5
 x += 1      # x menjadi 6
 x -= 1      # x kembali 5
 # x++ tidak ada di Python (SyntaxError)
+# ++x tidak error, tetapi juga tidak menambah apa pun
 ```
 
 Posisi `++` (di depan atau di belakang variabel) berpengaruh jika dipakai **di dalam ekspresi lain**:
@@ -254,9 +272,10 @@ Agar tidak bingung, biasakan menulis `x++` di barisnya sendiri. Dengan begitu pr
 
 - Operator aritmatika: `+`, `-`, `*`, `/`, `%`. Python menambah `//` dan `**`.
 - **C++: `int / int` menghasilkan `int`** (pecahan dibuang). Python: `/` selalu pecahan, `//` pembagian bulat.
+- **Pembagian dengan nol**: di C++ pembagian bilangan bulat biasanya membuat program berhenti, sedangkan `double` menghasilkan `inf`. Python selalu berhenti dengan `ZeroDivisionError`. Periksa pembagi sebelum membagi.
 - `%` menghasilkan sisa bagi. Berguna untuk cek genap/ganjil, kelipatan, dan memecah digit.
 - C++ tidak punya operator pangkat. Gunakan `pow()` dari `<cmath>`, dan ingat bahwa `^` adalah XOR.
-- Urutan operasi: kurung → (pangkat) → `*` `/` `%` → `+` `-`, dari kiri ke kanan.
+- Urutan operasi: kurung → (pangkat) → `*` `/` `%` → `+` `-`, dari kiri ke kanan. Pangkat `**` di Python dikerjakan dari kanan ke kiri.
 - `x += 1` dan `x++` adalah cara singkat menambah nilai variabel.
 
 ## Latihan

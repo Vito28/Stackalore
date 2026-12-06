@@ -28,7 +28,7 @@ Di materi [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan), kamu sudah bis
 
 Coba permainan tebak angka. Temanmu memikirkan sebuah bilangan dari 1 sampai 100. Setiap kali kamu menebak, ia hanya menjawab "terlalu kecil", "terlalu besar", atau "benar".
 
-Menebak 1, 2, 3, dan seterusnya bisa butuh 100 tebakan. Strategi yang jauh lebih baik adalah selalu menebak **tengah-tengah** dari kemungkinan yang tersisa. Tebak 50. Jika jawabannya "terlalu kecil", bilangan 1 sampai 50 tercoret sekaligus dan sisanya 51 sampai 100. Tebak 75, lalu seterusnya. Setiap tebakan membuang separuh kemungkinan: 100 → 50 → 25 → 13 → 7 → 4 → 2 → 1. Paling banyak 7 tebakan.
+Menebak 1, 2, 3, dan seterusnya bisa butuh 100 tebakan. Strategi yang jauh lebih baik adalah selalu menebak **tengah-tengah** dari kemungkinan yang tersisa. Tebak 50. Jika jawabannya "terlalu kecil", bilangan 1 sampai 50 tercoret sekaligus dan sisanya 51 sampai 100. Tebak 75, lalu seterusnya. Setiap tebakan membuang separuh kemungkinan, ditambah angka yang ditebak itu sendiri. Banyak kemungkinan yang tersisa paling banyak 100 → 50 → 25 → 12 → 6 → 3 → 1, jadi tebakan ke-7 pasti benar.
 
 Teknik ini disebut **pencarian biner** (_binary search_). Permainan tadi hanya berhasil karena bilangan **berurutan**, sehingga jawaban "terlalu kecil" bermakna "cari di sebelah kanan". Pencarian biner pada array juga sama: datanya **harus terurut**.
 
@@ -153,53 +153,19 @@ print(cari_biner(data, x))
 -1
 ```
 
-Rumus `mid = lo + (hi - lo) / 2` sengaja tidak ditulis `(lo + hi) / 2`. Alasannya dibahas di bagian jebakan di bawah.
+Rumus `mid = lo + (hi - lo) / 2` sengaja tidak ditulis `(lo + hi) / 2`. Alasannya dibahas di bagian [Kesalahan yang sering terjadi](#kesalahan-yang-sering-terjadi).
 
 **Kenapa perulangan ini pasti berhenti?** Di setiap langkah, fungsi entah langsung selesai karena ketemu, entah membuang `mid` beserta salah satu sisinya. Rentang `lo` sampai `hi` selalu menyusut minimal satu elemen, jadi lama-lama pasti kosong.
 
 <Callout type="warning" title="Data harus terurut">
-  Pencarian biner tidak memeriksa apakah datanya terurut, dan tidak memberi error jika tidak. Ia hanya memberi jawaban yang salah. Pada data `8 3 9 1 5`, mencari `3` dimulai dari `mid = 2`. Karena `9 > 3`, separuh kanan dibuang. Lalu `8 > 3`, separuh kanan dibuang lagi, dan hasilnya `-1`, padahal `3` ada di indeks 1. Urutkan dulu, atau pakai pencarian linear.
+  Pencarian biner tidak memeriksa apakah datanya terurut, dan tidak memberi error jika tidak. Ia hanya memberi jawaban yang salah. Urutkan dulu, atau pakai pencarian linear.
 </Callout>
+
+Contohnya, pada data `8 3 9 1 5`, mencari `3` dimulai dari `mid = 2`. Karena `9 > 3`, separuh kanan dibuang. Lalu `8 > 3`, separuh kanan dibuang lagi, dan hasilnya `-1`, padahal `3` ada di indeks 1.
 
 Jika nilai yang dicari muncul beberapa kali, versi ini mengembalikan **salah satu** posisinya, belum tentu yang pertama. Cara mencari kemunculan pertama dibahas di bagian varian.
 
 Pencarian biner juga bisa ditulis sebagai fungsi yang memanggil dirinya sendiri, karena setiap langkahnya adalah "masalah yang sama pada separuh data". Versi rekursif itu dibahas di [Divide & Conquer](/docs/cpp/divide-and-conquer).
-
-## Jebakan: meleset satu dan perulangan tanpa akhir
-
-Ide pencarian biner sederhana, tetapi kodenya terkenal mudah salah. Hampir semua kesalahan berasal dari perubahan kecil pada `<=`, `+ 1`, atau `- 1`.
-
-### `lo = mid` tanpa `+ 1`
-
-```cpp
-} else if (data[mid] < x) {
-    lo = mid;              // ✗ seharusnya mid + 1
-}
-```
-
-Ambil data `10 20` dan cari `20`. Awalnya `lo = 0` dan `hi = 1`, jadi `mid = 0`. Karena `10 < 20`, `lo = mid = 0`. Tidak ada yang berubah, dan langkah yang sama terulang selamanya. Program **macet** tanpa pesan apa pun. Hal yang sama terjadi pada `hi = mid` tanpa `- 1`. Ingat janjinya: `mid` sudah diperiksa dan bukan jawaban, jadi ia harus ikut dibuang.
-
-### `while (lo < hi)` alih-alih `lo <= hi`
-
-Saat `lo == hi`, masih ada **satu** kandidat yang belum diperiksa. Dengan `lo < hi`, perulangan berhenti sebelum memeriksanya. Pada jejak pencarian `47` di atas, langkah 4 (`lo = hi = 6`) tidak pernah dijalankan dan hasilnya `-1`. Data berisi satu elemen bahkan tidak pernah diperiksa sama sekali.
-
-### `hi = n` alih-alih `n - 1`
-
-Dengan `hi = n`, janji "jawaban ada di indeks `lo` sampai `hi`" sudah dilanggar sejak awal, karena indeks `n` tidak ada. Saat mencari nilai yang lebih besar daripada semua elemen, `mid` akhirnya bernilai `n` dan program membaca `data[n]`. Di C++ ini _undefined behavior_, di Python `IndexError`.
-
-### Menghitung `mid` dengan aman
-
-Rumus `(lo + hi) / 2` terlihat wajar, tetapi `lo + hi` bisa melewati batas `int` (sekitar 2,1 miliar) sebelum dibagi dua:
-
-```cpp
-int lo = 1500000000, hi = 2000000000;
-int mid = (lo + hi) / 2;          // ✗ 3,5 miliar tidak muat di int: -397483648
-int aman = lo + (hi - lo) / 2;    // ✓ 1750000000
-```
-
-Hasilnya adalah [overflow](/docs/cpp/variabel-dan-tipe-data), dan `mid` menjadi negatif. Untuk indeks array, keadaan ini butuh data lebih dari satu miliar elemen, jadi jarang terjadi. Namun di bagian "pencarian biner pada jawaban", `lo` dan `hi` bisa bernilai miliaran. `lo + (hi - lo) / 2` tidak pernah melebihi `hi`, jadi selalu aman. Python tidak mengenal overflow, tetapi rumus yang sama tetap benar, jadi kebiasaan ini bisa dipakai di kedua bahasa.
-
-Cara cepat menguji pencarian biner buatan sendiri: coba data berisi **1** dan **2** elemen, lalu cari nilai yang lebih kecil daripada semua elemen, lebih besar daripada semua elemen, dan setiap elemen yang ada. Hampir semua kesalahan di atas langsung terlihat.
 
 ## Varian: mencari batas
 
@@ -311,7 +277,7 @@ Dari dua fungsi ini, pertanyaan-pertanyaan tadi terjawab:
 | Banyak elemen `<= x` | `batasAtas(x)` |
 | Banyak elemen di rentang `a` sampai `b` | `batasAtas(b) - batasBawah(a)` |
 
-Urutan `i < n && data[i] == x` penting. Jika `x` lebih besar daripada semua elemen, `i` bernilai `n`, dan berkat _short-circuit_ `data[n]` tidak pernah dibaca.
+Urutan `i < n && data[i] == x` penting. Jika `x` lebih besar daripada semua elemen, `i` bernilai `n`, dan berkat evaluasi malas (_short-circuit_) `data[n]` tidak pernah dibaca.
 
 Kenapa "banyak elemen `< x`" sama dengan `batasBawah(x)`? Semua elemen sebelum indeks pertama yang `≥ x` pasti `< x`. Jika indeks itu 4, berarti ada tepat 4 elemen di depannya, yaitu indeks 0 sampai 3.
 
@@ -564,12 +530,79 @@ Beberapa pegangan:
 
 `std::set` dan `std::map` di C++ sebenarnya bukan hash table, melainkan pohon terurut. Pencariannya O(log n) dengan ide yang mirip pencarian biner, dan cara kerjanya akan kamu lihat di materi [Binary Search Tree](/docs/cpp/binary-search-tree).
 
+## Kesalahan yang sering terjadi
+
+Ide pencarian biner sederhana, tetapi kodenya terkenal mudah salah. Hampir semua kesalahan berasal dari perubahan kecil pada `<=`, `+ 1`, atau `- 1`.
+
+### `lo = mid` tanpa `+ 1`
+
+```cpp tab="C++"
+} else if (data[mid] < x) {
+    lo = mid;              // ✗ seharusnya mid + 1
+}
+```
+
+```python tab="Python"
+elif data[mid] < x:
+    lo = mid               # ✗ seharusnya mid + 1
+```
+
+Ambil data `10 20` dan cari `20`. Awalnya `lo = 0` dan `hi = 1`, jadi `mid = 0`. Karena `10 < 20`, `lo = mid = 0`. Tidak ada yang berubah, dan langkah yang sama terulang selamanya. Program **macet** tanpa pesan apa pun. Hal yang sama terjadi pada `hi = mid` tanpa `- 1`. Ingat janjinya: `mid` sudah diperiksa dan bukan jawaban, jadi ia harus ikut dibuang.
+
+### `while (lo < hi)` alih-alih `lo <= hi`
+
+```cpp tab="C++"
+while (lo < hi) {          // ✗ seharusnya lo <= hi
+```
+
+```python tab="Python"
+while lo < hi:             # ✗ seharusnya lo <= hi
+```
+
+Saat `lo == hi`, masih ada **satu** kandidat yang belum diperiksa. Dengan `lo < hi`, perulangan berhenti sebelum memeriksanya. Pada jejak pencarian `47` di atas, langkah 4 (`lo = hi = 6`) tidak pernah dijalankan dan hasilnya `-1`. Data berisi satu elemen bahkan tidak pernah diperiksa sama sekali.
+
+### `hi = n` alih-alih `n - 1`
+
+```cpp tab="C++"
+int hi = (int)data.size();     // ✗ seharusnya data.size() - 1
+```
+
+```python tab="Python"
+hi = len(data)                 # ✗ seharusnya len(data) - 1
+```
+
+Dengan `hi = n`, janji "jawaban ada di indeks `lo` sampai `hi`" sudah dilanggar sejak awal, karena indeks `n` tidak ada. Saat mencari nilai yang lebih besar daripada semua elemen, `mid` akhirnya bernilai `n` dan program membaca `data[n]`. Di C++ ini _undefined behavior_, di Python `IndexError`.
+
+<Callout type="info" title="Gaya rentang setengah terbuka">
+  Dua kesalahan terakhir hanya salah untuk janji "jawaban ada di indeks `lo` sampai `hi`". Banyak kode, termasuk [`lower_bound` dan `bisect`](#versi-pustaka-lower_bound-upper_bound-dan-bisect), memakai janji "jawaban ada di `lo` sampai **sebelum** `hi`", sehingga `hi = n`, `while (lo < hi)`, dan `hi = mid` justru benar, sedangkan `lo = mid + 1` tetap wajib. Yang salah adalah mencampur dua gaya, jadi cari dulu janji mana yang dipakai kode itu.
+</Callout>
+
+### `(lo + hi) / 2` yang bisa meluap
+
+Rumus `(lo + hi) / 2` terlihat wajar, tetapi `lo + hi` bisa melewati batas `int` (sekitar 2,1 miliar) sebelum dibagi dua:
+
+```cpp tab="C++"
+int lo = 1500000000, hi = 2000000000;
+int mid = (lo + hi) / 2;          // ✗ 3,5 miliar tidak muat di int: -397483648
+int aman = lo + (hi - lo) / 2;    // ✓ 1750000000
+```
+
+```python tab="Python"
+lo, hi = 1500000000, 2000000000
+mid = (lo + hi) // 2              # 1750000000, Python tidak overflow
+aman = lo + (hi - lo) // 2        # ✓ 1750000000
+```
+
+Hasilnya adalah [overflow](/docs/cpp/variabel-dan-tipe-data), dan `mid` menjadi negatif. Untuk indeks array, keadaan ini butuh data lebih dari satu miliar elemen, jadi jarang terjadi. Namun di bagian [pencarian biner pada jawaban](#pencarian-biner-pada-jawaban), `lo` dan `hi` bisa bernilai miliaran. `lo + (hi - lo) / 2` tidak pernah melebihi `hi`, jadi selalu aman. Python tidak mengenal overflow, tetapi rumus yang sama tetap benar, jadi kebiasaan ini bisa dipakai di kedua bahasa.
+
+Cara cepat menguji pencarian biner buatan sendiri: coba data berisi **1** dan **2** elemen, lalu cari nilai yang lebih kecil daripada semua elemen, lebih besar daripada semua elemen, dan setiap elemen yang ada. Hampir semua kesalahan di atas langsung terlihat.
+
 ## Rangkuman
 
 - Pencarian linear bekerja untuk data apa pun, tetapi butuh O(n) perbandingan untuk setiap pencarian.
 - **Pencarian biner** membandingkan dengan elemen tengah, lalu membuang separuh kandidat di setiap langkah. Kompleksitasnya O(log n): sejuta data cukup sekitar 20 langkah. Syaratnya, data **harus terurut**.
 - Polanya: `lo = 0`, `hi = n - 1`, `while (lo <= hi)`, `mid = lo + (hi - lo) / 2`, lalu `lo = mid + 1` atau `hi = mid - 1`. Jika perulangan selesai tanpa menemukan, kembalikan `-1`.
-- Kesalahan umum: `lo = mid` tanpa `+ 1` (macet), `lo < hi` alih-alih `lo <= hi` (kandidat terakhir terlewat), `hi = n` (membaca di luar batas), dan `(lo + hi) / 2` yang bisa overflow.
+- Kesalahan umum pada pola itu: `lo = mid` tanpa `+ 1` (macet), `lo < hi` alih-alih `lo <= hi` (kandidat terakhir terlewat), `hi = n` (membaca di luar batas), dan `(lo + hi) / 2` yang bisa overflow.
 - **Batas bawah** adalah indeks pertama yang ≥ `x`, **batas atas** adalah indeks pertama yang > `x`. Keduanya menjawab kemunculan pertama, banyak kemunculan, posisi sisip, dan banyak elemen dalam suatu rentang.
 - **Pencarian biner pada jawaban** bisa dipakai jika syarat "apakah nilai ini cukup?" bersifat monoton. Simpan kandidat di variabel `jawaban`, lalu terus persempit rentangnya.
 - Versi pustaka: `binary_search`, `lower_bound`, dan `upper_bound` dari `<algorithm>`, serta `bisect_left` dan `bisect_right` dari `bisect`.

@@ -50,6 +50,12 @@ export const references = {
     license: 'PSF License 2.0',
     licenseNote: 'kode contoh juga berlisensi Zero-Clause BSD',
   },
+  'knuth-taocp': {
+    title: 'The Art of Computer Programming, Vol. 1: Fundamental Algorithms, 3rd Edition',
+    author: 'Donald E. Knuth / Addison-Wesley, 1997',
+    url: 'https://www-cs-faculty.stanford.edu/~knuth/taocp.html',
+    license: 'Hak cipta',
+  },
   busbee: {
     title: 'Programming Fundamentals, 2nd Edition',
     author: 'Kenneth Leroy Busbee & Dave Braunschweig',
@@ -79,6 +85,20 @@ export const references = {
     title: 'Using the GNU Compiler Collection (GCC)',
     author: 'Free Software Foundation',
     url: 'https://gcc.gnu.org/onlinedocs/gcc/',
+    license: 'GFDL 1.3',
+    licenseNote: 'atau versi lebih baru',
+  },
+  'gdb-docs': {
+    title: 'Debugging with GDB',
+    author: 'Free Software Foundation',
+    url: 'https://sourceware.org/gdb/current/onlinedocs/gdb.html/',
+    license: 'GFDL 1.3',
+    licenseNote: 'atau versi lebih baru',
+  },
+  'diffutils-docs': {
+    title: 'Comparing and Merging Files (GNU Diffutils)',
+    author: 'Free Software Foundation',
+    url: 'https://www.gnu.org/software/diffutils/manual/',
     license: 'GFDL 1.3',
     licenseNote: 'atau versi lebih baru',
   },

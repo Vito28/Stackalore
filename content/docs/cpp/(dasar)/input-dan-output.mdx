@@ -136,7 +136,7 @@ Di tahap ini, `endl` dan `"\n"` boleh dianggap sama-sama "pindah baris". Sebenar
 
 ### Escape sequence
 
-Bagaimana cara menampilkan tanda kutip `"` di dalam teks, padahal tanda itu dipakai untuk mengapit teks? Gunakan **escape sequence**, yaitu karakter khusus yang diawali garis miring terbalik `\`. Aturannya sama di C++ dan Python.
+Bagaimana cara menampilkan tanda kutip `"` di dalam teks, padahal tanda itu dipakai untuk mengapit teks? Gunakan **escape sequence**, yaitu karakter khusus yang diawali garis miring terbalik `\`. Untuk escape sequence di tabel berikut, aturannya sama di C++ dan Python.
 
 | Escape sequence | Arti |
 | --- | --- |
@@ -164,7 +164,7 @@ Budi	90
 Ia berkata, "Halo!"
 ```
 
-Karena `\` selalu dianggap awal escape sequence, satu garis miring terbalik di output harus ditulis **dua kali** di kode. Contohnya path Windows: `"C:\data\new"` tidak menampilkan path itu. Bagian `\n` dibaca sebagai baris baru, sedangkan `\d` bukan escape sequence yang dikenal sehingga compiler memberi peringatan. Tulis `"C:\\data\\new"` agar tampil `C:\data\new`.
+Karena `\` selalu dianggap awal escape sequence, satu garis miring terbalik di output harus ditulis **dua kali** di kode. Contohnya path Windows: `"C:\data\new"` tidak menampilkan path itu, karena `\n` dibaca sebagai baris baru. `\d` bukan escape sequence yang dikenal. C++ memberi peringatan lalu membuang `\`, sedangkan Python tetap menampilkan `\` (Python 3.12 ke atas juga memberi peringatan). Tulis `"C:\\data\\new"` agar tampil `C:\data\new`, atau di Python cukup `r"C:\data\new"`: huruf `r` di depan tanda kutip membuat `\` dibaca apa adanya. C++ punya bentuk serupa: `R"(C:\data\new)"`, dengan teks diapit `"(` dan `)"`.
 
 ## Komentar
 
@@ -189,6 +189,8 @@ dipakai sebagai komentar panjang
 
 print("Halo")  # komentar juga boleh di akhir baris
 ```
+
+Sebenarnya Python tidak punya komentar beberapa baris. Yang resmi hanya `#` di setiap baris. Teks `"""..."""` adalah teks biasa yang tidak dipakai, jadi Python tetap membacanya, bukan mengabaikannya seperti komentar.
 
 Komentar juga sering dipakai untuk **menonaktifkan** sebuah baris kode sementara, tanpa menghapusnya. Cukup tambahkan `//` (C++) atau `#` (Python) di depannya.
 
@@ -305,7 +307,7 @@ panjang, lebar = map(int, input().split())
 print("Luas:", panjang * lebar)
 ```
 
-Di versi Python, `input().split()` memecah satu baris menjadi beberapa bagian di setiap spasi, lalu `map(int, ...)` mengubah setiap bagian menjadi `int`. Jika tipenya campuran, misalnya nama dan umur dalam satu baris, pecah dulu lalu ubah bagian yang berupa angka saja:
+Di versi Python, `input().split()` memecah satu baris menjadi beberapa bagian di setiap kelompok spasi atau tab (spasi berlebih pun tidak masalah), lalu `map(int, ...)` mengubah setiap bagian menjadi `int`. Jika tipenya campuran, misalnya nama dan umur dalam satu baris, pecah dulu lalu ubah bagian yang berupa angka saja:
 
 ```python
 nama, umur = input().split()   # diketik: Budi 19
@@ -326,7 +328,7 @@ Kembali ke C++. Yang menarik, semua cara mengetik di bawah ini sama-sama berhasi
 Alasannya, `>>` **melewati semua whitespace** (spasi, tab, Enter) sebelum membaca, lalu **berhenti** saat menemukan whitespace berikutnya. Lebih tepatnya, `>>` berhenti di karakter pertama yang **tidak cocok** dengan tipe variabelnya. Untuk `int`, karakter itu bisa berupa spasi, huruf, maupun titik.
 
 <Callout type="warning" title="Python berbeda">
-  Di Python, `input().split()` hanya membaca **satu baris**. Jika pengguna memisahkan dua angka dengan Enter, kode di atas gagal. Untuk membaca dari dua baris, panggil `input()` dua kali.
+  Di Python, `input().split()` hanya membaca **satu baris**. Jika pengguna memisahkan dua angka dengan Enter, kode di atas berhenti dengan `ValueError: not enough values to unpack (expected 2, got 1)`. Untuk membaca dari dua baris, panggil `input()` dua kali.
 </Callout>
 
 ### Apa yang sebenarnya terjadi?
@@ -470,16 +472,50 @@ Versi Python menampilkan `30.0` dan `23.0`, karena Python selalu menampilkan bil
 
 ## Kesalahan yang sering terjadi
 
+### Memisahkan input dengan koma
+
+```cpp
+int a = 0, b = 0;
+cin >> a, b;               // ✗ hanya a yang dibaca
+cout << a + b << endl;
+```
+
+Jika diketik `3 4`, program menampilkan `3`, bukan `7`. Koma tidak menyambung input, jadi hanya `a` yang diisi dan angka `4` tidak pernah dibaca. Compiler tidak menolak baris ini. Perbaikannya, sambung setiap variabel dengan `>>`: `cin >> a >> b;`.
+
+### Nama variabel di dalam tanda kutip
+
+```cpp tab="C++"
+int umur = 19;
+cout << "umur" << endl;    // ✗ menampilkan tulisan umur
+cout << umur << endl;      // ✓ menampilkan 19
+```
+
+```python tab="Python"
+umur = 19
+print("umur")              # ✗ menampilkan tulisan umur
+print(umur)                # ✓ menampilkan 19
+```
+
+Teks di dalam tanda kutip selalu ditampilkan apa adanya, walaupun sama persis dengan nama variabel. Program berjalan tanpa error, hanya hasilnya salah. Untuk menampilkan isi variabel, tulis namanya tanpa tanda kutip.
+
+### Arah panah terbalik
+
+```cpp
+cout >> "Halo";            // ✗ error: no match for 'operator>>'
+cin << x;                  // ✗ error: no match for 'operator<<'
+```
+
+Compiler menolak kedua baris ini dengan pesan `no match for 'operator>>'` atau `no match for 'operator<<'`. Ingat arah datanya: output mengalir **ke** `cout` (`cout << "Halo"`), input mengalir **dari** `cin` ke variabel (`cin >> x`).
+
+Kesalahan kecil lainnya:
+
 | Kode | Masalah |
 | --- | --- |
 | `cout << "Halo"` | Lupa titik koma `;` |
 | `cout << Halo;` | Lupa tanda kutip. `Halo` dianggap nama variabel yang tidak ada. |
-| `cout << "umur";` | Kebalikannya: yang tampil tulisan `umur`, bukan isi variabel `umur`. |
 | `Cout << "Halo";` | Huruf besar. Yang benar `cout`. |
-| `cout >> "Halo";` atau `cin << x;` | Arah panah terbalik. Output memakai `<<`, input memakai `>>`. |
-| `cin >> a, b;` | Hanya `a` yang dibaca. Yang benar `cin >> a >> b;` |
 | `print "Halo"` | Di Python 3, `print` wajib memakai tanda kurung. |
-| `umur = input()` lalu `umur + 1` | `input()` menghasilkan teks. Ubah dulu dengan `int()`. |
+| `umur = input()` lalu `umur + 1` | `input()` menghasilkan teks. Ubah dulu dengan `int()` (lihat [di atas](#python-input-selalu-menghasilkan-teks)). |
 
 ## Rangkuman
 

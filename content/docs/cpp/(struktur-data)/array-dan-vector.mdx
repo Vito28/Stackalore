@@ -16,7 +16,7 @@ sumber:
 
 ## Masalah: data yang banyak
 
-Menyimpan nilai lima mahasiswa dengan variabel biasa berarti membuat lima variabel: `nilai1`, `nilai2`, sampai `nilai5`. Untuk 100 mahasiswa, cara ini jelas tidak mungkin, dan perulangan pun tidak bisa membantu karena setiap variabel punya nama berbeda.
+Menyimpan nilai lima mahasiswa dengan variabel biasa berarti membuat lima variabel: `nilai1`, `nilai2`, sampai `nilai5`. Untuk 100 mahasiswa, cara ini jelas tidak mungkin. [Perulangan](/docs/cpp/perulangan) memang bisa membaca 100 nilai, tetapi tidak bisa menyimpannya ke 100 variabel, karena setiap variabel punya nama berbeda.
 
 **Array** menyelesaikan masalah ini: satu nama untuk sekumpulan nilai **bertipe sama** yang tersimpan **berurutan** di memori. Setiap nilai disebut **elemen** dan diakses lewat nomor urutnya, yaitu **indeks**.
 
@@ -43,7 +43,7 @@ nilai[2] = 95;              // ubah elemen ketiga
 ```
 
 ```python tab="Python"
-# Python memakai list, padanan array yang lebih fleksibel
+# Python memakai list. List paling mirip vector (dibahas di bawah), karena ukurannya bisa berubah
 nilai = [80, 75, 90, 60, 85]
 
 print(nilai[0])    # 80, elemen pertama
@@ -80,10 +80,10 @@ for i in range(len(nilai)):
 print("Rata-rata:", total / len(nilai))          # 78.0
 ```
 
-Jika indeksnya tidak dibutuhkan, ada bentuk yang lebih ringkas, yaitu mengambil elemen satu per satu:
+Jika indeksnya tidak dibutuhkan, ada bentuk yang lebih ringkas, yaitu perulangan for-each yang mengambil elemen satu per satu:
 
 ```cpp tab="C++"
-for (int x : nilai) {          // range-based for, tersedia sejak C++11
+for (int x : nilai) {          // for-each (di C++ disebut range-based for), sejak C++11
     cout << x << " ";
 }
 ```
@@ -95,6 +95,10 @@ for x in nilai:
 # Python juga punya fungsi siap pakai:
 print(len(nilai), sum(nilai), max(nilai))
 ```
+
+<Callout type="warning" title="Mengubah x tidak mengubah array">
+  Di dalam `for (int x : nilai)`, `x` hanyalah salinan elemen, jadi `x += 5` tidak mengubah isi `nilai`. Hal yang sama berlaku untuk `for x in nilai` di Python. Untuk mengubah elemennya, pakai perulangan dengan indeks: `nilai[i] += 5`.
+</Callout>
 
 ## Indeks di luar batas
 
@@ -141,6 +145,10 @@ nilai.append(60)        # tambah di akhir: [80, 75, 90, 60]
 print(len(nilai))       # 4
 print(nilai[1])         # 75
 ```
+
+<Callout type="warning" title="Vector kosong belum punya elemen">
+  Setelah `vector<int> v;`, menulis `v[0] = 5` tidak menambah elemen. Itu indeks di luar batas, jadi _undefined behavior_ (di Python, `v = []` lalu `v[0] = 5` menjadi `IndexError`). Tambahkan elemen dengan `push_back`, atau buat vector yang sudah berukuran seperti di bawah ini.
+</Callout>
 
 Ada juga cara membuat `vector` dengan ukuran tertentu, yang semua elemennya bernilai awal 0:
 
@@ -336,6 +344,8 @@ for i in range(2):
 4 5 6 
 ```
 
+Jika ukurannya baru diketahui dari input, buat dengan `vector<vector<int>> m(r, vector<int>(c));`. Artinya: `r` baris, dan setiap baris adalah `vector<int>(c)`, yaitu `c` angka 0.
+
 Cara membaca matriks dari input, operasi seperti transpose dan perkalian, serta peta berbentuk grid dibahas lengkap di materi [Matriks](/docs/cpp/matriks).
 
 ## Rangkuman
@@ -349,7 +359,7 @@ Cara membaca matriks dari input, operasi seperti transpose dan perkalian, serta 
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Kecuali disebutkan lain, input diawali banyak data `n`, lalu `n` bilangan bulat dalam satu baris.
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal hanya memakai array, vector, perulangan, dan fungsi. Kecuali disebutkan lain, input diawali banyak data `n`, lalu `n` bilangan bulat dalam satu baris.
 
 ### Mudah
 
@@ -765,7 +775,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     print()
     ```
 
-    Python sebenarnya aman tanpa `+ n` karena `%` di Python selalu menghasilkan nilai positif untuk pembagi positif. Menulisnya tetap tidak salah dan membuat kedua versi sama.
+    Python sebenarnya aman tanpa `+ n` karena untuk pembagi positif, `%` di Python tidak pernah negatif (hasilnya 0 sampai pembagi − 1). Menulisnya tetap tidak salah dan membuat kedua versi sama.
   </Pembahasan>
 </Soal>
 
@@ -990,9 +1000,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Array `p` disebut **prefix sum**. Array ini dihitung sekali dengan satu perulangan, lalu setiap pertanyaan dijawab dengan satu pengurangan, berapa pun panjang rentangnya. Cara menjumlah ulang butuh sampai 100.000 × 100.000 = 10 miliar langkah, sedangkan cara ini hanya sekitar 200.000 langkah.
+    Array `p` disebut **jumlah awalan** (_prefix sum_). Array ini dihitung sekali dengan satu perulangan, lalu setiap pertanyaan dijawab dengan satu pengurangan, berapa pun panjang rentangnya. Cara menjumlah ulang butuh sampai 100.000 × 100.000 = 10 miliar langkah, sedangkan cara ini hanya sekitar 200.000 langkah.
 
-    `p[0] = 0` membuat rumus `p[r] - p[l - 1]` tetap benar saat `l = 1`. Jumlahnya bisa mencapai 100.000 × 10⁹ = 10¹⁴, jadi `p` harus bertipe `long long`.
+    `p[0] = 0` membuat rumus `p[r] - p[l - 1]` tetap benar saat `l = 1`. Jumlahnya bisa mencapai 100.000 × 10⁹ = 10¹⁴, jadi `p` harus bertipe `long long`. Versi C++ memakai `"\n"` alih-alih `endl` karena jawabannya bisa sampai 100.000 baris, dan `endl` memaksa setiap baris langsung dikirim ke layar (lihat [`endl` vs `"\n"`](/docs/cpp/pendalaman/buffer#endl-vs-n)).
 
     ```cpp tab="C++" input="6 3\n4 -2 7 1 3 5\n1 3\n2 6\n4 4"
     #include <iostream>
@@ -1013,7 +1023,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
         for (int k = 0; k < q; k++) {
             int l, r;
             cin >> l >> r;
-            cout << p[r] - p[l - 1] << endl;
+            cout << p[r] - p[l - 1] << "\n";
         }
         return 0;
     }

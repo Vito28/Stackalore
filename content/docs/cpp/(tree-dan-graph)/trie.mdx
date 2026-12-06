@@ -28,8 +28,8 @@ Saat kamu mengetik `ka` di kolom pencarian atau di papan ketik ponsel, langsung 
 
 Pertanyaan pertama sudah bisa dijawab dengan cepat oleh [Map & Set](/docs/cpp/map-dan-set) maupun [Hash Table](/docs/cpp/hash-table). Pertanyaan kedua lebih merepotkan:
 
-- Hash table menghitung nomor loker dari **seluruh** huruf kata. `kata` dan `katak` hanya berbeda satu huruf, tetapi lokernya bisa berjauhan. Tidak ada cara menemukan semua kata berawalan `kat` selain memeriksa semua kata satu per satu.
-- `set` di C++ menyimpan kata secara terurut, jadi kata-kata berawalan sama memang berdampingan. Namun untuk melompat ke awal kelompok itu, kita butuh pencarian biner dan perbandingan string yang hati-hati. Vector terurut punya masalah yang sama, ditambah menyisipkan kata baru harus menggeser elemen, seperti yang kamu lihat di materi [Binary Search Tree](/docs/cpp/binary-search-tree).
+- Hash table menghitung nomor loker dari **seluruh** huruf kata. `kata` dan `katak` hanya berbeda satu huruf, tetapi lokernya bisa berjauhan. Jika hash table hanya menyimpan kata utuh, tidak ada cara menemukan semua kata berawalan `kat` selain memeriksa semua kata satu per satu.
+- `set` di C++ menyimpan kata secara terurut, jadi kata-kata berawalan sama memang berdampingan. `set` punya fungsi `lower_bound` sendiri, yang bekerja seperti `lower_bound` di materi [Algoritma Pencarian](/docs/cpp/algoritma-pencarian): `lower_bound("kat")` langsung melompat ke kata pertama yang tidak lebih kecil dari `kat`, lalu kita maju selama awalannya cocok. Namun untuk tahu **berapa** kata berawalan `kat`, kita tetap harus melangkahi kata itu satu per satu. Vector terurut bisa memakai cara yang sama, tetapi menyisipkan kata baru harus menggeser elemen, seperti yang kamu lihat di materi [Binary Search Tree](/docs/cpp/binary-search-tree).
 
 Cara paling sederhana adalah memeriksa setiap kata:
 
@@ -56,7 +56,7 @@ Untuk kamus berisi sejuta kata, setiap huruf yang diketik pengguna memicu sejuta
 Nama _trie_ diambil dari kata re**trie**val (pengambilan kembali). Banyak orang mengucapkannya seperti "trai" agar tidak tertukar dengan _tree_. Nama lainnya adalah **prefix tree** (pohon awalan). Aturannya:
 
 - **Root** mewakili string kosong.
-- Setiap edge diberi **satu huruf**. Anak-anak dari satu node selalu punya huruf yang berbeda.
+- Setiap sisi diberi **satu huruf**. Anak-anak dari satu node selalu punya huruf yang berbeda.
 - Jalur dari root ke sebuah node mengeja sebuah awalan. Setiap node mewakili tepat satu awalan.
 - Node yang jalurnya mengeja kata yang disimpan diberi tanda **akhir kata**.
 
@@ -76,7 +76,7 @@ Contoh yang dipakai sepanjang materi ini adalah lima kata yang disisipkan beruru
               k*
 ```
 
-Huruf di setiap node adalah huruf pada edge yang masuk ke node itu, dan tanda `*` berarti akhir kata. Baca dari root ke bawah: `k`, `a`, `t`, `a` mengeja `kata`, dan node terakhirnya bertanda, jadi `kata` tersimpan. Jalur `k`, `a`, `t` juga ada, tetapi node `t` tidak bertanda. Artinya `kat` hanya **awalan** dari kata lain, bukan kata yang disimpan.
+Huruf di setiap node adalah huruf pada sisi yang masuk ke node itu, dan tanda `*` berarti akhir kata. Baca dari root ke bawah: `k`, `a`, `t`, `a` mengeja `kata`, dan node terakhirnya bertanda, jadi `kata` tersimpan. Jalur `k`, `a`, `t` juga ada, tetapi node `t` tidak bertanda. Artinya `kat` hanya **awalan** dari kata lain, bukan kata yang disimpan.
 
 Beberapa hal yang perlu diperhatikan:
 
@@ -610,7 +610,7 @@ bu: buku bus
 x: -
 ```
 
-Langkah pertama butuh O(L), dengan `L` panjang awalan. Langkah kedua hanya mengunjungi node di subtree awalan itu, bukan seluruh trie. Kata-kata berawalan `b` tidak pernah disentuh saat mencari awalan `k`. Jika `kumpulkan` dipanggil dari root dengan string kosong, hasilnya adalah **semua** kata dalam urutan abjad: `buku bus kata katak kita`.
+Langkah pertama butuh O(L), dengan `L` panjang awalan. Langkah kedua hanya mengunjungi node di subtree awalan itu, bukan seluruh trie. Kata-kata berawalan `b` tidak pernah disentuh saat mencari awalan `k`. Ada biaya tersembunyi: setiap pemanggilan membuat string baru `sekarang + c`, jadi waktunya sekitar ukuran subtree dikali panjang kata. Jika `kumpulkan` dipanggil dari root dengan string kosong, hasilnya adalah **semua** kata dalam urutan abjad: `buku bus kata katak kita`.
 
 ## Menghitung kata berawalan tertentu
 
@@ -805,8 +805,9 @@ Di tabel berikut, `L` adalah panjang kata atau awalan, dan `n` adalah banyak kat
 | Pertanyaan | Trie | `set` C++ (terurut) | Hash table: `unordered_set`, `set` Python |
 | --- | --- | --- | --- |
 | Apakah kata `w` ada? | O(L) | O(L log n) | Rata-rata O(L) |
-| Adakah kata berawalan `s`? | O(L) | Bisa dengan pencarian biner, tetapi rumit | Periksa semua kata, O(n · L) |
-| Semua kata berawalan `s`, urut abjad | O(L + ukuran subtree) | Pencarian biner, lalu ambil selama awalannya cocok | Periksa semua kata, lalu urutkan |
+| Adakah kata berawalan `s`? | O(L) | O(L log n) dengan `lower_bound` | Periksa semua kata, O(n · L) |
+| Semua kata berawalan `s`, urut abjad | O(L + ukuran subtree × panjang kata) | `lower_bound`, lalu ambil selama awalannya cocok | Periksa semua kata, lalu urutkan |
+| Banyak kata berawalan `s` | O(L) dengan penghitung `banyak` | `lower_bound`, lalu hitung satu per satu | Periksa semua kata, O(n · L) |
 | Memori | Besar: satu node per awalan berbeda | Satu string per kata | Satu string per kata, ditambah loker kosong |
 
 Kenapa ada `L` di kolom hash table, padahal di materi [Map & Set](/docs/cpp/map-dan-set) disebut rata-rata O(1)? Di sana, menghitung hash dan membandingkan dua kunci dianggap satu langkah. Untuk string, keduanya harus membaca semua huruf, jadi sebenarnya sebanding dengan panjangnya. Hal yang sama berlaku untuk `set`: setiap perbandingan dua string bisa membaca sampai `L` huruf, dan ada sekitar `log n` perbandingan.
@@ -835,11 +836,22 @@ Dengan fungsi ini, `cari("kat")` dan `cari("k")` menjawab ada, padahal yang ters
 
 ### Huruf kapital dan karakter lain
 
+```cpp
+sisipkan(trie, "kata");
+cari(trie, "Kata");                      // ✗ false: 'K' bukan 'k'
+```
+
 Bagi komputer, `'K'` dan `'k'` adalah dua karakter berbeda. Jika `kata` disisipkan, lalu pengguna mencari `Kata`, jalurnya putus di huruf pertama dan jawabannya tidak ada. Lebih buruk lagi, dengan variasi array 26 anak, `'K' - 'a'` bernilai -22. Program membaca di luar batas array, dan itu termasuk [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior).
 
 Samakan bentuk setiap kata **sebelum** disisipkan maupun dicari, misalnya ubah ke huruf kecil dengan `tolower` (Python: `.lower()`). Jika input bisa berisi angka, spasi, atau tanda baca, putuskan apakah karakter itu ikut disimpan atau dibuang. Versi `map` menerima karakter apa pun, sedangkan versi array 26 hanya aman untuk `a` sampai `z`.
 
 ### String kosong
+
+```cpp
+string kata;
+getline(cin, kata);                      // baris kosong: kata menjadi ""
+sisipkan(trie, kata);                    // ✗ root ditandai sebagai akhir kata
+```
 
 `sisipkan(trie, "")` tidak menjalankan perulangan sama sekali, lalu menandai **root** sebagai akhir kata. Sejak itu `cari(trie, "")` menjawab ada. Selain itu, `awalan(trie, "")` selalu menjawab ada, bahkan untuk trie kosong, karena setiap string diawali string kosong. Jika string kosong tidak masuk akal di programmu, tolak sebelum disisipkan. `cin >> kata` tidak pernah menghasilkan string kosong, tetapi `getline` dan `input()` bisa, misalnya saat membaca baris kosong.
 
@@ -856,11 +868,11 @@ if (node.anak.count(c) == 0) {
 }
 ```
 
-Jika vector sudah penuh, `push_back` memindahkan semua elemennya ke tempat baru yang lebih besar, seperti dijelaskan di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>. Reference `node` masih menunjuk ke tempat lama yang sudah dibebaskan, jadi menulis lewat `node` adalah _undefined behavior_. Program bisa terlihat benar saat dicoba dengan sedikit kata, lalu rusak saat kata bertambah. Selalu tulis ulang `trie[p]` setelah `push_back`, seperti di `sisipkan`. Indeks tidak bermasalah, karena indeks 3 tetap berarti elemen ketiga di mana pun vector itu berada. Python juga tidak punya masalah ini, karena list hanya menyimpan rujukan ke objek `Node`, dan objeknya sendiri tidak ikut berpindah.
+Jika vector sudah penuh, `push_back` memindahkan semua elemennya ke tempat baru yang lebih besar, seperti dijelaskan di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>. Reference `node` masih menunjuk ke tempat lama yang sudah dibebaskan, jadi menulis lewat `node` adalah _undefined behavior_. Program bisa terlihat benar saat dicoba dengan sedikit kata, lalu rusak saat kata bertambah. Selalu tulis ulang `trie[p]` setelah `push_back`, seperti di `sisipkan`. Indeks tidak bermasalah, karena indeks 3 tetap berarti elemen keempat di mana pun vector itu berada. Python juga tidak punya masalah ini, karena list hanya menyimpan rujukan ke objek `Node`, dan objeknya sendiri tidak ikut berpindah.
 
 ## Rangkuman
 
-- **Trie** menyimpan kumpulan kata sebagai tree huruf. Root mewakili string kosong, setiap edge berisi satu huruf, dan jalur dari root ke sebuah node mengeja satu awalan. Awalan yang sama hanya disimpan sekali.
+- **Trie** menyimpan kumpulan kata sebagai tree huruf. Root mewakili string kosong, setiap sisi berisi satu huruf, dan jalur dari root ke sebuah node mengeja satu awalan. Awalan yang sama hanya disimpan sekali.
 - Node yang jalurnya mengeja kata yang disimpan diberi tanda **akhir kata**. Tanda ini wajib, karena akhir kata belum tentu daun (`kata` punya anak menuju `katak`).
 - Trie bisa disimpan di `vector<Node>` dengan root di indeks 0. Setiap node berisi `map<char, int> anak` yang memetakan huruf ke indeks anaknya (Python: `dict`). Map C++ terurut, sedangkan di Python pakai `sorted()` saat butuh urutan abjad.
 - **Menyisipkan** menelusuri huruf demi huruf dan membuat node baru jika jalannya belum ada, lalu menandai akhir kata. **Mencari** kata butuh jalurnya ada **dan** bertanda akhir kata. **Mengecek awalan** cukup jalurnya ada. Ketiganya O(L), tidak bergantung pada banyak kata.

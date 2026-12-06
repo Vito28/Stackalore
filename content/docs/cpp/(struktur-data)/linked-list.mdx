@@ -134,21 +134,21 @@ print(head.next.next.data)     # 9
 Baca `head->next->data` dari kiri ke kanan: mulai dari node yang ditunjuk `head`, ambil `next`-nya (alamat node 7), lalu ambil `data` dari node itu.
 
 <Callout type="info" title="Kenapa memakai new?">
-  Variabel biasa di dalam fungsi hilang saat fungsinya selesai. Node yang dibuat dengan `new` tetap ada sampai kita sendiri menghapusnya dengan `delete`. Karena itulah list bisa tumbuh dan menyusut selama program berjalan. Konsekuensinya, **setiap `new` harus punya pasangan `delete`**.
+  Variabel biasa di dalam fungsi hilang saat fungsinya selesai, sedangkan node yang dibuat dengan `new` tetap ada sampai kita sendiri menghapusnya dengan `delete`. Karena itulah list bisa tumbuh dan menyusut selama program berjalan. Konsekuensinya, **setiap `new` harus punya pasangan `delete`**.
 </Callout>
 
 ### Python: setiap variabel adalah referensi
 
 Di Python, setiap variabel sebenarnya sudah mirip pointer. Variabel adalah **label** yang menunjuk ke sebuah objek, bukan kotak yang berisi objek itu. Baris `b = Node(7, c)` tidak menyalin node `c` ke dalam `b`. Anggota `next` milik `b` hanya ikut menunjuk ke objek yang sama dengan `c`. Karena itu Python tidak butuh tanda `*` atau `->`, cukup titik.
 
-Python juga tidak punya `delete` untuk node. Begitu sebuah objek tidak lagi ditunjuk oleh apa pun, baik variabel maupun anggota objek lain, Python membebaskan memorinya secara otomatis (_garbage collection_).
+Python juga tidak punya `delete` untuk node. Begitu sebuah objek tidak lagi ditunjuk oleh apa pun, baik variabel maupun anggota objek lain, Python membebaskan memorinya secara otomatis (garbage collection).
 
 <DeepDive href="/docs/cpp/pendalaman/pointer" kind="konsep" title="Pointer">
   Mengambil alamat variabel dengan `&x`, membaca isi alamat dengan `*p`, hubungan `p->data` dengan `(*p).data`, dan beda pointer dengan reference.
 </DeepDive>
 
 <DeepDive href="/docs/cpp/pendalaman/memori-dinamis" kind="konsep" title="Memori dinamis: new dan delete">
-  Beda memori stack dan heap, apa yang terjadi saat `new` dan `delete` dijalankan, serta penyebab memory leak dan dangling pointer.
+  Beda memori stack dan heap, apa yang terjadi saat `new` dan `delete` dijalankan, serta akibatnya jika `delete` terlupa atau dipanggil terlalu cepat.
 </DeepDive>
 
 ## Menelusuri list
@@ -445,9 +445,22 @@ Linked list adalah tempat pertama banyak orang bertemu kesalahan memori. Kenali 
 
 ### Mengakses `nullptr`
 
-`p->data` saat `p` bernilai `nullptr` berarti membaca dari "alamat kosong". Di C++ ini _undefined behavior_ dan biasanya membuat program berhenti dengan pesan `Segmentation fault`. Contohnya `tambahBelakang` tanpa pengecekan list kosong: `while (p->next != nullptr)` langsung membaca `nullptr->next`. Python lebih jelas, ia berhenti dengan `AttributeError: 'NoneType' object has no attribute 'next'`.
+```cpp
+// ✗ tambahBelakang tanpa pengecekan list kosong
+Node* tambahBelakang(Node* head, int nilai) {
+    Node* baru = new Node{nilai, nullptr};
+    Node* p = head;                   // jika list kosong, p bernilai nullptr
+    while (p->next != nullptr) {      // ✗ membaca nullptr->next
+        p = p->next;
+    }
+    p->next = baru;
+    return head;
+}
+```
 
-Aturannya: sebelum menulis `p->...`, pastikan `p` tidak mungkin `nullptr` di titik itu.
+`p->data` atau `p->next` saat `p` bernilai `nullptr` berarti membaca dari "alamat kosong". Di C++ ini _undefined behavior_ dan biasanya membuat program berhenti dengan pesan `Segmentation fault`. Python lebih jelas, ia berhenti dengan `AttributeError: 'NoneType' object has no attribute 'next'`.
+
+Perbaikannya ada di versi `tambahBelakang` yang benar: tangani `head == nullptr` lebih dulu. Aturan umumnya, sebelum menulis `p->...`, pastikan `p` tidak mungkin `nullptr` di titik itu.
 
 ### Kehilangan head
 
@@ -461,9 +474,21 @@ while (head != nullptr) {
 
 Setelah perulangan ini, tidak ada lagi variabel yang menyimpan alamat node pertama. Node-node itu masih ada di memori, tetapi tidak bisa dijangkau, apalagi di-`delete`. Gunakan pointer terpisah (`Node* p = head;`) untuk menelusuri.
 
-### Lupa `delete` (memory leak)
+### Lupa `delete` (memori bocor)
 
-Setiap node dari `new` tetap memakai memori sampai di-`delete`. Program yang terus membuat node tanpa membebaskannya akan memakan memori makin banyak. Kondisi ini disebut **memory leak**. Untuk program pendek, sistem operasi mengambil kembali semua memori saat program selesai. Namun pada program yang berjalan lama, seperti server atau game, kebocoran kecil menumpuk sampai memori habis.
+```cpp
+// ✗ setiap putaran membuat list baru, tetapi tidak pernah di-delete
+for (int ulang = 0; ulang < 1000; ulang++) {
+    Node* head = nullptr;
+    for (int i = 0; i < 1000; i++) {
+        head = new Node{i, head};
+    }
+}   // ✗ head hilang di sini, node-nya tetap memakai memori
+```
+
+Setiap node dari `new` tetap memakai memori sampai di-`delete`. Pada kode di atas, setiap putaran meninggalkan 1000 node yang tidak bisa dijangkau lagi, sehingga setelah perulangan selesai ada sejuta node yang memakan memori sia-sia. Kondisi ini disebut **memori bocor** (_memory leak_).
+
+Perbaikannya, panggil `hapusSemua(head);` sebelum `head` hilang, yaitu di akhir setiap putaran. Untuk program pendek, sistem operasi memang mengambil kembali semua memori saat program selesai. Namun pada program yang berjalan lama, seperti server atau game, kebocoran kecil menumpuk sampai memori habis.
 
 ### Memakai node yang sudah di-`delete`
 
@@ -490,7 +515,7 @@ Setelah `delete p`, memori itu bukan milik kita lagi, tetapi `p` masih menyimpan
 Linked list sering menjadi "mesin" di balik struktur data lain.
 
 - [Stack](/docs/cpp/stack) cukup memakai head sebagai puncak. **Push** berarti menambah di depan, **pop** berarti menghapus head. Keduanya tidak perlu menelusuri list.
-- [Queue](/docs/cpp/queue) memakai head dan tail. **Enqueue** menambah di belakang lewat `tail`, **dequeue** menghapus head. Elemen masuk dari belakang dan keluar dari depan, persis seperti antrean.
+- [Queue](/docs/cpp/queue) memakai head dan tail. **Enqueue** menambah di belakang lewat `tail`, **dequeue** menghapus head. Elemen masuk dari belakang dan keluar dari depan, persis seperti antrean. Dequeue sengaja dilakukan di head, karena menghapus tail butuh node sebelumnya, yang hanya bisa ditemukan dengan menelusuri list.
 
 ```cpp tab="C++"
 Node* top = nullptr;              // puncak stack = head list
@@ -546,13 +571,16 @@ Tabel berikut membandingkan keduanya. Notasi O di setiap sel menggambarkan banya
 | Akses elemen ke-`i` | Langsung, O(1) | Telusuri `i` node, O(n) |
 | Tambah atau hapus di depan | Geser semua elemen, O(n) | Ubah satu pointer, O(1) |
 | Tambah di belakang | `push_back`, O(1) rata-rata | O(1) jika menyimpan `tail` |
+| Hapus di belakang | `pop_back`, O(1) | Cari dulu node sebelum `tail`, O(n) |
 | Sisip atau hapus di tengah (node sebelumnya sudah dipegang) | Geser elemen di belakangnya, O(n) | Ubah satu atau dua pointer, O(1) |
 | Mencari sebuah nilai | Periksa satu per satu, O(n) | Periksa satu per satu, O(n) |
-| Memori tambahan | Tidak ada | Satu pointer di setiap node |
+| Memori tambahan | Ruang cadangan untuk `push_back` berikutnya, sehingga total ruangnya bisa sampai sekitar 2× banyak elemen | Satu pointer di setiap node |
 
 <Callout type="info" title="Dalam praktik, vector sering tetap menang">
-  Prosesor membaca memori yang berdampingan jauh lebih cepat daripada memori yang tersebar. Karena itu `vector` sering lebih cepat daripada linked list, bahkan untuk menyisipkan di tengah pada data yang tidak terlalu besar. Pakai `vector` sebagai pilihan awal. Linked list tetap penting dipelajari karena menjadi dasar banyak struktur data lain, misalnya [tree](/docs/cpp/tree) yang setiap node-nya punya dua pointer, dan melatih cara berpikir tentang alamat.
+  Prosesor membaca memori yang berdampingan jauh lebih cepat daripada memori yang tersebar. Karena itu `vector` sering lebih cepat daripada linked list, bahkan untuk menyisipkan di tengah pada data yang tidak terlalu besar. Pakai `vector` sebagai pilihan awal.
 </Callout>
+
+Linked list tetap penting dipelajari karena menjadi dasar banyak struktur data lain, misalnya [tree](/docs/cpp/tree) yang setiap node-nya punya dua pointer, dan melatih cara berpikir tentang alamat.
 
 <DeepDive href="/docs/cpp/pendalaman/variasi-linked-list" kind="konsep" title="Variasi linked list: doubly dan circular">
   Node yang juga menunjuk ke belakang (`prev`), list yang ujungnya kembali ke awal, cara menambah, mencari, dan menghapus di masing-masing jenis, lengkap dengan visualisasi keempat jenisnya.
@@ -563,9 +591,9 @@ Tabel berikut membandingkan keduanya. Notasi O di setiap sel menggambarkan banya
 - Linked list menyimpan data dalam **node**. Setiap node berisi data dan **alamat** node berikutnya (`next`). Node terakhir menunjuk ke `nullptr` (Python: `None`).
 - **Pointer** adalah variabel yang menyimpan alamat. `new Node{...}` membuat node, `p->data` mengakses anggota lewat pointer, dan `delete p` membebaskannya.
 - Telusuri list dengan pointer terpisah: `for (Node* p = head; p != nullptr; p = p->next)`. Jangan menggeser `head` itu sendiri.
-- Menambah dan menghapus di depan selalu cepat. Menambah di belakang cepat jika menyimpan pointer `tail`.
+- Menambah dan menghapus di depan selalu cepat. Menambah di belakang cepat jika menyimpan pointer `tail`, tetapi menghapus di belakang tetap harus menelusuri list.
 - Untuk menghapus node, alihkan `next` milik node sebelumnya, baru `delete`. Kasus head ditangani terpisah.
-- Di C++, setiap `new` butuh pasangan `delete`. Waspadai akses `nullptr`, memory leak, dan dangling pointer. Python membebaskan memori secara otomatis.
+- Di C++, setiap `new` butuh pasangan `delete`. Waspadai akses `nullptr`, memori bocor, dan dangling pointer. Python membebaskan memori secara otomatis.
 - Linked list unggul untuk sisip/hapus di posisi yang sudah diketahui, tetapi tidak bisa diakses lewat indeks. `std::list` adalah versi siap pakai di C++.
 
 ## Latihan

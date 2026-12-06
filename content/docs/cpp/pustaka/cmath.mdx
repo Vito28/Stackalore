@@ -30,7 +30,7 @@ sumber:
 | `floor(x)` | bulatkan ke bawah | `floor(2.9)` | `2` | `math.floor(2.9)` |
 | `round(x)` | bulatkan ke terdekat | `round(2.5)` | `3` | `round(2.5)` → `2` ⚠️ |
 | `trunc(x)` | buang pecahan | `trunc(-2.7)` | `-2` | `math.trunc(-2.7)` |
-| `fmod(x, y)` | sisa bagi pecahan | `fmod(7.5, 2)` | `1.5` | `7.5 % 2` |
+| `fmod(x, y)` | sisa bagi pecahan | `fmod(7.5, 2)` | `1.5` | `math.fmod(7.5, 2)` (bukan `%`) |
 | `hypot(x, y)` | √(x² + y²) | `hypot(3, 4)` | `5` | `math.hypot(3, 4)` |
 
 ```cpp tab="C++" check="no-compare"
@@ -91,9 +91,13 @@ int kuadrat = 5 * 5;             // ✓ untuk pangkat kecil, kalikan saja
 | C++ | `1` | `2` | `3` | `4` |
 | Python | `0` | `2` | `2` | `4` |
 
+### `fmod` dan `%` Python untuk bilangan negatif
+
+Padanan `fmod` di Python adalah `math.fmod`, bukan `%`. Untuk bilangan positif hasilnya sama, tetapi untuk bilangan negatif berbeda: `fmod(-7.5, 2)` dan `math.fmod(-7.5, 2)` sama-sama menghasilkan `-1.5`, sedangkan `-7.5 % 2` di Python menghasilkan `0.5`. Tanda hasil `fmod` mengikuti angka yang dibagi, sedangkan hasil `%` Python mengikuti pembaginya.
+
 ### `abs` untuk bilangan bulat
 
-`abs` untuk `int` secara resmi berada di header `<cstdlib>`, sedangkan `<cmath>` menyediakannya untuk bilangan pecahan. Di compiler modern, menulis `#include <cmath>` biasanya sudah cukup untuk keduanya. Jika compiler mengeluh, tambahkan `#include <cstdlib>`.
+`abs` untuk `int` awalnya berada di header `<cstdlib>`, sedangkan `<cmath>` menyediakannya untuk bilangan pecahan. Sejak C++17, `<cmath>` wajib menyediakan keduanya, jadi `#include <cmath>` sudah cukup untuk `abs` pada `int` maupun pecahan.
 
 ### Nilai π
 

@@ -2,6 +2,8 @@
 title: Algoritma & Flowchart
 description: Menyusun langkah penyelesaian masalah secara runtut, lalu menggambarkannya dengan flowchart sebelum menulis kode.
 sumber:
+  - ref: knuth-taocp
+    judul: "1.1 Algorithms"
   - ref: busbee
 ---
 
@@ -23,9 +25,9 @@ Tanpa sadar, kamu memakai algoritma setiap hari. Contohnya saat memasak mie inst
 
 Urutannya penting. Jika langkah 4 dikerjakan sebelum langkah 1, hasilnya tidak masuk akal. Komputer bahkan lebih "kaku" daripada manusia: ia hanya mengerjakan **persis** apa yang diperintahkan, sesuai urutan.
 
-## Ciri algoritma yang baik
+## Ciri algoritma
 
-Menurut Donald E. Knuth, algoritma yang baik memiliki lima ciri:
+Menurut Donald E. Knuth, sebuah prosedur baru bisa disebut algoritma jika memiliki lima ciri berikut:
 
 | Ciri | Artinya | Contoh pelanggaran |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ Menurut Donald E. Knuth, algoritma yang baik memiliki lima ciri:
 | **Definite** (jelas) | Setiap langkah tidak boleh ambigu. | "Tambahkan garam secukupnya." Berapa itu secukupnya? |
 | **Input** | Memiliki nol atau lebih data masukan. | — |
 | **Output** | Menghasilkan minimal satu keluaran. | Algoritma yang tidak menghasilkan apa pun. |
-| **Effective** (efektif) | Setiap langkah bisa benar-benar dikerjakan. | "Tuliskan semua bilangan prima." Jumlahnya tak terhingga. |
+| **Effective** (efektif) | Setiap langkah bisa benar-benar dikerjakan. | "Tebak angka yang sedang dipikirkan temanmu." Tidak ada cara pasti untuk mengerjakannya. |
 
 ## Tiga cara menuliskan algoritma
 
@@ -88,7 +90,7 @@ Setiap bentuk punya arti yang sudah disepakati. Gunakan simbol yang tepat agar f
 
 <FlowchartSymbols />
 
-<Callout type="warning" title="Kesalahan yang sering terjadi">
+<Callout type="warning" title="Input dan output memakai jajar genjang">
   Membaca input dan menampilkan output sama-sama memakai **jajar genjang**, bukan persegi panjang. Persegi panjang khusus untuk proses seperti perhitungan atau pengisian nilai.
 </Callout>
 
@@ -115,9 +117,66 @@ Idenya: bilangan genap habis dibagi 2, artinya sisa baginya 0. Di pemrograman, s
 
 Simbol **keputusan** (belah ketupat) selalu berisi pertanyaan yang jawabannya hanya **Ya** atau **Tidak**. Dari simbol ini keluar dua jalur, dan keduanya bertemu lagi sebelum algoritma selesai.
 
+## Contoh: perulangan
+
+Kadang algoritma harus mengerjakan langkah yang sama berkali-kali. Misalnya, menampilkan bilangan 1 sampai `n`. Untuk `n = 3`, yang ditampilkan adalah `1`, `2`, lalu `3`.
+
+```txt title="Bahasa alami"
+1. Mulai.
+2. Baca n.
+3. Isi i dengan 1.
+4. Jika i lebih dari n, lompat ke langkah 7.
+5. Tampilkan i, lalu tambah i dengan 1.
+6. Kembali ke langkah 4.
+7. Selesai.
+```
+
+Langkah 6 membuat langkah 4 sampai 6 dikerjakan lagi dan lagi. Langkah yang diulang seperti ini disebut **perulangan** (_loop_). Dalam flowchart, perulangan memakai belah ketupat yang sama dengan percabangan, tetapi satu jalurnya berupa panah yang **naik kembali** ke belah ketupat itu. Pertanyaannya ditulis `i <= n ?` supaya jalur Ya berarti "ulangi lagi".
+
+<Flowchart
+  caption="Flowchart menampilkan 1 sampai n"
+  nodes={[
+    { type: 'terminal', label: 'Mulai' },
+    { type: 'io', label: 'Input n' },
+    { type: 'process', label: 'i = 1' },
+    {
+      type: 'loop',
+      label: 'i <= n ?',
+      body: [
+        { type: 'io', label: 'Output i' },
+        { type: 'process', label: 'i = i + 1' },
+      ],
+    },
+    { type: 'terminal', label: 'Selesai' },
+  ]}
+/>
+
+Selama jawabannya Ya, isi perulangan dikerjakan, lalu panah membawa kita kembali ke pertanyaan. Begitu jawabannya Tidak, algoritma keluar dari perulangan. Kodenya baru dibahas di materi [Perulangan](/docs/cpp/perulangan).
+
+## Menelusuri algoritma dengan tabel trace
+
+Bagaimana kita yakin algoritma di atas benar? Jalankan sendiri dengan pensil, langkah demi langkah, dan catat isi setiap variabel di sebuah tabel. Tabel ini disebut **tabel trace** (_trace table_). Berikut penelusuran untuk `n = 3`, satu baris setiap kali pertanyaan `i <= n ?` diperiksa:
+
+| Pemeriksaan ke- | `i` | `i <= n ?` | Yang dikerjakan |
+| --- | --- | --- | --- |
+| 1 | 1 | Ya | tampilkan `1`, `i` menjadi 2 |
+| 2 | 2 | Ya | tampilkan `2`, `i` menjadi 3 |
+| 3 | 3 | Ya | tampilkan `3`, `i` menjadi 4 |
+| 4 | 4 | Tidak | keluar dari perulangan, selesai |
+
+Output-nya `1`, `2`, `3`, sesuai harapan. Tabel juga memperlihatkan **kenapa** algoritma ini pasti berhenti: `i` selalu bertambah, jadi suatu saat pasti melewati `n`. Perhatikan pula bahwa setelah selesai, `i` bernilai 4, bukan 3. Detail kecil seperti ini sering menjadi sumber kesalahan, dan hanya terlihat jika kita menelusurinya.
+
+Satu contoh belum cukup. Telusuri juga **kasus tepi** (_edge case_), yaitu input di ujung-ujung kemungkinan:
+
+- **Nilai terkecil.** Untuk `n = 0`, pemeriksaan pertama `1 <= 0 ?` langsung Tidak, jadi tidak ada yang ditampilkan. Apakah itu yang kita mau? Untuk "1 sampai 0", ya.
+- **Bilangan negatif**, jika input boleh negatif.
+- **Dua nilai yang sama**, untuk algoritma yang membandingkan, misalnya mencari yang terbesar dari dua bilangan.
+
+Tabel trace akan terus kita pakai, mulai dari materi [Perulangan](/docs/cpp/perulangan#menelusuri-dengan-tabel-trace) sampai [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#tabel-trace).
+
 ## Dari flowchart ke kode
 
-Setiap simbol flowchart punya padanan langsung di kode. Tabel ini akan sering kamu pakai di materi-materi berikutnya.
+Setiap simbol flowchart punya padanan langsung di kode. Tabel ini akan sering kamu pakai di materi-materi berikutnya. Baris percabangan dan perulangan baru dibahas tuntas di materi [Percabangan](/docs/cpp/percabangan) dan [Perulangan](/docs/cpp/perulangan).
 
 | Simbol | Arti | C++ | Python |
 | --- | --- | --- | --- |
@@ -126,8 +185,9 @@ Setiap simbol flowchart punya padanan langsung di kode. Tabel ini akan sering ka
 | Proses | Menghitung, mengisi nilai | `luas = p * l;` | `luas = p * l` |
 | Output | Menampilkan data | `cout << luas;` | `print(luas)` |
 | Keputusan | Memilih jalur | `if (...) { } else { }` | `if ...: else:` |
+| Perulangan | Mengulang selama kondisi Ya | `while (...) { }` | `while ...:` |
 
-Berikut kode dari dua flowchart di atas. Kamu belum perlu paham setiap baris. Coba cocokkan setiap baris dengan simbolnya.
+Berikut kode dari flowchart luas persegi panjang di atas. Kamu belum perlu paham setiap baris. Coba cocokkan setiap baris dengan simbolnya.
 
 ```cpp tab="C++" input="8\n5"
 #include <iostream>
@@ -196,9 +256,10 @@ else:
 
 ## Rangkuman
 
-- **Algoritma** adalah urutan langkah logis untuk menyelesaikan masalah. Algoritma yang baik bersifat _finite_, _definite_, punya _input_ dan _output_, serta _effective_.
+- **Algoritma** adalah urutan langkah logis untuk menyelesaikan masalah. Sebuah algoritma harus bersifat _finite_ dan _definite_, menerima nol atau lebih _input_, menghasilkan minimal satu _output_, serta _effective_.
 - Algoritma bisa ditulis dengan **bahasa alami**, **pseudocode**, atau **flowchart**.
-- Flowchart memakai simbol baku: terminal (oval), input/output (jajar genjang), proses (persegi panjang), dan keputusan (belah ketupat).
+- Flowchart memakai simbol baku: terminal (oval), input/output (jajar genjang), proses (persegi panjang), dan keputusan (belah ketupat). Perulangan digambar sebagai panah yang kembali ke belah ketupat.
+- **Tabel trace** mencatat isi setiap variabel langkah demi langkah. Telusuri contoh biasa dan **kasus tepi** (nol, negatif, nilai sama) untuk memeriksa algoritma.
 - Setiap simbol punya padanan langsung di kode C++ maupun Python.
 
 ## Latihan
@@ -208,7 +269,7 @@ Kerjakan setiap soal sendiri dulu, cukup dengan kertas dan pensil. Buka **Petunj
 ### Mudah
 
 <Soal no={1} level="mudah" judul="Ciri yang dilanggar">
-  Setiap potongan algoritma berikut melanggar satu ciri algoritma yang baik. Tentukan ciri yang dilanggar: _finite_, _definite_, _input_, _output_, atau _effective_.
+  Setiap potongan algoritma berikut melanggar satu ciri algoritma. Tentukan ciri yang dilanggar: _finite_, _definite_, _input_, _output_, atau _effective_.
 
   1. Langkah di resep kue: "Aduk adonan sampai rata."
   2. "1. Tulis angka 1 di papan. 2. Kembali ke langkah 1."

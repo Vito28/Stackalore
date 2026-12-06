@@ -274,7 +274,7 @@ def insertion_sort(data):
         data[j + 1] = kunci                   # isi celah yang terbuka
 ```
 
-Urutan syarat `j >= 0 && data[j] > kunci` penting. Berkat [_short-circuit_](/docs/cpp/operator-perbandingan-dan-logika), `data[j]` hanya dibaca jika `j` masih indeks yang sah. Jika dibalik, C++ akan membaca `data[-1]` saat kunci adalah yang terkecil sejauh ini.
+Urutan syarat `j >= 0 && data[j] > kunci` penting. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika) (_short-circuit_), `data[j]` hanya dibaca jika `j` masih indeks yang sah. Jika dibalik, C++ akan membaca `data[-1]` saat kunci adalah yang terkecil sejauh ini.
 
 **Kenapa insertion sort cocok untuk data yang hampir urut?** Perulangan `while` berhenti begitu bertemu elemen yang tidak lebih besar daripada kunci. Jika data hampir urut, setiap kunci hanya bergeser sedikit, bahkan sering tidak bergeser sama sekali. Untuk data yang sudah urut, setiap kunci cukup dibandingkan sekali, jadi total kerjanya hanya sekitar `n` langkah. Contohnya daftar nilai yang sudah urut, lalu ada satu nilai baru ditambahkan di belakang.
 
@@ -531,11 +531,11 @@ kelas.sort(key=ambil_nilai, reverse=True)   # 2. kunci utama: nilai, stabil
 
 Hasilnya sama dengan contoh `kunci_peringkat` di atas. Cara ini berguna jika kunci keduanya tidak bisa dibuat negatif, misalnya nama yang harus diurutkan dari Z ke A.
 
-Di antara tiga algoritma tadi, bubble sort dan insertion sort stabil, karena keduanya hanya memindahkan elemen yang **lebih besar** dan tidak pernah melompati elemen yang sama. Selection sort tidak stabil: satu pertukaran bisa melempar sebuah elemen jauh ke belakang, melewati elemen lain yang nilainya sama.
+Di antara tiga algoritma tadi, bubble sort dan insertion sort stabil, karena keduanya hanya memindahkan elemen yang **lebih besar** dan tidak pernah melompati elemen yang sama. Selection sort tidak stabil: satu pertukaran bisa melempar sebuah elemen jauh ke belakang, melewati elemen lain yang nilainya sama. Contohnya data `5ᵃ 5ᵇ 2`, dengan dua angka 5 yang diberi tanda agar bisa dibedakan. Putaran pertama menukar `5ᵃ` dengan `2`, sehingga hasilnya `2 5ᵇ 5ᵃ`: `5ᵃ` yang semula di depan kini berada di belakang `5ᵇ`.
 
 ## Kesalahan yang sering terjadi
 
-### Pembanding memakai `<=`
+### Pembanding memakai `<=` atau `>=`
 
 ```cpp
 bool lebihDulu(const Siswa& a, const Siswa& b) {
@@ -590,7 +590,7 @@ Cara cepat memeriksa batas perulangan: coba dengan data terkecil yang masuk akal
 - **Bubble sort** menukar pasangan bersebelahan yang terbalik, sehingga elemen terbesar terbawa ke ujung kanan di setiap putaran. Ia bisa berhenti lebih awal jika satu putaran tidak menukar apa pun.
 - **Selection sort** memilih elemen terkecil dari bagian yang belum urut dan memindahkannya ke depan. Perbandingannya selalu sekitar n²/2, tetapi pertukarannya paling banyak `n - 1`.
 - **Insertion sort** menyelipkan setiap elemen ke posisi yang tepat di bagian kiri yang sudah urut. Ia sangat cepat untuk data yang hampir urut.
-- Ketiganya O(n²). Di program sungguhan, pakai `sort(v.begin(), v.end())` atau `list.sort()` / `sorted()` yang O(n log n).
+- Ketiganya O(n²) pada kasus terburuk. Pada data yang sudah urut, bubble sort dengan berhenti lebih awal dan insertion sort hanya butuh sekitar `n` langkah, sedangkan selection sort tetap sekitar n²/2. Di program sungguhan, pakai `sort(v.begin(), v.end())` atau `list.sort()` / `sorted()` yang O(n log n).
 - Urutan turun: `greater<int>()` dari `<functional>` di C++, `reverse=True` di Python.
 - Struct diurutkan dengan fungsi pembanding `bool lebihDulu(const T& a, const T& b)` di C++, atau fungsi kunci lewat `key=` di Python. Untuk beberapa kunci, bandingkan kunci kedua hanya jika kunci utama sama, atau kembalikan tuple dari fungsi kunci.
 - Pengurutan **stabil** mempertahankan urutan asli elemen yang sama. Python selalu stabil. Di C++, pakai `stable_sort`.
@@ -734,7 +734,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Setiap pertukaran bubble sort membetulkan tepat satu pasangan yang terbalik, yaitu pasangan `i < j` dengan `data[i] > data[j]`. Karena itu banyak pertukarannya sama dengan banyak pasangan terbalik di data awal. Pada contoh 1, pasangan terbaliknya adalah (5, 1), (5, 3), (9, 1), (9, 6), (9, 3), dan (6, 3), tepat 6 pasangan. Jika syaratnya `>=`, contoh 2 akan menukar kedua angka 2 tanpa guna dan hasilnya menjadi 1.
+    Setiap pertukaran bubble sort membetulkan tepat satu pasangan yang terbalik, yaitu pasangan `i < j` dengan `data[i] > data[j]`. Karena itu banyak pertukarannya sama dengan banyak pasangan terbalik di data awal. Pada contoh 1, pasangan terbaliknya adalah (5, 1), (5, 3), (9, 1), (9, 6), (9, 3), dan (6, 3), tepat 6 pasangan. Jika syaratnya `>=`, contoh 2 menghasilkan 3, bukan 0: setiap putaran menukar kedua angka 2 tanpa guna, sehingga `adaTukar` selalu `true` dan perulangan tidak pernah berhenti lebih awal.
 
     ```cpp tab="C++" input="5\n5 9 1 6 3"
     #include <iostream>

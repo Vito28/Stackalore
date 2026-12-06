@@ -14,7 +14,7 @@ Materi Stacklore boleh bersumber dari situs, dokumentasi resmi, buku, makalah, d
 | --- | --- | --- |
 | [`sources.md`](sources.md) | Daftar lengkap semua sumber: terdaftar, kandidat, dan modul internal, beserta lisensi dan kegunaannya | **Setiap kali** sebuah sumber dipakai atau dipertimbangkan |
 | `src/lib/references.ts` | Data sumber yang dikutip di halaman (judul, penulis, URL, lisensi). Dipakai build dan halaman `/lisensi` | Sebelum sumber dicantumkan di frontmatter halaman |
-| Frontmatter `sumber` di halaman MDX | Sumber yang dirujuk halaman itu, sampai ke bab atau halaman spesifik | Di setiap halaman yang merujuk sumber |
+| Frontmatter `sumber` di halaman MDX | Sumber yang dirujuk halaman itu, sampai ke bab atau halaman spesifik. Ditampilkan di halaman `/lisensi`; kotak "Atribusi" di bawah halaman hanya muncul untuk sumber `diadaptasi` | Di setiap halaman yang merujuk sumber |
 
 Ketiganya harus selaras: kunci `ref` di frontmatter ada di `references.ts`, dan setiap entri `references.ts` ada di `sources.md` dengan kunci yang sama.
 
@@ -59,7 +59,7 @@ Folder `Modul Machine Learning/` dan `Modul Deep Learning/` berisi bahan kuliah 
 
 1. Cari halaman lisensi sumbernya sendiri (bukan dari ingatan atau blog lain). Catat URL halaman lisensi itu.
 2. Tambahkan baris di [`sources.md`](sources.md) pada tabel subjeknya: kunci, judul, penulis, edisi/tahun, URL, lisensi, status, dan kegunaan.
-3. Jika akan dikutip di halaman, tambahkan entri ke `references` di `src/lib/references.ts` dengan kunci yang sama. Jika lisensinya belum ada di `licenses`, tambahkan dulu dan tentukan `adaptable` (hanya `true` jika kompatibel dengan CC BY-SA 4.0).
+3. Jika akan dikutip di halaman, tambahkan entri ke `references` di `src/lib/references.ts` dengan kunci yang sama. Buku dan makalah tanpa lisensi terbuka memakai lisensi `'Hak cipta'` (hanya bisa `rujukan`). Jika lisensinya belum ada di `licenses`, tambahkan dulu dan tentukan `adaptable` (hanya `true` jika kompatibel dengan CC BY-SA 4.0).
 4. Ubah status di `sources.md` menjadi `terdaftar`.
 5. Jalankan `npm run types:check`.
 

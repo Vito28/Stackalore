@@ -307,7 +307,7 @@ Gerakan "keluar dari depan, masuk lagi di belakang" ini juga dipakai sistem oper
 | Buang dari depan | `d.pop_front()` | `d.popleft()` |
 | Buang dari belakang | `d.pop_back()` | `d.pop()` |
 | Lihat depan / belakang | `d.front()` / `d.back()` | `d[0]` / `d[-1]` |
-| Elemen ke-`i` | `d[i]` | `d[i]` |
+| Elemen ke-`i` | `d[i]`, cepat di posisi mana pun | `d[i]`, cepat hanya di dekat kedua ujung |
 
 ```cpp tab="C++"
 #include <deque>
@@ -338,6 +338,8 @@ print(d[0], d[-1], len(d))   # 1 2 2
 ```
 
 Berbeda dengan `queue`, `deque` C++ boleh diakses dengan indeks dan ditelusuri dengan for-each. Deque berguna saat kamu perlu membandingkan atau membuang data dari kedua sisi, misalnya memeriksa palindrom dari dua ujung, atau menyimpan riwayat terbatas: data baru masuk di belakang, data terlama dibuang dari depan. Python bahkan bisa membuang data terlama secara otomatis dengan `deque(maxlen=3)`.
+
+Perhatikan baris terakhir tabel. Di Python, `d[i]` makin lambat saat `i` makin jauh dari kedua ujung, karena deque harus berjalan dari ujung menuju posisi itu. Jika kamu sering mengambil elemen di tengah, pakai list.
 
 ## Antrean prioritas
 
@@ -397,6 +399,8 @@ while len(pq) > 0:
 print()                                     # 80 50 30
 ```
 
+Baris `priority_queue<int, vector<int>, greater<int>> pqKecil` memang panjang, jadi mari kita urai. Isi kurung sudut pertama adalah tipe elemennya, yang kedua adalah wadah tempat elemen disimpan di dalamnya (cukup tulis `vector<int>`), dan yang ketiga adalah aturan pembandingnya. `greater<int>` dari pustaka `<functional>` membalik urutan bawaan, sehingga yang terkecil keluar lebih dulu.
+
 | | C++ `priority_queue` | Python `heapq` |
 | --- | --- | --- |
 | Keluar lebih dulu (bawaan) | terbesar | terkecil |
@@ -409,7 +413,9 @@ print()                                     # 80 50 30
   Saat menerjemahkan kode antrean prioritas dari C++ ke Python atau sebaliknya, ingat bahwa urutan bawaannya **berkebalikan**. Kode yang benar di satu bahasa akan mengambil elemen yang salah di bahasa lain jika diterjemahkan mentah-mentah.
 </Callout>
 
-Di dalamnya, kedua bahasa menyusun data dalam bentuk yang disebut **heap**: susunan khusus yang tidak sepenuhnya terurut, tetapi menjamin elemen berikutnya selalu ada di posisi pertama. Karena itu push dan pop tetap cepat walaupun datanya besar. Coba `print(pq)` setelah mem-push 30, 80, dan 50 di Python: hasilnya `[30, 80, 50]`, bukan `[30, 50, 80]`. Hanya `pq[0]` yang dijamin terkecil.
+Di dalamnya, kedua bahasa menyusun data dalam bentuk yang disebut **heap**: susunan khusus yang tidak sepenuhnya terurut, tetapi menjamin elemen berikutnya selalu ada di posisi pertama. Karena itu push dan pop tetap cepat walaupun datanya besar. Cara kerja heap dibahas di [Heap & Antrean Prioritas](/docs/cpp/heap-dan-priority-queue).
+
+Coba `print(pq)` setelah mem-push 30, 80, dan 50 di Python: hasilnya `[30, 80, 50]`, bukan `[30, 50, 80]`. Hanya `pq[0]` yang dijamin terkecil.
 
 ## Rangkuman
 

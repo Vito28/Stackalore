@@ -234,12 +234,13 @@ export default function LicensePage() {
               </tbody>
             </table>
             <p>
-              Setiap halaman materi memiliki kotak <strong>Rujukan &amp; atribusi</strong> di bagian bawah. Bagian yang
-              diadaptasi dari sumber lain ditandai <em>Diadaptasi</em>, lengkap dengan keterangan perubahannya.
+              Semua sumber yang dirujuk materi tercantum di daftar di bawah, beserta halaman yang memakainya. Halaman
+              yang mengadaptasi teks dari sumber lain juga memiliki kotak <strong>Atribusi</strong> di bagian bawah,
+              lengkap dengan keterangan perubahannya.
             </p>
 
             <h2 id="daftar-sumber">Daftar sumber</h2>
-            <p>Daftar ini dibuat otomatis dari kotak rujukan di setiap halaman materi.</p>
+            <p>Daftar ini dibuat otomatis dari sumber yang dicantumkan setiap halaman materi.</p>
           </div>
 
           <ul className="mt-5 space-y-3">
@@ -264,14 +265,18 @@ export default function LicensePage() {
                       <span className="rounded-full border px-2 py-px text-fd-muted-foreground">
                         {info.adapted ? 'Diadaptasi' : 'Rujukan'}
                       </span>
-                      <a
-                        href={licenses[reference.license].url}
-                        target="_blank"
-                        rel="noopener noreferrer license"
-                        className="rounded-full border px-2 py-px text-fd-muted-foreground hover:text-fd-foreground"
-                      >
-                        {reference.license}
-                      </a>
+                      {licenses[reference.license].url ? (
+                        <a
+                          href={licenses[reference.license].url}
+                          target="_blank"
+                          rel="noopener noreferrer license"
+                          className="rounded-full border px-2 py-px text-fd-muted-foreground hover:text-fd-foreground"
+                        >
+                          {reference.license}
+                        </a>
+                      ) : (
+                        <span className="rounded-full border px-2 py-px text-fd-muted-foreground">{reference.license}</span>
+                      )}
                     </div>
                   </div>
                   <p className="mt-3 text-xs leading-6 text-fd-muted-foreground">

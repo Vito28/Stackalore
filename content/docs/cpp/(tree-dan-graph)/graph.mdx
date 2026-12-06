@@ -51,8 +51,8 @@ Di program, simpul biasanya diberi nomor `1` sampai `n`. Graph berikut punya 6 s
 | **Sisi** (_edge_) | hubungan langsung antara dua simpul | 1–2, 1–3, 2–4, 2–5, 3–4, 4–5 |
 | **Bertetangga** (_adjacent_) | dua simpul yang dihubungkan langsung oleh sebuah sisi | tetangga simpul 2 adalah 1, 4, dan 5 |
 | **Derajat** (_degree_) | banyak sisi yang menyentuh sebuah simpul | derajat simpul 2 adalah 3, derajat simpul 6 adalah 0 |
-| **Jalur** (_path_) | deretan simpul yang setiap dua simpul berurutannya bertetangga | 1 → 3 → 4 → 5 |
-| **Siklus** (_cycle_) | jalur yang kembali ke simpul awal tanpa memakai sisi yang sama dua kali | 2 → 4 → 5 → 2 |
+| **Jalur** (_path_) | deretan simpul tanpa simpul berulang, yang setiap dua simpul berurutannya bertetangga | 1 → 3 → 4 → 5 |
+| **Siklus** (_cycle_) | jalur yang ujungnya disambung kembali ke simpul awal lewat sisi yang belum dipakai | 2 → 4 → 5 → 2 |
 | **Terhubung** (_connected_) | setiap pasang simpul punya jalur di antaranya | graph ini **tidak** terhubung, karena simpul 6 terpisah |
 | **Komponen** (_component_) | kelompok simpul yang saling terhubung, dibuat sebesar mungkin | ada dua: simpul 1 sampai 5, dan simpul 6 sendirian |
 
@@ -206,7 +206,7 @@ a, b = pertama                        # bongkar tuple menjadi dua nama
 
 Di Python, `(u, v)` adalah **tuple**: beberapa nilai yang dibungkus kurung biasa dan dipisah koma. Tuple mirip list kecil yang isinya tidak bisa diubah setelah dibuat, dan bisa dibongkar langsung menjadi beberapa variabel seperti `a, b = pertama`. Di C++ kita memakai [struct](/docs/cpp/struct) kecil sebagai gantinya.
 
-Edge list hemat dan mudah dibuat, tetapi untuk mencari tetangga sebuah simpul kamu harus memeriksa semua sisi. Bentuk ini berguna saat program memproses sisi satu per satu, misalnya mengurutkan jalan dari yang terpendek.
+Edge list hemat dan mudah dibuat, tetapi untuk mencari tetangga sebuah simpul kamu harus memeriksa semua sisi. Bentuk ini cocok saat program tidak bertanya tentang tetangga, tetapi memproses semua sisi sebagai satu daftar, misalnya mengurutkan jalan dari yang terpendek. Algoritma seperti itu belum dibahas di seri ini, jadi materi DFS dan BFS nanti memakai adjacency list.
 
 ### Mana yang dipilih?
 
@@ -364,14 +364,14 @@ Untuk graph prasyarat mata kuliah di atas:
 
 ## Graph berbobot di program
 
-Pada graph berbobot, setiap isi adjacency list harus menyimpan dua hal: simpul tujuan dan bobotnya. Di C++ kita membungkusnya dengan struct `Edge`. Di Python cukup memakai tuple `(ke, bobot)`.
+Pada graph berbobot, setiap isi adjacency list harus menyimpan dua hal: simpul tujuan dan bobotnya. Di C++ kita membungkusnya dengan struct `Tetangga`. Di Python cukup memakai tuple `(ke, bobot)`. Berbeda dengan struct `Sisi` di edge list, `Tetangga` tidak perlu menyimpan ujung asal, karena ujung asalnya sudah ditunjukkan oleh indeks `u` di `adj[u]`.
 
 ```cpp tab="C++" input="4 4\n1 2 7\n1 3 4\n2 3 2\n3 4 10"
 #include <iostream>
 #include <vector>
 using namespace std;
 
-struct Edge {
+struct Tetangga {
     int ke;       // simpul tujuan
     int bobot;    // misalnya panjang jalan
 };
@@ -380,7 +380,7 @@ int main() {
     int n, m;
     cin >> n >> m;
 
-    vector<vector<Edge>> adj(n + 1);
+    vector<vector<Tetangga>> adj(n + 1);
     for (int i = 0; i < m; i++) {
         int u, v, w;
         cin >> u >> v >> w;
@@ -390,8 +390,8 @@ int main() {
 
     for (int u = 1; u <= n; u++) {
         cout << u << ":";
-        for (Edge e : adj[u]) {
-            cout << " " << e.ke << "(" << e.bobot << ")";
+        for (Tetangga t : adj[u]) {
+            cout << " " << t.ke << "(" << t.bobot << ")";
         }
         cout << endl;
     }
@@ -533,7 +533,7 @@ for i in range(r):
 2232
 ```
 
-Pemeriksaan batas `nr >= 0 && nr < r && nc >= 0 && nc < c` harus ditulis **sebelum** `grid[nr][nc]`. Berkat _short-circuit_, sel di luar grid tidak pernah diakses. Di C++, mengakses di luar batas adalah _undefined behavior_. Di Python lebih licik: `grid[-1]` tidak error, tetapi diam-diam mengambil baris **terakhir**, sehingga sel di tepi atas seolah-olah bertetangga dengan sel di tepi bawah.
+Pemeriksaan batas `nr >= 0 && nr < r && nc >= 0 && nc < c` harus ditulis **sebelum** `grid[nr][nc]`. Berkat evaluasi malas (_short-circuit_), sel di luar grid tidak pernah diakses. Di C++, mengakses di luar batas adalah _undefined behavior_. Di Python lebih licik: `grid[-1]` tidak error, tetapi diam-diam mengambil baris **terakhir**, sehingga sel di tepi atas seolah-olah bertetangga dengan sel di tepi bawah.
 
 ## Kesalahan yang sering terjadi
 
@@ -555,6 +555,11 @@ adj[u].push_back(v);          // saat u == n: di luar batas
 Di C++, `adj[n]` pada vector berukuran `n` adalah _undefined behavior_: program bisa crash, bisa juga diam-diam merusak data lain. Python berhenti dengan `IndexError: list index out of range`. Pilih satu cara dan konsisten: buat ukuran `n + 1` untuk simpul 1..n seperti di materi ini, atau kurangi setiap nomor dengan 1 tepat saat dibaca jika ingin memakai indeks 0..n-1. Jangan mencampur keduanya.
 
 ### Adjacency matrix untuk graph raksasa
+
+```cpp
+int n = 100000;
+vector<vector<int>> mat(n + 1, vector<int>(n + 1, 0));   // ✗ sekitar 10 miliar int
+```
 
 Jaringan jalan sebuah provinsi bisa punya `n = 100.000` persimpangan. Adjacency matrix-nya berisi 100.000 × 100.000 = 10 miliar sel. Dengan `int` berukuran 4 byte, itu sekitar 40 GB memori, jauh lebih besar dari RAM laptop biasa, padahal sebagian besar selnya berisi 0. Adjacency list untuk graph yang sama, dengan sekitar 200.000 sisi, hanya butuh beberapa megabyte.
 
@@ -581,7 +586,7 @@ Ada dua cara penelusuran yang menjadi dasar hampir semua algoritma graph. [DFS](
 - **Graph berarah** punya derajat masuk dan derajat keluar. **Graph berbobot** menyimpan angka di setiap sisi.
 - **Adjacency matrix** memakai memori O(n²) dan bisa memeriksa sebuah sisi dalam O(1). **Adjacency list** memakai O(n + m) dan paling cocok untuk menelusuri tetangga. **Edge list** menyimpan sisi apa adanya.
 - Format input standar: `n m`, lalu `m` baris `u v` (atau `u v w` untuk berbobot), simpul bernomor 1..n. Buat `adj` berukuran `n + 1`.
-- Untuk graph tak berarah, tambahkan setiap sisi ke **kedua** ujungnya. Untuk graph berbobot, simpan `Edge {ke, bobot}` di C++ atau tuple `(ke, bobot)` di Python.
+- Untuk graph tak berarah, tambahkan setiap sisi ke **kedua** ujungnya. Untuk graph berbobot, simpan `Tetangga {ke, bobot}` di C++ atau tuple `(ke, bobot)` di Python.
 - Grid adalah graph: setiap sel adalah simpul, dan tetangganya dicari dengan `dr`/`dc` untuk arah atas, bawah, kiri, kanan. Selalu periksa batas sebelum mengakses sel.
 - Di Python, buat adjacency list dengan `[[] for _ in range(n + 1)]`, jangan `[[]] * (n + 1)`.
 
@@ -861,7 +866,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Petunjuk>
-    Simpan graph sebagai adjacency list berisi `Edge {ke, bobot}` di C++, atau tuple `(ke, bobot)` di Python. Jangan lupa menambahkan setiap jalan ke kedua kota.
+    Simpan graph sebagai adjacency list berisi `Tetangga {ke, bobot}` di C++, atau tuple `(ke, bobot)` di Python. Jangan lupa menambahkan setiap jalan ke kedua kota.
   </Petunjuk>
 
   <Pembahasan>
@@ -872,7 +877,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     #include <vector>
     using namespace std;
 
-    struct Edge {
+    struct Tetangga {
         int ke;
         int bobot;
     };
@@ -881,7 +886,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
         int n, m;
         cin >> n >> m;
 
-        vector<vector<Edge>> adj(n + 1);
+        vector<vector<Tetangga>> adj(n + 1);
         for (int i = 0; i < m; i++) {
             int u, v, w;
             cin >> u >> v >> w;
@@ -892,9 +897,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
         int k;
         cin >> k;
         int total = 0;
-        for (Edge e : adj[k]) {
-            cout << e.ke << " " << e.bobot << endl;
-            total += e.bobot;
+        for (Tetangga t : adj[k]) {
+            cout << t.ke << " " << t.bobot << endl;
+            total += t.bobot;
         }
         cout << "Total " << total << endl;
         return 0;

@@ -76,6 +76,33 @@ print(format(x, "08b"))   # 00001101
 print(0b1101)             # 13
 ```
 
+### Heksadesimal: awalan `0x`
+
+Bilangan biner cepat menjadi panjang: 255 sudah butuh delapan digit, `11111111`. Karena itu programmer sering menulis bit dalam **heksadesimal** (basis 16) dengan awalan `0x`. Digitnya 0–9 lalu `a`–`f` (10–15), dan **satu digit heksadesimal mewakili tepat 4 bit**:
+
+| Heksadesimal | Biner | Desimal |
+| --- | --- | --- |
+| `0x5` | `0101` | 5 |
+| `0xF` | `1111` | 15 |
+| `0xFF` | `1111 1111` | 255 |
+| `0xF0` | `1111 0000` | 240 |
+
+Mask seperti `0xFF00` jauh lebih mudah dibaca daripada `65280`: langsung terlihat bahwa bit 8 sampai 15 menyala. Warna di web juga ditulis begini. Oranye `#FFA500` adalah `0xFFA500`, dengan pasangan digit `FF`, `A5`, dan `00` untuk komponen merah, hijau, dan biru.
+
+```cpp tab="C++"
+cout << 0xFF << endl;                     // 255
+cout << 0xFFA500 << endl;                 // 16753920
+cout << hex << 16753920 << dec << endl;   // ffa500
+```
+
+```python tab="Python"
+print(0xFF)                   # 255
+print(0xFFA500)               # 16753920
+print(format(16753920, "x"))  # ffa500 (hex(16753920) menghasilkan "0xffa500")
+```
+
+`hex` membuat `cout` menampilkan angka berikutnya dalam heksadesimal, dan `dec` mengembalikannya ke desimal. Cara mengubah bilangan ke heksadesimal dengan tangan ada di halaman Bilangan Biner & Komplemen Dua di atas.
+
 ## Operator bitwise
 
 Simbolnya sama di C++ dan Python:
@@ -215,6 +242,17 @@ print(-7 // 2)    # -4
 
 Sebelum C++20, standar C++ menyerahkan hasil `>>` pada bilangan negatif kepada compiler, dan menggeser bilangan negatif ke kiri termasuk _undefined behavior_. g++ dan compiler populer lain membulatkan ke bawah seperti di atas. Agar aman, pakailah geser untuk bilangan yang tidak negatif.
 
+### Bilangan tak bertanda: `unsigned`
+
+Masalah bit tanda bisa dihindari dengan **bilangan tak bertanda** (_unsigned_). `unsigned int` juga punya 32 bit, tetapi tidak punya bit tanda: rentangnya 0 sampai 4.294.967.295. Di tipe ini `1u << 31` aman (akhiran `u` membuat angka 1 bertipe `unsigned`), dan `>>` selalu mengisi sisi kiri dengan 0.
+
+```cpp
+unsigned int bit31 = 1u << 31;
+cout << bit31 << endl;    // 2147483648, bukan negatif
+```
+
+Harganya: `unsigned` tidak bisa menyimpan bilangan negatif. `unsigned int a = 3, b = 5;` lalu `a - b` tidak menghasilkan `-2`, melainkan "berputar" menjadi `4294967294`. Karena itu, pakai `unsigned` hanya untuk kumpulan bit dan mask, bukan untuk hitungan biasa. Python tidak punya tipe ini; untuk meniru 32 bit tak bertanda, potong hasilnya dengan `& 0xFFFFFFFF`.
+
 ## Penugasan majemuk
 
 Seperti `+=`, setiap operator bitwise yang memakai dua operand punya bentuk singkat:
@@ -353,6 +391,20 @@ n = 12
 print(n & (n - 1))   # 8, bukan pangkat dua
 ```
 
+### Menghitung bit 1
+
+Banyaknya bit 1 dalam sebuah bilangan sering dibutuhkan, misalnya untuk menghitung berapa izin yang menyala. Kedua bahasa sudah menyediakannya:
+
+```cpp tab="C++"
+cout << bitset<32>(13).count() << endl;     // 3, karena 13 = 1101
+cout << __builtin_popcount(13) << endl;     // 3, khusus g++ dan clang
+```
+
+```python tab="Python"
+print(bin(13).count("1"))   # 3, karena 13 = 0b1101
+print((13).bit_count())     # 3, sejak Python 3.10
+```
+
 ### Sifat-sifat XOR
 
 - `x ^ x` = `0`, karena dua bit yang sama selalu menghasilkan 0.
@@ -466,7 +518,7 @@ Karena itu, setiap operasi bitwise di dalam `cout` harus dibungkus kurung: `cout
 
 ### `&` bukan `&&` [#and-bukan-andand]
 
-`&&` bekerja pada nilai benar/salah dan bersifat _short-circuit_. `&` bekerja pada bit dan selalu menghitung kedua sisinya. Untuk angka selain 0 dan 1, hasilnya bisa sangat berbeda:
+`&&` bekerja pada nilai benar/salah dan memakai **evaluasi malas** (_short-circuit_). `&` bekerja pada bit dan selalu menghitung kedua sisinya. Untuk angka selain 0 dan 1, hasilnya bisa sangat berbeda:
 
 ```cpp
 int a = 2, b = 1;
@@ -489,6 +541,7 @@ Seperti sudah disinggung di [Operator Aritmatika](/docs/cpp/operator-aritmatika)
 - Bit mask: baca dengan `(x >> k) & 1`, nyalakan dengan `|`, matikan dengan `& ~`, balik dengan `^`.
 - Trik populer: `n & 1` untuk ganjil/genap, `n & (n - 1)` untuk menghapus bit 1 paling kanan, dan `x ^ x` = `0`.
 - Di C++, `&`, `^`, dan `|` dikerjakan **setelah** `==`. Selalu beri kurung, dan kompilasi dengan `-Wall`.
+- Heksadesimal (`0xFF`) menulis 4 bit per digit, sehingga mask lebih mudah dibaca. `unsigned int` tidak punya bit tanda, cocok untuk kumpulan bit tetapi berbahaya untuk pengurangan.
 
 ## Latihan
 
@@ -754,7 +807,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    `n & (n - 1)` bernilai 0 jika `n` hanya punya satu bit 1. Masalahnya, `0 & -1` juga 0, padahal 0 bukan pangkat dua. Bilangan negatif juga bukan pangkat dua. Karena itu, tambahkan syarat `n > 0` di depan. Berkat _short-circuit_, `n - 1` tidak pernah dihitung untuk `n` yang tidak positif.
+    `n & (n - 1)` bernilai 0 jika `n` hanya punya satu bit 1. Masalahnya, `0 & -1` juga 0, padahal 0 bukan pangkat dua. Bilangan negatif juga bukan pangkat dua. Karena itu, tambahkan syarat `n > 0` di depan. Berkat evaluasi malas, `n - 1` tidak pernah dihitung untuk `n` yang tidak positif.
 
     ```cpp tab="C++" input="8" check="no-compare"
     #include <iostream>

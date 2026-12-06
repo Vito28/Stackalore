@@ -98,7 +98,7 @@ int j, s;
 hitung(10, 3, j, s);      // j = 13, s = 7
 ```
 
-**3. Menghindari penyalinan data besar.** Mengirim `vector` berisi sejuta elemen secara _by value_ berarti menyalin sejuta elemen setiap kali fungsi dipanggil. Kirimkan sebagai **`const` reference**: tidak ada salinan, dan `const` menjamin fungsi tidak mengubahnya.
+**3. Menghindari penyalinan data besar.** Bagian ini memakai `vector` dan perulangan `for (int x : data)`, jadi lebih mudah dipahami setelah [Array & Vector](/docs/cpp/array-dan-vector). Mengirim `vector` berisi sejuta elemen secara _by value_ berarti menyalin sejuta elemen setiap kali fungsi dipanggil. Kirimkan sebagai **`const` reference**: tidak ada salinan, dan `const` menjamin fungsi tidak mengubahnya.
 
 ```cpp
 double rataRata(const vector<int>& data) {
@@ -136,7 +136,7 @@ Selain reference, ada cara kedua agar fungsi bisa mengubah variabel pemanggil, w
 
 ## Bagaimana dengan Python?
 
-Python tidak punya tanda `&`. Setiap variabel Python adalah **nama yang menunjuk sebuah objek**, dan parameter menerima **nama baru untuk objek yang sama**. Hasilnya bergantung pada apa yang dilakukan fungsi terhadap objek tersebut:
+Bagian ini memakai `list` dan `append`, jadi lebih mudah dipahami setelah [Array & Vector](/docs/cpp/array-dan-vector). Python tidak punya tanda `&`. Setiap variabel Python adalah **nama yang menunjuk sebuah objek**, dan parameter menerima **nama baru untuk objek yang sama**. Hasilnya bergantung pada apa yang dilakukan fungsi terhadap objek tersebut:
 
 ```python
 def tambah_satu(x):

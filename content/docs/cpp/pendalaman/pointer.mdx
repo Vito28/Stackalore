@@ -21,7 +21,7 @@ sumber:
 
 <BackToLesson href="/docs/cpp/linked-list" label="Linked List" />
 
-Di [Linked List](/docs/cpp/linked-list), setiap node menyimpan petunjuk ke node berikutnya. Petunjuk itu adalah **pointer**. Halaman ini membahas pointer dari awal: apa yang sebenarnya disimpan, arti tanda `&` dan `*`, dan kesalahan yang paling sering terjadi.
+Pointer muncul di beberapa tempat: [fungsi `tukar` versi bahasa C](#pointer-sebagai-parameter-fungsi), [cara array disimpan di memori](/docs/cpp/pendalaman/pointer-dan-array), dan [Linked List](/docs/cpp/linked-list), tempat setiap node menyimpan petunjuk ke node berikutnya. Petunjuk seperti itu disebut **pointer**. Halaman ini membahas pointer dari awal: apa yang sebenarnya disimpan, arti tanda `&` dan `*`, dan kesalahan yang paling sering terjadi. Bagian [pointer ke struct](#pointer-ke-struct) baru dibutuhkan setelah kamu mempelajari [Struct](/docs/cpp/struct).
 
 ## Memori: deretan kotak bernomor
 
@@ -136,7 +136,7 @@ Pointer yang dibuat tanpa nilai awal berisi alamat sembarang. Menulis ke `*p` sa
 int* p = nullptr;
 ```
 
-`nullptr` berguna sebagai penanda. Di linked list, node terakhir punya `next` bernilai `nullptr`, artinya "tidak ada node berikutnya". Namun pointer kosong **tidak boleh** di-dereference, karena memang tidak ada kotak yang bisa dibuka:
+`nullptr` berguna sebagai penanda. Misalnya di linked list, node terakhir punya `next` bernilai `nullptr`, artinya "tidak ada node berikutnya". Namun pointer kosong **tidak boleh** di-dereference, karena memang tidak ada kotak yang bisa dibuka:
 
 ```cpp
 int* p = nullptr;          // p tidak menunjuk apa pun
@@ -155,9 +155,11 @@ Compiler tidak memberi error, tetapi program **crash** saat baris itu dijalankan
 
 Aturannya sederhana: **periksa sebelum membuka**, misalnya dengan `if (p != nullptr)`. Kode lama memakai `NULL` atau `0` untuk pointer kosong. Sejak C++11, gunakan `nullptr`.
 
-## Pointer ke struct dan operator `->`
+## Pointer ke struct dan operator `->` [#pointer-ke-struct]
 
-Pointer juga bisa menunjuk [struct](/docs/cpp/struct). Untuk mengakses anggotanya, buka dulu kotaknya dengan `*`, lalu ambil anggotanya dengan `.`:
+Bagian ini memakai [struct](/docs/cpp/struct). Jika belum mempelajarinya, lewati dulu bagian ini dan kembali nanti.
+
+Pointer juga bisa menunjuk struct. Untuk mengakses anggotanya, buka dulu kotaknya dengan `*`, lalu ambil anggotanya dengan `.`:
 
 ```cpp
 struct Titik {

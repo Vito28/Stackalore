@@ -112,7 +112,7 @@ a = [list(map(int, input().split())) for _ in range(r)]
 Bentuk ini disebut **list comprehension**: ekspresi di depan `for` dijalankan `r` kali, lalu hasilnya dikumpulkan menjadi list baru. Nama `_` dipakai untuk variabel penghitung yang tidak dibutuhkan.
 
 <Callout type="warning" title="Jebakan Python: [[0] * c] * r">
-  Untuk membuat matriks berisi nol, jangan menulis `[[0] * c] * r`. Hasilnya bukan `r` baris yang berbeda, melainkan **satu baris yang sama** yang ditunjuk `r` kali.
+  Untuk membuat matriks berisi nol, jangan menulis `[[0] * c] * r`. Hasilnya bukan `r` baris yang berbeda, melainkan **satu baris yang sama** yang ditunjuk `r` kali. Pakai `[[0] * c for _ in range(r)]`.
 </Callout>
 
 ```python
@@ -502,7 +502,7 @@ def putar_kanan(a):
 
 Cara lain melihatnya: memutar searah jarum jam sama dengan mentranspos, lalu membalik urutan setiap baris. Coba periksa dengan contoh di atas. Memutar **berlawanan** arah jarum jam sama dengan memutar searah jarum jam tiga kali.
 
-Hasil putaran ditulis ke matriks **baru**. Untuk matriks yang tidak persegi, ukurannya memang berubah sehingga tidak mungkin ditulis di tempat yang sama. Untuk matriks persegi pun, menulis ke matriks yang sama akan menimpa nilai yang belum sempat dipindahkan.
+Hasil putaran ditulis ke matriks **baru**. Untuk matriks yang tidak persegi, ukurannya memang berubah sehingga tidak mungkin ditulis di tempat yang sama. Untuk matriks persegi pun, jika rumus `hasil[j][r - 1 - i]` dipakai langsung pada matriks yang sama, nilai yang belum sempat dipindahkan akan tertimpa. Matriks persegi tetap bisa diputar tanpa matriks baru dengan cara kedua tadi: transpos di tempat dengan menukar hanya elemen di atas diagonal (lihat Pembahasan [Soal 7](#soal-7)), lalu balik setiap baris.
 
 ## Grid karakter
 
@@ -619,7 +619,7 @@ for i in range(r):
 #2322
 ```
 
-Pemeriksaan batas ditaruh **sebelum** `grid[nr][nc]`. Berkat [_short-circuit_](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit), begitu salah satu syarat batas bernilai salah, `grid[nr][nc]` tidak pernah dibaca. Sel kiri atas `(0, 0)`, misalnya, hanya punya dua tetangga di dalam grid: bawah dan kanan.
+Pemeriksaan batas ditaruh **sebelum** `grid[nr][nc]`. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit) (_short-circuit_), begitu salah satu syarat batas bernilai salah, `grid[nr][nc]` tidak pernah dibaca. Sel kiri atas `(0, 0)`, misalnya, hanya punya dua tetangga di dalam grid: bawah dan kanan.
 
 String Python tidak bisa diubah per karakter. Jika programmu perlu mengubah isi grid (misalnya menandai sel yang sudah dikunjungi), simpan setiap baris sebagai list karakter dengan `grid.append(list(input()))`, lalu tampilkan lagi dengan `print("".join(grid[i]))`. `"".join(...)` menyambung semua karakter di dalam list menjadi satu string.
 
@@ -629,7 +629,7 @@ String Python tidak bisa diubah per karakter. Jika programmu perlu mengubah isi 
 
 ## Di memori: baris demi baris
 
-Array dua dimensi C++ seperti `int a[3][4]` disimpan sebagai 12 kotak `int` yang **bersebelahan**: seluruh baris 0, lalu seluruh baris 1, lalu seluruh baris 2. Susunan ini disebut _row-major_. Akibatnya, posisi `a[i][j]` dihitung dari awal array adalah `i × 4 + j`. Misalnya `a[1][2]` adalah kotak ke-`1 × 4 + 2` = 6.
+Array dua dimensi C++ seperti `int a[3][4]` disimpan sebagai 12 kotak `int` yang **bersebelahan**: seluruh baris 0, lalu seluruh baris 1, lalu seluruh baris 2. Susunan ini disebut _row-major_. Akibatnya, posisi `a[i][j]` dihitung dari awal array adalah `i × 4 + j`. Misalnya `a[1][2]` berada di posisi `1 × 4 + 2` = 6, dihitung dari 0 (kotak ketujuh).
 
 ```txt
 int a[3][4]:
@@ -711,7 +711,7 @@ Di C++, `vector<vector<int>> b = a;` menyalin seluruh isi, termasuk setiap baris
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Kecuali disebutkan lain, matriks dibaca dengan format di atas: `r c`, lalu `r` baris berisi `c` bilangan. Matriks ditampilkan baris per baris, dengan bilangan dipisah satu spasi.
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal hanya memakai matriks, string, perulangan, dan fungsi. Kecuali disebutkan lain, matriks dibaca dengan format di atas: `r c`, lalu `r` baris berisi `c` bilangan. Matriks ditampilkan baris per baris, dengan bilangan dipisah satu spasi.
 
 ### Mudah
 

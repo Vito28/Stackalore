@@ -187,7 +187,7 @@ def sisipkan(root, x):
 - Untuk tree kosong, fungsi mengembalikan node baru, dan node itu menjadi root.
 - Untuk tree yang tidak kosong, fungsi mengembalikan root yang sama.
 
-Karena itu, pemanggil selalu menulis `root = sisipkan(root, x);`. Di dalam fungsi, baris `root->left = sisipkan(root->left, x);` bekerja dengan cara yang sama. Di level paling bawah, panggilan itu mengembalikan node baru, dan node baru tersambung ke parent-nya. Di level-level atasnya, panggilan itu mengembalikan anak yang sama, sehingga pointer-nya tidak berubah.
+Karena itu, pemanggil selalu menulis `root = sisipkan(root, x);`. Di dalam fungsi, baris `root->left = sisipkan(root->left, x);` bekerja dengan cara yang sama. Di level paling bawah, panggilan itu mengembalikan node baru, dan node baru tersambung ke induknya. Di level-level atasnya, panggilan itu mengembalikan anak yang sama, sehingga pointer-nya tidak berubah.
 
 Tree contoh terbentuk jika `45 23 71 11 30 58 36 64` disisipkan satu per satu ke tree kosong:
 
@@ -364,7 +364,7 @@ Pada tree contoh, `nilaiMin` berjalan `45 → 23 → 11` dan menghasilkan 11, se
 
 Menghapus lebih rumit daripada menyisipkan, karena node yang dihapus bisa saja punya anak. Ada tiga kasus.
 
-**Kasus 1: node adalah daun.** Hapus saja. Pointer di parent-nya menjadi `nullptr`. Contohnya menghapus 11:
+**Kasus 1: node adalah daun.** Hapus saja. Pointer di induknya menjadi `nullptr`. Contohnya menghapus 11:
 
 ```txt
        23                     23
@@ -386,7 +386,7 @@ Menghapus lebih rumit daripada menyisipkan, karena node yang dihapus bisa saja p
 
 Aturan BST tetap terjaga. Semua isi subtree milik 30 memang berada di sisi kanan 23, jadi tetap sah setelah naik satu tingkat.
 
-**Kasus 3: node punya dua anak.** Node tidak bisa langsung dibuang, karena ada dua subtree yang membutuhkan parent. Caranya, ganti **nilai** node itu dengan nilai pengganti yang aman, lalu hapus nilai pengganti itu dari tempat asalnya. Pengganti yang aman adalah **successor**: nilai terkecil di subtree kanan, yaitu nilai yang muncul tepat sesudahnya dalam urutan inorder.
+**Kasus 3: node punya dua anak.** Node tidak bisa langsung dibuang, karena ada dua subtree yang membutuhkan induk. Caranya, ganti **nilai** node itu dengan nilai pengganti yang aman, lalu hapus nilai pengganti itu dari tempat asalnya. Pengganti yang aman adalah **successor**: nilai terkecil di subtree kanan, yaitu nilai yang muncul tepat sesudahnya dalam urutan inorder.
 
 Contohnya menghapus 45 (root). Nilai terkecil di subtree kanan adalah 58 (dari 71 turun ke kiri, lalu berhenti). Nilai 58 disalin ke root, lalu 58 dihapus dari subtree kanan. Node 58 punya satu anak (64), jadi penghapusannya adalah kasus 2:
 
@@ -400,7 +400,7 @@ Contohnya menghapus 45 (root). Nilai terkecil di subtree kanan adalah 58 (dari 7
             36   64                         36
 ```
 
-Kenapa successor aman? Successor berasal dari subtree kanan, jadi ia lebih besar dari semua isi subtree kiri. Successor juga yang terkecil di subtree kanan, jadi ia lebih kecil dari semua sisa isi subtree kanan. Selain itu, successor tidak mungkin punya anak kiri (kalau punya, berarti ia bukan yang terkecil), sehingga menghapusnya dari tempat asal selalu kasus 1 atau kasus 2. Nilai terbesar di subtree kiri (_predecessor_) juga bisa dipakai dengan alasan yang sama.
+Kenapa successor aman? Successor berasal dari subtree kanan, jadi ia lebih besar dari semua isi subtree kiri. Successor juga yang terkecil di subtree kanan, jadi ia lebih kecil dari semua sisa isi subtree kanan. Selain itu, successor tidak mungkin punya anak kiri (kalau punya, berarti ia bukan yang terkecil), sehingga menghapusnya dari tempat asal selalu kasus 1 atau kasus 2. Nilai terbesar di subtree kiri, yaitu **predecessor**, juga bisa dipakai dengan alasan yang sama.
 
 Ketiga kasus digabung dalam satu fungsi rekursif. Seperti `sisipkan`, fungsi ini mengembalikan root subtree yang baru:
 
@@ -536,7 +536,7 @@ Penjelasan notasi ini ada di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu
 Tree yang miring juga membuat rekursi sangat dalam. Saat dicoba, memasukkan 1.000 bilangan terurut dengan `sisipkan` rekursif di Python sudah berhenti dengan `RecursionError`. Penjelasannya ada di <Term href="/docs/cpp/pendalaman/call-stack">call stack</Term>.
 
 <Callout type="info" title="BST yang menyeimbangkan diri">
-  Ada jenis BST yang memperbaiki bentuknya sendiri setiap kali disisipi atau dihapus, misalnya **AVL tree** dan **red-black tree**. Keduanya menjamin tinggi tetap O(log n) berapa pun urutan datanya. Cara kerjanya di luar cakupan materi ini, tetapi kamu sudah memakainya setiap kali memakai `set` atau `map` di C++.
+  Ada jenis BST yang memperbaiki bentuknya sendiri setiap kali disisipi atau dihapus, misalnya **AVL tree** dan **red-black tree**. Keduanya menjamin tinggi tetap O(log n) berapa pun urutan datanya. Cara kerjanya di luar cakupan materi ini, tetapi kamu sudah memakai salah satunya (biasanya red-black tree) setiap kali memakai `set` atau `map` di C++.
 </Callout>
 
 ## BST di pustaka standar
@@ -574,7 +574,9 @@ print(*sorted(s))                  # 11 30 45 58 71, harus diurutkan dulu
 | Cari, sisip, hapus | Rata-rata O(log n), terburuk O(n) | O(log n), dijamin | Rata-rata O(1) |
 | Terurut saat ditelusuri | Ya, lewat inorder | Ya | Tidak |
 
-Dalam program sungguhan, kamu hampir tidak pernah perlu menulis BST sendiri. Pahami cara kerjanya agar bisa memilih struktur yang tepat. Jika kamu butuh isi yang terurut, nilai terkecil, atau nilai di dalam suatu rentang, pakai `set`/`map` di C++. Di Python, urutkan dengan `sorted()` saat dibutuhkan, atau simpan list terurut dengan bantuan modul `bisect` (lihat <Term href="/docs/cpp/pustaka/algorithm">pustaka algorithm</Term>). Jika hanya perlu tahu "ada atau tidak", struktur berbasis hashing biasanya lebih cepat.
+Dalam program sungguhan, kamu hampir tidak pernah perlu menulis BST sendiri. Pahami cara kerjanya agar bisa memilih struktur yang tepat. Jika hanya perlu tahu "ada atau tidak", struktur berbasis hashing biasanya lebih cepat.
+
+Jika kamu butuh isi yang terurut, nilai terkecil, atau nilai di dalam suatu rentang, pakai `set`/`map` di C++. Di Python, urutkan dengan `sorted()` saat dibutuhkan, atau simpan list terurut dengan bantuan modul `bisect` (lihat <Term href="/docs/cpp/pustaka/algorithm">pustaka algorithm</Term>). Pencarian dengan `bisect` memang O(log n), tetapi menyisipkan ke list tetap O(n) karena elemen sesudahnya harus digeser, jadi cara ini cocok jika datanya jarang berubah.
 
 ## Kesalahan yang sering terjadi
 
@@ -582,7 +584,35 @@ Dalam program sungguhan, kamu hampir tidak pernah perlu menulis BST sendiri. Pah
 
 Aturan BST di atas memakai "lebih kecil" dan "lebih besar". Lalu, ke mana nilai yang **sama** harus pergi? Pilih satu aturan dan pakai secara konsisten di semua fungsi. Di materi ini, nilai kembar **diabaikan**, sama seperti `set`. Pilihan lainnya adalah menambah anggota `banyak` di setiap node untuk mencatat berapa kali nilai itu muncul, atau selalu menaruh nilai yang sama di sisi kanan.
 
-Yang berbahaya adalah aturan yang tidak konsisten, misalnya `sisipkan` menaruh nilai kembar di kiri sementara `cari` mencarinya di kanan. Nilainya ada di dalam tree, tetapi tidak pernah ditemukan.
+Yang berbahaya adalah aturan yang tidak konsisten. Misalkan `sisipkan` diubah agar nilai kembar masuk ke kiri (`x <= root->data` turun ke kiri), lalu kamu menulis fungsi untuk menghitung berapa kali sebuah nilai muncul:
+
+```cpp tab="C++"
+int hitung(Node* root, int x) {
+    if (root == nullptr) {
+        return 0;
+    }
+    if (x < root->data) {
+        return hitung(root->left, x);
+    }
+    if (x > root->data) {
+        return hitung(root->right, x);
+    }
+    return 1 + hitung(root->right, x);     // ✗ kembarannya dicari di kanan
+}
+```
+
+```python tab="Python"
+def hitung(root, x):
+    if root is None:
+        return 0
+    if x < root.data:
+        return hitung(root.left, x)
+    if x > root.data:
+        return hitung(root.right, x)
+    return 1 + hitung(root.right, x)       # ✗ kembarannya dicari di kanan
+```
+
+Sisipkan `50 30 50`. Nilai 50 yang kedua turun ke kiri root, lalu menjadi anak kanan 30. `hitung(root, 50)` menemukan 50 di root, mencari kembarannya di kanan yang kosong, lalu menjawab 1, padahal ada dua. Arah nilai kembar di `hitung` harus sama dengan di `sisipkan`: `1 + hitung(root->left, x)`.
 
 ### Lupa menyimpan hasil `sisipkan` atau `hapusNilai`
 
@@ -594,9 +624,9 @@ for (int i = 0; i < n; i++) {
 }
 ```
 
-Setiap panggilan menerima tree kosong, membuat node baru, lalu mengembalikannya. Karena hasilnya tidak disimpan, node itu langsung hilang. Tree tetap kosong, dan di C++ semua node itu bocor. Tulis `root = sisipkan(root, x);`. Hal yang sama berlaku di dalam fungsi: `sisipkan(root->left, x);` tanpa `root->left =` membuat node baru tidak pernah tersambung ke parent-nya.
+Setiap panggilan menerima tree kosong, membuat node baru, lalu mengembalikannya. Karena hasilnya tidak disimpan, node itu langsung hilang. Tree tetap kosong, dan di C++ semua node itu bocor. Tulis `root = sisipkan(root, x);`. Hal yang sama berlaku di dalam fungsi: `sisipkan(root->left, x);` tanpa `root->left =` membuat node baru tidak pernah tersambung ke induknya.
 
-Untuk `hapusNilai` akibatnya lebih parah. Jika node yang dihapus adalah root, `root` di `main` masih menyimpan alamat node yang sudah di-`delete`. Penelusuran berikutnya membaca memori yang sudah dibebaskan.
+Untuk `hapusNilai` akibatnya lebih parah. Jika yang dihapus adalah root dan root itu punya paling banyak satu anak, `root` di `main` masih menyimpan alamat node yang sudah di-`delete`. Penelusuran berikutnya membaca memori yang sudah dibebaskan.
 
 ### Memeriksa BST hanya dengan anak langsung
 
@@ -840,7 +870,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={3} level="mudah" judul="Tinggi dan nilai ekstrem">
-  Bangun BST dari input, lalu cetak tiga bilangan dalam satu baris: tinggi tree (dalam banyak edge, seperti di materi [Tree](/docs/cpp/tree)), nilai terkecil, dan nilai terbesar.
+  Bangun BST dari input, lalu cetak tiga bilangan dalam satu baris: tinggi tree (dalam banyak sisi, seperti di materi [Tree](/docs/cpp/tree)), nilai terkecil, dan nilai terbesar.
 
   | Input | Output |
   | --- | --- |
@@ -993,7 +1023,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Fungsi `hitungRentang` mengikuti pola "selesaikan kiri, selesaikan kanan, gabungkan", tetapi melewati subtree yang pasti berada di luar rentang. Pada contoh, di node 11 fungsi tidak turun ke kiri (karena `11 < 25`), dan di node 71 fungsi tidak turun ke kanan (karena `71 > 60`). Untuk tree besar, penghematan ini membuat banyak node tidak perlu dikunjungi sama sekali.
+    Fungsi `hitungRentang` mengikuti pola "selesaikan kiri, selesaikan kanan, gabungkan", tetapi melewati subtree yang pasti berada di luar rentang. Pada contoh, di node 23 fungsi tidak turun ke kiri (karena `23 < 25`), sehingga node 11 tidak pernah dikunjungi. Di node 71 berlaku hal yang sama ke arah sebaliknya: karena `71 > 60`, hanya subtree kirinya yang diperiksa. Untuk tree besar, penghematan ini membuat banyak node tidak perlu dikunjungi sama sekali.
 
     ```cpp tab="C++" input="8\n45 23 71 11 30 58 36 64\n25 60"
     #include <iostream>
@@ -1902,7 +1932,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    **Kesalahan 1 (C++ dan Python):** hasil panggilan rekursif di cabang kiri dan kanan dibuang. Saat node yang dihapus berada di bawah root, fungsi mengembalikan pengganti node itu, tetapi parent-nya tidak pernah diperbarui. Di Python, node itu tetap tergantung di tree, jadi nilainya tidak pernah hilang. Dengan input contoh, versi Python mencetak `20 30 40 60 60 80`. Nilai 20 tidak terhapus, dan successor 60 yang disalin ke root juga tidak terhapus dari tempat asalnya. Di C++ akibatnya lebih buruk, karena node itu sudah di-`delete` sementara parent-nya masih menunjuk ke sana (_dangling pointer_). Perbaikannya: `root->left = hapusNilai(root->left, x);` dan `root->right = hapusNilai(root->right, x);`.
+    **Kesalahan 1 (C++ dan Python):** hasil panggilan rekursif di cabang kiri dan kanan dibuang. Saat node yang dihapus berada di bawah root, fungsi mengembalikan pengganti node itu, tetapi induknya tidak pernah diperbarui. Di Python, node itu tetap tergantung di tree, jadi nilainya tidak pernah hilang. Dengan input contoh, versi Python mencetak `20 30 40 60 60 80`. Nilai 20 tidak terhapus, dan successor 60 yang disalin ke root juga tidak terhapus dari tempat asalnya. Di C++ akibatnya lebih buruk, karena node itu sudah di-`delete` sementara induknya masih menunjuk ke sana (_dangling pointer_). Perbaikannya: `root->left = hapusNilai(root->left, x);` dan `root->right = hapusNilai(root->right, x);`.
 
     **Kesalahan 2 (hanya C++):** `delete root; return root->right;` membaca `root->right` dari node yang sudah dibebaskan. Simpan dulu alamat anaknya, baru `delete`. Python tidak punya kesalahan ini karena tidak ada `delete`.
 

@@ -60,27 +60,27 @@ Setiap elemen tree disebut **node**, sama seperti di linked list. Bedanya, sebua
 
 | Istilah | Arti | Contoh pada gambar |
 | --- | --- | --- |
-| **Root** (akar) | Node paling atas, satu-satunya node yang tidak punya parent | `A` |
-| **Edge** (sisi) | Garis yang menghubungkan dua node | `A-B`, `D-G`, dan seterusnya |
-| **Parent** (induk) | Node yang tepat berada di atas sebuah node | `D` adalah parent dari `G` |
-| **Child** (anak) | Node yang tepat berada di bawah sebuah node | `E` dan `F` adalah anak dari `B` |
-| **Sibling** (saudara) | Node-node yang parent-nya sama | `B`, `C`, `D` bersaudara, begitu juga `H` dan `I` |
-| **Leaf** (daun) | Node yang tidak punya anak | `E`, `F`, `C`, `H`, `I` |
+| **Root** (akar) | Node paling atas, satu-satunya node yang tidak punya induk | `A` |
+| **Sisi** (_edge_) | Garis yang menghubungkan dua node | `A-B`, `D-G`, dan seterusnya |
+| **Induk** (_parent_) | Node yang tepat berada di atas sebuah node | `D` adalah induk dari `G` |
+| **Anak** (_child_) | Node yang tepat berada di bawah sebuah node | `E` dan `F` adalah anak dari `B` |
+| **Saudara** (_sibling_) | Node-node yang induknya sama | `B`, `C`, `D` bersaudara, begitu juga `H` dan `I` |
+| **Daun** (_leaf_) | Node yang tidak punya anak | `E`, `F`, `C`, `H`, `I` |
 | **Subtree** | Sebuah node beserta semua node di bawahnya | Subtree dengan root `D` berisi `D`, `G`, `H`, `I` |
-| **Depth** (kedalaman) | Banyak edge dari root ke node itu | Kedalaman `A` = 0, `G` = 2, `H` = 3 |
+| **Kedalaman** (_depth_) | Banyak sisi dari root ke node itu | Kedalaman `A` = 0, `G` = 2, `H` = 3 |
 | **Level** | Kumpulan node yang kedalamannya sama, dihitung mulai 0 | Level 2 berisi `E`, `F`, `G` |
-| **Height** (tinggi) | Banyak edge pada jalur terpanjang dari node itu **turun** ke sebuah daun | Tinggi `D` = 2, `B` = 1, setiap daun = 0 |
+| **Tinggi** (_height_) | Banyak sisi pada jalur terpanjang dari node itu **turun** ke sebuah daun | Tinggi `D` = 2, `B` = 1, setiap daun = 0 |
 
-Node-node di jalur dari root sampai parent sebuah node disebut **leluhur** (_ancestor_) node itu. Leluhur `H` adalah `G`, `D`, dan `A`. Sebaliknya, semua node di bawah sebuah node adalah **keturunannya** (_descendant_).
+Node-node di jalur dari root sampai induk sebuah node disebut **leluhur** (_ancestor_) node itu. Leluhur `H` adalah `G`, `D`, dan `A`. Sebaliknya, semua node di bawah sebuah node adalah **keturunannya** (_descendant_).
 
 Beberapa hal selalu benar pada setiap tree:
 
-- Hanya ada satu root, dan setiap node selain root punya **tepat satu** parent.
+- Hanya ada satu root, dan setiap node selain root punya **tepat satu** induk.
 - Dari root ada tepat satu jalur ke setiap node. Tidak ada jalur yang melingkar kembali.
-- Tree dengan `n` node punya tepat `n - 1` edge, karena setiap node selain root terhubung ke parent-nya lewat satu edge. Tree di atas punya 9 node dan 8 edge.
+- Tree dengan `n` node punya tepat `n - 1` sisi, karena setiap node selain root terhubung ke induknya lewat satu sisi. Tree di atas punya 9 node dan 8 sisi.
 
 <Callout title="Definisi tinggi yang dipakai di Stacklore">
-  Tinggi sebuah tree adalah tinggi root-nya, yaitu kedalaman node yang paling dalam. Tree di atas bertinggi 3. Tree yang hanya berisi satu node bertinggi 0, dan tree kosong (tanpa node sama sekali) disepakati bertinggi -1. Sebagian buku dan soal menghitung tinggi dalam **banyak node**, bukan banyak edge, sehingga hasilnya selalu lebih besar satu. Selalu periksa definisi yang dipakai soal.
+  Tinggi sebuah tree adalah tinggi root-nya, yaitu kedalaman node yang paling dalam. Tree di atas bertinggi 3. Tree yang hanya berisi satu node bertinggi 0, dan tree kosong (tanpa node sama sekali) disepakati bertinggi -1. Sebagian buku dan soal menghitung tinggi dalam **banyak node**, bukan banyak sisi, sehingga hasilnya selalu lebih besar satu. Selalu periksa definisi yang dipakai soal.
 </Callout>
 
 Perhatikan juga bahwa setiap anak dari root adalah root dari sebuah subtree, dan setiap subtree juga sebuah tree. Tree tersusun dari tree-tree yang lebih kecil. Sifat inilah yang membuat rekursi sangat cocok untuk tree.
@@ -540,6 +540,14 @@ Kasus dasarnya tersembunyi. Pada daun, kedua `if` bernilai salah, sehingga fungs
 
 Setiap fungsi di bagian ini mengunjungi setiap node tepat satu kali, jadi waktunya sebanding dengan banyak node, yaitu O(n). Notasi ini dibahas di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>.
 
+<Callout type="warning" title="Tree miring membuat rekursi sangat dalam">
+  Tree miring, misalnya 100.000 node yang masing-masing hanya punya anak kanan, membuat rekursi sedalam 100.000 panggilan. C++ bisa crash karena _stack overflow_, sedangkan Python berhenti dengan `RecursionError` karena batas bawaannya sekitar 1000 panggilan. Batasan `n` di soal Latihan dibuat cukup kecil agar aman, tetapi untuk tree yang sangat dalam, ganti rekursi dengan perulangan dan stack.
+</Callout>
+
+<DeepDive href="/docs/cpp/pendalaman/call-stack" kind="konsep" title="Call stack">
+  Apa yang terjadi di memori setiap kali fungsi dipanggil, kenapa rekursi yang terlalu dalam membuat program crash, dan cara mengganti rekursi dengan perulangan dan stack.
+</DeepDive>
+
 ## Membebaskan memori tree
 
 Setiap node dibuat dengan `new`, jadi di C++ setiap node harus di-`delete`. Seperti pada contoh tiga node tadi, urutannya penting: kedua subtree dihapus lebih dulu, baru node itu sendiri. Itu tepat urutan postorder.
@@ -803,7 +811,7 @@ if (root->left->data > root->data) {
     // ...
 }
 
-// ✓ periksa dulu, short-circuit mencegah bagian kanan dijalankan
+// ✓ periksa dulu; evaluasi malas (short-circuit) membuat bagian kanan tidak dijalankan
 if (root->left != nullptr && root->left->data > root->data) {
     // ...
 }
@@ -821,26 +829,30 @@ int banyakNode(Node* root) {
 
 Rekursi ini terus turun sampai bertemu anak `nullptr` di bawah sebuah daun, lalu panggilan berikutnya membaca `nullptr->left`. Untungnya, `g++ -Wall` biasanya sudah curiga dan memberi peringatan `infinite recursion detected`. Jadikan tree kosong sebagai kasus dasar dan tulis paling awal. Dengan begitu, node yang hanya punya satu anak, daun, maupun tree yang benar-benar kosong semuanya tertangani.
 
-### Memory leak dan urutan `delete` yang salah
+### Memori bocor dan urutan `delete` yang salah
 
-Lupa memanggil `hapusTree` membuat semua node bocor (_memory leak_). Menghapus parent sebelum anak-anaknya membuat program membaca memori yang sudah dibebaskan. Keduanya tidak selalu terlihat saat program dicoba.
+```cpp
+// ✗ node dihapus sebelum anak-anaknya
+void hapusTree(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    delete root;
+    hapusTree(root->left);       // ✗ membaca node yang sudah di-delete
+    hapusTree(root->right);
+}
+```
+
+Setelah `delete root`, isi node itu sudah tidak sah, tetapi baris berikutnya masih membaca `root->left` dan `root->right`. Kesalahan lainnya, yaitu lupa memanggil `hapusTree` sama sekali, membuat semua node bocor (_memory leak_). Keduanya tidak selalu terlihat saat program dicoba. Hapus kedua subtree lebih dulu, baru node itu sendiri, seperti `hapusTree` di bagian [Membebaskan memori tree](#membebaskan-memori-tree).
 
 <Callout title="Minta compiler membantu">
   Kompilasi dengan `g++ -std=c++17 -fsanitize=address,undefined -g program.cpp`. Program akan berhenti dengan laporan yang jelas jika mengakses `nullptr`, memakai node yang sudah di-`delete`, atau lupa membebaskan node (dicek saat program selesai).
 </Callout>
 
-### Tree yang terlalu dalam
-
-Setiap panggilan rekursif memakai sedikit tempat di _call stack_. Tree yang miring, misalnya 100.000 node yang masing-masing hanya punya anak kanan, membuat rekursi sedalam 100.000 panggilan. Di C++ ini bisa menyebabkan _stack overflow_, dan Python menolak dengan `RecursionError` karena batas bawaannya sekitar 1000 panggilan. Untuk tree yang seimbang, kedalamannya jauh lebih kecil, sehingga masalah ini jarang muncul. Batasan `n` di soal Latihan dibuat cukup kecil agar aman.
-
-<DeepDive href="/docs/cpp/pendalaman/call-stack" kind="konsep" title="Call stack">
-  Apa yang terjadi di memori setiap kali fungsi dipanggil, kenapa rekursi yang terlalu dalam membuat program crash, dan cara mengganti rekursi dengan perulangan dan stack.
-</DeepDive>
-
 ## Rangkuman
 
-- **Tree** menyimpan data bertingkat. Setiap node selain **root** punya tepat satu **parent**, dan node tanpa anak disebut **daun**. Tree dengan `n` node punya `n - 1` edge.
-- **Kedalaman** node adalah banyak edge dari root ke node itu. **Tinggi** node adalah banyak edge pada jalur terpanjang dari node itu turun ke daun. Tinggi tree adalah tinggi root-nya: satu node bertinggi 0, tree kosong bertinggi -1.
+- **Tree** menyimpan data bertingkat. Setiap node selain **root** punya tepat satu **induk**, dan node tanpa anak disebut **daun**. Tree dengan `n` node punya `n - 1` sisi.
+- **Kedalaman** node adalah banyak sisi dari root ke node itu. **Tinggi** node adalah banyak sisi pada jalur terpanjang dari node itu turun ke daun. Tinggi tree adalah tinggi root-nya: satu node bertinggi 0, tree kosong bertinggi -1.
 - **Binary tree** punya paling banyak dua anak per node. Node-nya berisi `data`, `left`, dan `right`, dibuat dengan `new Node{x, nullptr, nullptr}` (Python: `Node(x)`).
 - Tiga penelusuran rekursif: **preorder** (root, kiri, kanan), **inorder** (kiri, root, kanan), dan **postorder** (kiri, kanan, root). **Level-order** memakai queue untuk mengunjungi node per level.
 - Banyak fungsi tree mengikuti pola **kasus dasar tree kosong, selesaikan kiri, selesaikan kanan, gabungkan**. Contohnya menghitung banyak node, jumlah, tinggi, dan banyak daun. Setiap fungsi ini O(n).
@@ -1028,20 +1040,20 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   1. Node mana yang menjadi root, dan node mana saja yang merupakan daun?
-  2. Siapa parent dari `T`? Siapa saudara dari `T`? Apakah `S` punya saudara?
+  2. Siapa induk dari `T`? Siapa saudara dari `T`? Apakah `S` punya saudara?
   3. Berapa kedalaman `V` dan kedalaman `X`?
   4. Berapa tinggi tree ini, tinggi node `R`, dan tinggi node `Q`?
-  5. Ada berapa edge? Node mana saja yang berada di level 2?
+  5. Ada berapa sisi? Node mana saja yang berada di level 2?
   6. Tuliskan urutan preorder dan inorder-nya.
 
   <Pembahasan>
     | No. | Jawaban |
     | --- | --- |
     | 1 | Root `P`. Daun: `V`, `T`, `X` |
-    | 2 | Parent `T` adalah `R`. Saudara `T` adalah `U`. `S` tidak punya saudara, karena `Q` hanya punya satu anak |
+    | 2 | Induk `T` adalah `R`. Saudara `T` adalah `U`. `S` tidak punya saudara, karena `Q` hanya punya satu anak |
     | 3 | Kedalaman `V` = 3 (`P → Q → S → V`), kedalaman `X` = 4 (`P → R → U → W → X`) |
     | 4 | Tinggi tree = 4, sama dengan kedalaman node terdalam (`X`). Tinggi `R` = 3 (`R → U → W → X`). Tinggi `Q` = 2 (`Q → S → V`) |
-    | 5 | Ada 9 node, jadi 8 edge. Level 2 berisi `S`, `T`, `U` |
+    | 5 | Ada 9 node, jadi 8 sisi. Level 2 berisi `S`, `T`, `U` |
     | 6 | Preorder: `P Q S V R T U W X`. Inorder: `S V Q P T R U X W` |
 
     Kesalahan yang sering terjadi pada inorder adalah menempatkan `V` sebelum `S`. `V` adalah anak **kanan** `S`, jadi `S` dikunjungi lebih dulu. Hal yang sama berlaku untuk `X`: ia anak kiri `W`, jadi muncul sebelum `W`.
@@ -1554,7 +1566,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
     `f(node)` adalah jumlah terbesar dari data di sepanjang jalur yang dimulai dari node itu lalu turun sampai ke sebuah daun. Untuk root, jalur terbaiknya `5 → 3 → 9`. Jebakannya: anak kanan root (8) lebih besar daripada anak kiri (3), tetapi `f` membandingkan **jumlah jalur terbaik** kedua subtree (12 dan 10), bukan nilai anaknya saja. Memilih anak yang lebih besar di setiap langkah akan menghasilkan `5 → 8 → 2` = 15, yang salah.
 
-    Catatan: jika data boleh negatif, `f` bisa memilih sisi kosong (bernilai 0) sehingga jalurnya berhenti sebelum daun. Untuk data positif seperti di sini, hal itu tidak terjadi.
+    Catatan: jika data boleh negatif, `f` bisa memilih cabang kosong (bernilai 0) sehingga jalurnya berhenti sebelum daun. Untuk data positif seperti di sini, hal itu tidak terjadi.
   </Pembahasan>
 </Soal>
 
@@ -1691,7 +1703,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 ### Sulit
 
 <Soal no={8} level="sulit" judul="Diameter tree">
-  **Diameter** sebuah tree adalah banyak edge pada jalur terpanjang di antara **dua node mana pun**. Jalur itu boleh naik lalu turun, dan tidak harus melewati root. Baca sebuah tree, lalu cetak diameternya. Tree satu node berdiameter 0.
+  **Diameter** sebuah tree adalah banyak sisi pada jalur terpanjang di antara **dua node mana pun**. Jalur itu boleh naik lalu turun, dan tidak harus melewati root. Baca sebuah tree, lalu cetak diameternya. Tree satu node berdiameter 0.
 
   ```txt title="Contoh input"
   7
@@ -1732,7 +1744,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Jalur terpanjang yang berpuncak di `p` turun sejauh `tinggi(kiri) + 1` edge ke kiri dan `tinggi(kanan) + 1` edge ke kanan, jadi panjangnya `tinggi(kiri) + tinggi(kanan) + 2`. Rumus ini juga benar jika salah satu atau kedua sisinya kosong, berkat kesepakatan tinggi -1. Untuk daun hasilnya `-1 + -1 + 2 = 0`. Diameter tree adalah yang terbesar di antara jalur berpuncak di root, diameter subtree kiri, dan diameter subtree kanan. Kesalahan yang sering terjadi adalah hanya menghitung jalur yang melewati root, yang gagal pada contoh kedua (hasilnya 4).
+    Jalur terpanjang yang berpuncak di `p` turun sejauh `tinggi(kiri) + 1` sisi ke kiri dan `tinggi(kanan) + 1` sisi ke kanan, jadi panjangnya `tinggi(kiri) + tinggi(kanan) + 2`. Rumus ini juga benar jika salah satu atau kedua cabangnya kosong, berkat kesepakatan tinggi -1. Untuk daun hasilnya `-1 + -1 + 2 = 0`. Diameter tree adalah yang terbesar di antara jalur berpuncak di root, diameter subtree kiri, dan diameter subtree kanan. Kesalahan yang sering terjadi adalah hanya menghitung jalur yang melewati root, yang gagal pada contoh kedua (hasilnya 4).
 
     Solusi ini menghitung ulang tinggi di setiap node, sehingga waktunya O(n²). Untuk `n ≤ 100` itu sangat cepat. Versi O(n) menghitung tinggi dan diameter sekaligus dalam satu penelusuran.
 
@@ -2020,7 +2032,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Fungsi `bangun` menerima posisi awal di kedua urutan dan banyak elemen bagian tree yang sedang dibangun. Kasus dasarnya bagian kosong (0 elemen), yang menghasilkan `nullptr`. Pada contoh pertama, root-nya 12. Di inorder, 12 berada di posisi 4, jadi subtree kiri berisi 4 elemen (`3 7 40 25`) dan subtree kanan berisi 2 elemen (`30 18`). Preorder subtree kiri adalah 4 elemen sesudah 12, yaitu `7 3 25 40`, dan sisanya `30 18` milik subtree kanan.
+    Fungsi `bangun` menerima posisi awal di kedua urutan dan banyak elemen bagian tree yang sedang dibangun. Kasus dasarnya bagian kosong (0 elemen), yang menghasilkan `nullptr`. Pada contoh pertama, root-nya 12. Di inorder, 12 berada di indeks 4 (dihitung dari 0), jadi subtree kiri berisi 4 elemen (`3 7 40 25`) dan subtree kanan berisi 2 elemen (`30 18`). Preorder subtree kiri adalah 4 elemen sesudah 12, yaitu `7 3 25 40`, dan sisanya `30 18` milik subtree kanan.
 
     Syarat "semua data berbeda" penting. Jika ada data kembar, posisi root di inorder bisa ambigu, dan tree-nya tidak selalu bisa ditentukan secara pasti.
 

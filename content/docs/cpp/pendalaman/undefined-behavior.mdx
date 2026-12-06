@@ -26,17 +26,40 @@ Mengapa C++ membiarkan hal ini? Demi kecepatan. Memeriksa setiap akses array ata
 
 ## Undefined behavior yang sudah kamu temui
 
-Beberapa materi dan halaman pendalaman sudah menyinggung UB. Ini daftarnya:
+Banyak materi dan halaman pendalaman sudah menyinggung UB. Di bawah ini yang paling sering ditemui dikumpulkan dan dikelompokkan per jenis.
+
+### Bilangan
 
 | Kesalahan | Contoh C++ | Yang terjadi di Python |
 | --- | --- | --- |
-| Memakai variabel yang belum diisi | `int x; cout << x;` ([Variabel](/docs/cpp/variabel-dan-tipe-data#membuat-variabel)) | Tidak mungkin: variabel tercipta saat diisi. Jika belum, `NameError` |
+| Memakai variabel atau anggota struct yang belum diisi | `int x; cout << x;` ([Variabel](/docs/cpp/variabel-dan-tipe-data#membuat-variabel)), `Mahasiswa d; cout << d.nilai;` ([Struct](/docs/cpp/struct#memberi-nilai-awal)) | Tidak mungkin: variabel tercipta saat diisi. Jika belum, `NameError` (atau `AttributeError` untuk atribut objek) |
 | Overflow bilangan bertanda | `int besar = 2147483647; besar + 1;` ([Overflow](/docs/cpp/variabel-dan-tipe-data#batas-tipe-data-overflow)) | `int` Python tidak punya batas |
-| Indeks di luar batas | `data[5]` pada array berukuran 5 ([Array](/docs/cpp/array-dan-vector#indeks-di-luar-batas)) | `IndexError` |
 | Pembagian bilangan bulat dengan nol | `int a = 10 / 0;` | `ZeroDivisionError` |
+| Menggeser sejauh 32 posisi atau lebih | `1 << 40` ([Operator Bitwise](/docs/cpp/operator-bitwise#geser-kiri-dan-geser-kanan)) | Tidak ada batas: `1 << 40` menghasilkan `1099511627776` |
+
+### Indeks dan memori
+
+| Kesalahan | Contoh C++ | Yang terjadi di Python |
+| --- | --- | --- |
+| Indeks di luar batas | `data[5]` pada array berukuran 5 ([Array](/docs/cpp/array-dan-vector#indeks-di-luar-batas)) | `IndexError` |
+| Indeks negatif dari `%` | `tabel[x % m]` dengan `x` negatif ([Hash Table](/docs/cpp/hash-table#sisa-bagi-bilangan-negatif-c)) | `%` Python tidak pernah negatif untuk `m` positif |
 | Menggabung teks literal dengan angka | `"Umur: " + 19` ([String](/docs/cpp/string#jebakan-menggabung-angka)) | `TypeError` |
 | Dereference pointer kosong | `int* p = nullptr; cout << *p;` ([Pointer](/docs/cpp/pendalaman/pointer)) | Tidak ada pointer. Memakai `None` seperti objek menghasilkan `AttributeError` |
 | Memakai memori yang sudah di-`delete` (_use after free_) | `delete p; cout << *p;` ([Memori Dinamis](/docs/cpp/pendalaman/memori-dinamis)) | Tidak mungkin: objek baru dihapus setelah tidak ada yang menunjuknya |
+
+### Wadah kosong
+
+| Kesalahan | Contoh C++ | Yang terjadi di Python |
+| --- | --- | --- |
+| Mengambil dari stack, queue, atau priority queue kosong | `s.top()`, `q.front()`, `pq.pop()` ([Stack](/docs/cpp/stack#jebakan-stack-kosong), [Queue](/docs/cpp/queue#jebakan-queue-kosong), [Heap](/docs/cpp/heap-dan-priority-queue#mengambil-dari-heap-kosong)) | `IndexError` |
+| Nilai terkecil atau terbesar dari vector kosong | `*min_element(v.begin(), v.end())` ([`<algorithm>`](/docs/cpp/pustaka/algorithm#nilai-terkecil-dan-terbesar)) | `min([])` menghasilkan `ValueError` |
+
+### Fungsi
+
+| Kesalahan | Contoh C++ | Yang terjadi di Python |
+| --- | --- | --- |
+| Fungsi non-`void` selesai tanpa `return` | `int f(int x) { int y = x * 2; }` ([Rekursi](/docs/cpp/rekursi#lupa-return-pada-panggilan-rekursif)) | Fungsi mengembalikan `None` |
+| Pembanding `sort` memakai `<=` atau `>=` | `return a.nilai >= b.nilai;` ([Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan#kesalahan-yang-sering-terjadi)) | Tidak terjadi: fungsi kunci hanya mengembalikan nilai, dan Python sendiri yang membandingkannya |
 
 ## Contoh: pemeriksaan yang "dihapus" compiler
 
@@ -80,11 +103,13 @@ g++ -g -fsanitize=address,undefined program.cpp -o program
 ```
 
 - `address` menangkap akses memori yang tidak sah, seperti indeks di luar batas, dereference `nullptr`, dan memakai memori yang sudah di-`delete`.
-- `undefined` menangkap UB lain, seperti overflow `int` dan pembagian dengan nol.
+- `undefined` menangkap UB lain, seperti overflow `int`, pembagian dengan nol, dan fungsi tanpa `return`.
+
+Mengambil dari wadah kosong sering tertangkap salah satunya, tetapi tidak selalu: `q.front()` pada queue kosong bisa lolos dari keduanya, jadi tetap periksa `empty()`.
 
 ### 3. Akses yang diperiksa: `.at()`
 
-`vector` dan `string` menyediakan `.at(i)` sebagai pengganti `[i]`. Bedanya, `.at()` **memeriksa batas** dan menghentikan program dengan pesan yang jelas:
+`vector` dan `string` menyediakan `.at(i)` sebagai pengganti `[i]`. Bedanya, `.at()` **memeriksa batas**. Jika indeksnya di luar batas, `.at()` melempar _exception_ `std::out_of_range`. Selama exception itu tidak ditangkap, program berhenti dengan pesan yang jelas:
 
 ```cpp
 vector<int> nilai = {80, 75, 90, 60};
@@ -101,7 +126,7 @@ Pemeriksaan ini membuat program sedikit lebih lambat, tetapi saat belajar, pesan
 ## Rangkuman
 
 - **Undefined behavior** adalah kesalahan yang hasilnya tidak ditetapkan standar C++: bisa acak, crash, atau tampak benar.
-- Contoh utamanya: variabel belum diisi, overflow `int`, indeks di luar batas, pembagian bilangan bulat dengan nol, `"teks" + angka`, dereference `nullptr`, dan memakai memori yang sudah di-`delete`.
+- Contoh utamanya: variabel belum diisi, overflow `int`, indeks di luar batas, pembagian bilangan bulat dengan nol, `"teks" + angka`, dereference `nullptr`, memakai memori yang sudah di-`delete`, mengambil dari wadah kosong, dan fungsi tanpa `return`.
 - Compiler boleh berasumsi UB tidak pernah terjadi, sehingga kode pemeriksaan pun bisa "hilang".
 - Tangkap dengan `-Wall -Wextra`, sanitizer (`-fsanitize=address,undefined`), dan `.at()`.
 - Python memeriksa semua kesalahan ini dan berhenti dengan exception yang jelas.

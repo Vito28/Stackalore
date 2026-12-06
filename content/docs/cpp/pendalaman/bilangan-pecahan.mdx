@@ -1,0 +1,287 @@
+---
+title: Ketelitian Bilangan Pecahan
+description: Kenapa 0.1 + 0.2 tidak sama dengan 0.3, cara membandingkan bilangan pecahan dengan toleransi, dan kapan sebaiknya memakai bilangan bulat.
+sumber:
+  - ref: python-docs
+    judul: "Tutorial, Floating-Point Arithmetic: Issues and Limitations"
+    url: https://docs.python.org/3/tutorial/floatingpoint.html
+  - ref: python-docs
+    judul: "math.isclose"
+    url: https://docs.python.org/3/library/math.html#math.isclose
+  - ref: cppreference
+    judul: "Fundamental types (floating-point types)"
+    url: https://en.cppreference.com/w/cpp/language/types
+  - ref: cppreference
+    judul: "std::numeric_limits::epsilon"
+    url: https://en.cppreference.com/w/cpp/types/numeric_limits/epsilon
+---
+
+<BackToLesson href="/docs/cpp/variabel-dan-tipe-data" label="Variabel & Tipe Data" />
+
+Halaman ini memakai `if` dan operator ternary (`? :`) dari materi [Percabangan](/docs/cpp/percabangan). Jika kamu datang dari materi Variabel dan belum sampai ke sana, baca saja penjelasan dan output-nya, lalu kembali lagi nanti.
+
+## 0.1 + 0.2 bukan 0.3
+
+Coba jalankan program kecil ini. Menurut matematika, jawabannya jelas `0.3` dan perbandingannya benar.
+
+```cpp tab="C++"
+#include <iostream>
+#include <iomanip>
+using namespace std;
+
+int main() {
+    double total = 0.1 + 0.2;
+    cout << setprecision(17) << total << endl;
+    cout << (total == 0.3 ? "sama" : "beda") << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+total = 0.1 + 0.2
+print(total)
+print("sama" if total == 0.3 else "beda")
+```
+
+```txt title="Output"
+0.30000000000000004
+beda
+```
+
+Ini bukan _bug_ di C++ atau Python. Hampir semua bahasa pemrograman memberi hasil yang sama, karena semuanya menyimpan `double` dengan cara yang sama. `setprecision(17)` di versi C++ hanya meminta `cout` menampilkan 17 digit, supaya kita bisa melihat apa yang sebenarnya tersimpan.
+
+## Kenapa bisa begitu?
+
+Coba tulis 1/3 sebagai bilangan desimal: `0.3333…`. Angka 3-nya tidak pernah habis. Jika kertasmu hanya muat 5 digit, kamu terpaksa menulis `0.33333`, yang sedikit lebih kecil dari 1/3.
+
+Komputer mengalami hal yang sama, tetapi dalam [bilangan biner](/docs/cpp/pendalaman/bilangan-biner). Di biner, 1/10 adalah pecahan yang tidak pernah habis: `0.000110011001100…`, dengan `0011` berulang terus. `double` hanya punya tempat untuk sekitar 53 digit biner (setara 15–16 digit desimal), jadi yang tersimpan adalah **pendekatan** yang paling dekat dengan 0,1, bukan 0,1 itu sendiri.
+
+Kita bisa mengintip pendekatan itu dengan menampilkan 20 angka di belakang koma:
+
+```cpp tab="C++"
+#include <iostream>
+#include <iomanip>
+using namespace std;
+
+int main() {
+    cout << fixed << setprecision(20) << 0.1 << endl;
+    cout << fixed << setprecision(20) << 0.5 << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+print(f"{0.1:.20f}")
+print(f"{0.5:.20f}")
+```
+
+```txt title="Output"
+0.10000000000000000555
+0.50000000000000000000
+```
+
+`0.1` ternyata tersimpan sedikit **lebih besar** dari 0,1. Hal yang sama terjadi pada `0.2` dan `0.3`, masing-masing dengan selisih kecilnya sendiri. Saat dijumlahkan, selisih-selisih kecil itu tidak saling menghapus, sehingga hasil `0.1 + 0.2` jatuh di pendekatan yang berbeda dari `0.3`. Selisih seperti ini disebut **galat pembulatan** (_rounding error_).
+
+Sebaliknya, `0.5` disimpan **tepat**, karena 1/2 di biner adalah `0.1` yang langsung selesai.
+
+| Nilai | Tersimpan tepat? | Alasan |
+| --- | --- | --- |
+| `0.5`, `0.25`, `0.75`, `0.125` | Ya | Penyebutnya pangkat dua (2, 4, 8) |
+| `0.1`, `0.2`, `0.3`, `0.7` | Tidak | Di biner menjadi pecahan yang berulang |
+| Bilangan bulat seperti `7.0`, `1000000.0` | Ya, sampai sekitar 9 × 10¹⁵ | Tepatnya sampai 2⁵³ = 9.007.199.254.740.992 |
+
+## Kenapa biasanya tidak terlihat?
+
+`cout` secara bawaan hanya menampilkan 6 digit, dan Python menampilkan angka terpendek yang tetap menunjuk ke nilai yang sama. Karena itu `cout << 0.1` dan `print(0.1)` sama-sama menampilkan `0.1`. Galatnya tetap ada, hanya tersembunyi.
+
+Bahayanya muncul saat hasil hitungan **tepat berada di batas**. Misalnya nilai akhir dihitung dari 30% nilai tugas dan 70% nilai UAS, dan mahasiswa lulus jika nilai akhirnya paling sedikit 60. Budi mendapat 46 untuk tugas dan 66 untuk UAS. Menurut matematika, 13,8 + 46,2 = 60, jadi Budi lulus.
+
+```cpp tab="C++" check="no-compare"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int tugas = 46, uas = 66;
+    double nilai = 0.3 * tugas + 0.7 * uas;
+
+    cout << "Nilai akhir: " << nilai << endl;
+    if (nilai >= 60) {
+        cout << "Lulus" << endl;
+    } else {
+        cout << "Tidak lulus" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+tugas, uas = 46, 66
+nilai = 0.3 * tugas + 0.7 * uas
+
+print("Nilai akhir:", nilai)
+if nilai >= 60:
+    print("Lulus")
+else:
+    print("Tidak lulus")
+```
+
+| | C++ | Python |
+| --- | --- | --- |
+| Baris pertama | `Nilai akhir: 60` | `Nilai akhir: 59.99999999999999` |
+| Baris kedua | `Tidak lulus` | `Tidak lulus` |
+
+Versi C++ paling membingungkan: layar menampilkan `60`, tetapi programnya berkata "Tidak lulus". Nilai yang tersimpan sebenarnya `59.999999999999993`, dan `cout` membulatkannya saat menampilkan. Kesalahan seperti ini hanya muncul untuk pasangan nilai tertentu, sehingga mudah lolos saat diuji dengan beberapa contoh saja.
+
+## Membandingkan dengan toleransi
+
+Karena `==` pada hasil hitungan pecahan hampir tidak pernah bisa diandalkan, bandingkan **selisihnya**. Dua bilangan dianggap sama jika selisihnya lebih kecil dari angka yang sangat kecil, yang disebut **toleransi** (_tolerance_). Angka ini biasa diberi nama `EPS` (dari _epsilon_).
+
+```cpp tab="C++"
+#include <iostream>
+#include <cmath>
+using namespace std;
+
+const double EPS = 1e-9;   // 1e-9 = 1 × 10⁻⁹ = 0,000000001
+
+int main() {
+    double total = 0.1 + 0.2;
+    cout << (fabs(total - 0.3) < EPS ? "sama" : "beda") << endl;
+
+    double nilai = 0.3 * 46 + 0.7 * 66;
+    cout << (nilai >= 60 - EPS ? "Lulus" : "Tidak lulus") << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+EPS = 1e-9   # 1e-9 = 1 × 10⁻⁹ = 0,000000001
+
+total = 0.1 + 0.2
+print("sama" if abs(total - 0.3) < EPS else "beda")
+
+nilai = 0.3 * 46 + 0.7 * 66
+print("Lulus" if nilai >= 60 - EPS else "Tidak lulus")
+```
+
+```txt title="Output"
+sama
+Lulus
+```
+
+| Perbandingan | Tulis | Bukan |
+| --- | --- | --- |
+| Sama dengan | `fabs(a - b) < EPS` | `a == b` |
+| Tidak sama dengan | `fabs(a - b) >= EPS` | `a != b` |
+| Paling sedikit | `a >= b - EPS` | `a >= b` |
+| Lebih dari | `a > b + EPS` | `a > b` |
+
+`fabs` dari `<cmath>` menghitung nilai mutlak bilangan pecahan. Python memakai `abs`, atau `math.isclose(a, b)` yang memilih toleransinya sendiri berdasarkan besar kedua angka.
+
+<Callout type="info" title="Seberapa kecil toleransinya?">
+  `1e-9` cocok untuk angka sehari-hari seperti nilai ujian, IPK, atau ukuran dalam meter. Untuk angka yang sangat besar, misalnya 10¹², galat pembulatannya pun ikut besar, jadi toleransi perlu disesuaikan dengan besar angkanya. Itulah yang dilakukan `math.isclose` di Python.
+</Callout>
+
+## Lebih baik lagi: hitung dengan bilangan bulat
+
+Toleransi adalah tambalan. Jika memungkinkan, hindari pecahan sama sekali. Nilai akhir Budi bisa dihitung dalam **persen dikali 100**, sehingga semuanya bilangan bulat dan hasilnya pasti tepat:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int tugas = 46, uas = 66;
+    int nilaiKali100 = 30 * tugas + 70 * uas;   // 6000, tepat
+
+    if (nilaiKali100 >= 60 * 100) {
+        cout << "Lulus" << endl;
+    } else {
+        cout << "Tidak lulus" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+tugas, uas = 46, 66
+nilai_kali_100 = 30 * tugas + 70 * uas   # 6000, tepat
+
+if nilai_kali_100 >= 60 * 100:
+    print("Lulus")
+else:
+    print("Tidak lulus")
+```
+
+```txt title="Output"
+Lulus
+```
+
+Aturan yang sama berlaku untuk **uang**. Simpan jumlah uang dalam satuan terkecilnya (rupiah, atau sen untuk mata uang yang punya sen) sebagai `long long`, bukan sebagai `double`. Bank dan toko daring tidak boleh kehilangan satu rupiah pun karena galat pembulatan.
+
+## Pencacah pecahan di perulangan
+
+Perulangan berikut dimaksudkan berjalan untuk `x` = 0; 0,1; 0,2; …; 0,9, lalu berhenti saat `x` mencapai 1:
+
+```cpp
+for (double x = 0; x != 1.0; x += 0.1) {   // ✗ tidak pernah berhenti
+    cout << x << endl;
+}
+```
+
+Setelah ditambah 0,1 sebanyak sepuluh kali, `x` bernilai `0.9999999999999999`, bukan `1`. Kondisi `x != 1.0` tetap benar, `x` melewati 1 begitu saja, dan perulangan berjalan selamanya. Mengganti `!=` dengan `<` juga belum menolong: perulangannya berhenti, tetapi berjalan **11** kali, karena `0.9999999999999999 < 1.0` masih benar.
+
+Perbaikannya, cacah dengan bilangan bulat, lalu hitung nilai pecahannya dari pencacah itu:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int main() {
+    for (int i = 0; i < 10; i++) {   // tepat 10 putaran
+        double x = i / 10.0;
+        cout << x << " ";
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+for i in range(10):                  # tepat 10 putaran
+    x = i / 10
+    print(f"{x:g}", end=" ")   # :g menampilkan 0, bukan 0.0
+print()
+```
+
+```txt title="Output"
+0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9
+```
+
+## Nilai khusus: `inf` dan `nan` [#inf-dan-nan]
+
+Di C++, membagi bilangan **bulat** dengan nol adalah [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior) yang biasanya membuat program berhenti. Membagi bilangan **pecahan** dengan nol justru tidak error sama sekali, tetapi menghasilkan nilai khusus:
+
+| Ekspresi C++ (`double`) | Hasil | Arti |
+| --- | --- | --- |
+| `7.0 / 0.0` | `inf` | tak hingga positif |
+| `-7.0 / 0.0` | `-inf` | tak hingga negatif |
+| `0.0 / 0.0` | `nan` (g++ menampilkannya `-nan`) | _not a number_, hasil yang tidak terdefinisi |
+
+`nan` punya sifat aneh: ia **tidak sama dengan apa pun, termasuk dirinya sendiri**, jadi `x == x` bernilai `false` jika `x` adalah `nan`. Untuk memeriksanya, pakai `isnan(x)` dari `<cmath>`. Begitu `inf` atau `nan` muncul di tengah hitungan, nilai itu menular ke semua hasil berikutnya, sehingga rata-rata atau total di akhir ikut rusak tanpa pesan error.
+
+Python memilih berhenti lebih awal: `7.0 / 0.0` menghasilkan `ZeroDivisionError`, sama seperti pembagian bilangan bulat. Nilai `inf` dan `nan` tetap ada di Python (`float("inf")`, `math.inf`, `math.isnan`), tetapi tidak muncul diam-diam dari pembagian.
+
+## `float` atau `double`?
+
+`float` hanya punya sekitar 7 digit yang bisa dipercaya, sehingga galatnya jauh lebih besar: `0.1f` tersimpan sebagai `0.10000000149011612`, sedangkan `0.1` (`double`) tersimpan sebagai `0.10000000000000001` (keduanya ditampilkan dengan `setprecision(17)`). Pakai `double` kecuali ada alasan khusus. Di Python, `float` sudah setara `double` di C++.
+
+## Rangkuman
+
+- `double` menyimpan **pendekatan** biner dari bilangan pecahan. `0.1`, `0.2`, dan `0.3` tidak tersimpan tepat, sedangkan `0.5` dan bilangan bulat (sampai 2⁵³) tersimpan tepat.
+- Selisih kecil itu disebut **galat pembulatan**. Ia sering tersembunyi karena `cout` dan `print` membulatkan tampilannya.
+- Jangan bandingkan hasil hitungan pecahan dengan `==`. Pakai **toleransi**: `fabs(a - b) < 1e-9`, atau `a >= b - 1e-9` untuk batas.
+- Jika bisa, hitung dengan **bilangan bulat**: nilai dikali 100, uang dalam rupiah sebagai `long long`.
+- Jangan memakai `double` sebagai pencacah perulangan. Cacah dengan `int`, lalu hitung nilai pecahannya.
+- Di C++, `double` dibagi nol menghasilkan `inf` atau `nan` tanpa error. Python berhenti dengan `ZeroDivisionError`.
+
+<BackToLesson href="/docs/cpp/variabel-dan-tipe-data" label="Variabel & Tipe Data" />

@@ -39,7 +39,7 @@ Dua bagian: **istilah proyek** (kata yang dipakai tim dan kode Stacklore) dan **
 
 ## Tetap Inggris
 
-array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output
+array, vector, string, pointer, reference (di C++), stack, queue, deque, linked list, node, hash table, map, set, tree, binary search tree, heap, trie, graph, compiler, interpreter, debugging, bug, error, frame, call stack, buffer, flowchart, pseudocode, playground, input, output, iterator, rehash, load factor, separate chaining, open addressing, successor, complete binary tree, sift up, sift down, adjacency list, adjacency matrix, edge list, flood fill, grid, dangling pointer, root, subtree, level, predecessor, min-heap, max-heap, linear probing, divide & conquer, identifier, statically typed, dynamically typed, magic number, casting, for-each, slicing, exception, garbage collection, overloading, tuple, debugger, breakpoint, step over, step into, step out, linker, stress test, brute force, diff, git, commit
 
 ## Dasar pemrograman
 
@@ -65,6 +65,17 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | alamat | address |
 | memori bocor | memory leak |
 | _undefined behavior_ (tetap Inggris, ditulis miring) | undefined behavior |
+| bilangan pecahan | floating-point number |
+| galat pembulatan | rounding error |
+| toleransi | tolerance |
+| hukum De Morgan | De Morgan's laws |
+| tabel trace | trace table |
+| kasus tepi | edge case |
+| ruang lingkup | scope |
+| invarian perulangan | loop invariant |
+| argumen bernama | keyword argument |
+| input habis | end of file (EOF) |
+| nilai kebenaran (dari nilai yang bukan `bool`) | truthiness |
 
 ## Struktur data dan algoritma
 
@@ -73,6 +84,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | atas (stack) | top |
 | antrean prioritas | priority queue |
 | tabrakan (hash) | collision |
+| loker | bucket |
 | kunci → nilai | key → value |
 | simpul (graph) | vertex |
 | sisi | edge |
@@ -85,6 +97,11 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | terhubung / komponen | connected / component |
 | induk / anak | parent / child |
 | leluhur / keturunan | ancestor / descendant |
+| saudara | sibling |
+| daun | leaf |
+| kedalaman / tinggi | depth / height |
+| bipartit | bipartite |
+| urutan topologis | topological order |
 | awalan | prefix |
 | mengurutkan / urutan naik / urutan turun | sorting / ascending / descending |
 | stabil (pengurutan) | stable |
@@ -97,6 +114,8 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | pemrograman dinamis | dynamic programming |
 | memoisasi | memoization |
 | pemangkasan | pruning |
+| runut-balik | backtracking |
+| jumlah awalan | prefix sum |
 | kompleksitas waktu | time complexity |
 
 ## Machine Learning

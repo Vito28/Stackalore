@@ -380,7 +380,7 @@ print(jumlah(data, 0))                  # 108
 `jumlah(data, i)` berarti "jumlah `data[i]` sampai elemen terakhir". Kasus dasarnya adalah saat `i` sudah melewati elemen terakhir: tidak ada yang dijumlah, jadi hasilnya 0.
 
 <Callout type="warning" title="Jangan menyalin data di setiap panggilan">
-  Di C++, tanpa `const` dan `&`, setiap panggilan menyalin seluruh vector. Untuk 1.000 elemen, terjadi 1.000 panggilan yang masing-masing menyalin ratusan elemen. Di Python, list tidak disalin saat dikirim ke fungsi, tetapi potongan seperti `data[1:]` **membuat list baru**. Karena itu `jumlah(data[1:])` jauh lebih boros daripada `jumlah(data, i + 1)`.
+  Di C++, tanpa `const` dan `&`, setiap panggilan menyalin seluruh vector. Untuk 1.000 elemen, terjadi 1.000 panggilan yang masing-masing menyalin seluruh 1.000 elemen, total sekitar satu juta elemen disalin. Di Python, list tidak disalin saat dikirim ke fungsi, tetapi potongan seperti `data[1:]` **membuat list baru**. Karena itu `jumlah(data[1:])` jauh lebih boros daripada `jumlah(data, i + 1)`.
 </Callout>
 
 ## Fibonacci: rekursi bercabang
@@ -718,9 +718,11 @@ subset([1, 2, 3], 0, [])
 {}
 ```
 
-Pola **pilih, coba, batalkan** ini disebut **backtracking** (runut-balik): maju dengan sebuah pilihan, dan saat semua kelanjutannya sudah dicoba, mundur selangkah lalu coba pilihan lain. Tanpa `pop_back()`, angka dari cabang "ambil" akan terbawa ke cabang "lewati", dan hasilnya kacau. Fungsi `biner` tidak butuh pembatalan karena setiap panggilan menerima **salinan** string-nya sendiri. Harganya, string disalin di setiap panggilan.
+Pola **pilih, coba, batalkan** ini disebut **runut-balik** (_backtracking_): maju dengan sebuah pilihan, dan saat semua kelanjutannya sudah dicoba, mundur selangkah lalu coba pilihan lain. Tanpa `pop_back()`, angka dari cabang "ambil" akan terbawa ke cabang "lewati", dan hasilnya kacau. Fungsi `biner` tidak butuh pembatalan karena setiap panggilan menerima **salinan** string-nya sendiri. Harganya, string disalin di setiap panggilan.
 
 Banyaknya kemungkinan berlipat dua untuk setiap elemen: `n` elemen menghasilkan `2ⁿ` subset. Untuk `n = 20` ada sekitar sejuta, dan untuk `n = 30` sekitar satu miliar. Karena itu, mencoba semua kemungkinan hanya cocok untuk input kecil.
+
+Jika sebuah cabang sudah pasti tidak menghasilkan jawaban, cabang itu bisa dihentikan lebih awal. Penghentian ini disebut **pemangkasan** (_pruning_), dan contohnya ada di Soal 8.
 
 ## Kesalahan yang sering terjadi
 
@@ -786,13 +788,13 @@ Panggilan rekursifnya berjalan dan menghasilkan jawaban yang benar, tetapi jawab
 
 Kedalaman rekursi faktorial kecil, tetapi nilainya tumbuh sangat cepat. Dengan tipe `int`, hasilnya sudah salah mulai `13!`:
 
-| `n` | `n!` sebenarnya | Hasil dengan `int` |
+| `n` | `n!` sebenarnya | Hasil yang biasa muncul dengan `int` |
 | --- | --- | --- |
 | 12 | 479.001.600 | 479001600 |
 | 13 | 6.227.020.800 | 1932053504 |
 | 14 | 87.178.291.200 | 1278945280 |
 
-Ini adalah [overflow](/docs/cpp/variabel-dan-tipe-data#batas-tipe-data-overflow). Pakai `long long` seperti di awal materi ini, yang cukup sampai `20!`. `21!` sudah melewati batas `long long` juga. Python tidak punya masalah ini karena bilangan bulatnya tidak berbatas.
+Ini adalah [overflow](/docs/cpp/variabel-dan-tipe-data#batas-tipe-data-overflow). Angka di kolom kanan tidak dijamin, karena overflow `int` adalah _undefined behavior_. Pakai `long long` seperti di awal materi ini, yang cukup sampai `20!`, tetapi tidak untuk `21!`. Python tidak punya masalah ini karena bilangan bulatnya tidak berbatas.
 
 ## Rangkuman
 
@@ -802,7 +804,7 @@ Ini adalah [overflow](/docs/cpp/variabel-dan-tipe-data#batas-tipe-data-overflow)
 - Setiap panggilan punya frame sendiri di **call stack**. Kode sebelum panggilan rekursif berjalan saat turun, kode sesudahnya berjalan saat naik dalam urutan terbalik.
 - Untuk vector dan string, kirim data dengan `const&` dan gerakkan **indeks** sebagai "versi yang lebih kecil".
 - Rekursi bercabang seperti Fibonacci bisa menjadi eksponensial karena menghitung hal yang sama berulang kali. Perbaiki dengan perulangan atau memoisasi.
-- Rekursi unggul untuk masalah bercabang: Menara Hanoi (`2ⁿ − 1` langkah) dan mencoba semua kemungkinan dengan pola **pilih, coba, batalkan** (backtracking).
+- Rekursi unggul untuk masalah bercabang: Menara Hanoi (`2ⁿ − 1` langkah) dan mencoba semua kemungkinan dengan pola **pilih, coba, batalkan** (runut-balik).
 - Kasus dasar yang hilang atau terlewati membuat stack penuh: _segmentation fault_ di C++, `RecursionError` di Python. Jangan lupa `return` pada panggilan rekursif, dan pakai `long long` untuk hasil yang besar.
 - Untuk pengulangan yang lurus, perulangan biasanya lebih sederhana dan aman, apalagi di Python yang membatasi kedalaman sekitar 1000.
 
@@ -1337,7 +1339,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Ini adalah pola subset dari materi, tetapi alih-alih mencetak setiap subset, fungsi mengembalikan **banyaknya**: `hitung(ambil) + hitung(lewati)`. Jika semua elemen sudah diputuskan, subset itu dihitung hanya jika `sisa` tepat 0. Karena semua bilangan positif, `sisa` yang sudah negatif tidak mungkin kembali ke 0, sehingga cabang itu bisa langsung dihentikan. Penghentian lebih awal ini disebut **pemangkasan** (_pruning_). Tanpa pemangkasan pun jawabannya tetap benar, hanya lebih lambat.
+    Ini adalah pola subset dari materi, tetapi alih-alih mencetak setiap subset, fungsi mengembalikan **banyaknya**: `hitung(ambil) + hitung(lewati)`. Jika semua elemen sudah diputuskan, subset itu dihitung hanya jika `sisa` tepat 0. Karena semua bilangan positif, `sisa` yang sudah negatif tidak mungkin kembali ke 0, sehingga cabang itu bisa langsung dihentikan. Inilah pemangkasan. Tanpa pemangkasan pun jawabannya tetap benar, hanya lebih lambat.
 
     Dengan `n = 15` ada `2¹⁵ = 32.768` kemungkinan, masih sangat kecil. Karena `K ≥ 1`, subset kosong tidak pernah ikut terhitung. Pada contoh 2, angka 2 di posisi 0, 1, dan 2 dianggap berbeda, sehingga pasangan (0, 1), (0, 2), dan (1, 2) adalah tiga cara yang berbeda.
 

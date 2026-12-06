@@ -200,12 +200,12 @@ Jalankan BFS yang sama langkah demi langkah di bawah ini. Perhatikan bahwa `dist
 
 Di jejak tadi, jarak simpul yang keluar dari queue tidak pernah turun: 0, lalu 1, 1, lalu 2, 2, 2, lalu 3, 3. Ini selalu berlaku. Simpul berjarak `d + 1` hanya dimasukkan saat simpul berjarak `d` diproses, dan masuknya di belakang, sehingga isi queue selalu terurut menurut jarak.
 
-Sekarang ambil sembarang simpul `v` yang jarak terpendek sebenarnya `d`.
+Sekarang kita buktikan jaraknya lapis demi lapis. Anggap semua simpul yang jarak terpendeknya kurang dari `d` sudah mendapat `dist` yang benar, lalu ambil sembarang simpul `v` yang jarak terpendek sebenarnya `d`.
 
 - Simpul yang menemukan `v` pasti tetangganya. Jaraknya tidak mungkin kurang dari `d − 1`, karena kalau begitu `v` punya rute yang lebih pendek dari `d`.
 - Rute terpendek ke `v` melewati sebuah simpul berjarak `d − 1` tepat sebelum `v`. Simpul itu keluar dari queue sebelum semua simpul yang berjarak `d` atau lebih, dan saat itu `v` pasti sudah atau baru saja ditemukan.
 
-Jadi yang menemukan `v` selalu simpul berjarak tepat `d − 1`, dan `dist[v] = d`.
+Jadi yang menemukan `v` selalu simpul berjarak tepat `d − 1`, dan `dist[v] = d`. Simpul awal benar dengan `dist` 0, jadi alasan yang sama berlaku untuk lapis 1, lalu lapis 2, dan seterusnya.
 
 Syaratnya, setiap sisi dihitung sama, yaitu satu langkah. Graph seperti ini disebut graph **tak berbobot**. Untuk graph yang sisinya punya panjang berbeda, lihat bagian [graph berbobot](#graph-berbobot-bfs-tidak-lagi-cukup).
 
@@ -605,7 +605,7 @@ BFS menghitung **banyak sisi**. Jika setiap sisi punya panjang atau waktu tempuh
 
 BFS dari stasiun 1 menemukan stasiun 3 di lapis 1, karena ada rel langsung 1 → 3. Namun rel itu memakan 10 menit, sedangkan rute 1 → 2 → 3 hanya 2 + 3 = 5 menit. Rute dengan sisi lebih banyak justru lebih cepat.
 
-Untuk graph berbobot (dengan bobot yang tidak negatif), algoritma yang umum dipakai adalah **algoritma Dijkstra**. Idenya mirip BFS, tetapi queue biasa diganti [antrean prioritas](/docs/cpp/queue#antrean-prioritas). Simpul yang diproses lebih dulu adalah simpul dengan total jarak sementara **terkecil**, bukan simpul yang paling lama menunggu. Dijkstra tidak dibahas di sini, tetapi kamu sudah punya semua bahan dasarnya.
+Untuk graph berbobot (dengan bobot yang tidak negatif), algoritma yang umum dipakai adalah **algoritma Dijkstra**. Idenya mirip BFS, tetapi queue biasa diganti [antrean prioritas](/docs/cpp/heap-dan-priority-queue#prioritas-berupa-pasangan) yang berisi pasangan (jarak, simpul). Simpul yang diproses lebih dulu adalah simpul dengan total jarak sementara **terkecil**, bukan simpul yang paling lama menunggu. Dijkstra tidak dibahas di sini, tetapi kamu sudah punya semua bahan dasarnya.
 
 Jika semua sisi berbobot sama, misalnya semuanya 5 menit, BFS tetap benar. Hitung banyak sisinya dengan BFS, lalu kalikan dengan 5.
 
@@ -651,7 +651,7 @@ while len(q) > 0:
 
 Sekilas kode ini tampak wajar, tetapi sebuah simpul bisa masuk queue berkali-kali sebelum ia sempat keluar dan ditandai. Pada graph stasiun, simpul 6 bertetangga dengan 3 dan 5. Keduanya diproses sebelum 6 keluar, jadi 6 masuk queue dua kali. Simpul 8 bahkan masuk tiga kali. Urutan keluarnya menjadi `1 2 4 3 5 7 6 6 8 8 8`, sebelas kali untuk delapan simpul. Lebih buruk lagi, saat salinan simpul 6 diproses, simpul 8 belum ditandai, sehingga `dist[8]` ditimpa menjadi 4. Padahal jarak sebenarnya 3.
 
-Pada graph yang lebih padat, salinan ini berlipat ganda. Pada grid kosong 10 × 10 (100 sel), versi ini mengeluarkan 184.755 sel dari queue. Pada grid 15 × 15, lebih dari lima juta.
+Pada graph yang lebih padat, salinan ini berlipat ganda. Pada grid kosong 10 × 10 (100 sel), dengan BFS dimulai dari pojok kiri atas, versi ini mengeluarkan 184.755 sel dari queue. Pada grid 15 × 15, lebih dari 155 juta.
 
 Perbaikannya: tandai simpul **tepat saat dimasukkan** ke queue, seperti pada algoritma di atas. Simpul awal juga ditandai sebelum masuk.
 
@@ -1718,7 +1718,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Saat `u` diproses, setiap tetangga `v` yang belum punya tim diberi tim lawan, `1 - tim[u]`. Jika `v` sudah punya tim dan timnya sama dengan `u`, ada dua rival di tim yang sama. Konflik ini tidak bisa dihindari, karena di dalam satu komponen tim setiap simpul sudah ditentukan oleh tim simpul awal. Memilih Biru untuk simpul awal hanya menukar semua warna. Graph yang bisa dibagi seperti ini disebut graph **bipartit**.
+    Saat `u` diproses, setiap tetangga `v` yang belum punya tim diberi tim lawan, `1 - tim[u]`. Jika `v` sudah punya tim dan timnya sama dengan `u`, ada dua rival di tim yang sama. Konflik ini tidak bisa dihindari, karena di dalam satu komponen tim setiap simpul sudah ditentukan oleh tim simpul awal. Memilih Biru untuk simpul awal hanya menukar semua warna. Graph yang bisa dibagi seperti ini disebut graph **bipartit** (_bipartite_).
 
     Pada contoh 1, timnya Merah, Biru, Merah, Biru, dan setiap rival berbeda tim. Pada contoh 2, peserta 4, 5, dan 6 saling bersaing. Jika 4 Merah, maka 5 Biru, 6 Merah, padahal 6 bersaing dengan 4. Perhatikan bahwa ketiganya tidak terhubung dengan peserta 1. Program yang hanya menjalankan BFS dari peserta 1 akan menjawab `YA`. Karena itu BFS dijalankan dari setiap peserta yang belum punya tim.
 

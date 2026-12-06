@@ -47,7 +47,9 @@ cout << *p << endl;
 warning: address of local variable ‘x’ returned [-Wreturn-local-addr]
 ```
 
-Saat `main` menerima alamatnya, `x` sudah tidak ada. `p` menjadi **dangling pointer**, yaitu pointer yang menunjuk kotak yang sudah tidak berlaku. Membukanya adalah [undefined behavior](/docs/cpp/pendalaman/undefined-behavior). Saat dicoba dengan g++ 13, program ini langsung crash dengan `Segmentation fault`.
+Saat `main` menerima alamatnya, `x` sudah tidak ada. `p` menjadi **dangling pointer**, yaitu pointer yang menunjuk kotak yang sudah tidak berlaku. Membukanya adalah [undefined behavior](/docs/cpp/pendalaman/undefined-behavior).
+
+Saat dicoba dengan g++ 13, program ini langsung crash dengan `Segmentation fault`, karena g++ sengaja mengganti alamat yang dikembalikan dengan `nullptr`. Compiler lain bisa saja mencetak `42` sehingga program tampak benar, dan justru itulah bahayanya.
 
 ## Memori dinamis: `new` dan `delete`
 

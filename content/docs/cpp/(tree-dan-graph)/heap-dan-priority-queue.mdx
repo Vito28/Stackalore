@@ -1,5 +1,5 @@
 ---
-title: Heap & Priority Queue
+title: Heap & Antrean Prioritas
 description: Cara kerja antrean prioritas di balik priority_queue dan heapq, yaitu complete binary tree yang disimpan di vector, aturan heap, push dengan sift up, pop dengan sift down, prioritas berupa pasangan, serta heapsort.
 sumber:
   - ref: cppreference
@@ -92,7 +92,7 @@ Tree berikut adalah min-heap, dan akan dipakai sebagai contoh sepanjang materi i
     35    40  50   30
 ```
 
-Perhatikan apa yang **tidak** diatur. Anak kiri boleh lebih besar dari anak kanan (20 dan 10). Nilai di level 2 boleh lebih kecil dari nilai di level 1 pada cabang lain (30 lebih kecil dari 35 dan 40, tetapi berada di bawah 10). Yang diperiksa hanya hubungan setiap node dengan parent-nya sendiri. Heap tidak terurut, tetapi cukup teratur untuk mengetahui siapa yang terkecil.
+Perhatikan apa yang **tidak** diatur. Anak kiri boleh lebih besar dari anak kanan (20 dan 10). Nilai di level 2 boleh lebih kecil dari nilai di level 1 pada cabang lain (30 lebih kecil dari 35 dan 40, tetapi berada di bawah 10). Yang diperiksa hanya hubungan setiap node dengan induknya sendiri. Heap tidak terurut, tetapi cukup teratur untuk mengetahui siapa yang terkecil.
 
 Tree berikut **bukan** min-heap, walaupun bentuknya complete dan root-nya memang yang terkecil:
 
@@ -104,11 +104,11 @@ Tree berikut **bukan** min-heap, walaupun bentuknya complete dan root-nya memang
     35    15
 ```
 
-`15` lebih kecil dari parent-nya, `20`. Setiap node dibandingkan dengan **parent-nya sendiri**, bukan dengan root.
+`15` lebih kecil dari induknya, `20`. Setiap node dibandingkan dengan **induknya sendiri**, bukan dengan root.
 
 | | Binary search tree | Min-heap |
 | --- | --- | --- |
-| Aturan isi | kiri < node < kanan, untuk seluruh subtree | parent ≤ anak |
+| Aturan isi | kiri < node < kanan, untuk seluruh subtree | induk ≤ anak |
 | Nilai terkecil ada di | node paling kiri | root |
 | Inorder terurut? | Ya | Tidak |
 | Bentuk | bergantung urutan sisip, bisa miring | selalu complete |
@@ -131,32 +131,34 @@ indeks:    0    1    2    3    4    5    6
         +----+----+----+----+----+----+----+
 ```
 
-Level 0 menempati indeks 0, level 1 menempati indeks 1 sampai 2, dan level 2 menempati indeks 3 sampai 6. Karena tree-nya tidak punya celah, vector-nya juga tidak punya lubang, dan hubungan parent-anak bisa dihitung langsung dari indeks:
+Level 0 menempati indeks 0, level 1 menempati indeks 1 sampai 2, dan level 2 menempati indeks 3 sampai 6. Karena tree-nya tidak punya celah, vector-nya juga tidak punya lubang, dan hubungan induk-anak bisa dihitung langsung dari indeks:
 
 | Yang dicari | Rumus (indeks mulai 0) |
 | --- | --- |
-| Parent dari indeks `i` | `(i - 1) / 2` (Python: `(i - 1) // 2`) |
+| Induk dari indeks `i` | `(i - 1) / 2` (Python: `(i - 1) // 2`) |
 | Anak kiri dari indeks `i` | `2 * i + 1` |
 | Anak kanan dari indeks `i` | `2 * i + 2` |
 
-Pembagiannya adalah pembagian bulat. Periksa dengan gambar: anak-anak `20` (indeks 1) ada di indeks 3 dan 4, yaitu `35` dan `40`. Parent `50` (indeks 5) ada di indeks (5 − 1) / 2 = 2, yaitu `10`. Parent `30` (indeks 6) juga di indeks (6 − 1) / 2 = 2, karena 2,5 dibulatkan ke bawah.
+Pembagiannya adalah pembagian bulat. Periksa dengan gambar: anak-anak `20` (indeks 1) ada di indeks 3 dan 4, yaitu `35` dan `40`. Induk `50` (indeks 5) ada di indeks (5 − 1) / 2 = 2, yaitu `10`. Induk `30` (indeks 6) juga di indeks (6 − 1) / 2 = 2, karena 2,5 dibulatkan ke bawah.
 
-Kenapa rumusnya begitu? Sebelum anak-anak node `i`, ada root di indeks 0, lalu anak-anak dari `i` node sebelumnya (indeks 0 sampai `i − 1`), masing-masing dua. Jadi anak kiri node `i` berada di indeks 1 + 2i. Rumus parent adalah kebalikannya.
+Kenapa rumusnya begitu? Sebelum anak-anak node `i`, ada root di indeks 0, lalu anak-anak dari `i` node sebelumnya (indeks 0 sampai `i − 1`), masing-masing dua. Jadi anak kiri node `i` berada di indeks 1 + 2i. Rumus induk adalah kebalikannya.
 
 Sebuah anak hanya ada jika indeksnya masih di dalam vector. Untuk heap berisi `n` elemen, node `i` punya anak kiri jika `2 * i + 1 < n`, dan punya anak kanan jika `2 * i + 2 < n`. Pada contoh di atas (`n = 7`), anak kiri `35` (indeks 3) seharusnya di indeks 7, yang sudah di luar vector. Jadi `35` adalah daun.
 
 <Callout type="info" title="Versi yang dimulai dari indeks 1">
-  Sebagian buku menaruh root di indeks 1 dan membiarkan indeks 0 kosong. Rumusnya menjadi lebih pendek: parent `i / 2`, anak kiri `2 * i`, dan anak kanan `2 * i + 1`. Kedua versi sama benarnya, asalkan tidak dicampur. Materi ini selalu memakai indeks mulai 0, sama seperti `heapq` di Python dan fungsi heap di pustaka C++.
+  Sebagian buku menaruh root di indeks 1 dan membiarkan indeks 0 kosong. Rumusnya menjadi lebih pendek: induk `i / 2`, anak kiri `2 * i`, dan anak kanan `2 * i + 1`. Kedua versi sama benarnya, asalkan tidak dicampur. Materi ini selalu memakai indeks mulai 0, sama seperti `heapq` di Python dan fungsi heap di pustaka C++.
 </Callout>
 
 ## Push: taruh di ujung, lalu sift up
 
 Menambah elemen ke heap dilakukan dalam dua langkah:
 
-1. **Taruh elemen baru di ujung vector.** Tree tetap complete, karena elemen baru mengisi posisi kosong paling kiri di level terakhir. Namun aturan heap mungkin rusak, karena elemen baru bisa lebih kecil dari parent-nya.
-2. **Sift up** (naikkan). Selama elemen itu **lebih kecil** dari parent-nya, tukar keduanya. Berhenti jika elemen itu sudah tidak lebih kecil dari parent-nya, atau jika sudah sampai di root.
+1. **Taruh elemen baru di ujung vector.** Tree tetap complete, karena elemen baru mengisi posisi kosong paling kiri di level terakhir. Namun aturan heap mungkin rusak, karena elemen baru bisa lebih kecil dari induknya.
+2. **Sift up** (naikkan). Selama elemen itu **lebih kecil** dari induknya, tukar keduanya. Berhenti jika elemen itu sudah tidak lebih kecil dari induknya, atau jika sudah sampai di root.
 
-Kenapa cukup memeriksa parent? Sebelum push, semua node sudah memenuhi aturan heap. Satu-satunya pasangan yang mungkin salah adalah elemen baru dengan parent-nya. Setelah ditukar, parent lama turun ke posisi elemen baru. Di sana ia tetap tidak lebih besar dari anak-anaknya, karena anak-anak itu dulunya juga berada di bawahnya. Masalahnya hanya pindah satu level ke atas, lalu diperiksa lagi di sana.
+Kenapa cukup memeriksa induk? Sebelum push, semua node sudah memenuhi aturan heap. Satu-satunya pasangan yang mungkin salah adalah elemen baru dengan induknya.
+
+Setelah ditukar, induk lama turun ke posisi elemen baru. Di sana ia tetap tidak lebih besar dari anak-anaknya, karena anak-anak itu dulunya juga berada di bawahnya. Elemen baru kini menjadi induk dari saudara lamanya, dan itu juga aman: elemen baru lebih kecil dari induk lama, sedangkan induk lama tidak lebih besar dari saudara itu. Masalahnya hanya pindah satu level ke atas, lalu diperiksa lagi di sana.
 
 Berikut tujuh push ke heap yang awalnya kosong, dengan urutan `35 20 50 10 40 5 30`:
 
@@ -181,7 +183,7 @@ Push 5 menempuh perjalanan paling jauh, dari daun sampai root. Begini gambarnya 
    35   40  5                   35   40  50                   35   40  50
 ```
 
-Hasil akhirnya adalah min-heap contoh di bagian [Aturan heap](#aturan-heap). Perhatikan bahwa syarat tukarnya "lebih kecil", bukan "lebih kecil atau sama". Elemen yang sama dengan parent-nya tidak ditukar, karena menukar dua nilai yang sama tidak mengubah apa pun.
+Hasil akhirnya adalah min-heap contoh di bagian [Aturan heap](#aturan-heap). Perhatikan bahwa syarat tukarnya "lebih kecil", bukan "lebih kecil atau sama". Elemen yang sama dengan induknya tidak ditukar, karena menukar dua nilai yang sama tidak mengubah apa pun.
 
 ```cpp tab="C++"
 void push(vector<int>& heap, int x) {
@@ -212,11 +214,11 @@ def push(heap, x):
             break                          # sudah tidak lebih kecil dari parent
 ```
 
-Vector dikirim sebagai reference (`&`) agar `push` mengubah heap milik pemanggil, bukan salinannya (lihat <Term href="/docs/cpp/pendalaman/pass-by-value-dan-reference">pass by value dan reference</Term>). `swap` berasal dari `<utility>`, seperti di materi [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan). Kondisi `i > 0` penting, karena root tidak punya parent. Bagian [Menghitung parent dari root](#menghitung-parent-dari-root) menunjukkan apa yang terjadi jika kondisi ini dilupakan.
+Vector dikirim sebagai reference (`&`) agar `push` mengubah heap milik pemanggil, bukan salinannya (lihat <Term href="/docs/cpp/pendalaman/pass-by-value-dan-reference">pass by value dan reference</Term>). `swap` berasal dari `<utility>`, seperti di materi [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan). Kondisi `i > 0` penting, karena root tidak punya induk. Bagian [Menghitung induk dari root](#menghitung-induk-dari-root) menunjukkan apa yang terjadi jika kondisi ini dilupakan.
 
 ## Pop: ambil root, lalu sift down
 
-Nilai terkecil selalu berada di root, yaitu `heap[0]`. Melihatnya saja (**top**) cukup dengan membaca `heap[0]`. Mengeluarkannya (**pop**) lebih rumit, karena root tidak bisa dibuang begitu saja. Jika semua elemen digeser maju satu posisi, seperti membuang elemen pertama vector, hubungan parent-anak menjadi berantakan.
+Nilai terkecil selalu berada di root, yaitu `heap[0]`. Melihatnya saja (**top**) cukup dengan membaca `heap[0]`. Mengeluarkannya (**pop**) lebih rumit, karena root tidak bisa dibuang begitu saja. Jika semua elemen digeser maju satu posisi, seperti membuang elemen pertama vector, hubungan induk-anak menjadi berantakan.
 
 Caranya:
 
@@ -224,7 +226,7 @@ Caranya:
 2. **Pindahkan elemen terakhir ke root**, lalu buang elemen terakhir dengan `pop_back`. Tree tetap complete, karena yang hilang adalah posisi paling kanan di level terakhir. Namun root yang baru kemungkinan besar terlalu besar.
 3. **Sift down** (turunkan). Bandingkan kedua anak elemen itu dan pilih **anak yang lebih kecil**. Jika kedua anak sama, pilih anak kiri. Jika anak terpilih **lebih kecil** dari elemen itu, tukar keduanya dan lanjutkan dari posisi anak tadi. Berhenti jika anak terpilih tidak lebih kecil, atau jika elemen itu sudah menjadi daun.
 
-Kenapa harus anak yang lebih kecil? Anak yang naik akan menjadi parent bagi saudaranya. Jika yang naik adalah anak yang lebih besar, ia menjadi parent dari nilai yang lebih kecil darinya, dan aturan heap langsung rusak.
+Kenapa harus anak yang lebih kecil? Anak yang naik akan menjadi induk bagi saudaranya. Jika yang naik adalah anak yang lebih besar, ia menjadi induk dari nilai yang lebih kecil darinya, dan aturan heap langsung rusak.
 
 Pop pertama pada heap contoh mengeluarkan 5:
 
@@ -317,6 +319,10 @@ def pop(heap):                             # syarat: heap tidak kosong
 
 `pop` buatan kita mengembalikan nilai yang dikeluarkan, sama seperti `heapq.heappop`. Ini berbeda dengan `pop()` pada `priority_queue` C++, yang tidak mengembalikan apa pun. Di versi Python, `heap.pop()` di dalam fungsi adalah method list yang membuang elemen terakhir, bukan fungsi `pop` milik kita. Jika heap hanya berisi satu elemen, langkah 1 memindahkan elemen itu ke tempatnya sendiri lalu membuangnya. Heap menjadi kosong, dan perulangan langsung berhenti karena `kiri >= n`.
 
+<Callout type="warning" title="Ubah heap hanya lewat push dan pop">
+  `push_back` tanpa sift up, atau memindahkan elemen terakhir ke root tanpa sift down, menghasilkan vector yang bukan heap. Program tetap berjalan, tetapi `top` mulai salah: push 35 lalu 20 tanpa sift up menghasilkan `[35, 20]`, dan `top` mengembalikan 35. Jangan mengubah isi vector heap selain lewat `push` dan `pop`.
+</Callout>
+
 Ikuti tujuh push dan dua pop tadi langkah demi langkah di bawah ini.
 
 <VisualisasiHeap />
@@ -339,6 +345,10 @@ Sift up paling jauh berjalan dari daun ke root, dan sift down paling jauh dari r
 | Mencari nilai sembarang | O(n) |
 
 Dengan sejuta elemen, setiap push dan pop paling banyak melakukan 19 pertukaran. Sebaliknya, heap tidak dibuat untuk mencari nilai sembarang, karena satu-satunya nilai yang posisinya pasti adalah yang terkecil.
+
+<Callout type="warning" title="Isi vector heap tidak terurut">
+  Pada `[5, 20, 10, 35, 40, 50, 30]`, hanya `heap[0]` yang pasti terkecil. Nilai terkecil kedua pasti salah satu anak root (indeks 1 atau 2), dan elemen terakhir belum tentu terbesar. Jika butuh seluruh isi secara terurut, lakukan pop satu per satu, atau urutkan salinannya dengan `sort`.
+</Callout>
 
 ## Program lengkap: min-heap buatan sendiri
 
@@ -484,9 +494,9 @@ Top: 20, banyak elemen: 5
 
 Isi vector setelah setiap langkah sama persis dengan tabel jejak di atas. Ubah isi `data`, lalu jalankan lagi untuk mencoba urutan lain.
 
-## Priority queue dan heap
+## Antrean prioritas dan heap
 
-**Priority queue** adalah sebuah **gagasan**: wadah yang bisa diisi, dan yang keluar selalu elemen berprioritas tertinggi. **Heap** adalah **cara** yang paling umum untuk mewujudkannya. Hubungannya sama seperti [stack](/docs/cpp/stack) dan vector: stack adalah aturan LIFO, sedangkan vector adalah salah satu tempat untuk menyimpannya. Priority queue juga bisa diwujudkan dengan vector terurut atau `set`, tetapi heap paling sederhana dan cepat untuk dua operasi utamanya.
+**Antrean prioritas** adalah sebuah **gagasan**: wadah yang bisa diisi, dan yang keluar selalu elemen berprioritas tertinggi. **Heap** adalah **cara** yang paling umum untuk mewujudkannya. Hubungannya sama seperti [stack](/docs/cpp/stack) dan vector: stack adalah aturan LIFO, sedangkan vector adalah salah satu tempat untuk menyimpannya. Antrean prioritas juga bisa diwujudkan dengan vector terurut atau `multiset`, yaitu `set` yang boleh berisi nilai kembar. Namun heap paling sederhana dan cepat untuk dua operasi utamanya.
 
 `priority_queue` di C++ dan `heapq` di Python sama-sama heap yang disimpan di vector atau list, persis seperti buatanmu tadi.
 
@@ -721,49 +731,90 @@ int parent = (i - 1) / 2;
 
 Dengan rumus yang salah, anak kiri root (indeks 0) adalah indeks 0 juga, yaitu root itu sendiri. `10` di indeks 2 dianggap anak `20` di indeks 1, padahal keduanya bersaudara. Program tetap berjalan tanpa pesan error, tetapi hasilnya sesekali salah, sehingga kesalahan ini sulit ditemukan.
 
-### Menghitung parent dari root
+### Menghitung induk dari root
 
-Sift up harus berhenti di root, karena root tidak punya parent. Jika kondisi `i > 0` dilupakan, program menghitung parent dari indeks 0. Hasilnya berbeda di kedua bahasa, karena pembagian bulat bilangan negatif berbeda (lihat [Operator Aritmatika](/docs/cpp/operator-aritmatika)):
+Sift up harus berhenti di root, karena root tidak punya induk.
+
+```cpp tab="C++"
+// ✗ tidak berhenti di root
+while (heap[i] < heap[(i - 1) / 2]) {
+    swap(heap[i], heap[(i - 1) / 2]);
+    i = (i - 1) / 2;
+}
+```
+
+```python tab="Python"
+# ✗ tidak berhenti di root
+while heap[i] < heap[(i - 1) // 2]:
+    heap[i], heap[(i - 1) // 2] = heap[(i - 1) // 2], heap[i]
+    i = (i - 1) // 2
+```
+
+Tanpa kondisi `i > 0`, program menghitung induk dari indeks 0. Hasilnya berbeda di kedua bahasa, karena pembagian bulat bilangan negatif berbeda (lihat [Operator Aritmatika](/docs/cpp/operator-aritmatika)):
 
 - Di C++, `(0 - 1) / 2` bernilai `0`. Root dibandingkan dengan dirinya sendiri, hasilnya `false`, dan perulangan berhenti. Programnya benar, tetapi hanya karena kebetulan.
 - Di Python, `(0 - 1) // 2` bernilai `-1`, dan `heap[-1]` adalah elemen **terakhir**. Root bisa ditukar dengan elemen terakhir, dan nilai terkecil terlempar ke bawah tanpa pesan error apa pun.
 
-Tulis kondisi `i > 0` secara eksplisit di kedua bahasa. Kamu akan melihat akibatnya di Latihan.
-
-### Lupa sift up atau sift down
-
-`push_back` tanpa sift up, atau memindahkan elemen terakhir ke root tanpa sift down, menghasilkan vector yang bukan heap. Akibatnya tidak langsung terlihat. Program tetap berjalan, tetapi `top` mulai mengembalikan nilai yang salah. Misalnya, push 35 lalu 20 tanpa sift up menghasilkan `[35, 20]`, dan `top` mengembalikan 35.
+Tulis kondisi `i > 0` lebih dulu di kedua bahasa: `while (i > 0 && heap[i] < heap[(i - 1) / 2])`. Kamu akan melihat akibatnya di Latihan.
 
 ### Memilih anak yang salah saat sift down
 
-Misalkan setelah pop, isi heap menjadi `[30, 20, 10]`. Jika 30 selalu ditukar dengan anak kiri, hasilnya `[20, 30, 10]`. Sekarang 20 menjadi parent dari 10, aturan heap rusak, dan `top` mengembalikan 20 padahal 10 masih ada. Bandingkan dulu kedua anak, lalu tukar dengan yang lebih kecil.
+```cpp tab="C++"
+// ✗ selalu turun ke anak kiri, anak kanan tidak dibandingkan
+if (heap[kiri] < heap[i]) {
+    swap(heap[i], heap[kiri]);
+    i = kiri;
+}
+```
+
+```python tab="Python"
+# ✗ selalu turun ke anak kiri, anak kanan tidak dibandingkan
+if heap[kiri] < heap[i]:
+    heap[i], heap[kiri] = heap[kiri], heap[i]
+    i = kiri
+```
+
+Misalkan setelah pop, isi heap menjadi `[30, 20, 10]`. Jika 30 selalu ditukar dengan anak kiri, hasilnya `[20, 30, 10]`. Sekarang 20 menjadi induk dari 10, aturan heap rusak, dan `top` mengembalikan 20 padahal 10 masih ada. Bandingkan dulu kedua anak, lalu tukar dengan yang lebih kecil, seperti variabel `kecil` di fungsi `pop`.
 
 Jangan lupa juga memeriksa `kanan < n` sebelum membaca `heap[kanan]`. Node di ujung bisa saja hanya punya anak kiri. Tanpa pemeriksaan itu, Python berhenti dengan `IndexError: list index out of range`, sedangkan C++ diam-diam membaca memori di luar vector.
 
 ### Mengambil dari heap kosong
 
-`top` dan `pop` membaca `heap[0]`. Pada heap kosong, Python berhenti dengan `IndexError: list index out of range` (atau `IndexError: index out of range` dari `heapq.heappop`). Di C++, akibatnya [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior), sama seperti `top()` atau `pop()` pada `priority_queue` yang kosong. Selalu periksa `empty()` lebih dulu, seperti pada contoh IGD.
+```cpp tab="C++"
+cout << pq.top() << endl;          // ✗ pq bisa saja kosong
+pq.pop();
 
-### Mengira isi heap sudah terurut
+if (!pq.empty()) {                 // ✓ periksa dulu
+    cout << pq.top() << endl;
+    pq.pop();
+}
+```
 
-Isi vector heap tidak terurut, misalnya `[5, 20, 10, 35, 40, 50, 30]`. Hanya `heap[0]` yang pasti terkecil. Nilai terkecil kedua pasti salah satu anak root (indeks 1 atau 2), dan elemen terakhir belum tentu terbesar. Jika kamu butuh seluruh isi secara terurut, lakukan pop satu per satu, atau urutkan salinannya dengan `sort`.
+```python tab="Python"
+print(heapq.heappop(heap))         # ✗ heap bisa saja kosong
+
+if len(heap) > 0:                  # ✓ periksa dulu
+    print(heapq.heappop(heap))
+```
+
+`top` dan `pop` membaca `heap[0]`. Pada heap kosong, Python berhenti dengan `IndexError: list index out of range` (atau `IndexError: index out of range` dari `heapq.heappop`). Di C++, akibatnya [_undefined behavior_](/docs/cpp/pendalaman/undefined-behavior), sama seperti `top()` atau `pop()` pada `priority_queue` yang kosong. Selalu periksa `empty()` (Python: `len(heap) == 0`) lebih dulu, seperti pada contoh IGD.
 
 ## Rangkuman
 
-- **Priority queue** adalah gagasan wadah yang selalu mengeluarkan elemen berprioritas tertinggi. **Heap** adalah cara yang paling umum untuk mewujudkannya.
-- Heap adalah **complete binary tree** (setiap level penuh, kecuali level terakhir yang terisi dari kiri tanpa celah) yang memenuhi **aturan heap**. Pada min-heap, setiap parent tidak lebih besar dari anaknya, sehingga root selalu terkecil. Max-heap adalah kebalikannya.
-- Heap disimpan di vector tanpa pointer. Dengan indeks mulai 0, parent dari `i` ada di `(i - 1) / 2`, anak kirinya di `2i + 1`, dan anak kanannya di `2i + 2`. Anak hanya ada jika indeksnya lebih kecil dari `n`.
-- **push**: taruh di ujung vector, lalu **sift up** selama elemen itu lebih kecil dari parent-nya. Berhenti di root.
+- **Antrean prioritas** adalah gagasan wadah yang selalu mengeluarkan elemen berprioritas tertinggi. **Heap** adalah cara yang paling umum untuk mewujudkannya.
+- Heap adalah **complete binary tree** (setiap level penuh, kecuali level terakhir yang terisi dari kiri tanpa celah) yang memenuhi **aturan heap**. Pada min-heap, setiap induk tidak lebih besar dari anaknya, sehingga root selalu terkecil. Max-heap adalah kebalikannya.
+- Heap disimpan di vector tanpa pointer. Dengan indeks mulai 0, induk dari `i` ada di `(i - 1) / 2`, anak kirinya di `2i + 1`, dan anak kanannya di `2i + 2`. Anak hanya ada jika indeksnya lebih kecil dari `n`.
+- **push**: taruh di ujung vector, lalu **sift up** selama elemen itu lebih kecil dari induknya. Berhenti di root.
 - **pop**: simpan root, pindahkan elemen terakhir ke root, buang elemen terakhir, lalu **sift down** dengan menukar elemen itu dengan anak terkecilnya (kiri jika sama) selama anak itu lebih kecil.
 - Tinggi heap selalu ⌊log₂ n⌋, jadi push dan pop O(log n), sedangkan top, size, dan empty O(1). Mencari nilai sembarang tetap O(n).
 - `priority_queue` di C++ bawaannya max-heap. Pakai `greater<int>` untuk min-heap. `heapq` di Python adalah min-heap. Simpan `-x` untuk max-heap.
 - `pair` di C++ dan tuple di Python dibandingkan mulai dari elemen pertama, sehingga cocok untuk menyimpan `(prioritas, data)`.
 - **Heapsort**: push semua data, lalu pop semuanya. Waktunya selalu O(n log n).
-- Periksa `empty()` sebelum `top` atau `pop`, dan jangan menghitung parent dari root.
+- Periksa `empty()` sebelum `top` atau `pop`, dan jangan menghitung induk dari root.
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Kecuali disebutkan lain, input berisi `n` di baris pertama dan `n` bilangan bulat di baris kedua (`1 ≤ n ≤ 100.000`), dan deretan bilangan dicetak dalam satu baris, dipisah satu spasi. Heap pada soal mengikuti aturan persis seperti di materi: indeks mulai 0, sift up hanya menukar jika elemen **lebih kecil** dari parent-nya, dan sift down memilih anak kiri jika kedua anak sama.
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Kecuali disebutkan lain, input berisi `n` di baris pertama dan `n` bilangan bulat di baris kedua (`1 ≤ n ≤ 100.000`), dan deretan bilangan dicetak dalam satu baris, dipisah satu spasi. Heap pada soal mengikuti aturan persis seperti di materi: indeks mulai 0, sift up hanya menukar jika elemen **lebih kecil** dari induknya, dan sift down memilih anak kiri jika kedua anak sama.
 
 ### Mudah
 
@@ -782,7 +833,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     | 14 | 14 tidak lebih kecil dari 6: berhenti | `[6, 12, 14]` |
     | 5 | 5 < 12: tukar indeks 3 dan 1, lalu 5 < 6: tukar indeks 1 dan 0 | `[5, 6, 14, 12]` |
     | 3 | 3 < 6: tukar indeks 4 dan 1, lalu 3 < 5: tukar indeks 1 dan 0 | `[3, 5, 14, 12, 6]` |
-    | 14 | parent-nya (indeks 2) juga 14, tidak lebih kecil: berhenti | `[3, 5, 14, 12, 6, 14]` |
+    | 14 | induknya (indeks 2) juga 14, tidak lebih kecil: berhenti | `[3, 5, 14, 12, 6, 14]` |
     | 5 | 5 < 14: tukar indeks 6 dan 2, lalu 5 tidak lebih kecil dari 3: berhenti | `[3, 5, 5, 12, 6, 14, 14]` |
 
     ```txt
@@ -806,7 +857,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={2} level="mudah" judul="Min-heap atau bukan?">
-  Baca sebuah vector, lalu periksa apakah isinya sudah memenuhi aturan min-heap. Cetak `YA` jika memenuhi. Jika tidak, cetak `TIDAK` diikuti indeks **terkecil** yang nilainya lebih kecil dari nilai parent-nya.
+  Baca sebuah vector, lalu periksa apakah isinya sudah memenuhi aturan min-heap. Cetak `YA` jika memenuhi. Jika tidak, cetak `TIDAK` diikuti indeks **terkecil** yang nilainya lebih kecil dari nilai induknya.
 
   ```txt title="Contoh input"
   6
@@ -836,9 +887,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Pembahasan>
-    Cukup bandingkan setiap node dengan parent-nya, mulai dari indeks 1, karena root tidak punya parent. Pada contoh 1, `4` di indeks 5 lebih besar dari root (3), tetapi lebih kecil dari parent-nya sendiri, yaitu `5` di indeks 2. Pada contoh 3, beberapa node sama dengan parent-nya, dan itu tetap sah. Aturan min-heap adalah "tidak lebih besar", bukan "lebih kecil".
+    Cukup bandingkan setiap node dengan induknya, mulai dari indeks 1, karena root tidak punya induk. Pada contoh 1, `4` di indeks 5 lebih besar dari root (3), tetapi lebih kecil dari induknya sendiri, yaitu `5` di indeks 2. Pada contoh 3, beberapa node sama dengan induknya, dan itu tetap sah. Aturan min-heap adalah "tidak lebih besar", bukan "lebih kecil".
 
-    Memeriksa dari sisi parent juga bisa, yaitu membandingkan setiap node dengan anak kiri dan kanannya. Namun cara itu harus memastikan indeks anaknya masih kurang dari `n`. Dari sisi anak, setiap indeks `i ≥ 1` pasti punya parent.
+    Memeriksa dari sisi induk juga bisa, yaitu membandingkan setiap node dengan anak kiri dan kanannya. Namun cara itu harus memastikan indeks anaknya masih kurang dari `n`. Dari sisi anak, setiap indeks `i ≥ 1` pasti punya induk.
 
     ```cpp tab="C++" input="6\n3 8 5 9 10 4"
     #include <iostream>
@@ -946,12 +997,12 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   </Petunjuk>
 
   <Pembahasan>
-    Perulangan tidak pernah memeriksa apakah elemen sudah sampai di root. Pada push 20, isi list menjadi `[35, 20]`. Karena 20 < 35, keduanya ditukar menjadi `[20, 35]`, dan `i` menjadi 0. Perulangan lalu menghitung parent dari root:
+    Perulangan tidak pernah memeriksa apakah elemen sudah sampai di root. Pada push 20, isi list menjadi `[35, 20]`. Karena 20 < 35, keduanya ditukar menjadi `[20, 35]`, dan `i` menjadi 0. Perulangan lalu menghitung induk dari root:
 
     - **Python:** `(0 - 1) // 2` bernilai `-1`, karena `//` membulatkan ke bawah. `heap[-1]` adalah elemen terakhir, yaitu 35. Karena 20 < 35, keduanya ditukar lagi, dan isinya kembali menjadi `[35, 20]`. Nilai terkecil terlempar keluar dari root. Kesalahan yang sama terulang setiap kali sebuah elemen sampai di root, sehingga hasil akhirnya kacau.
     - **C++:** `(0 - 1) / 2` bernilai `0`, karena pembagian bulat di C++ memotong ke arah nol. Root dibandingkan dengan dirinya sendiri, `heap[0] < heap[0]` bernilai salah, dan perulangan berhenti. Hasilnya benar hanya karena kebetulan.
 
-    Perbaikannya adalah menghentikan sift up di root dengan kondisi `i > 0`, yang diperiksa **sebelum** parent dihitung. Short-circuit pada `&&` dan `and` membuat bagian kanan tidak dijalankan saat `i` sudah 0.
+    Perbaikannya adalah menghentikan sift up di root dengan kondisi `i > 0`, yang diperiksa **sebelum** induk dihitung. [Evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika#evaluasi-short-circuit) (_short-circuit_) pada `&&` dan `and` membuat bagian kanan tidak dijalankan saat `i` sudah 0.
 
     ```cpp tab="C++"
     #include <iostream>
@@ -1008,7 +1059,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 ### Menengah
 
 <Soal no={4} level="menengah" judul="Max-heap buatan sendiri">
-  Ubah `push` dan `pop` dari materi menjadi **max-heap**: elemen naik jika **lebih besar** dari parent-nya, dan sift down memilih anak yang lebih besar (kiri jika sama). Masukkan semua bilangan input sesuai urutan, lalu cetak isi vector di baris pertama. Setelah itu, lakukan pop sampai heap kosong dan cetak nilai-nilai yang keluar di baris kedua.
+  Ubah `push` dan `pop` dari materi menjadi **max-heap**: elemen naik jika **lebih besar** dari induknya, dan sift down memilih anak yang lebih besar (kiri jika sama). Masukkan semua bilangan input sesuai urutan, lalu cetak isi vector di baris pertama. Setelah itu, lakukan pop sampai heap kosong dan cetak nilai-nilai yang keluar di baris kedua.
 
   ```txt title="Contoh input"
   7
@@ -1031,13 +1082,13 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Petunjuk>
-    Bagian yang mengurus indeks, yaitu rumus parent dan anak, pemeriksaan `i > 0`, dan pemeriksaan `kiri >= n`, tidak berubah sama sekali. Yang berubah hanya perbandingan antara dua **elemen** heap. Ada berapa perbandingan seperti itu di `push` dan `pop`?
+    Bagian yang mengurus indeks, yaitu rumus induk dan anak, pemeriksaan `i > 0`, dan pemeriksaan `kiri >= n`, tidak berubah sama sekali. Yang berubah hanya perbandingan antara dua **elemen** heap. Ada berapa perbandingan seperti itu di `push` dan `pop`?
   </Petunjuk>
 
   <Pembahasan>
     Ada tiga perbandingan antarelemen, dan ketiganya dibalik dari `<` menjadi `>`: satu di sift up, dan dua di sift down (memilih anak dan memutuskan tukar). Kesalahan yang sering terjadi adalah hanya membalik perbandingan di `push`. Baris pertama output tetap benar, tetapi pop mengeluarkan nilai dalam urutan yang salah, karena sift down masih menaikkan anak yang lebih kecil.
 
-    Pada contoh 2, push 7 yang kedua masuk di indeks 2 dengan parent 7 di indeks 0. Nilainya sama, jadi tidak ditukar. Nilai yang keluar sudah terurut turun, sehingga program ini sekaligus menjadi heapsort dengan urutan turun.
+    Pada contoh 2, push 7 yang kedua masuk di indeks 2 dengan induk 7 di indeks 0. Nilainya sama, jadi tidak ditukar. Nilai yang keluar sudah terurut turun, sehingga program ini sekaligus menjadi heapsort dengan urutan turun.
 
     ```cpp tab="C++" input="7\n35 20 50 10 40 5 30"
     #include <iostream>
@@ -1371,11 +1422,11 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   ```
 
   <Petunjuk>
-    Tulis fungsi `siftDown(a, i, n)` yang sama dengan bagian sift down di `pop`, tetapi mulai dari indeks `i` dan mengembalikan banyak pertukaran. Kenapa mulai dari `n / 2 - 1`? Hitung indeks parent dari elemen terakhir.
+    Tulis fungsi `siftDown(a, i, n)` yang sama dengan bagian sift down di `pop`, tetapi mulai dari indeks `i` dan mengembalikan banyak pertukaran. Kenapa mulai dari `n / 2 - 1`? Hitung indeks induk dari elemen terakhir.
   </Petunjuk>
 
   <Pembahasan>
-    Elemen terakhir (indeks `n - 1`) punya parent di indeks `n / 2 - 1`. Semua indeks sesudahnya adalah daun, dan daun yang berdiri sendiri sudah merupakan heap. Arahnya harus **mundur**. Sift down di indeks `i` hanya benar jika kedua subtree-nya sudah berupa heap, sama seperti pada pop. Dengan berjalan mundur, subtree di bawah `i` selalu sudah diperbaiki lebih dulu.
+    Elemen terakhir (indeks `n - 1`) punya induk di indeks `n / 2 - 1`. Semua indeks sesudahnya adalah daun, dan daun yang berdiri sendiri sudah merupakan heap. Arahnya harus **mundur**. Sift down di indeks `i` hanya benar jika kedua subtree-nya sudah berupa heap, sama seperti pada pop. Dengan berjalan mundur, subtree di bawah `i` selalu sudah diperbaiki lebih dulu.
 
     | `i` | Sift down | Isi vector sesudahnya |
     | --- | --- | --- |

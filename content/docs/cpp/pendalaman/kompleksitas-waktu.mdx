@@ -62,7 +62,7 @@ Kompleksitas waktu ditulis dengan **notasi Big-O**, misalnya O(n), dibaca "O dar
 
 Program yang butuh `3n + 5` langkah ditulis O(n). Program yang butuh `n²/2 + n` langkah ditulis O(n²). Saat `n` sangat besar, suku kecil dan pengali tidak lagi menentukan.
 
-Biasanya Big-O menggambarkan **kasus terburuk**. Pencarian linear bisa saja menemukan yang dicari di elemen pertama, tetapi kita menilainya dari kemungkinan terburuk: yang dicari ada di akhir atau tidak ada sama sekali.
+Big-O menyatakan **batas atas** pertumbuhan banyak langkah. Jika tidak disebut lain, yang dinilai biasanya **kasus terburuk**. Pencarian linear bisa saja menemukan yang dicari di elemen pertama, tetapi kita menilainya dari kemungkinan terburuk: yang dicari ada di akhir atau tidak ada sama sekali. Untuk beberapa struktur dan algoritma, seperti _hashing_ dan quick sort di bawah, yang lebih sering disebut adalah **kasus rata-rata**, dan keterangan "rata-rata" selalu ditulis.
 
 ## Kompleksitas yang paling sering ditemui
 
@@ -178,7 +178,8 @@ Dua istilah sebelum masuk ke tabel:
 | Operasi | C++ (`vector`) | Python (`list`) | Kompleksitas |
 | --- | --- | --- | --- |
 | Akses lewat indeks | `v[i]` | `lst[i]` | O(1) |
-| Tambah atau hapus di akhir | `v.push_back(x)`, `v.pop_back()` | `lst.append(x)`, `lst.pop()` | O(1) amortized |
+| Tambah di akhir | `v.push_back(x)` | `lst.append(x)` | O(1) amortized |
+| Hapus di akhir | `v.pop_back()` | `lst.pop()` | O(1) |
 | Sisip atau hapus di depan/tengah | `v.insert(...)`, `v.erase(...)` | `lst.insert(i, x)`, `lst.pop(0)` | O(n) |
 | Cari sebuah nilai | perulangan atau `find` | `x in lst`, `lst.index(x)` | O(n) |
 | Banyak elemen | `v.size()` | `len(lst)` | O(1) |

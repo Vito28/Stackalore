@@ -1,5 +1,5 @@
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
-import { Sparkles, SquareTerminal } from 'lucide-react';
+import { Scale, Sparkles, SquareTerminal } from 'lucide-react';
 import { AISearch, AISearchPanel, AISearchTrigger } from '@/components/ai/search';
 import { ReadingHistoryTracker } from '@/components/docs/reading-history';
 import { LogoMark } from '@/components/site/logo';
@@ -20,7 +20,10 @@ export default function Layout({ children }: LayoutProps<'/docs'>) {
         ),
         url: '/',
       }}
-      links={[{ text: 'Playground', url: '/playground', icon: <SquareTerminal /> }]}
+      links={[
+        { text: 'Playground', url: '/playground', icon: <SquareTerminal /> },
+        { text: 'Lisensi', url: '/lisensi', icon: <Scale /> },
+      ]}
       githubUrl={repoUrl}
       themeSwitch={{ component: <ThemeToggle /> }}
     >

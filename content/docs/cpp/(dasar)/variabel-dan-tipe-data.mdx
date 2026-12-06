@@ -37,7 +37,7 @@ Bayangkan variabel seperti **kotak berlabel**. Labelnya adalah nama variabel, is
 
 ## Membuat variabel
 
-Di C++, variabel harus **dideklarasikan** dulu: sebutkan tipe datanya, lalu namanya. Setelah itu baru variabel bisa diisi nilai. Pengisian nilai pertama kali disebut **inisialisasi**.
+Di C++, variabel harus **dideklarasikan** dulu: sebutkan tipe datanya, lalu namanya. Setelah itu baru variabel bisa diisi nilai dengan tanda `=`, yang disebut **penugasan**. Memberi nilai **sekaligus saat variabel dibuat** disebut **inisialisasi**.
 
 ```cpp tab="C++"
 int umur;          // deklarasi: buat kotak bernama umur bertipe int
@@ -60,15 +60,15 @@ umur = 20      # nilai lama (19) ditimpa nilai baru
 Tanda `=` di pemrograman **bukan** berarti "sama dengan" seperti di matematika. Artinya adalah **"isi dengan"**: nilai di kanan disimpan ke variabel di kiri. Karena itu `x = x + 1` sah. Artinya ambil nilai `x`, tambah 1, lalu simpan kembali ke `x`.
 
 <Callout type="warning" title="Variabel belum diisi">
-  Di C++, variabel lokal yang hanya dideklarasikan (`int x;`) berisi **nilai sampah**, yaitu sisa data acak di memori. Biasakan selalu memberi nilai awal: `int x = 0;`.
+  Di C++, variabel lokal yang hanya dideklarasikan (`int x;`) berisi **nilai sampah**, yaitu sisa data acak di memori. Membacanya sebelum diisi adalah <Term href="/docs/cpp/pendalaman/undefined-behavior">_undefined behavior_</Term>, artinya hasilnya sama sekali tidak dijamin. Biasakan selalu memberi nilai awal: `int x = 0;`.
 </Callout>
 
 ### Statically typed vs dynamically typed
 
 Perbedaan C++ dan Python yang paling terasa ada di sini:
 
-- **C++ bersifat _statically typed_.** Tipe variabel ditentukan saat ditulis dan **tidak bisa berubah**. Variabel `int` selamanya `int`.
-- **Python bersifat _dynamically typed_.** Tipe ditentukan otomatis dari nilainya dan boleh berubah saat program berjalan.
+- **C++ bersifat statically typed.** Tipe variabel ditentukan saat ditulis dan **tidak bisa berubah**. Variabel `int` selamanya `int`.
+- **Python bersifat dynamically typed.** Tipe ditentukan otomatis dari nilainya dan boleh berubah saat program berjalan.
 
 ```cpp tab="C++"
 int x = 10;
@@ -81,6 +81,12 @@ print(type(x))   # <class 'int'>
 x = "halo"       # boleh, sekarang x bertipe str
 print(type(x))   # <class 'str'>
 ```
+
+<Callout type="info" title="Di Python, variabel lebih mirip label daripada kotak">
+  Gambaran "kotak berbentuk tipe" cocok untuk C++. Di Python, nilai `10` dan `"halo"` adalah benda tersendiri di memori, dan variabel hanyalah **label nama** yang ditempelkan ke salah satunya. Karena itu label `x` bisa dipindah ke nilai bertipe lain kapan saja; perbedaan ini akan terasa lagi saat kita mempelajari list.
+</Callout>
+
+Di kode C++ modern, termasuk kode buatan AI, kamu juga akan menemui kata kunci `auto`, misalnya `auto x = 7;`. Artinya compiler menebak tipe dari nilai awalnya: `7` menjadi `int`, `2.5` menjadi `double`. Tipenya tetap statis. Setelah dibuat, `x` selamanya `int`.
 
 ## Aturan penamaan variabel
 
@@ -126,6 +132,7 @@ Hal-hal yang perlu diperhatikan:
 
 - **Gunakan `double` untuk pecahan.** `double` lebih teliti daripada `float`, dan angka pecahan seperti `3.75` di C++ secara bawaan bertipe `double`.
 - **`char` memakai kutip tunggal** (`'A'`), sedangkan **`string` memakai kutip ganda** (`"Budi"`). `'AB'` bukan `char` yang sah.
+- **`char` sebenarnya bilangan kecil.** Setiap karakter disimpan sebagai kode angka menurut tabel **ASCII**: `'A'` adalah 65, `'B'` adalah 66, `'a'` adalah 97. Karena itu `char c = 'A' + 1;` berisi `'B'`. Python memakai fungsi `ord('A')` (hasilnya `65`) dan `chr(66)` (hasilnya `'B'`) untuk berpindah antara karakter dan kodenya.
 - **Pemisah desimal adalah titik**, bukan koma. Tulis `3.75`, bukan `3,75`.
 - **`string` bukan tipe dasar.** `string` berasal dari pustaka standar, jadi sebaiknya tambahkan `#include <string>`.
 - **`bool` dicetak sebagai angka.** `cout << true;` menampilkan `1`, dan `false` menampilkan `0`.
@@ -182,11 +189,11 @@ cout << "Kurang " << NILAI_LULUS - nilai << " poin lagi untuk lulus" << endl;
 
 ## Batas tipe data: overflow
 
-Setiap tipe di C++ punya batas. Jika nilainya melewati batas, terjadi **overflow** dan hasilnya tidak bisa diandalkan.
+Setiap tipe di C++ punya batas. Jika nilainya melewati batas, nilai itu **meluap** (_overflow_) dan hasilnya tidak bisa diandalkan.
 
 ```cpp tab="C++"
 int besar = 2147483647;   // nilai maksimum int
-besar = besar + 1;        // ✗ overflow
+besar = besar + 1;        // ✗ meluap
 cout << besar;            // biasanya mencetak -2147483648
 ```
 
@@ -196,7 +203,7 @@ besar = besar + 1
 print(besar)              # 2147483648, int Python tidak punya batas
 ```
 
-Secara resmi, overflow pada `int` adalah _undefined behavior_: standar C++ tidak menjamin hasilnya. Di kebanyakan komputer nilainya "berputar" menjadi negatif. Jika angka bisa sangat besar, misalnya hasil perkalian dua angka jutaan, gunakan `long long`.
+Secara resmi, `int` yang meluap adalah _undefined behavior_: standar C++ tidak menjamin hasilnya. Di kebanyakan komputer nilainya "berputar" menjadi negatif. Jika angka bisa sangat besar, misalnya hasil perkalian dua angka jutaan, gunakan `long long`. Hati-hati: `long long hasil = a * b;` dengan `a` dan `b` bertipe `int` tetap meluap, karena perkaliannya dikerjakan sebagai `int` **sebelum** hasilnya disimpan. Ubah salah satunya menjadi `long long` **sebelum** dikalikan, misalnya `static_cast<long long>(a) * b`. Cara mengubah tipe ini dibahas di bagian berikutnya.
 
 ## Konversi tipe (casting)
 
@@ -252,14 +259,48 @@ Untuk mengatur jumlah angka di belakang koma, misalnya menampilkan `Rp 2500.00` 
   Pelajari `fixed`, `setprecision`, dan `setw` untuk menampilkan angka desimal dan tabel yang rapi, beserta padanannya dengan f-string di Python.
 </DeepDive>
 
+## Bilangan pecahan tidak selalu tepat
+
+Tampilan 6 digit tadi kadang menyembunyikan sesuatu. Minta `cout` menampilkan 17 digit, lalu lihat hasil `0.1 + 0.2`:
+
+```cpp tab="C++"
+#include <iostream>
+#include <iomanip>
+using namespace std;
+
+int main() {
+    double total = 0.1 + 0.2;
+    cout << total << endl;                       // 0.3
+    cout << setprecision(17) << total << endl;   // 0.30000000000000004
+    return 0;
+}
+```
+
+```python tab="Python"
+total = 0.1 + 0.2
+print(f"{total:g}")   # 0.3, enam digit seperti cout
+print(total)          # 0.30000000000000004
+```
+
+`double` menyimpan bilangan pecahan dalam biner, dan bilangan seperti 0,1 tidak bisa ditulis tepat dalam biner, sama seperti 1/3 tidak bisa ditulis tepat dalam desimal (`0.3333…`). Yang tersimpan adalah pendekatan yang sangat dekat, dan selisih kecilnya ikut terbawa saat dihitung. Akibatnya, `0.1 + 0.2` tidak **persis** sama dengan `0.3`.
+
+<Callout type="warning" title="Jangan bandingkan hasil hitungan pecahan dengan ==">
+  Hasil hitungan `double` bisa meleset sedikit di digit ke-16 atau ke-17, sehingga `==` bernilai salah padahal secara matematika benar. Bandingkan selisihnya dengan batas kecil, misalnya `fabs(a - b) < 1e-9`, atau hitung dengan bilangan bulat jika bisa (misalnya uang dalam rupiah sebagai `long long`).
+</Callout>
+
+<DeepDive href="/docs/cpp/pendalaman/bilangan-pecahan" title="Ketelitian bilangan pecahan">
+  Kenapa 0,1 tidak tersimpan tepat, contoh nilai akhir 60 yang dianggap tidak lulus, cara membandingkan dengan toleransi, serta `inf` dan `nan`.
+</DeepDive>
+
 ## Rangkuman
 
 - **Variabel** adalah tempat penyimpanan bernama di memori. `=` berarti "isi dengan".
 - C++ **statically typed**: tipe ditulis saat deklarasi dan tidak berubah. Python **dynamically typed**.
 - Tipe dasar C++: `int`, `long long`, `float`, `double`, `char`, `bool`, ditambah `string` dari pustaka standar.
 - Gunakan **konstanta** (`const`) untuk nilai tetap, dan hindari _magic number_.
-- Tipe di C++ punya batas. Melewatinya menyebabkan **overflow**.
+- Tipe di C++ punya batas. Melewatinya membuat nilai **meluap**.
 - `int / int` menghasilkan `int`. Gunakan `static_cast<double>` agar hasilnya pecahan.
+- `double` menyimpan **pendekatan** bilangan pecahan: `0.1 + 0.2` tidak persis `0.3`. Jangan bandingkan hasil hitungan pecahan dengan `==`.
 
 ## Latihan
 
@@ -521,7 +562,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 ### Sulit
 
-<Soal no={8} level="sulit" judul="Overflow yang tersembunyi">
+<Soal no={8} level="sulit" judul="Meluap diam-diam">
   Soal ini khusus C++. Tebak output program berikut, lalu jelaskan mengapa `a` berbeda dari `b` dan `c`, padahal ketiganya sama-sama `long long`.
 
   ```cpp
@@ -552,7 +593,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     2147483648
     ```
 
-    Pada `a`, ekspresi `maks + 1` dihitung sebagai `int + int`, sehingga hasilnya `int` dan sudah overflow **sebelum** disimpan ke `long long`. Ini sama persis dengan jebakan `int / int` yang disimpan ke `double`. Pada `b`, `maks` diubah ke `long long` lebih dulu, jadi penjumlahannya dilakukan di tipe yang muat. Pada `c`, nilai `maks` disalin ke `c` yang bertipe `long long`, lalu `c + 1` dihitung sebagai `long long`. Ingat, overflow `int` adalah _undefined behavior_, jadi `-2147483648` hanya hasil yang **biasa** muncul, bukan jaminan.
+    Pada `a`, ekspresi `maks + 1` dihitung sebagai `int + int`, sehingga hasilnya `int` dan sudah meluap **sebelum** disimpan ke `long long`. Ini sama persis dengan jebakan `int / int` yang disimpan ke `double`. Pada `b`, `maks` diubah ke `long long` lebih dulu, jadi penjumlahannya dilakukan di tipe yang muat. Pada `c`, nilai `maks` disalin ke `c` yang bertipe `long long`, lalu `c + 1` dihitung sebagai `long long`. Ingat, `int` yang meluap adalah _undefined behavior_, jadi `-2147483648` hanya hasil yang **biasa** muncul, bukan jaminan.
   </Pembahasan>
 </Soal>
 

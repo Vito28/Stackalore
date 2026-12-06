@@ -29,12 +29,15 @@ Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh di
 | `think-python` | Think Python, 3rd Edition | Allen B. Downey | https://greenteapress.com/wp/think-python-3rd-edition/ | CC BY-NC-SA 4.0 (kode MIT) | tidak | terdaftar | Cara menjelaskan konsep dasar |
 | `mit-ocw-6096` | MIT OpenCourseWare 6.096: Introduction to C++ | Massachusetts Institute of Technology | https://ocw.mit.edu/courses/6-096-introduction-to-c-january-iap-2011/ | CC BY-NC-SA 4.0 | tidak | terdaftar | Cakupan dan urutan topik C++ |
 | `gcc-docs` | Using the GNU Compiler Collection (GCC) | Free Software Foundation | https://gcc.gnu.org/onlinedocs/gcc/ | GFDL 1.3 | tidak | terdaftar | Opsi compiler, pesan error |
+| `gdb-docs` | Debugging with GDB | Free Software Foundation | https://sourceware.org/gdb/current/onlinedocs/gdb.html/ | GFDL 1.3 atau lebih baru (dicek di halaman judul manual) | tidak | terdaftar | Perintah debugger: breakpoint, step, backtrace |
+| `diffutils-docs` | Comparing and Merging Files (GNU Diffutils) | Free Software Foundation | https://www.gnu.org/software/diffutils/manual/ | GFDL 1.3 atau lebih baru (dicek di pernyataan lisensi manual) | tidak | terdaftar | Format diff terpadu (`diff -u`) |
 
 ## Struktur data dan algoritma
 
 | Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `clrs` | Introduction to Algorithms, 4th Edition | Cormen, Leiserson, Rivest, Stein / MIT Press, 2022 | https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/ | Hak cipta penerbit | tidak | kandidat | Definisi formal, analisis kompleksitas, bukti |
+| `knuth-taocp` | The Art of Computer Programming, Vol. 1, 3rd Edition | Donald E. Knuth / Addison-Wesley, 1997 | https://www-cs-faculty.stanford.edu/~knuth/taocp.html | Hak cipta | tidak | terdaftar | Lima ciri algoritma (§1.1) |
 | `ods` | Open Data Structures | Pat Morin | https://opendatastructures.org/ | Cek di situs (CC BY) | cek | kandidat | Implementasi struktur data |
 | `wikipedia` | Wikipedia | Kontributor Wikipedia | https://en.wikipedia.org/ | CC BY-SA 4.0 | ya | kandidat | Hanya titik awal; fakta dicek ulang ke sumber primer |
 

@@ -102,6 +102,50 @@ print("Laporan Nilai")
 garis(10)        # ----------
 ```
 
+## Mencetak atau mengembalikan?
+
+Dua fungsi berikut sama-sama "menghitung diskon 10%". Bedanya, yang pertama **mencetak** hasilnya, sedangkan yang kedua **mengembalikan** hasilnya:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+void cetakDiskon(int harga) {          // hanya menampilkan hasilnya
+    cout << harga * 10 / 100 << endl;
+}
+
+int hitungDiskon(int harga) {          // mengembalikan hasilnya
+    return harga * 10 / 100;
+}
+
+int main() {
+    cetakDiskon(50000);                        // 5000 tampil di layar, lalu hilang
+    int bayar = 50000 - hitungDiskon(50000);   // hasilnya bisa dihitung lagi
+    cout << bayar << endl;                     // 45000
+    return 0;
+}
+```
+
+```python tab="Python"
+def cetak_diskon(harga):               # hanya menampilkan hasilnya
+    print(harga * 10 // 100)
+
+
+def hitung_diskon(harga):              # mengembalikan hasilnya
+    return harga * 10 // 100
+
+
+cetak_diskon(50000)                       # 5000 tampil di layar, lalu hilang
+bayar = 50000 - hitung_diskon(50000)      # hasilnya bisa dihitung lagi
+print(bayar)                              # 45000
+```
+
+Angka yang **dicetak** hanya sampai ke layar; program tidak bisa memakainya lagi. Jika kita menulis `50000 - cetakDiskon(50000)`, C++ menolaknya dengan `invalid operands of types 'int' and 'void'`. Python tidak menolak saat ditulis, tetapi `cetak_diskon` mengembalikan `None`, sehingga program berhenti dengan `TypeError: unsupported operand type(s) for -: 'int' and 'NoneType'`.
+
+<Callout title="Aturan praktis: hitung dengan return, tampilkan di pemanggil">
+  Fungsi yang **menghitung** sesuatu sebaiknya mengembalikan hasilnya dengan `return`, lalu pemanggil yang memutuskan apakah hasil itu ditampilkan, disimpan, atau dihitung lagi. Mencetak di dalam fungsi hanya tepat jika tugas fungsi itu memang menampilkan sesuatu, seperti `garis()`.
+</Callout>
+
 ## `return` langsung mengakhiri fungsi
 
 `return` tidak harus berada di baris terakhir. Begitu `return` dijalankan, fungsi **langsung berhenti**. Sifat ini membuat kode pengecekan lebih ringkas:
@@ -212,7 +256,48 @@ sapa()
 print(nama)                      # ✗ NameError: name 'nama' is not defined
 ```
 
-Dua fungsi boleh memakai nama variabel yang sama, karena keduanya tetap variabel yang berbeda. Variabel **global** (dibuat di luar semua fungsi) memang bisa diakses dari mana saja, tetapi sebaiknya dihindari: sulit melacak fungsi mana yang mengubahnya.
+Ruang lingkup di C++ bahkan lebih sempit: variabel yang dibuat di dalam blok `if` atau `for` hanya hidup sampai `}` penutup blok itu, seperti dibahas di [Percabangan](/docs/cpp/percabangan#variabel-di-dalam-blok). Python hanya membedakan "di dalam fungsi" dan "di luar fungsi".
+
+Dua fungsi boleh memakai nama variabel yang sama, karena keduanya tetap variabel yang berbeda. Variabel **global** (dibuat di luar semua fungsi) memang bisa diakses dari mana saja, tetapi sebaiknya dihindari: sulit melacak fungsi mana yang mengubahnya. Pengecualiannya adalah [konstanta](/docs/cpp/variabel-dan-tipe-data#konstanta) global seperti `const int BIAYA_ADMIN = 2500;`, yang wajar dipakai karena nilainya tidak bisa diubah. Di Python, yang ada hanya kesepakatan nama `HURUF_KAPITAL`. Nilainya tetap bisa diubah, jadi jangan mengubahnya.
+
+<DeepDive href="/docs/cpp/pendalaman/call-stack#apa-isi-sebuah-frame" title="Di mana variabel lokal disimpan?">
+  Setiap panggilan fungsi mendapat catatannya sendiri, yang disebut frame, di call stack. Bagian awal halaman ini bisa dibaca sekarang; sisanya membahas rekursi.
+</DeepDive>
+
+### Mengubah variabel global di Python
+
+```cpp tab="C++"
+int skor = 0;                  // variabel global
+
+void tambahSkor() {
+    skor = skor + 10;          // C++: langsung mengubah skor global
+}
+```
+
+```python tab="Python"
+skor = 0                       # variabel global
+
+def tambah_skor():
+    skor = skor + 10           # ✗ UnboundLocalError
+```
+
+Versi Python berhenti dengan `UnboundLocalError: cannot access local variable 'skor' where it is not associated with a value`. Begitu sebuah fungsi Python **mengisi** nama `skor`, Python menganggap `skor` adalah variabel lokal di seluruh fungsi itu. Saat `skor + 10` dihitung, `skor` lokal itu belum punya nilai. Versi C++ memang berjalan, tetapi justru di situlah bahaya variabel global: fungsi mana pun bisa mengubahnya diam-diam.
+
+Perbaikannya di kedua bahasa sama: kirim nilainya sebagai parameter, lalu kembalikan hasilnya. Python juga punya kata kunci `global skor` untuk mengizinkan fungsi mengubah variabel global, tetapi sebaiknya dihindari karena alasan yang sama.
+
+```cpp tab="C++"
+int tambahSkor(int skor) {
+    return skor + 10;
+}
+// di main: skor = tambahSkor(skor);
+```
+
+```python tab="Python"
+def tambah_skor(skor):
+    return skor + 10
+
+skor = tambah_skor(skor)
+```
 
 ## Parameter menerima salinan
 
@@ -244,17 +329,85 @@ tambah_satu(a)
 print(a)                         # tetap 5
 ```
 
-Cara yang dianjurkan: **kembalikan hasilnya dengan `return`**, lalu simpan di pemanggil (`a = tambahSatu(a);`). C++ juga punya cara agar fungsi bisa mengubah variabel asli, yaitu _pass by reference_.
+Cara yang dianjurkan: **kembalikan hasilnya dengan `return`**, lalu simpan di pemanggil. Tipe kembaliannya kini `int`, bukan `void`:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int tambahSatu(int x) {
+    return x + 1;                // kembalikan hasilnya
+}
+
+int main() {
+    int a = 5;
+    a = tambahSatu(a);           // simpan hasilnya kembali ke a
+    cout << a << endl;           // 6
+    return 0;
+}
+```
+
+```python tab="Python"
+def tambah_satu(x):
+    return x + 1                 # kembalikan hasilnya
+
+
+a = 5
+a = tambah_satu(a)               # simpan hasilnya kembali ke a
+print(a)                         # 6
+```
+
+C++ juga punya cara agar fungsi bisa mengubah variabel asli, yaitu _pass by reference_.
 
 <DeepDive href="/docs/cpp/pendalaman/pass-by-value-dan-reference" kind="konsep" title="Pass by value vs pass by reference">
   Kapan perlu tanda `&` agar fungsi bisa mengubah variabel pemanggil, misalnya untuk menukar dua nilai. Bagian tentang `vector` dan list Python di halaman itu akan lebih mudah dipahami setelah materi Array & Vector.
 </DeepDive>
+
+## Mengembalikan lebih dari satu nilai
+
+Uang Rp100.000 dibagi rata kepada 3 orang. Kita ingin fungsi yang menghasilkan **dua** nilai sekaligus: bagian setiap orang dan sisanya. Python bisa langsung mengembalikan keduanya, sedangkan `return` di C++ hanya bisa membawa satu nilai.
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+void bagiRata(int total, int orang, int& bagian, int& sisa) {
+    bagian = total / orang;    // & membuat bagian dan sisa menjadi
+    sisa = total % orang;      // nama lain untuk variabel milik pemanggil
+}
+
+int main() {
+    int bagian, sisa;
+    bagiRata(100000, 3, bagian, sisa);
+    cout << bagian << " " << sisa << endl;   // 33333 1
+    return 0;
+}
+```
+
+```python tab="Python"
+def bagi_rata(total, orang):
+    return total // orang, total % orang     # dua nilai sekaligus
+
+
+bagian, sisa = bagi_rata(100000, 3)
+print(bagian, sisa)                          # 33333 1
+```
+
+| | C++ | Python |
+| --- | --- | --- |
+| Cara | Parameter reference (`int&`) yang diisi fungsi | `return a, b` |
+| Di pemanggil | Siapkan variabelnya dulu, lalu kirim ke fungsi | `x, y = f(...)`, seperti `a, b = 5, 10` di materi [Variabel](/docs/cpp/variabel-dan-tipe-data#membuat-variabel) |
+
+`return a, b` di Python sebenarnya mengembalikan **satu** nilai berupa **tuple**, yaitu pasangan nilai yang dibungkus menjadi satu, lalu dibongkar lagi oleh `bagian, sisa = ...`. Di C++, cara yang lebih rapi untuk mengelompokkan beberapa nilai dibahas di materi [Struct](/docs/cpp/struct).
 
 ## Nilai bawaan parameter
 
 Parameter bisa diberi nilai bawaan (_default_), yang dipakai jika argumen tidak diberikan:
 
 ```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
 void garis(int panjang = 20, char simbol = '-') {
     for (int i = 0; i < panjang; i++) {
         cout << simbol;
@@ -262,9 +415,12 @@ void garis(int panjang = 20, char simbol = '-') {
     cout << endl;
 }
 
-garis();          // 20 tanda -
-garis(5);         // -----
-garis(5, '=');    // =====
+int main() {
+    garis();          // 20 tanda -
+    garis(5);         // -----
+    garis(5, '=');    // =====
+    return 0;
+}
 ```
 
 ```python tab="Python"
@@ -276,6 +432,46 @@ garis()           # 20 tanda -
 garis(5)          # -----
 garis(5, "=")     # =====
 ```
+
+Di C++, parameter yang diberi nilai bawaan harus berada **paling kanan**: `void garis(int panjang = 20, char simbol)` ditolak compiler, karena argumen selalu diisi dari kiri. Python punya keleluasaan tambahan, yaitu **argumen bernama**: `garis(simbol="=")` memakai panjang bawaan 20 dengan simbol `=`. C++ tidak punya fitur ini.
+
+## Nama sama, parameter berbeda: overloading
+
+Di C++, dua fungsi boleh memakai **nama yang sama** asalkan tipe atau jumlah parameternya berbeda. Fitur ini disebut **overloading**. Compiler memilih versi yang cocok dari tipe argumennya:
+
+```cpp tab="C++"
+#include <iostream>
+using namespace std;
+
+int maks(int a, int b) {
+    if (a > b) return a;
+    return b;
+}
+
+double maks(double a, double b) {
+    if (a > b) return a;
+    return b;
+}
+
+int main() {
+    cout << maks(3, 7) << endl;       // versi int: 7
+    cout << maks(2.5, 1.5) << endl;   // versi double: 2.5
+    return 0;
+}
+```
+
+```python tab="Python"
+def maks(a, b):          # satu fungsi untuk int maupun float
+    if a > b:
+        return a
+    return b
+
+
+print(maks(3, 7))        # 7
+print(maks(2.5, 1.5))    # 2.5
+```
+
+Jika argumennya campuran, misalnya `maks(3, 2.5)`, compiler tidak bisa memilih dan menolaknya dengan pesan `call of overloaded 'maks(int, double)' is ambiguous`. Python tidak mengenal overloading dan memang tidak membutuhkannya, karena tipenya baru diperiksa saat berjalan. Jika di Python ada dua `def` dengan nama sama, `def` yang kedua **menimpa** yang pertama.
 
 ## Contoh lengkap: memecah program menjadi fungsi
 
@@ -339,8 +535,11 @@ Karena `return` langsung mengakhiri fungsi, `else` tidak diperlukan lagi. Bagian
 - Bagian fungsi: tipe kembalian, nama, parameter, badan, dan `return`. Python memakai `def` tanpa menulis tipe.
 - `void` menandai fungsi tanpa nilai kembalian. `return` langsung mengakhiri fungsi.
 - Di C++, fungsi harus dikenal sebelum dipanggil: tulis di atas `main` atau gunakan deklarasi.
-- Variabel lokal hanya hidup di dalam fungsinya.
+- Fungsi yang menghitung sebaiknya **mengembalikan** hasilnya dengan `return`, bukan mencetaknya, agar hasilnya bisa dipakai lagi.
+- Variabel lokal hanya hidup di dalam fungsinya. Di Python, mengisi variabel global dari dalam fungsi menghasilkan `UnboundLocalError`; kirim sebagai parameter dan kembalikan hasilnya.
 - Parameter menerima salinan nilai. Untuk mengubah data pemanggil, kembalikan hasil dengan `return`.
+- Python mengembalikan beberapa nilai sekaligus dengan `return a, b`. C++ memakai parameter reference (`int&`) atau struct.
+- C++ mendukung **overloading**: fungsi bernama sama dengan parameter berbeda. Python tidak.
 
 ## Latihan
 
