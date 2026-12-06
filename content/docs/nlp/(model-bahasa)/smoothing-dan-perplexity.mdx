@@ -132,7 +132,7 @@ Nilai k yang terbaik tidak bisa ditebak dari rumusnya. Kita harus **mengukur** m
 
 Smoothing menangani pasangan baru dari kata-kata yang sudah dikenal. Bagaimana dengan kata yang sama sekali baru, misalnya `bakso` di "saya mau makan bakso"? Kata itu tidak ada di kosakata, jadi kita tidak tahu peluangnya.
 
-Cara yang umum adalah menyediakan satu token khusus, `<UNK>` (dari _unknown_), untuk mewakili **semua** kata yang tidak ada di kosakata. Setiap kata asing di data baru diganti `<UNK>` sebelum dihitung, dan `<UNK>` ikut dihitung di V.
+Cara yang umum adalah menyediakan satu token khusus, `<UNK>` (dari _unknown_), untuk mewakili **semua** kata yang tidak ada di kosakata. Setiap **kata asing** (_unknown word_) di data baru diganti `<UNK>` sebelum dihitung, dan `<UNK>` ikut dihitung di V.
 
 ```python run="python"
 latih = [
@@ -267,7 +267,7 @@ bigram k=0.001      latih  1.693  uji  4.929
 - Model bigram jauh lebih baik daripada unigram: melihat satu kata sebelumnya mengurangi "banyak pilihan" dari sekitar 14 menjadi sekitar 4.
 - Di data **latih**, perplexity terus turun saat k mengecil, karena model makin mirip MLE yang menghafal data latih. Di data **uji**, perplexity turun sampai k = 0,01, lalu **naik lagi** di k = 0,001. Bigram uji yang belum pernah dilihat (`dia suka`, `makan <UNK>`) mendapat peluang yang terlalu kecil.
 
-Inilah alasan model selalu diukur di data uji: data latih selalu menyarankan k sekecil mungkin, padahal itu bukan pilihan terbaik untuk teks baru. Nilai yang dipilih seperti k ini disebut **hiperparameter** (_hyperparameter_): bukan dihitung dari data latih, tetapi dipilih dengan mencoba beberapa nilai.
+Inilah alasan model selalu diukur di data uji: di data latih, k yang lebih kecil cenderung terlihat lebih baik, padahal itu bukan pilihan terbaik untuk teks baru. Nilai yang dipilih seperti k ini disebut **hiperparameter** (_hyperparameter_): bukan dihitung dari data latih, tetapi dipilih dengan mencoba beberapa nilai.
 
 <Callout type="info" title="Data validasi">
   Jika k dipilih dengan melihat data uji, data uji itu sudah ikut "melatih" pilihan kita, sehingga angkanya terlalu optimistis. Praktik yang lebih jujur adalah menyisihkan bagian ketiga, **data validasi** (_validation set_), untuk memilih k, dan memakai data uji sekali saja di akhir.
@@ -425,7 +425,7 @@ k=0.5: latih 2.503 (✗ menyesatkan), uji 3.266 (✓)
 k=0.001: latih 1.378 (✗ menyesatkan), uji 1.737 (✓)
 ```
 
-Di contoh sekecil ini, keduanya kebetulan memilih k yang sama, tetapi angka di data latih selalu lebih optimistis, dan seperti yang kita lihat di bagian perplexity, bisa menyarankan k yang salah. Ukur dan pilih model hanya dengan kalimat yang **tidak** dipakai untuk melatihnya.
+Di contoh sekecil ini, keduanya kebetulan memilih k yang sama, tetapi angka di data latih biasanya lebih optimistis, dan seperti yang kita lihat di bagian perplexity, bisa menyarankan k yang salah. Ukur dan pilih model hanya dengan kalimat yang **tidak** dipakai untuk melatihnya.
 
 ### Menghitung V tanpa `</s>` atau `<UNK>`
 
@@ -457,22 +457,43 @@ Jika `</s>` tidak ikut dihitung di V, peluang semua kata yang bisa muncul setela
 
 ```python run="python"
 import math
+from collections import Counter
 
-# Model B memakai kosakata yang sangat kecil: hanya 'saya', 'mau', dan <UNK>
-token_uji = ["saya", "mau", "makan", "rendang", "padang"]
+latih = [
+    "saya mau makan nasi goreng",
+    "saya mau minum es teh",
+    "kamu mau makan apa",
+    "saya suka nasi goreng",
+]
+uji = ["saya mau makan rendang padang"]
 
-kosakata_b = {"saya", "mau", "<UNK>"}
-diganti = [w if w in kosakata_b else "<UNK>" for w in token_uji]
-print(diganti)                                                  # ✗ tugas model B jauh lebih mudah
-print(f"perplexity tebak <UNK> terus: {math.exp(-math.log(0.9)):.3f}")
+def perplexity_unigram(kosakata):
+    def siapkan(kalimat):
+        return [w if w in kosakata else "<UNK>" for w in kalimat.split()] + ["</s>"]
+    hitung = Counter(w for kalimat in latih for w in siapkan(kalimat))
+    total, V = sum(hitung.values()), len(kosakata)
+    token = [w for kalimat in uji for w in siapkan(kalimat)]
+    jumlah_log = sum(math.log((hitung[w] + 1) / (total + V)) for w in token)
+    return token, math.exp(-jumlah_log / len(token))
+
+besar = {w for kalimat in latih for w in kalimat.split()} | {"</s>", "<UNK>"}
+kecil = {"saya", "mau", "</s>", "<UNK>"}
+for nama, kosakata in [("besar", besar), ("kecil", kecil)]:   # ✗ kosakatanya berbeda
+    token, pp = perplexity_unigram(kosakata)
+    print(f"{nama}: V = {len(kosakata)}, perplexity = {pp:.3f}")
+    print(" ", token)
 ```
 
 ```txt title="Output"
-['saya', 'mau', '<UNK>', '<UNK>', '<UNK>']
-perplexity tebak <UNK> terus: 1.111
+besar: V = 13, perplexity = 14.040
+  ['saya', 'mau', 'makan', '<UNK>', '<UNK>', '</s>']
+kecil: V = 4, perplexity = 3.474
+  ['saya', 'mau', '<UNK>', '<UNK>', '<UNK>', '</s>']
 ```
 
-Model dengan kosakata sangat kecil mengubah sebagian besar kata menjadi `<UNK>`. Karena hampir setiap token adalah `<UNK>`, model bisa memberi `<UNK>` peluang sekitar 0,9 di setiap langkah, sehingga perplexity-nya sekitar 1,11, jauh lebih rendah daripada model dengan kosakata ribuan kata. Angka itu bukan berarti modelnya lebih baik. Bandingkan perplexity hanya antarmodel dengan **kosakata dan data uji yang sama**.
+Kedua model adalah unigram dengan Laplace smoothing, dilatih dan diuji dengan kalimat yang sama. Bedanya hanya kosakata. Model dengan kosakata kecil mengubah setengah token di data latihnya menjadi `<UNK>`, sehingga `<UNK>` mendapat peluang (12 + 1) / (22 + 4) = 0,5, dan tiga dari enam token uji kini berupa `<UNK>`.
+
+Hasilnya, perplexity turun dari sekitar 14 menjadi sekitar 3,5, padahal model kecil bahkan tidak bisa membedakan `makan` dari `rendang`. Angka yang lebih kecil itu hanya berarti tugasnya lebih mudah, bukan modelnya lebih baik. Bandingkan perplexity hanya antarmodel dengan **kosakata dan data uji yang sama**.
 
 ## Rangkuman
 
