@@ -1,0 +1,729 @@
+---
+title: TF-IDF
+description: Memberi bobot setiap kata menurut seberapa sering ia muncul di dokumen dan seberapa langka ia di seluruh korpus, lalu memakai TfidfVectorizer dan membandingkan rumusnya dengan versi buku teks.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 11: Information Retrieval and RAG, §11.1.2 Term weighting: tf-idf and BM25"
+    url: https://web.stanford.edu/~jurafsky/slp3/11.pdf
+  - ref: sklearn-docs
+    judul: "6.2.3.5 Tf–idf term weighting"
+    url: https://scikit-learn.org/stable/modules/feature_extraction.html#tfidf-term-weighting
+  - ref: python-docs
+    judul: "math.log10, math.log"
+    url: https://docs.python.org/3/library/math.html#power-and-logarithmic-functions
+---
+
+## Tidak semua kata sama penting
+
+Di materi [Bag of Words](/docs/nlp/bag-of-words), setiap kemunculan kata bernilai 1. Perhatikan empat judul berita kampus berikut:
+
+```txt
+1. jadwal ujian susulan semester ganjil
+2. jadwal kuliah semester ganjil diumumkan
+3. beasiswa prestasi semester ganjil dibuka
+4. ujian susulan untuk mahasiswa sakit
+```
+
+Kata `semester` dan `ganjil` muncul di tiga dari empat judul. Kata `beasiswa` hanya muncul di judul 3. Jika kamu harus memilih satu kata yang paling menggambarkan judul 3, kamu pasti memilih `beasiswa`, bukan `semester`. Namun di vektor hitungan, keduanya sama-sama bernilai 1.
+
+Intuisi kita bekerja dengan dua pertanyaan: seberapa sering kata itu muncul **di dokumen ini**, dan seberapa **langka** kata itu di dokumen-dokumen lain. **TF-IDF** menggabungkan kedua pertanyaan itu menjadi satu angka.
+
+## Frekuensi term (TF)
+
+Bagian pertama adalah **frekuensi term** (_term frequency_, TF): seberapa sering sebuah kata (term) muncul di sebuah dokumen. Cara paling sederhana adalah memakai hitungannya langsung.
+
+Masalahnya, kata yang muncul 10 kali tidak 10 kali lebih penting daripada kata yang muncul sekali. Karena itu, buku teks NLP biasanya meredam hitungan dengan logaritma:
+
+```txt
+tf(t, d) = 1 + log10(hitungan(t, d))    jika hitungan(t, d) > 0
+tf(t, d) = 0                              jika hitungan(t, d) = 0
+```
+
+`log10(x)` menjawab "10 dipangkatkan berapa supaya hasilnya x?". `log10(10) = 1`, `log10(100) = 2`, dan `log10(1) = 0`.
+
+```python run="python"
+import math
+
+for hitungan in [0, 1, 2, 10, 100]:
+    tf = 1 + math.log10(hitungan) if hitungan > 0 else 0
+    print(f"muncul {hitungan:3} kali -> tf = {tf:.2f}")
+```
+
+```txt title="Output"
+muncul   0 kali -> tf = 0.00
+muncul   1 kali -> tf = 1.00
+muncul   2 kali -> tf = 1.30
+muncul  10 kali -> tf = 2.00
+muncul 100 kali -> tf = 3.00
+```
+
+Kata yang muncul 100 kali hanya mendapat bobot 3 kali lipat kata yang muncul sekali, bukan 100 kali lipat. Kasus 0 ditangani terpisah karena logaritma dari 0 tidak terdefinisi.
+
+## Frekuensi dokumen dan IDF
+
+Bagian kedua mengukur kelangkaan. **Frekuensi dokumen** (_document frequency_, DF) sebuah kata adalah banyak dokumen yang memuat kata itu, berapa kali pun ia muncul di dalamnya. Semakin besar DF, semakin umum katanya, dan semakin kecil kemampuannya membedakan dokumen.
+
+**IDF** (_inverse document frequency_) membalik DF menjadi bobot kelangkaan. Dengan N adalah banyak dokumen di korpus:
+
+```txt
+idf(t) = log10(N / df(t))
+```
+
+```python run="python"
+import math
+
+korpus = [
+    "jadwal ujian susulan semester ganjil",
+    "jadwal kuliah semester ganjil diumumkan",
+    "beasiswa prestasi semester ganjil dibuka",
+    "ujian susulan untuk mahasiswa sakit",
+]
+N = len(korpus)
+
+df = {}
+for dokumen in korpus:
+    for kata in set(dokumen.split()):
+        df[kata] = df.get(kata, 0) + 1
+
+for kata in ["semester", "jadwal", "ujian", "beasiswa"]:
+    print(f"{kata:9} df = {df[kata]}  idf = {math.log10(N / df[kata]):.3f}")
+```
+
+```txt title="Output"
+semester  df = 3  idf = 0.125
+jadwal    df = 2  idf = 0.301
+ujian     df = 2  idf = 0.301
+beasiswa  df = 1  idf = 0.602
+```
+
+`set(dokumen.split())` memastikan setiap kata dihitung sekali per dokumen. `beasiswa`, yang hanya ada di satu judul, mendapat IDF tertinggi. Kata yang ada di **semua** dokumen mendapat IDF `log10(1) = 0`, sehingga bobotnya hilang sama sekali. Dengan cara ini, IDF bekerja seperti daftar stopword yang dibuat otomatis dari data.
+
+## Menggabungkan: TF × IDF
+
+Bobot TF-IDF sebuah kata di sebuah dokumen adalah hasil kali keduanya:
+
+```txt
+tf-idf(t, d) = tf(t, d) × idf(t)
+```
+
+Bobotnya tinggi jika kata itu sering muncul di dokumen ini **dan** jarang muncul di dokumen lain. Mari hitung untuk seluruh korpus:
+
+```python run="python"
+import math
+from collections import Counter
+
+korpus = [
+    "jadwal ujian susulan semester ganjil",
+    "jadwal kuliah semester ganjil diumumkan",
+    "beasiswa prestasi semester ganjil dibuka",
+    "ujian susulan untuk mahasiswa sakit",
+]
+N = len(korpus)
+token = [d.split() for d in korpus]
+
+df = Counter()
+for t in token:
+    df.update(set(t))
+
+for nomor, t in enumerate(token, start=1):
+    hitung = Counter(t)
+    bobot = {}
+    for kata in hitung:
+        tf = 1 + math.log10(hitung[kata])
+        bobot[kata] = tf * math.log10(N / df[kata])
+    teratas = sorted(bobot.items(), key=lambda p: (-p[1], p[0]))[:3]
+    print(nomor, ", ".join(f"{k} {b:.3f}" for k, b in teratas))
+```
+
+```txt title="Output"
+1 jadwal 0.301, susulan 0.301, ujian 0.301
+2 diumumkan 0.602, kuliah 0.602, jadwal 0.301
+3 beasiswa 0.602, dibuka 0.602, prestasi 0.602
+4 mahasiswa 0.602, sakit 0.602, untuk 0.602
+```
+
+Kata-kata teratas setiap judul kini memang yang paling khas. `semester` dan `ganjil` tidak pernah masuk tiga besar, karena IDF-nya kecil.
+
+`sorted(..., key=lambda p: (-p[1], p[0]))` mengurutkan pasangan `(kata, bobot)`. `lambda p: ...` adalah fungsi singkat tanpa nama: untuk setiap pasangan `p`, kunci urutannya adalah `(-bobot, kata)`. Tanda minus membuat bobot terbesar di depan, dan kata dipakai sebagai penentu jika bobotnya sama, supaya hasilnya selalu sama setiap kali dijalankan.
+
+Tabel berikut adalah matriks TF-IDF lengkap untuk beberapa kolom. Bandingkan dengan matriks hitungan di materi sebelumnya: kolom `semester` dan `ganjil` kini nyaris hilang.
+
+| Judul | jadwal | ujian | semester | ganjil | beasiswa | mahasiswa |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0.301 | 0.301 | 0.125 | 0.125 | 0 | 0 |
+| 2 | 0.301 | 0 | 0.125 | 0.125 | 0 | 0 |
+| 3 | 0 | 0 | 0.125 | 0.125 | **0.602** | 0 |
+| 4 | 0 | 0.301 | 0 | 0 | 0 | **0.602** |
+
+<Callout title="TF-IDF">
+  Bobot kata t di dokumen d adalah tf(t, d) × idf(t). TF naik jika kata sering muncul di dokumen itu. IDF naik jika kata jarang muncul di dokumen lain. Kata yang ada di semua dokumen mendapat bobot 0.
+</Callout>
+
+## `TfidfVectorizer` di scikit-learn
+
+`TfidfVectorizer` bekerja seperti `CountVectorizer`, tetapi isinya bobot TF-IDF. Rumus bawaannya sedikit berbeda dari versi buku teks:
+
+| Bagian | Buku teks (di atas) | `TfidfVectorizer` bawaan |
+| --- | --- | --- |
+| TF | 1 + log10(hitungan) | Hitungan mentah. `sublinear_tf=True` memakai 1 + ln(hitungan) |
+| IDF | log10(N / df) | ln((1 + N) / (1 + df)) + 1 (`smooth_idf=True`) |
+| Normalisasi | Tidak ada | Setiap baris dibagi panjang vektornya (`norm="l2"`) |
+
+`ln` adalah logaritma natural, yaitu `math.log` di Python. Dua penambahan di rumus IDF scikit-learn punya alasan:
+
+- **+1 di pembilang dan penyebut** (_smoothing_) seolah-olah ada satu dokumen tambahan yang memuat semua kata. Ini mencegah pembagian dengan nol.
+- **+1 di belakang** membuat kata yang ada di semua dokumen tetap punya bobot kecil (1), bukan 0.
+
+```python run="python"
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+korpus = [
+    "jadwal ujian susulan semester ganjil",
+    "jadwal kuliah semester ganjil diumumkan",
+    "beasiswa prestasi semester ganjil dibuka",
+    "ujian susulan untuk mahasiswa sakit",
+]
+v = TfidfVectorizer()
+X = v.fit_transform(korpus)
+nama = list(v.get_feature_names_out())
+
+for kata in ["semester", "jadwal", "beasiswa"]:
+    print(f"idf {kata:9} = {v.idf_[nama.index(kata)]:.3f}")
+
+baris = X.toarray()[2]
+for kata, nilai in zip(nama, baris):
+    if nilai > 0:
+        print(f"{kata:9} {nilai:.3f}")
+```
+
+```txt title="Output"
+idf semester  = 1.223
+idf jadwal    = 1.511
+idf beasiswa  = 1.916
+beasiswa  0.512
+dibuka    0.512
+ganjil    0.327
+prestasi  0.512
+semester  0.327
+```
+
+`v.idf_` berisi nilai IDF setiap kolom. Urutannya tetap sama dengan versi buku teks: `beasiswa` paling langka, `semester` paling umum. Hanya skalanya yang berbeda.
+
+### Normalisasi panjang vektor
+
+Langkah terakhir `TfidfVectorizer` adalah membagi setiap vektor dengan **panjangnya**, yaitu akar dari jumlah kuadrat isinya:
+
+```txt
+panjang(v) = √(v1² + v2² + ... + vn²)
+```
+
+Setelah dibagi, panjang setiap vektor menjadi tepat 1. Tujuannya supaya dokumen panjang tidak otomatis punya bobot besar hanya karena berisi lebih banyak kata. Kita bisa memeriksanya sendiri dengan `norm=None`, yang mematikan normalisasi:
+
+```python run="python"
+import math
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+korpus = [
+    "jadwal ujian susulan semester ganjil",
+    "jadwal kuliah semester ganjil diumumkan",
+    "beasiswa prestasi semester ganjil dibuka",
+    "ujian susulan untuk mahasiswa sakit",
+]
+mentah = TfidfVectorizer(norm=None).fit_transform(korpus).toarray()[2]
+normal = TfidfVectorizer().fit_transform(korpus).toarray()[2]
+
+panjang = math.sqrt(sum(x * x for x in mentah))
+print(f"panjang vektor mentah = {panjang:.3f}")
+print([round(x / panjang, 3) for x in mentah if x > 0])
+print([round(x, 3) for x in normal if x > 0])
+print(f"panjang setelah normalisasi = {math.sqrt(sum(x * x for x in normal)):.3f}")
+```
+
+```txt title="Output"
+panjang vektor mentah = 3.743
+[0.512, 0.512, 0.327, 0.512, 0.327]
+[0.512, 0.512, 0.327, 0.512, 0.327]
+panjang setelah normalisasi = 1.000
+```
+
+Dua baris di tengah sama persis: vektor ternormalisasi hanyalah vektor mentah dibagi panjangnya.
+
+## Kesalahan yang sering terjadi
+
+### IDF untuk kata yang tidak ada di korpus
+
+```python run="python"
+import math
+
+N = 4
+df = {"jadwal": 2, "ujian": 2}
+
+kata = "wisuda"
+try:
+    print(math.log10(N / df.get(kata, 0)))                # ✗
+except ZeroDivisionError:
+    print("ZeroDivisionError: kata tidak ada di korpus")
+print(f"{math.log10((1 + N) / (1 + df.get(kata, 0))):.3f}")  # ✓ dengan smoothing
+```
+
+```txt title="Output"
+ZeroDivisionError: kata tidak ada di korpus
+0.699
+```
+
+Kata kunci pencarian sering berisi kata yang tidak ada di korpus, sehingga DF-nya 0 dan rumus IDF membagi dengan nol. Tambahkan 1 di pembilang dan penyebut, seperti yang dilakukan `TfidfVectorizer`, atau lewati kata itu karena memang tidak bisa cocok dengan dokumen mana pun.
+
+### Membandingkan angka dari rumus yang berbeda
+
+```python run="python"
+import math
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+korpus = ["jadwal ujian", "jadwal kuliah", "beasiswa dibuka", "ujian susulan"]
+v = TfidfVectorizer().fit(korpus)
+nama = list(v.get_feature_names_out())
+
+print(f"buku teks : {math.log10(4 / 2):.3f}")                  # log10(N/df)
+print(f"sklearn   : {v.idf_[nama.index('jadwal')]:.3f}")       # ln((1+N)/(1+df)) + 1
+```
+
+```txt title="Output"
+buku teks : 0.301
+sklearn   : 1.511
+```
+
+Keduanya benar untuk rumusnya masing-masing. Angka TF-IDF dari buku, makalah, dan pustaka yang berbeda tidak bisa dibandingkan langsung. Selalu periksa rumus mana yang dipakai, dan bandingkan dokumen hanya dengan angka dari rumus yang sama.
+
+### Mengira isi matriks adalah tf × idf mentah
+
+```python run="python"
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+korpus = ["promo promo promo diskon", "diskon ongkir"]
+X = TfidfVectorizer().fit_transform(korpus).toarray()
+print([round(x, 3) for x in X[0]])                    # ✗ bukan 3 × idf
+
+X = TfidfVectorizer(norm=None).fit_transform(korpus).toarray()
+print([round(x, 3) for x in X[0]])                    # ✓ tf × idf mentah
+```
+
+```txt title="Output"
+[0.231, 0.0, 0.973]
+[1.0, 0.0, 4.216]
+```
+
+Karena setiap baris dinormalisasi, nilai di matriks bawaan tidak sama dengan tf × idf. Jika kamu ingin memeriksa perhitungan tangan, matikan normalisasi dengan `norm=None`.
+
+## Rangkuman
+
+- **TF** (frekuensi term) mengukur seberapa sering kata muncul di dokumen. Versi buku teks meredamnya dengan 1 + log10(hitungan).
+- **DF** (frekuensi dokumen) adalah banyak dokumen yang memuat kata. **IDF** = log10(N / df) besar untuk kata langka dan 0 untuk kata yang ada di semua dokumen.
+- **TF-IDF** = tf × idf: tinggi untuk kata yang sering di dokumen ini tetapi jarang di dokumen lain. Kata dengan bobot tertinggi adalah kata kunci dokumen.
+- `TfidfVectorizer` bawaan memakai hitungan mentah, IDF ln((1 + N) / (1 + df)) + 1, lalu menormalisasi setiap baris agar panjangnya 1.
+- Smoothing (+1) mencegah pembagian dengan nol untuk kata yang tidak ada di korpus.
+- Angka TF-IDF dari rumus yang berbeda tidak bisa dibandingkan langsung.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan [Bag of Words](/docs/nlp/bag-of-words). Jika tidak disebutkan lain, pakai rumus buku teks (log10), dan teks sudah huruf kecil tanpa tanda baca.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Hitung IDF">
+  Baca dua bilangan bulat `N` dan `df` dalam satu baris, lalu tampilkan IDF = log10(N / df) dengan tiga angka di belakang koma.
+
+  | Input | Output |
+  | --- | --- |
+  | `1000 10` | `2.000` |
+  | `8 8` | `0.000` |
+
+  <Pembahasan>
+    Kata yang ada di 10 dari 1.000 dokumen mendapat IDF log10(100) = 2. Kata yang ada di semua dokumen mendapat log10(1) = 0.
+
+    ```python run="python" input="1000 10"
+    import math
+
+    N, df = map(int, input().split())
+    print(f"{math.log10(N / df):.3f}")
+    ```
+
+    ```txt title="Output"
+    2.000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="TF dengan logaritma">
+  Baca satu kalimat, lalu tampilkan bobot TF = 1 + log10(hitungan) untuk setiap kata berbeda, dalam urutan pertama kali muncul, dengan dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  promo promo promo diskon promo ongkir
+  ```
+
+  ```txt title="Contoh output"
+  promo 1.60
+  diskon 1.00
+  ongkir 1.00
+  ```
+
+  <Pembahasan>
+    `Counter` menyimpan kata sesuai urutan pertama kali muncul, jadi perulangan atas `Counter` sudah dalam urutan yang diminta. `promo` muncul 4 kali, sehingga TF-nya 1 + log10(4) ≈ 1,60.
+
+    ```python run="python" input="promo promo promo diskon promo ongkir"
+    import math
+    from collections import Counter
+
+    hitung = Counter(input().split())
+    for kata, jumlah in hitung.items():
+        print(f"{kata} {1 + math.log10(jumlah):.2f}")
+    ```
+
+    ```txt title="Output"
+    promo 1.60
+    diskon 1.00
+    ongkir 1.00
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Kata yang paling khas">
+  Sebuah korpus berisi 50 ulasan restoran. Tabel berikut menunjukkan DF beberapa kata dan hitungannya di ulasan nomor 7. Tanpa program, tentukan kata dengan bobot TF-IDF tertinggi dan terendah di ulasan 7 (pakai rumus buku teks).
+
+  | Kata | df | Hitungan di ulasan 7 |
+  | --- | --- | --- |
+  | `makanan` | 45 | 2 |
+  | `enak` | 30 | 1 |
+  | `rendang` | 2 | 1 |
+  | `pelayanan` | 25 | 3 |
+
+  <Pembahasan>
+    | Kata | tf | idf = log10(50 / df) | tf-idf |
+    | --- | --- | --- | --- |
+    | `makanan` | 1 + log10(2) ≈ 1,30 | log10(1,11) ≈ 0,046 | ≈ 0,06 |
+    | `enak` | 1 | log10(1,67) ≈ 0,222 | ≈ 0,22 |
+    | `rendang` | 1 | log10(25) ≈ 1,398 | ≈ 1,40 |
+    | `pelayanan` | 1 + log10(3) ≈ 1,48 | log10(2) ≈ 0,301 | ≈ 0,44 |
+
+    Tertinggi `rendang`, terendah `makanan`. `pelayanan` muncul paling sering di ulasan ini, tetapi kalah dari `rendang` karena IDF-nya jauh lebih kecil: hampir separuh ulasan restoran membahas pelayanan, sedangkan rendang hanya disebut di dua ulasan.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Frekuensi dokumen">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Tampilkan DF setiap kata, diurutkan dari DF terbesar; jika sama, menurut abjad.
+
+  ```txt title="Contoh input"
+  3
+  promo diskon diskon akhir tahun
+  diskon ongkir gratis
+  promo akhir pekan
+  ```
+
+  ```txt title="Contoh output"
+  akhir 2
+  diskon 2
+  promo 2
+  gratis 1
+  ongkir 1
+  pekan 1
+  tahun 1
+  ```
+
+  <Pembahasan>
+    `set` membuat `diskon` di dokumen pertama dihitung sekali saja. Urutan memakai kunci `(-df, kata)` seperti di materi.
+
+    ```python run="python" input="3\npromo diskon diskon akhir tahun\ndiskon ongkir gratis\npromo akhir pekan"
+    from collections import Counter
+
+    n = int(input())
+    df = Counter()
+    for _ in range(n):
+        df.update(set(input().split()))
+
+    for kata, nilai in sorted(df.items(), key=lambda p: (-p[1], p[0])):
+        print(kata, nilai)
+    ```
+
+    ```txt title="Output"
+    akhir 2
+    diskon 2
+    promo 2
+    gratis 1
+    ongkir 1
+    pekan 1
+    tahun 1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="TF-IDF satu kata">
+  Baris pertama berisi `n`, lalu `n` baris dokumen, lalu satu baris berisi `kata nomor` (nomor dokumen mulai dari 1). Tampilkan tf, idf, dan tf-idf kata itu di dokumen itu (rumus buku teks, tiga angka di belakang koma).
+
+  ```txt title="Contoh input"
+  4
+  promo promo diskon
+  diskon ongkir
+  promo akhir tahun
+  ongkir gratis
+  promo 1
+  ```
+
+  ```txt title="Contoh output"
+  tf=1.301 idf=0.301 tfidf=0.392
+  ```
+
+  <Pembahasan>
+    `promo` muncul 2 kali di dokumen 1, sehingga tf = 1 + log10(2) ≈ 1,301. DF-nya 2 dari 4 dokumen, sehingga idf = log10(2) ≈ 0,301.
+
+    ```python run="python" input="4\npromo promo diskon\ndiskon ongkir\npromo akhir tahun\nongkir gratis\npromo 1"
+    import math
+
+    n = int(input())
+    dokumen = [input().split() for _ in range(n)]
+    kata, nomor = input().split()
+    nomor = int(nomor)
+
+    hitungan = dokumen[nomor - 1].count(kata)
+    df = sum(1 for d in dokumen if kata in d)
+    tf = 1 + math.log10(hitungan) if hitungan > 0 else 0
+    idf = math.log10(n / df)
+    print(f"tf={tf:.3f} idf={idf:.3f} tfidf={tf * idf:.3f}")
+    ```
+
+    ```txt title="Output"
+    tf=1.301 idf=0.301 tfidf=0.392
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Kata kunci setiap dokumen">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Dengan `TfidfVectorizer` bawaan, tampilkan dua kata dengan bobot tertinggi di setiap dokumen. Jika bobotnya sama, urutkan menurut abjad.
+
+  ```txt title="Contoh input"
+  3
+  harga cabai naik menjelang lebaran
+  harga beras turun di pasar induk
+  timnas menang di laga perdana
+  ```
+
+  ```txt title="Contoh output"
+  1: cabai lebaran
+  2: beras induk
+  3: laga menang
+  ```
+
+  <Pembahasan>
+    Kata `harga` dan `di` muncul di dua dokumen, sehingga IDF-nya lebih kecil dan tidak terpilih. Di antara kata yang hanya muncul di satu dokumen, bobotnya sama, sehingga abjad menentukan urutannya. Bobot dibulatkan sebelum diurutkan supaya selisih kecil akibat pembulatan komputer tidak mengacak urutan.
+
+    ```python run="python" input="3\nharga cabai naik menjelang lebaran\nharga beras turun di pasar induk\ntimnas menang di laga perdana"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+
+    v = TfidfVectorizer()
+    X = v.fit_transform(korpus).toarray()
+    nama = list(v.get_feature_names_out())
+
+    for i, baris in enumerate(X, start=1):
+        pasangan = [(round(float(b), 6), k) for k, b in zip(nama, baris)]
+        teratas = sorted(pasangan, key=lambda p: (-p[0], p[1]))[:2]
+        print(f"{i}:", " ".join(k for _, k in teratas))
+    ```
+
+    ```txt title="Output"
+    1: cabai lebaran
+    2: beras induk
+    3: laga menang
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Efek smooth_idf">
+  Baris pertama berisi `n`, lalu `n` baris dokumen, lalu satu kata. Tampilkan IDF kata itu menurut `TfidfVectorizer` dengan `smooth_idf=True` dan `smooth_idf=False`, tiga angka di belakang koma. (Tanpa smoothing, rumusnya ln(N / df) + 1.)
+
+  ```txt title="Contoh input"
+  3
+  kuliah pagi
+  kuliah siang
+  kuliah malam
+  kuliah
+  ```
+
+  ```txt title="Contoh output"
+  smooth=True: 1.000
+  smooth=False: 1.000
+  ```
+
+  <Pembahasan>
+    Untuk kata yang ada di semua dokumen, kedua rumus memberi ln(1) + 1 = 1. Coba ganti kata terakhir dengan `pagi` (df = 1): smoothing memberi ln(4/2) + 1 ≈ 1,693, tanpa smoothing ln(3/1) + 1 ≈ 2,099. Smoothing sedikit menurunkan bobot kata langka.
+
+    ```python run="python" input="3\nkuliah pagi\nkuliah siang\nkuliah malam\nkuliah"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    kata = input()
+
+    for smooth in (True, False):
+        v = TfidfVectorizer(smooth_idf=smooth).fit(korpus)
+        nama = list(v.get_feature_names_out())
+        print(f"smooth={smooth}: {v.idf_[nama.index(kata)]:.3f}")
+    ```
+
+    ```txt title="Output"
+    smooth=True: 1.000
+    smooth=False: 1.000
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="TfidfVectorizer buatan sendiri">
+  Tulis ulang perhitungan `TfidfVectorizer` bawaan **tanpa** scikit-learn: hitungan mentah sebagai TF, IDF = ln((1 + N) / (1 + df)) + 1, lalu normalisasi panjang setiap baris. Baris pertama berisi `n`, lalu `n` baris dokumen. Tampilkan kosakata (urut abjad), lalu setiap baris matriks dengan tiga angka di belakang koma.
+
+  ```txt title="Contoh input"
+  2
+  promo promo diskon
+  diskon ongkir
+  ```
+
+  ```txt title="Contoh output"
+  diskon ongkir promo
+  0.335 0.000 0.942
+  0.580 0.815 0.000
+  ```
+
+  <Pembahasan>
+    Ikuti tiga langkah persis seperti tabel di materi. Untuk dokumen 1: `promo` = 2 × (ln(3/2) + 1) ≈ 2,811, dan `diskon` = 1 × (ln(3/3) + 1) = 1. Panjangnya √(2,811² + 1²) ≈ 2,984, sehingga hasilnya 0,335 dan 0,942. Kamu bisa memeriksa jawabannya dengan `TfidfVectorizer`; hasilnya sama.
+
+    ```python run="python" input="2\npromo promo diskon\ndiskon ongkir"
+    import math
+    from collections import Counter
+
+    n = int(input())
+    dokumen = [input().split() for _ in range(n)]
+    kosakata = sorted(set(t for d in dokumen for t in d))
+
+    df = Counter()
+    for d in dokumen:
+        df.update(set(d))
+    idf = {k: math.log((1 + n) / (1 + df[k])) + 1 for k in kosakata}
+
+    print(" ".join(kosakata))
+    for d in dokumen:
+        hitung = Counter(d)
+        vektor = [hitung[k] * idf[k] for k in kosakata]
+        panjang = math.sqrt(sum(x * x for x in vektor))
+        print(" ".join(f"{x / panjang:.3f}" for x in vektor))
+    ```
+
+    ```txt title="Output"
+    diskon ongkir promo
+    0.335 0.000 0.942
+    0.580 0.815 0.000
+    ```
+
+    `{k: ... for k in kosakata}` adalah **dict comprehension**: membuat dict dengan kunci `k` dan nilai sesuai rumus untuk setiap kata.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Pencarian dengan jumlah bobot">
+  Mesin pencari sederhana memberi skor setiap dokumen dengan **menjumlahkan** bobot TF-IDF (`TfidfVectorizer` bawaan) dari kata-kata kueri yang ada di dokumen itu. Baris pertama berisi `n`, lalu `n` baris dokumen, lalu satu baris kueri. Tampilkan nomor dokumen dan skornya (tiga angka di belakang koma) dari skor tertinggi, hanya untuk skor lebih dari 0. Jika sama, nomor kecil dulu.
+
+  ```txt title="Contoh input"
+  4
+  jadwal ujian susulan semester ganjil
+  jadwal kuliah semester ganjil diumumkan
+  beasiswa prestasi semester ganjil dibuka
+  ujian susulan untuk mahasiswa sakit
+  jadwal ujian
+  ```
+
+  ```txt title="Contoh output"
+  1 0.963
+  2 0.425
+  4 0.383
+  ```
+
+  <Petunjuk>
+    Kata kueri yang tidak ada di kosakata dilewati. Nomor kolom setiap kata ada di `v.vocabulary_`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Dokumen 1 memuat `jadwal` dan `ujian`, jadi skornya paling tinggi. Dokumen 2 dan 4 masing-masing hanya memuat satu kata kueri. Dokumen 3 tidak memuat keduanya, jadi tidak ditampilkan.
+
+    Cara menjumlahkan ini punya kelemahan: ia tidak memperhitungkan seberapa mirip **keseluruhan** kueri dengan dokumen. Materi berikutnya memperbaikinya dengan kemiripan kosinus.
+
+    ```python run="python" input="4\njadwal ujian susulan semester ganjil\njadwal kuliah semester ganjil diumumkan\nbeasiswa prestasi semester ganjil dibuka\nujian susulan untuk mahasiswa sakit\njadwal ujian"
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+    kueri = input().split()
+
+    v = TfidfVectorizer()
+    X = v.fit_transform(korpus).toarray()
+    kolom = [v.vocabulary_[k] for k in kueri if k in v.vocabulary_]
+
+    skor = []
+    for i in range(n):
+        s = sum(float(X[i][j]) for j in kolom)
+        if s > 0:
+            skor.append((round(s, 6), i + 1))
+
+    for s, nomor in sorted(skor, key=lambda p: (-p[0], p[1])):
+        print(nomor, f"{s:.3f}")
+    ```
+
+    ```txt title="Output"
+    1 0.963
+    2 0.425
+    4 0.383
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kata yang dibuang IDF">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Dengan rumus buku teks, IDF bernilai 0 untuk kata yang ada di semua dokumen. Tampilkan kata-kata itu (urut abjad), lalu persentase **token** (bukan tipe) di seluruh korpus yang bobotnya menjadi 0 karena IDF, dengan satu angka di belakang koma.
+
+  ```txt title="Contoh input"
+  3
+  yang penting barang sampai dengan aman
+  barang yang dikirim bagus dan rapi
+  yang jual ramah barang murah
+  ```
+
+  ```txt title="Contoh output"
+  barang yang
+  Token berbobot 0: 35.3%
+  ```
+
+  <Pembahasan>
+    `barang` dan `yang` ada di ketiga dokumen, sehingga IDF-nya log10(3/3) = 0. Keduanya muncul 6 kali dari 17 token, atau 35,3%. Lebih dari sepertiga teks "dibisukan" oleh IDF tanpa perlu daftar stopword. Perhatikan bahwa `barang` ikut terbuang, padahal bukan stopword; di korpus ulasan toko, kata ini memang tidak membedakan apa-apa.
+
+    ```python run="python" input="3\nyang penting barang sampai dengan aman\nbarang yang dikirim bagus dan rapi\nyang jual ramah barang murah"
+    from collections import Counter
+
+    n = int(input())
+    dokumen = [input().split() for _ in range(n)]
+
+    df = Counter()
+    for d in dokumen:
+        df.update(set(d))
+    nol = sorted(k for k in df if df[k] == n)
+
+    total = sum(len(d) for d in dokumen)
+    terbuang = sum(1 for d in dokumen for t in d if df[t] == n)
+    print(" ".join(nol))
+    print(f"Token berbobot 0: {terbuang / total * 100:.1f}%")
+    ```
+
+    ```txt title="Output"
+    barang yang
+    Token berbobot 0: 35.3%
+    ```
+  </Pembahasan>
+</Soal>

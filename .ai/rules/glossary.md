@@ -11,7 +11,7 @@ Dua bagian: **istilah proyek** (kata yang dipakai tim dan kode Stacklore) dan **
 
 | Istilah | Arti | Di kode |
 | --- | --- | --- |
-| **Subjek** | Satu seri belajar: C++, Machine Learning, Deep Learning, Kriptografi | Folder `content/docs/<subjek>/`, `src/lib/subjects.ts` |
+| **Subjek** | Satu seri belajar: C++, Machine Learning, Natural Language Processing, Deep Learning, Kriptografi | Folder `content/docs/<subjek>/`, `src/lib/subjects.ts` |
 | **Modul** | Kelompok materi dalam satu subjek, misalnya Dasar, Struktur Data | Folder berkurung `(dasar)/` + `meta.json` |
 | **Materi** | Satu halaman pelajaran bernomor dalam alur belajar | `.mdx` di folder modul |
 | **Pendalaman** | Halaman penjelasan lanjutan, di luar alur bernomor | `content/docs/<subjek>/pendalaman/`, `<DeepDive kind="konsep">` |
@@ -139,6 +139,51 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-vali
 | data tidak seimbang | imbalanced data |
 | matriks kebingungan | confusion matrix |
 | presisi / recall / akurasi | precision / recall / accuracy |
+
+## Natural Language Processing
+
+Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram, trigram), bag of words, TF-IDF, embedding, perplexity, smoothing, regex (sebagai singkatan ekspresi reguler), word2vec, Transformer, raw string, lookbehind, lookahead, inverted index, over-stemming
+
+| Indonesia | Inggris |
+| --- | --- |
+| pemrosesan bahasa alami | natural language processing (NLP) |
+| korpus | corpus |
+| pra-pemrosesan | preprocessing |
+| ekspresi reguler | regular expression |
+| kelas karakter / kuantor / grup (regex) | character class / quantifier / group |
+| batas kata | word boundary |
+| serakah (kuantor regex) | greedy |
+| tokenisasi | tokenization |
+| kosakata | vocabulary |
+| tipe (kata) | word type |
+| klitik | clitic |
+| normalisasi teks | text normalization |
+| kata dasar | stem / root word |
+| lemmatisasi / lema | lemmatization / lemma |
+| imbuhan (awalan, akhiran, konfiks) | affix (prefix, suffix, confix) |
+| peluluhan (awalan me-/pe-) | nasal assimilation |
+| kata fungsi | function word |
+| kamus normalisasi | normalization dictionary / slang lexicon |
+| kata ulang | reduplication |
+| campur kode | code-mixing |
+| hukum Zipf | Zipf's law |
+| matriks dokumen-term | document-term matrix |
+| jarang (matriks) | sparse |
+| frekuensi term / frekuensi dokumen | term frequency / document frequency |
+| IDF (tetap disingkat) | inverse document frequency |
+| normalisasi panjang vektor | length (L2) normalization |
+| kemiripan kosinus | cosine similarity |
+| hasil kali titik | dot product |
+| matriks kemiripan | similarity matrix |
+| kueri | query |
+| model bahasa | language model |
+| analisis sentimen | sentiment analysis |
+| matriks ko-okurensi | co-occurrence matrix |
+| jendela konteks | context window |
+| kelas kata | part of speech (POS) |
+| pelabelan urutan | sequence labeling |
+| pengenalan entitas bernama | named entity recognition (NER) |
+| pemodelan topik | topic modeling |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

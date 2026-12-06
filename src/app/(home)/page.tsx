@@ -47,7 +47,7 @@ export default function HomePage() {
               Belajar pemrograman dari dasar, satu konsep demi satu konsep.
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-fd-muted-foreground">
-              Dokumentasi berbahasa Indonesia untuk C++, kriptografi, machine learning, dan deep learning. Lengkap
+              Dokumentasi berbahasa Indonesia untuk C++, kriptografi, machine learning, NLP, dan deep learning. Lengkap
               dengan contoh kode, ilustrasi, dan latihan.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -63,7 +63,7 @@ export default function HomePage() {
         <section className="mx-auto w-full max-w-5xl px-4 py-14 sm:px-6 md:py-20">
           <h2 className="text-2xl font-semibold tracking-tight text-fd-foreground">Dokumentasi</h2>
           <p className="mt-2 text-fd-muted-foreground">
-            Empat topik utama. Mulai dari C++, topik lainnya menyusul.
+            Lima topik utama. Mulai dari C++, topik lainnya menyusul.
           </p>
           <SubjectGrid className="mt-8" />
         </section>

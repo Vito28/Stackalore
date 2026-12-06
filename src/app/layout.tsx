@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     template: `%s — ${appName}`,
   },
   description:
-    'Dokumentasi berbahasa Indonesia untuk belajar pemrograman C++ dan Python dari nol, serta kriptografi, machine learning, dan deep learning.',
+    'Dokumentasi berbahasa Indonesia untuk belajar pemrograman C++ dan Python dari nol, serta kriptografi, machine learning, NLP, dan deep learning.',
 };
 
 const translations = {

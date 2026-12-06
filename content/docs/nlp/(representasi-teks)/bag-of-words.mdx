@@ -1,0 +1,748 @@
+---
+title: Bag of Words
+description: Mengubah teks menjadi vektor hitungan kata, menambahkan n-gram agar urutan kata tidak hilang seluruhnya, dan memakai CountVectorizer beserta matriks jarangnya.
+sumber:
+  - ref: sklearn-docs
+    judul: "6.2.3 Text feature extraction (Bag of Words, Sparsity, Common Vectorizer usage)"
+    url: https://scikit-learn.org/stable/modules/feature_extraction.html#text-feature-extraction
+  - ref: jurafsky-slp
+    judul: "Bab 3: N-gram Language Models, dan Lampiran B: Naive Bayes Classification (representasi bag of words)"
+    url: https://web.stanford.edu/~jurafsky/slp3/
+  - ref: python-docs
+    judul: "zip"
+    url: https://docs.python.org/3/library/functions.html#zip
+---
+
+## Dari kata ke angka
+
+Di modul pra-pemrosesan, teks berubah menjadi deretan token yang rapi. Langkah berikutnya di [tahapan NLP](/docs/nlp/apa-itu-nlp#tahapan-mengolah-teks) adalah **representasi**: mengubah token menjadi angka, karena model matematika hanya bisa menghitung dengan angka.
+
+Bayangkan kita punya empat ulasan:
+
+```txt
+1. barang bagus pengiriman cepat
+2. barang rusak pengiriman lama
+3. bagus bagus murah
+4. pengiriman lama barang tidak bagus
+```
+
+Kita ingin setiap ulasan menjadi deretan angka dengan **panjang yang sama**, supaya bisa dibandingkan dan dihitung. Caranya sederhana: buat daftar semua kata yang ada, lalu untuk setiap ulasan, hitung berapa kali setiap kata muncul.
+
+## Vektor hitungan kata
+
+Langkah pertama, susun kosakata, yaitu semua tipe kata di korpus, diurutkan menurut abjad. Setiap kata mendapat satu nomor kolom. Langkah kedua, untuk setiap dokumen, isi setiap kolom dengan jumlah kemunculan kata itu.
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "barang bagus pengiriman cepat",
+    "barang rusak pengiriman lama",
+    "bagus bagus murah",
+    "pengiriman lama barang tidak bagus",
+]
+
+kosakata = sorted(set(" ".join(korpus).split()))
+print(kosakata)
+
+for dokumen in korpus:
+    hitung = Counter(dokumen.split())
+    vektor = [hitung[kata] for kata in kosakata]
+    print(vektor)
+```
+
+```txt title="Output"
+['bagus', 'barang', 'cepat', 'lama', 'murah', 'pengiriman', 'rusak', 'tidak']
+[1, 1, 1, 0, 0, 1, 0, 0]
+[0, 1, 0, 1, 0, 1, 1, 0]
+[2, 0, 0, 0, 1, 0, 0, 0]
+[1, 1, 0, 1, 0, 1, 0, 1]
+```
+
+Setiap ulasan kini menjadi **vektor** berisi 8 angka, satu untuk setiap kata di kosakata. Jika vektor-vektor itu disusun sebagai baris, kita mendapat **matriks dokumen-term** (_document-term matrix_): baris adalah dokumen, kolom adalah kata.
+
+| Dokumen | bagus | barang | cepat | lama | murah | pengiriman | rusak | tidak |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 1 | 0 | 0 | 1 | 0 | 0 |
+| 2 | 0 | 1 | 0 | 1 | 0 | 1 | 1 | 0 |
+| 3 | **2** | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+| 4 | 1 | 1 | 0 | 1 | 0 | 1 | 0 | 1 |
+
+Representasi ini disebut **bag of words**: bayangkan setiap dokumen dipotong menjadi kata-kata, lalu dimasukkan ke dalam kantong dan dikocok. Yang tersisa hanya isi kantongnya, yaitu kata apa saja dan berapa banyak. Urutannya hilang.
+
+<Callout title="Bag of words">
+  Setiap dokumen diwakili vektor sepanjang ukuran kosakata. Isi kolom ke-i adalah berapa kali kata ke-i muncul di dokumen itu. Urutan kata diabaikan.
+</Callout>
+
+## Apa yang hilang: urutan kata
+
+Bag of words ternyata sudah cukup untuk banyak tugas, misalnya membedakan berita olahraga dari berita ekonomi. Namun karena urutan diabaikan, dua kalimat berikut mendapat vektor yang **persis sama**:
+
+```python run="python"
+from collections import Counter
+
+a = "barang bagus tidak mahal"
+b = "barang mahal tidak bagus"
+
+print(Counter(a.split()) == Counter(b.split()))
+```
+
+```txt title="Output"
+True
+```
+
+Kalimat pertama memuji, kalimat kedua mengeluh, tetapi isi "kantong"-nya sama: `barang`, `bagus`, `tidak`, `mahal`, masing-masing sekali. Kata `tidak` hanya bermakna jika kita tahu kata apa yang **mengikutinya**.
+
+## N-gram: menyimpan sedikit urutan
+
+Solusi yang murah adalah ikut menghitung **pasangan kata yang berdampingan**. Deretan n token yang berurutan disebut **n-gram**: 1 token disebut unigram, 2 token bigram, dan 3 token trigram.
+
+| Kalimat | Unigram | Bigram |
+| --- | --- | --- |
+| `barang bagus tidak mahal` | `barang`, `bagus`, `tidak`, `mahal` | `barang bagus`, `bagus tidak`, **`tidak mahal`** |
+| `barang mahal tidak bagus` | `barang`, `mahal`, `tidak`, `bagus` | `barang mahal`, `mahal tidak`, **`tidak bagus`** |
+
+Bigram `tidak mahal` dan `tidak bagus` membedakan kedua kalimat. Untuk membuat n-gram di Python, kita bisa memakai `zip`:
+
+```python run="python"
+token = "barang mahal tidak bagus".split()
+
+print(list(zip(token, token[1:])))
+
+def ngram(token, n):
+    return [" ".join(token[i:i + n]) for i in range(len(token) - n + 1)]
+
+print(ngram(token, 2))
+print(ngram(token, 3))
+```
+
+```txt title="Output"
+[('barang', 'mahal'), ('mahal', 'tidak'), ('tidak', 'bagus')]
+['barang mahal', 'mahal tidak', 'tidak bagus']
+['barang mahal tidak', 'mahal tidak bagus']
+```
+
+- `zip(a, b)` memasangkan elemen-elemen dua list berdasarkan posisinya: elemen pertama dengan pertama, kedua dengan kedua, dan seterusnya, sampai salah satu list habis.
+- `zip(token, token[1:])` memasangkan setiap token dengan token **sesudahnya**, karena `token[1:]` adalah list yang sama tetapi bergeser satu.
+- Fungsi `ngram` bekerja untuk n berapa pun: ambil potongan `token[i:i + n]` untuk setiap posisi awal `i`. Kalimat dengan k token punya k − n + 1 buah n-gram.
+
+Harga yang harus dibayar adalah ukuran kosakata. Setiap pasangan kata baru menjadi kolom baru, sehingga jumlah kolom bisa berlipat beberapa kali dibanding unigram saja.
+
+## `CountVectorizer` di scikit-learn
+
+Membangun kosakata dan menghitung vektor sendiri bagus untuk memahami prosesnya. Di praktik, kita memakai `CountVectorizer` dari scikit-learn, yang mengerjakan tokenisasi, case folding, pembuatan kosakata, dan penghitungan sekaligus.
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+korpus = [
+    "Barang bagus, pengiriman cepat",
+    "Barang rusak, pengiriman lama",
+    "Bagus bagus murah",
+    "Pengiriman lama, barang tidak bagus",
+]
+
+vektorizer = CountVectorizer()
+X = vektorizer.fit_transform(korpus)
+
+print(list(vektorizer.get_feature_names_out()))
+print(X.toarray())
+```
+
+```txt title="Output"
+['bagus', 'barang', 'cepat', 'lama', 'murah', 'pengiriman', 'rusak', 'tidak']
+[[1 1 1 0 0 1 0 0]
+ [0 1 0 1 0 1 1 0]
+ [2 0 0 0 1 0 0 0]
+ [1 1 0 1 0 1 0 1]]
+```
+
+Hasilnya sama dengan versi buatan kita, padahal teksnya masih mengandung huruf kapital dan koma. Yang terjadi di balik layar:
+
+| Langkah | Yang dikerjakan `CountVectorizer` |
+| --- | --- |
+| `fit` | Huruf kecil, tokenisasi dengan pola regex `(?u)\b\w\w+\b` (kata minimal 2 karakter), lalu menyusun kosakata urut abjad |
+| `transform` | Menghitung kemunculan setiap kata kosakata di setiap dokumen |
+| `fit_transform` | Keduanya sekaligus, untuk data yang dipakai membangun kosakata |
+| `get_feature_names_out()` | Nama setiap kolom, sesuai urutan kosakata |
+
+Setelah kosakata terbentuk, dokumen **baru** diubah dengan `transform` saja. Kata yang tidak ada di kosakata diabaikan, karena tidak punya kolom:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+korpus = ["barang bagus pengiriman cepat", "barang rusak pengiriman lama"]
+vektorizer = CountVectorizer()
+vektorizer.fit(korpus)
+
+baru = ["pengiriman super cepat, barang mantap"]
+print(list(vektorizer.get_feature_names_out()))
+print(vektorizer.transform(baru).toarray())
+```
+
+```txt title="Output"
+['bagus', 'barang', 'cepat', 'lama', 'pengiriman', 'rusak']
+[[0 1 1 0 1 0]]
+```
+
+`super` dan `mantap` tidak tercatat sama sekali. Inilah masalah kata yang belum pernah dilihat dari [materi tokenisasi](/docs/nlp/tokenisasi#kosakata-terus-bertambah), muncul dalam bentuk nyata.
+
+### Menambahkan n-gram
+
+`ngram_range=(1, 2)` membuat `CountVectorizer` menghitung unigram **dan** bigram:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+korpus = ["barang bagus tidak mahal", "barang mahal tidak bagus"]
+
+satu = CountVectorizer().fit(korpus)
+dua = CountVectorizer(ngram_range=(1, 2)).fit(korpus)
+
+print(len(satu.get_feature_names_out()), list(satu.get_feature_names_out()))
+print(len(dua.get_feature_names_out()), list(dua.get_feature_names_out()))
+print(dua.transform(korpus).toarray())
+```
+
+```txt title="Output"
+4 ['bagus', 'barang', 'mahal', 'tidak']
+10 ['bagus', 'bagus tidak', 'barang', 'barang bagus', 'barang mahal', 'mahal', 'mahal tidak', 'tidak', 'tidak bagus', 'tidak mahal']
+[[1 1 1 1 0 1 0 1 0 1]
+ [1 0 1 0 1 1 1 1 1 0]]
+```
+
+Dengan unigram saja, kedua kalimat punya vektor identik. Dengan unigram dan bigram, vektornya berbeda, dan kolom `tidak bagus` hanya bernilai 1 di kalimat kedua. Ukuran kosakatanya naik dari 4 menjadi 10.
+
+## Matriks jarang
+
+Di korpus nyata, kosakata bisa berisi puluhan ribu kata, sementara satu ulasan hanya memakai belasan. Akibatnya, hampir semua isi matriks dokumen-term bernilai 0. Matriks seperti ini disebut **jarang** (_sparse_).
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+korpus = [
+    "kuliah pagi dibatalkan dosen sakit",
+    "jadwal ujian susulan diumumkan besok",
+    "ruang kuliah pindah ke gedung baru",
+    "dosen pembimbing minta revisi bab dua",
+    "besok kuliah pengganti jam tujuh pagi",
+]
+X = CountVectorizer().fit_transform(korpus)
+
+baris, kolom = X.shape
+print("Ukuran:", baris, "x", kolom)
+print("Isi bukan nol:", X.nnz)
+print(f"Kepadatan: {X.nnz / (baris * kolom):.1%}")
+```
+
+```txt title="Output"
+Ukuran: 5 x 23
+Isi bukan nol: 28
+Kepadatan: 24.3%
+```
+
+Bahkan di lima kalimat pendek ini, lebih dari tiga perempat isinya nol. Karena itu `fit_transform` tidak mengembalikan array biasa, tetapi **matriks jarang** dari SciPy yang hanya menyimpan isi yang bukan nol beserta posisinya. `X.nnz` (_number of non-zeros_) adalah banyak isi yang disimpan. `toarray()` mengubahnya menjadi array NumPy biasa, yang hanya aman dilakukan untuk data kecil seperti contoh-contoh di sini.
+
+<Callout type="info" title="Kenapa bukan list biasa?">
+  Korpus 100.000 ulasan dengan kosakata 50.000 kata berarti 5 miliar sel. Jika setiap sel disimpan sebagai bilangan 8 byte, butuh 40 GB memori. Dengan matriks jarang, yang disimpan hanya beberapa juta isi bukan nol.
+</Callout>
+
+## Memangkas kosakata
+
+Tidak semua kata layak menjadi kolom. `CountVectorizer` punya beberapa parameter untuk memangkasnya:
+
+| Parameter | Arti | Contoh |
+| --- | --- | --- |
+| `min_df` | Buang kata yang muncul di **kurang dari** sekian dokumen. Bilangan bulat = jumlah dokumen, pecahan = proporsi | `min_df=2`: kata harus ada di minimal 2 dokumen |
+| `max_df` | Buang kata yang muncul di **lebih dari** sekian dokumen | `max_df=0.8`: buang kata yang ada di lebih dari 80% dokumen |
+| `stop_words` | List stopword yang dibuang | `stop_words=["dan", "yang", "di"]` |
+| `binary` | Isi 1 jika kata muncul, berapa pun jumlahnya | `binary=True` |
+| `max_features` | Simpan hanya sekian kata yang paling sering | `max_features=1000` |
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+korpus = [
+    "kuliah pagi dibatalkan dosen sakit",
+    "jadwal ujian susulan diumumkan besok",
+    "ruang kuliah pindah ke gedung baru",
+    "dosen pembimbing minta revisi bab dua",
+    "besok kuliah pengganti jam tujuh pagi",
+]
+
+v = CountVectorizer(min_df=2).fit(korpus)
+print(list(v.get_feature_names_out()))
+
+v = CountVectorizer(min_df=2, max_df=0.5).fit(korpus)
+print(list(v.get_feature_names_out()))
+```
+
+```txt title="Output"
+['besok', 'dosen', 'kuliah', 'pagi']
+['besok', 'dosen', 'pagi']
+```
+
+`min_df=2` membuang 19 dari 23 kata, yaitu kata yang hanya muncul di satu dokumen. Kata langka seperti ini sering berupa salah ketik atau nama yang tidak membantu, dan membuangnya memperkecil matriks. `max_df=0.5` lalu membuang `kuliah`, yang muncul di 3 dari 5 dokumen (60%). Kata yang muncul di hampir semua dokumen berperilaku seperti stopword: ia tidak membedakan satu dokumen dari yang lain.
+
+## Kesalahan yang sering terjadi
+
+### Memanggil `fit_transform` pada data baru
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+v = CountVectorizer()
+latih = v.fit_transform(["barang bagus", "barang rusak parah"])
+print(latih.shape)
+
+baru = v.fit_transform(["pengiriman cepat"])   # ✗ kosakata dibangun ulang
+print(baru.shape, list(v.get_feature_names_out()))
+```
+
+```txt title="Output"
+(2, 4)
+(1, 2) ['cepat', 'pengiriman']
+```
+
+`fit` **membangun ulang** kosakata, sehingga kolom-kolom data baru tidak lagi sesuai dengan kolom data lama. Model yang dilatih dengan 4 kolom tidak bisa menerima data 2 kolom, dan arti setiap kolomnya pun berubah. Pakai `fit` atau `fit_transform` sekali pada data latih, lalu `transform` untuk semua data sesudahnya.
+
+### Pola token bawaan membuang emoji dan kata satu huruf
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+ulasan = ["mantap 👍 rating 5", "jelek 👎 rating 1"]
+
+v = CountVectorizer().fit(ulasan)
+print(list(v.get_feature_names_out()))              # ✗ emoji dan angka hilang
+
+v = CountVectorizer(token_pattern=r"\S+").fit(ulasan)
+print(list(v.get_feature_names_out()))              # ✓
+```
+
+```txt title="Output"
+['jelek', 'mantap', 'rating']
+['1', '5', 'jelek', 'mantap', 'rating', '👍', '👎']
+```
+
+Pola bawaan `(?u)\b\w\w+\b` hanya mengambil deretan karakter kata yang panjangnya minimal 2. Emoji, angka satu digit, dan tanda baca hilang, padahal di contoh ini justru itulah petunjuk sentimennya. Atur `token_pattern`, atau berikan fungsi tokenisasimu sendiri lewat parameter `tokenizer`.
+
+### Mengira kolom mengikuti urutan kemunculan
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+
+v = CountVectorizer().fit(["zebra makan apel"])
+print(v.transform(["zebra makan apel"]).toarray())
+print(list(v.get_feature_names_out()))   # ✓ selalu cek nama kolom
+```
+
+```txt title="Output"
+[[1 1 1]]
+['apel', 'makan', 'zebra']
+```
+
+Kolom diurutkan menurut abjad, bukan menurut urutan kata di dokumen. Kolom pertama di sini adalah `apel`, bukan `zebra`. Selalu baca arti kolom dari `get_feature_names_out()` atau `vocabulary_`, jangan menebaknya.
+
+## Rangkuman
+
+- **Bag of words** mengubah dokumen menjadi vektor hitungan kata sepanjang ukuran kosakata. Urutan kata diabaikan.
+- Vektor semua dokumen membentuk **matriks dokumen-term**: baris = dokumen, kolom = kata.
+- **N-gram** adalah deretan n token yang berdampingan. Menambahkan bigram mengembalikan sebagian informasi urutan, misalnya `tidak bagus`, dengan harga kosakata yang membesar.
+- `zip(token, token[1:])` memasangkan setiap token dengan token sesudahnya.
+- `CountVectorizer`: `fit` membangun kosakata, `transform` menghitung. Pakai `fit` sekali pada data latih. Kata di luar kosakata diabaikan.
+- Matriks dokumen-term hampir selalu **jarang**, sehingga disimpan sebagai matriks jarang SciPy. `toarray()` hanya untuk data kecil.
+- `min_df`, `max_df`, `stop_words`, `binary`, dan `max_features` memangkas kosakata. Pola token bawaan membuang emoji dan token satu karakter.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini dan modul pra-pemrosesan. Setiap input dibaca dengan `input()`; jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Vektor satu dokumen">
+  Kosakatanya tetap: `bagus barang cepat lama murah`. Baca satu ulasan, lalu tampilkan vektor hitungannya sesuai urutan kosakata itu, dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `barang murah murah tapi lama` | `0 1 0 1 2` |
+
+  <Pembahasan>
+    Hitung token ulasan dengan `Counter`, lalu ambil hitungan setiap kata kosakata secara berurutan. `Counter` mengembalikan 0 untuk kata yang tidak ada, dan kata di luar kosakata (`tapi`) tidak pernah dibaca.
+
+    ```python run="python" input="barang murah murah tapi lama"
+    from collections import Counter
+
+    KOSAKATA = ["bagus", "barang", "cepat", "lama", "murah"]
+
+    hitung = Counter(input().split())
+    print(" ".join(str(hitung[k]) for k in KOSAKATA))
+    ```
+
+    ```txt title="Output"
+    0 1 0 1 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Daftar bigram">
+  Baca satu kalimat, lalu tampilkan semua bigramnya, satu per baris, dengan format `kata1_kata2`.
+
+  ```txt title="Contoh input"
+  jangan lupa bawa laptop
+  ```
+
+  ```txt title="Contoh output"
+  jangan_lupa
+  lupa_bawa
+  bawa_laptop
+  ```
+
+  <Pembahasan>
+    `zip(token, token[1:])` menghasilkan pasangan token yang berdampingan. Kalimat 4 token menghasilkan 3 bigram.
+
+    ```python run="python" input="jangan lupa bawa laptop"
+    token = input().split()
+    for a, b in zip(token, token[1:]):
+        print(f"{a}_{b}")
+    ```
+
+    ```txt title="Output"
+    jangan_lupa
+    lupa_bawa
+    bawa_laptop
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Berapa n-gram?">
+  Sebuah kalimat terdiri dari 12 token. Tanpa menulis program, hitung:
+
+  1. Banyak unigram, bigram, dan trigram di kalimat itu.
+  2. Jika kosakata unigram sebuah korpus berisi 5.000 kata, berapa **paling banyak** bigram berbeda yang mungkin ada? Kenapa di korpus nyata jumlahnya jauh lebih kecil?
+
+  <Pembahasan>
+    1. Kalimat dengan k token punya k − n + 1 buah n-gram. Untuk k = 12: 12 unigram, 11 bigram, 10 trigram.
+    2. Setiap bigram adalah pasangan berurutan dua kata dari kosakata, jadi paling banyak 5.000 × 5.000 = 25.000.000 bigram berbeda. Di korpus nyata, kebanyakan pasangan tidak pernah muncul (misalnya `kemasan cepat` mungkin ada, tetapi `yang yang` atau `murah dosen` hampir tidak pernah). Inilah sebabnya matriks n-gram sangat jarang, dan kenapa `min_df` sangat membantu saat memakai bigram.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Matriks dokumen-term buatan sendiri">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Bangun kosakata (urut abjad) dan matriks dokumen-term **tanpa** scikit-learn. Tampilkan kosakata di baris pertama, lalu satu baris vektor untuk setiap dokumen.
+
+  ```txt title="Contoh input"
+  3
+  nasi goreng pedas
+  mie goreng
+  nasi uduk nasi kuning
+  ```
+
+  ```txt title="Contoh output"
+  goreng kuning mie nasi pedas uduk
+  1 0 0 1 1 0
+  1 0 1 0 0 0
+  0 1 0 2 0 1
+  ```
+
+  <Pembahasan>
+    Semua dokumen harus dibaca dulu, karena kosakata baru lengkap setelah dokumen terakhir. Setelah itu, setiap dokumen dihitung dengan `Counter` dan dibaca mengikuti urutan kosakata.
+
+    ```python run="python" input="3\nnasi goreng pedas\nmie goreng\nnasi uduk nasi kuning"
+    from collections import Counter
+
+    n = int(input())
+    dokumen = [input().split() for _ in range(n)]
+
+    kosakata = sorted(set(t for d in dokumen for t in d))
+    print(" ".join(kosakata))
+    for d in dokumen:
+        hitung = Counter(d)
+        print(" ".join(str(hitung[k]) for k in kosakata))
+    ```
+
+    ```txt title="Output"
+    goreng kuning mie nasi pedas uduk
+    1 0 0 1 1 0
+    1 0 1 0 0 0
+    0 1 0 2 0 1
+    ```
+
+    `set(t for d in dokumen for t in d)` memakai dua `for` dalam satu comprehension: untuk setiap dokumen `d`, untuk setiap token `t` di `d`. Urutannya sama dengan dua perulangan bersarang.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Bigram yang paling sering">
+  Baris pertama berisi `n`, lalu `n` baris ulasan. Hitung bigram dari **setiap ulasan secara terpisah** (bigram tidak boleh melintasi dua ulasan), lalu tampilkan 3 bigram paling sering beserta jumlahnya. Jika jumlahnya sama, yang muncul lebih dulu didahulukan.
+
+  ```txt title="Contoh input"
+  4
+  pengiriman cepat barang bagus
+  barang bagus harga murah
+  pengiriman cepat sekali
+  harga murah barang bagus
+  ```
+
+  ```txt title="Contoh output"
+  barang bagus 3
+  pengiriman cepat 2
+  harga murah 2
+  ```
+
+  <Pembahasan>
+    Jika semua ulasan digabung dulu menjadi satu list token, akan muncul bigram palsu seperti `bagus barang` di perbatasan ulasan 1 dan 2. Karena itu bigram dibuat per ulasan, baru dimasukkan ke satu `Counter` dengan `update`.
+
+    ```python run="python" input="4\npengiriman cepat barang bagus\nbarang bagus harga murah\npengiriman cepat sekali\nharga murah barang bagus"
+    from collections import Counter
+
+    n = int(input())
+    hitung = Counter()
+    for _ in range(n):
+        token = input().split()
+        hitung.update(f"{a} {b}" for a, b in zip(token, token[1:]))
+
+    for bigram, jumlah in hitung.most_common(3):
+        print(bigram, jumlah)
+    ```
+
+    ```txt title="Output"
+    barang bagus 3
+    pengiriman cepat 2
+    harga murah 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Efek min_df">
+  Baris pertama berisi `n`, lalu `n` baris dokumen. Dengan `CountVectorizer`, tampilkan ukuran kosakata untuk `min_df` = 1, 2, dan 3, dengan format seperti contoh.
+
+  ```txt title="Contoh input"
+  5
+  promo diskon besar akhir tahun
+  diskon ongkir gratis akhir pekan
+  promo gratis ongkir hari ini
+  belanja akhir tahun hemat
+  diskon promo besar besaran
+  ```
+
+  ```txt title="Contoh output"
+  min_df=1: 13 kata
+  min_df=2: 7 kata
+  min_df=3: 3 kata
+  ```
+
+  <Pembahasan>
+    Setiap nilai `min_df` membutuhkan `CountVectorizer` baru yang di-`fit` ulang. Kosakata menyusut cepat: dari 13 kata, hanya 7 yang muncul di minimal dua dokumen, dan hanya `akhir`, `diskon`, `promo` yang muncul di minimal tiga.
+
+    ```python run="python" input="5\npromo diskon besar akhir tahun\ndiskon ongkir gratis akhir pekan\npromo gratis ongkir hari ini\nbelanja akhir tahun hemat\ndiskon promo besar besaran"
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+
+    for m in (1, 2, 3):
+        v = CountVectorizer(min_df=m).fit(korpus)
+        print(f"min_df={m}: {len(v.get_feature_names_out())} kata")
+    ```
+
+    ```txt title="Output"
+    min_df=1: 13 kata
+    min_df=2: 7 kata
+    min_df=3: 3 kata
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Vektor biner">
+  Baris pertama berisi `n`, lalu `n` baris ulasan. Dengan `CountVectorizer(binary=True)`, tampilkan nama kolom di baris pertama, lalu vektor setiap ulasan. Setelah itu, tampilkan **berapa ulasan** yang memuat setiap kata (jumlah per kolom), dengan format `kata=jumlah`.
+
+  ```txt title="Contoh input"
+  3
+  enak enak enak murah
+  murah tapi kurang enak
+  kurang asin
+  ```
+
+  ```txt title="Contoh output"
+  asin enak kurang murah tapi
+  0 1 0 1 0
+  0 1 1 1 1
+  1 0 1 0 0
+  asin=1 enak=2 kurang=2 murah=2 tapi=1
+  ```
+
+  <Pembahasan>
+    Dengan `binary=True`, ulasan pertama mendapat nilai 1 untuk `enak`, bukan 3. Karena itu, menjumlahkan setiap kolom menghasilkan **banyak dokumen** yang memuat kata itu. Angka ini disebut frekuensi dokumen, dan akan kita pakai di materi TF-IDF.
+
+    `X.toarray().sum(axis=0)` menjumlahkan array per kolom (`axis=0` berarti "menyusuri baris", sehingga hasilnya satu angka per kolom). `.tolist()` mengubahnya menjadi list berisi `int` Python biasa.
+
+    ```python run="python" input="3\nenak enak enak murah\nmurah tapi kurang enak\nkurang asin"
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    n = int(input())
+    korpus = [input() for _ in range(n)]
+
+    v = CountVectorizer(binary=True)
+    X = v.fit_transform(korpus)
+    nama = list(v.get_feature_names_out())
+
+    print(" ".join(nama))
+    for baris in X.toarray().tolist():
+        print(" ".join(str(x) for x in baris))
+
+    jumlah = X.toarray().sum(axis=0).tolist()
+    print(" ".join(f"{k}={j}" for k, j in zip(nama, jumlah)))
+    ```
+
+    ```txt title="Output"
+    asin enak kurang murah tapi
+    0 1 0 1 0
+    0 1 1 1 1
+    1 0 1 0 0
+    asin=1 enak=2 kurang=2 murah=2 tapi=1
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Membedakan kalimat dengan bigram">
+  Baca dua kalimat, masing-masing di satu baris. Tampilkan `sama` atau `beda` untuk vektor unigram keduanya, lalu untuk vektor unigram+bigram, dengan format seperti contoh. Pakai `CountVectorizer` yang di-`fit` pada kedua kalimat.
+
+  ```txt title="Contoh input"
+  dosen memanggil mahasiswa
+  mahasiswa memanggil dosen
+  ```
+
+  ```txt title="Contoh output"
+  unigram: sama
+  unigram+bigram: beda
+  ```
+
+  <Petunjuk>
+    Dua baris dari `toarray()` bisa dibandingkan setelah diubah menjadi list dengan `.tolist()`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kedua kalimat berisi kata yang sama, jadi vektor unigramnya identik. Bigramnya berbeda (`dosen memanggil` dan `memanggil mahasiswa` lawan `mahasiswa memanggil` dan `memanggil dosen`), sehingga vektor unigram+bigram ikut berbeda. Siapa memanggil siapa hanya terekam di bigram.
+
+    ```python run="python" input="dosen memanggil mahasiswa\nmahasiswa memanggil dosen"
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    kalimat = [input(), input()]
+
+    for nama, rentang in (("unigram", (1, 1)), ("unigram+bigram", (1, 2))):
+        X = CountVectorizer(ngram_range=rentang).fit_transform(kalimat).toarray().tolist()
+        print(f"{nama}:", "sama" if X[0] == X[1] else "beda")
+    ```
+
+    ```txt title="Output"
+    unigram: sama
+    unigram+bigram: beda
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Kosakata hanya dari data latih">
+  Baris pertama berisi `n`, lalu `n` baris data latih, lalu satu baris `m`, lalu `m` baris data baru. Bangun kosakata **hanya** dari data latih. Untuk setiap data baru, tampilkan banyak token yang dikenali (ada di kosakata) dan yang tidak dikenali, lalu daftar kata yang tidak dikenali.
+
+  ```txt title="Contoh input"
+  3
+  barang bagus pengiriman cepat
+  barang rusak pengiriman lama
+  harga murah barang bagus
+  2
+  pengiriman kilat barang mantap
+  harga murah
+  ```
+
+  ```txt title="Contoh output"
+  dikenal 2, baru 2: kilat mantap
+  dikenal 2, baru 0:
+  ```
+
+  <Pembahasan>
+    Setelah `fit`, kosakata tersimpan di `vocabulary_`, sebuah dict dari kata ke nomor kolom. Tokenisasi data baru memakai `build_analyzer()`, sehingga caranya sama persis dengan yang dipakai `CountVectorizer`. Token dicek satu per satu: jika ada di `vocabulary_`, ia dikenali.
+
+    ```python run="python" input="3\nbarang bagus pengiriman cepat\nbarang rusak pengiriman lama\nharga murah barang bagus\n2\npengiriman kilat barang mantap\nharga murah"
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    n = int(input())
+    latih = [input() for _ in range(n)]
+    v = CountVectorizer().fit(latih)
+    analisis = v.build_analyzer()
+
+    m = int(input())
+    for _ in range(m):
+        token = analisis(input())
+        baru = [t for t in token if t not in v.vocabulary_]
+        print(f"dikenal {len(token) - len(baru)}, baru {len(baru)}:", " ".join(baru))
+    ```
+
+    ```txt title="Output"
+    dikenal 2, baru 2: kilat mantap
+    dikenal 2, baru 0: 
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kata pembeda dua kelompok">
+  Baris pertama berisi `n`, lalu `n` baris berformat `label teks`, dengan label `pos` atau `neg`. Dengan `CountVectorizer`, hitung total kemunculan setiap kata di ulasan `pos` dan di ulasan `neg`. Tampilkan kata-kata yang **hanya** muncul di `pos`, lalu yang **hanya** muncul di `neg`, masing-masing urut abjad.
+
+  ```txt title="Contoh input"
+  4
+  pos barang bagus pengiriman cepat
+  neg barang rusak pengiriman lama
+  pos harga murah kualitas bagus
+  neg kualitas jelek harga mahal
+  ```
+
+  ```txt title="Contoh output"
+  Hanya pos: bagus cepat murah
+  Hanya neg: jelek lama mahal rusak
+  ```
+
+  <Petunjuk>
+    Pisahkan baris matriks menurut label. Jumlahkan setiap kelompok per kolom dengan `toarray().sum(axis=0)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Matriks dibangun dari semua ulasan sekaligus, supaya kedua kelompok punya kolom yang sama. Lalu baris-barisnya dipilih menurut label dengan list nomor baris (`X[baris_pos]`), dan setiap kelompok dijumlahkan per kolom. Kata yang jumlahnya positif di satu kelompok tetapi nol di kelompok lain adalah kata pembeda.
+
+    Ide "kata mana yang lebih sering di kelas tertentu" adalah inti klasifikasi teks. Naive Bayes, yang dibahas di modul klasifikasi teks, mengubah hitungan seperti ini menjadi peluang.
+
+    ```python run="python" input="4\npos barang bagus pengiriman cepat\nneg barang rusak pengiriman lama\npos harga murah kualitas bagus\nneg kualitas jelek harga mahal"
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    n = int(input())
+    label = []
+    teks = []
+    for _ in range(n):
+        l, t = input().split(" ", 1)
+        label.append(l)
+        teks.append(t)
+
+    v = CountVectorizer()
+    X = v.fit_transform(teks)
+    nama = list(v.get_feature_names_out())
+
+    baris_pos = [i for i in range(n) if label[i] == "pos"]
+    baris_neg = [i for i in range(n) if label[i] == "neg"]
+    jumlah_pos = X[baris_pos].toarray().sum(axis=0).tolist()
+    jumlah_neg = X[baris_neg].toarray().sum(axis=0).tolist()
+
+    hanya_pos = [k for k, p, q in zip(nama, jumlah_pos, jumlah_neg) if p > 0 and q == 0]
+    hanya_neg = [k for k, p, q in zip(nama, jumlah_pos, jumlah_neg) if q > 0 and p == 0]
+    print("Hanya pos:", " ".join(hanya_pos))
+    print("Hanya neg:", " ".join(hanya_neg))
+    ```
+
+    ```txt title="Output"
+    Hanya pos: bagus cepat murah
+    Hanya neg: jelek lama mahal rusak
+    ```
+
+    `input().split(" ", 1)` memecah hanya di spasi pertama, sehingga hasilnya selalu dua bagian: label dan sisa teks.
+  </Pembahasan>
+</Soal>

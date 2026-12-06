@@ -21,6 +21,7 @@ export const licenses = {
   MIT: { url: 'https://opensource.org/license/mit', adaptable: true },
   'MIT-0': { url: 'https://opensource.org/license/mit-0', adaptable: true },
   'Hak cipta': { url: undefined, adaptable: false },
+  'BSD-3-Clause': { url: 'https://opensource.org/license/bsd-3-clause', adaptable: true },
 } as const;
 
 export type LicenseName = keyof typeof licenses;
@@ -100,6 +101,25 @@ export const references = {
     url: 'https://www.gnu.org/software/diffutils/manual/',
     license: 'GFDL 1.3',
     licenseNote: 'atau versi lebih baru',
+  },
+  'sklearn-docs': {
+    title: 'scikit-learn User Guide',
+    author: 'Pengembang scikit-learn',
+    url: 'https://scikit-learn.org/stable/user_guide.html',
+    license: 'BSD-3-Clause',
+  },
+  'jurafsky-slp': {
+    title: 'Speech and Language Processing, 3rd Edition (draft)',
+    author: 'Dan Jurafsky & James H. Martin',
+    url: 'https://web.stanford.edu/~jurafsky/slp3/',
+    license: 'Hak cipta',
+  },
+  sastrawi: {
+    title: 'Sastrawi: stemmer bahasa Indonesia',
+    author: 'Andy Librian dan kontributor',
+    url: 'https://github.com/sastrawi/sastrawi',
+    license: 'MIT',
+    licenseNote: 'kamus kata dasarnya (Kateglo) berlisensi terpisah dan tidak dipakai',
   },
 } satisfies Record<string, Reference>;
 

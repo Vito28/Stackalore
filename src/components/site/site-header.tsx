@@ -27,6 +27,7 @@ export function SiteHeader() {
                 key={subject.slug}
                 href={subjectHref(subject)}
                 aria-current={active ? 'page' : undefined}
+                aria-label={subject.name}
                 className={cn(
                   'relative rounded-md px-3 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-fd-ring',
                   active
@@ -34,7 +35,9 @@ export function SiteHeader() {
                     : 'text-fd-muted-foreground hover:text-fd-foreground',
                 )}
               >
-                {subject.name}
+                {/* Five full names do not fit next to the search box below xl, so use short names there. */}
+                <span className="xl:hidden">{subject.shortName}</span>
+                <span className="hidden xl:inline">{subject.name}</span>
                 <span
                   aria-hidden="true"
                   className={cn(

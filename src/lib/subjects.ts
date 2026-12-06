@@ -1,6 +1,7 @@
 import {
   BrainCircuit,
   ChartScatter,
+  Languages,
   LockKeyhole,
   SquareCode,
   type LucideIcon,
@@ -46,6 +47,15 @@ export const subjects: Subject[] = [
       'Bagaimana komputer belajar pola dari data: regresi, klasifikasi, dan evaluasi model.',
     icon: ChartScatter,
     status: 'soon',
+  },
+  {
+    slug: 'nlp',
+    name: 'Natural Language Processing',
+    shortName: 'NLP',
+    description:
+      'Mengolah teks berbahasa Indonesia dengan Python: pra-pemrosesan, TF-IDF, model bahasa, klasifikasi teks, dan makna kata.',
+    icon: Languages,
+    status: 'available',
   },
   {
     slug: 'deep-learning',

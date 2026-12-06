@@ -1,0 +1,648 @@
+---
+title: Ekspresi Reguler
+description: Mencari, mengambil, dan mengganti pola di teks dengan modul re, misalnya nomor HP, harga, tagar, dan huruf yang diulang-ulang.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 2: Words and Tokens, §2.6 Regular Expressions"
+    url: https://web.stanford.edu/~jurafsky/slp3/2.pdf
+  - ref: python-docs
+    judul: "re: Regular expression operations"
+    url: https://docs.python.org/3/library/re.html
+  - ref: python-docs
+    judul: "Regular Expression HOWTO"
+    url: https://docs.python.org/3/howto/regex.html
+---
+
+## Mencari pola, bukan kata
+
+Di materi [Apa itu NLP](/docs/nlp/apa-itu-nlp) kita membersihkan teks dengan `split`, `lower`, dan `strip`. Cara itu cukup selama kita tahu persis kata yang dicari. Sekarang lihat pesan di grup jual-beli berikut:
+
+```txt
+Kak, sepatu yg kemarin masih ada? Harga Rp250.000 ya. WA aku di 081234567890 atau 0857-1122-3344
+```
+
+Kita ingin mengambil semua nomor HP dan harganya. Masalahnya, kita tidak tahu nomornya apa. Yang kita tahu hanya **bentuknya**: diawali `08`, lalu berisi angka, kadang dipisah tanda hubung.
+
+**Ekspresi reguler** (_regular expression_, disingkat regex) adalah bahasa kecil untuk menuliskan bentuk seperti itu. Dengan regex, "diawali 08 lalu 8 sampai 11 angka" bisa ditulis sebagai `08\d{8,11}`. Python menyediakannya di modul `re`.
+
+## Pola pertama: `re.findall`
+
+`re.findall(pola, teks)` mengembalikan list semua potongan teks yang cocok dengan pola, dari kiri ke kanan.
+
+```python run="python"
+import re
+
+pesan = "Harga Rp250.000, diskon 20%, sisa 3 pasang"
+
+print(re.findall(r"pasang", pesan))
+print(re.findall(r"\d", pesan))
+print(re.findall(r"\d+", pesan))
+```
+
+```txt title="Output"
+['pasang']
+['2', '5', '0', '0', '0', '0', '2', '0', '3']
+['250', '000', '20', '3']
+```
+
+- Pola `pasang` hanya berisi huruf biasa, jadi ia mencari teks `pasang` apa adanya.
+- `\d` berarti "satu digit apa saja", sehingga setiap digit ditemukan sendiri-sendiri.
+- `\d+` berarti "satu digit atau lebih, sebanyak mungkin". Sekarang angka yang berdampingan diambil sebagai satu potongan. `250.000` terpecah dua karena titik bukan digit.
+
+Huruf `r` di depan string pola membuat **raw string**: garis miring terbalik `\` tidak diartikan khusus oleh Python, sehingga sampai ke modul `re` apa adanya. Biasakan selalu menulis pola regex sebagai `r"..."`.
+
+## Kelas karakter
+
+Bagian pola yang cocok dengan **satu** karakter dari sekumpulan pilihan disebut kelas karakter.
+
+| Pola | Cocok dengan | Contoh cocok |
+| --- | --- | --- |
+| `[aiueo]` | Salah satu huruf a, i, u, e, o | `a` di `makan` |
+| `[a-z]` | Satu huruf kecil a sampai z | `k` |
+| `[0-9]` atau `\d` | Satu digit | `7` |
+| `[^0-9]` | Satu karakter yang **bukan** digit (`^` di awal kurung siku berarti "kecuali") | `R`, `.`, spasi |
+| `\w` | Satu huruf, digit, atau garis bawah `_` | `a`, `7`, `_` |
+| `\s` | Satu spasi, tab, atau ganti baris | spasi |
+| `\W`, `\S`, `\D` | Kebalikan dari `\w`, `\s`, `\d` | |
+| `.` | Satu karakter apa saja kecuali ganti baris | `x`, `!`, `7` |
+
+```python run="python"
+import re
+
+cuitan = "Macet parah di #Medan pagi ini, untung ada #ojol 🙏 #SeninLagi"
+
+print(re.findall(r"#\w+", cuitan))
+print(re.findall(r"[A-Z]\w*", cuitan))
+print(re.findall(r"[aiueo]", "Medan"))
+```
+
+```txt title="Output"
+['#Medan', '#ojol', '#SeninLagi']
+['Macet', 'Medan', 'SeninLagi']
+['e', 'a']
+```
+
+Pola `#\w+` membaca: tanda pagar, lalu satu atau lebih karakter kata. Karena emoji dan spasi bukan `\w`, setiap tagar berhenti tepat di ujungnya. Pola `[A-Z]\w*` mengambil kata yang diawali huruf kapital.
+
+## Kuantor: berapa kali?
+
+Kuantor ditulis **setelah** sebuah karakter atau kelas, dan menentukan berapa kali ia boleh muncul.
+
+| Kuantor | Arti | Contoh pola | Cocok dengan |
+| --- | --- | --- | --- |
+| `+` | Satu kali atau lebih | `ma+ntap` | `mantap`, `maaantap` |
+| `*` | Nol kali atau lebih | `ha*` | `h`, `ha`, `haaa` |
+| `?` | Nol atau satu kali (opsional) | `ny?a` | `na`, `nya` |
+| `{n}` | Tepat n kali | `\d{4}` | `2026` |
+| `{n,m}` | n sampai m kali | `\d{2,3}` | `20`, `250` |
+| `{n,}` | Minimal n kali | `a{3,}` | `aaa`, `aaaa` |
+
+Di teks informal, orang sering memanjangkan huruf untuk menekankan perasaan. Kuantor membuat semua variasinya bisa ditangkap dengan satu pola:
+
+```python run="python"
+import re
+
+ulasan = ["mantap", "mantaaap", "mantaaaaaap pol", "mantep", "mantul"]
+
+for teks in ulasan:
+    cocok = re.search(r"manta+p", teks)
+    print(teks, "->", cocok.group() if cocok else None)
+```
+
+```txt title="Output"
+mantap -> mantap
+mantaaap -> mantaaap
+mantaaaaaap pol -> mantaaaaaap
+mantep -> None
+mantul -> None
+```
+
+`re.search` mencari kecocokan **pertama** dan mengembalikan objek _match_, atau `None` jika tidak ada. Teks yang cocok diambil dengan `.group()`. Pakai `re.search` jika kamu hanya butuh tahu "ada atau tidak", dan `re.findall` jika butuh semuanya.
+
+## Jangkar dan batas kata
+
+Kadang yang penting adalah **posisi** sebuah pola, bukan hanya isinya.
+
+| Pola | Arti |
+| --- | --- |
+| `^` | Awal teks |
+| `$` | Akhir teks |
+| `\b` | Batas kata: posisi di antara karakter `\w` dan karakter bukan `\w` (atau awal/akhir teks) |
+
+Ingat jebakan di materi sebelumnya: mengganti `ga` dengan `tidak` merusak kata `juga` dan `harga`. Batas kata `\b` menyelesaikan masalah itu:
+
+```python run="python"
+import re
+
+pesan = "aku ga ikut, harga tiketnya juga mahal. GA jadi deh"
+
+print(re.findall(r"ga", pesan))
+print(re.findall(r"\bga\b", pesan))
+print(re.findall(r"\bga\b", pesan, flags=re.IGNORECASE))
+print(bool(re.search(r"deh$", pesan)))
+```
+
+```txt title="Output"
+['ga', 'ga', 'ga']
+['ga']
+['ga', 'GA']
+True
+```
+
+Tanpa `\b`, pola `ga` juga cocok di dalam `harga` dan `juga`. Dengan `\b` di kedua sisi, hanya kata `ga` yang berdiri sendiri yang cocok. `flags=re.IGNORECASE` membuat huruf besar dan kecil dianggap sama. Baris terakhir memeriksa apakah pesan **diakhiri** `deh`, karena `$` hanya cocok di akhir teks.
+
+## Grup: mengambil bagian tertentu
+
+Tanda kurung `( )` membuat **grup**. Grup punya dua kegunaan: mengelompokkan bagian pola, dan menandai bagian yang ingin diambil.
+
+```python run="python"
+import re
+
+pesan = "Kak, sepatu yg kemarin masih ada? Harga Rp250.000 ya. WA aku di 081234567890 atau 0857-1122-3344"
+
+# Nomor HP: 08, lalu digit atau tanda hubung
+print(re.findall(r"08[\d-]{8,13}", pesan))
+
+# Harga: ambil angkanya saja, tanpa "Rp"
+print(re.findall(r"Rp([\d.]+)", pesan))
+
+# Tawa: "wk" yang diulang
+print(re.findall(r"(?:wk)+", "wkwkwk lucu bgt wkwk"))
+```
+
+```txt title="Output"
+['081234567890', '0857-1122-3344']
+['250.000']
+['wkwkwk', 'wkwk']
+```
+
+- `[\d-]` adalah kelas berisi digit **atau** tanda hubung, sehingga nomor dengan atau tanpa pemisah sama-sama tertangkap.
+- Di `Rp([\d.]+)`, hanya bagian di dalam kurung yang dikembalikan `findall`. Teks `Rp` tetap harus ada agar cocok, tetapi tidak ikut diambil.
+- `(?: )` adalah grup yang **tidak** mengambil apa-apa, hanya mengelompokkan. `(?:wk)+` berarti "`wk` sekali atau lebih". Tanpa `?:`, `findall` hanya mengembalikan isi grup terakhir, yaitu `'wk'`.
+
+`re.search` juga bisa membaca grup: `cocok.group(1)` adalah isi grup pertama, `cocok.group(2)` grup kedua, dan seterusnya.
+
+```python run="python"
+import re
+
+judul = "Timnas U-23 menang 3-1 atas Vietnam"
+cocok = re.search(r"(\d+)-(\d+)", judul)
+print(cocok.group())
+print("Total gol:", int(cocok.group(1)) + int(cocok.group(2)))
+```
+
+```txt title="Output"
+3-1
+Total gol: 4
+```
+
+`U-23` tidak ikut cocok karena sebelum tanda hubung ada huruf `U`, bukan digit. Grup 1 berisi `'3'` dan grup 2 berisi `'1'`; keduanya masih string, jadi perlu diubah dengan `int` sebelum dijumlahkan.
+
+## Mengganti dan memecah: `re.sub` dan `re.split`
+
+`re.sub(pola, pengganti, teks)` mengganti setiap kecocokan dengan teks pengganti. Ini alat utama untuk membersihkan teks.
+
+```python run="python"
+import re
+
+cuitan = "Info lengkap di https://contoh.id/promo   cek sekarang!!! @dina_k"
+
+bersih = re.sub(r"https?://\S+", "", cuitan)   # buang URL
+bersih = re.sub(r"@\w+", "", bersih)           # buang mention
+bersih = re.sub(r"[^\w\s]", "", bersih)        # buang tanda baca
+bersih = re.sub(r"\s+", " ", bersih).strip()   # rapikan spasi
+print(bersih)
+```
+
+```txt title="Output"
+Info lengkap di cek sekarang
+```
+
+Urutan langkahnya penting. URL dibuang lebih dulu, karena setelah tanda baca dibuang, `https://contoh.id/promo` berubah menjadi `httpscontohidpromo` dan tidak bisa dikenali lagi.
+
+Pengganti boleh merujuk isi grup dengan `\1`, `\2`, dan seterusnya. Di pola, `\1` berarti "karakter yang sama dengan isi grup 1". Gabungan keduanya bisa memendekkan huruf yang diulang-ulang:
+
+```python run="python"
+import re
+
+for kata in ["mantaaaap", "bangeeettt", "maaf", "maaaaf", "sukaaa"]:
+    print(kata, "->", re.sub(r"(\w)\1{2,}", r"\1", kata))
+```
+
+```txt title="Output"
+mantaaaap -> mantap
+bangeeettt -> banget
+maaf -> maaf
+maaaaf -> maf
+sukaaa -> suka
+```
+
+Pola `(\w)\1{2,}` mencari satu karakter yang diikuti dua salinan dirinya atau lebih, yaitu huruf yang muncul **tiga kali atau lebih** berturut-turut, lalu menggantinya dengan satu huruf. `maaf` aman karena hurufnya hanya dua. Namun `maaaaf` berubah menjadi `maf`, padahal seharusnya `maaf`. Tidak ada aturan sederhana yang benar untuk semua kata, jadi selalu periksa hasil pembersihanmu pada contoh nyata.
+
+`re.split(pola, teks)` memecah teks di setiap kecocokan, seperti `split` tetapi dengan pemisah berupa pola:
+
+```python run="python"
+import re
+
+print(re.split(r"\s*[,;/]\s*", "nasi goreng, mie ayam;bakso / sate"))
+```
+
+```txt title="Output"
+['nasi goreng', 'mie ayam', 'bakso', 'sate']
+```
+
+## Ringkasan fungsi `re`
+
+| Fungsi | Hasil | Pakai saat |
+| --- | --- | --- |
+| `re.findall(p, t)` | List semua kecocokan (atau isi grupnya) | Mengambil semua nomor, tagar, harga |
+| `re.search(p, t)` | Objek match pertama, atau `None` | Memeriksa ada/tidak, mengambil satu nilai |
+| `re.fullmatch(p, t)` | Objek match jika **seluruh** teks cocok | Validasi: apakah string ini nomor HP? |
+| `re.sub(p, g, t)` | String baru setelah penggantian | Membersihkan teks |
+| `re.split(p, t)` | List potongan | Memecah dengan banyak jenis pemisah |
+
+<Callout type="info" title="Regex dan bahasa formal">
+  Regex berasal dari teori bahasa formal, yang juga dipakai untuk merancang compiler. Python menambahkan beberapa fitur (misalnya `\1` di dalam pola) yang membuatnya lebih kuat dari regex "murni". Untuk NLP, yang penting adalah kemampuan praktisnya.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Lupa raw string
+
+```python run="python"
+import re
+
+print(re.findall("\bga\b", "aku ga ikut"))    # ✗ "\b" menjadi karakter backspace
+print(re.findall(r"\bga\b", "aku ga ikut"))   # ✓
+```
+
+```txt title="Output"
+[]
+['ga']
+```
+
+Di string biasa, Python mengartikan `\b` sebagai karakter _backspace_ sebelum modul `re` sempat melihatnya, sehingga polanya mencari karakter yang tidak ada di teks. Hasilnya kosong tanpa pesan error. Selalu tulis pola sebagai `r"..."`.
+
+### `.*` mengambil terlalu banyak
+
+```python run="python"
+import re
+
+pesan = 'Dia bilang "oke" lalu "nanti dulu"'
+print(re.findall(r'"(.*)"', pesan))     # ✗ serakah
+print(re.findall(r'"(.*?)"', pesan))    # ✓ secukupnya
+```
+
+```txt title="Output"
+['oke" lalu "nanti dulu']
+['oke', 'nanti dulu']
+```
+
+Kuantor `*` dan `+` bersifat serakah (_greedy_): mengambil sebanyak mungkin, lalu mundur seperlunya. `.*` melompati tanda kutip penutup pertama dan berhenti di tanda kutip terakhir. Tambahkan `?` setelah kuantor (`.*?`, `.+?`) agar ia mengambil sesedikit mungkin.
+
+### Grup mengubah isi hasil `findall`
+
+```python run="python"
+import re
+
+teks = "hahaha wkwk hahaha"
+print(re.findall(r"(ha)+", teks))      # ✗ hanya isi grup
+print(re.findall(r"(?:ha)+", teks))    # ✓ seluruh kecocokan
+```
+
+```txt title="Output"
+['ha', 'ha']
+['hahaha', 'hahaha']
+```
+
+Jika pola punya grup biasa, `findall` mengembalikan **isi grup**, bukan seluruh kecocokan. Pakai grup tanpa tangkap `(?: )` jika kurung hanya dipakai untuk mengelompokkan.
+
+## Rangkuman
+
+- **Ekspresi reguler** (regex) menuliskan **bentuk** teks yang dicari, bukan teksnya. Tulis polanya sebagai raw string `r"..."`.
+- Kelas karakter memilih satu karakter: `[abc]`, `[a-z]`, `[^0-9]`, `\d`, `\w`, `\s`, `.`.
+- Kuantor menentukan jumlah: `+`, `*`, `?`, `{n}`, `{n,m}`. Kuantor bersifat serakah; tambahkan `?` agar secukupnya.
+- `\b` menandai batas kata, `^` dan `$` menandai awal dan akhir teks.
+- `( )` membuat grup yang bisa diambil dengan `group(1)` atau dirujuk dengan `\1`. `(?: )` hanya mengelompokkan.
+- Fungsi utama: `findall`, `search`, `fullmatch`, `sub`, dan `split`. Urutan langkah pembersihan dengan `re.sub` memengaruhi hasilnya.
+
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua soal cukup memakai modul `re` dari materi ini dan Python dasar. Setiap input dibaca dengan `input()`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Ambil semua tagar">
+  Baca satu cuitan, lalu tampilkan semua tagarnya (diawali `#`, diikuti huruf, digit, atau `_`) dipisah spasi, sesuai urutan kemunculan.
+
+  | Input | Output |
+  | --- | --- |
+  | `Banjir lagi di #Jakarta, hati2 ya #InfoBanjir #jkt_2026` | `#Jakarta #InfoBanjir #jkt_2026` |
+
+  <Pembahasan>
+    `#\w+` mengambil tanda pagar lalu satu atau lebih karakter kata. Koma dan spasi bukan `\w`, jadi tagar berhenti tepat sebelum keduanya.
+
+    ```python run="python" input="Banjir lagi di #Jakarta, hati2 ya #InfoBanjir #jkt_2026"
+    import re
+
+    cuitan = input()
+    print(" ".join(re.findall(r"#\w+", cuitan)))
+    ```
+
+    ```txt title="Output"
+    #Jakarta #InfoBanjir #jkt_2026
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Jumlahkan angka dalam pesan">
+  Baca satu pesan, ambil semua bilangan bulat di dalamnya (deretan digit), lalu tampilkan jumlahnya.
+
+  | Input | Output |
+  | --- | --- |
+  | `beli 3 bakso, 2 es teh, dan 10 kerupuk` | `15` |
+
+  <Pembahasan>
+    `\d+` mengambil setiap deretan digit sebagai string. Ubah masing-masing ke `int` sebelum dijumlahkan.
+
+    ```python run="python" input="beli 3 bakso, 2 es teh, dan 10 kerupuk"
+    import re
+
+    angka = re.findall(r"\d+", input())
+    total = 0
+    for a in angka:
+        total += int(a)
+    print(total)
+    ```
+
+    ```txt title="Output"
+    15
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Tebak hasil pola">
+  Tanpa menjalankan kode, tebak output program berikut, lalu jelaskan alasannya untuk setiap baris.
+
+  ```python
+  import re
+
+  teks = "makan dimakan makanan makan2 makan"
+  print(re.findall(r"makan", teks))
+  print(re.findall(r"\bmakan\b", teks))
+  print(re.findall(r"\bmakan\w*", teks))
+  ```
+
+  <Pembahasan>
+    ```txt title="Output"
+    ['makan', 'makan', 'makan', 'makan', 'makan']
+    ['makan', 'makan']
+    ['makan', 'makanan', 'makan2', 'makan']
+    ```
+
+    1. Tanpa batas kata, `makan` ditemukan di dalam kelima kata, termasuk di dalam `dimakan` dan `makanan`.
+    2. Dengan `\b` di kedua sisi, hanya kata pertama dan terakhir yang cocok. Di `dimakan`, sebelum `m` ada huruf `i`; di `makanan`, setelah `n` ada `a`; di `makan2`, setelah `n` ada `2`. Ketiganya karakter `\w`, jadi tidak ada batas kata di posisi itu.
+    3. `\bmakan\w*` meminta kata yang **diawali** `makan`, lalu sisa karakter katanya ikut diambil. `dimakan` tidak cocok karena diawali `di`.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Validasi nomor HP">
+  Nomor HP yang valid untuk soal ini diawali `08` atau `+628`, diikuti 8 sampai 11 digit, tanpa spasi atau tanda hubung. Baca satu string dan tampilkan `valid` atau `tidak valid`.
+
+  | Input | Output |
+  | --- | --- |
+  | `081234567890` | `valid` |
+  | `+6281234567890` | `valid` |
+  | `0812-3456-7890` | `tidak valid` |
+  | `0712345678` | `tidak valid` |
+
+  <Petunjuk>
+    `+` adalah kuantor, jadi tanda plus biasa harus ditulis `\+`. Pilihan "ini atau itu" ditulis dengan `|` di dalam grup: `(?:08|\+628)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Validasi berarti **seluruh** string harus cocok, bukan hanya sebagian. Karena itu pakai `re.fullmatch`. Dengan `re.search`, string `abc081234567890xyz` akan dianggap valid.
+
+    ```python run="python" input="081234567890"
+    import re
+
+    nomor = input()
+    if re.fullmatch(r"(?:08|\+628)\d{8,11}", nomor):
+        print("valid")
+    else:
+        print("tidak valid")
+    ```
+
+    ```txt title="Output"
+    valid
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Harga dalam rupiah">
+  Baca satu pesan yang memuat beberapa harga berformat `Rp` diikuti angka dengan titik ribuan, misalnya `Rp15.000` atau `Rp1.250.000`. Tampilkan setiap harga sebagai bilangan bulat, satu per baris, lalu totalnya.
+
+  ```txt title="Contoh input"
+  Nasi goreng Rp15.000, es jeruk Rp7.000, paket hemat Rp1.250.000
+  ```
+
+  ```txt title="Contoh output"
+  15000
+  7000
+  1250000
+  Total: 1272000
+  ```
+
+  <Pembahasan>
+    Grup `([\d.]+)` mengambil angka beserta titiknya, tanpa `Rp`. Titik ribuan dibuang dengan `replace(".", "")` sebelum diubah ke `int`. Koma setelah harga tidak ikut karena bukan digit atau titik.
+
+    ```python run="python" input="Nasi goreng Rp15.000, es jeruk Rp7.000, paket hemat Rp1.250.000"
+    import re
+
+    total = 0
+    for harga in re.findall(r"Rp([\d.]+)", input()):
+        nilai = int(harga.replace(".", ""))
+        print(nilai)
+        total += nilai
+    print("Total:", total)
+    ```
+
+    ```txt title="Output"
+    15000
+    7000
+    1250000
+    Total: 1272000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Bersihkan cuitan">
+  Baca satu cuitan, lalu bersihkan dengan urutan berikut: buang URL (`http://` atau `https://` sampai sebelum spasi berikutnya), buang mention (`@` diikuti karakter kata), buang tanda pagar tetapi **pertahankan** kata tagarnya, ubah ke huruf kecil, lalu rapikan spasi berlebih.
+
+  | Input | Output |
+  | --- | --- |
+  | `@budi_s Promo #HarbolNas cek https://contoh.id/x   SEKARANG` | `promo harbolnas cek sekarang` |
+
+  <Pembahasan>
+    Tagar dipertahankan dengan mengganti `#(\w+)` menjadi isi grupnya, `\1`. Spasi dirapikan paling akhir, karena setiap penghapusan sebelumnya bisa meninggalkan spasi ganda.
+
+    ```python run="python" input="@budi_s Promo #HarbolNas cek https://contoh.id/x   SEKARANG"
+    import re
+
+    teks = input()
+    teks = re.sub(r"https?://\S+", "", teks)
+    teks = re.sub(r"@\w+", "", teks)
+    teks = re.sub(r"#(\w+)", r"\1", teks)
+    teks = teks.lower()
+    teks = re.sub(r"\s+", " ", teks).strip()
+    print(teks)
+    ```
+
+    ```txt title="Output"
+    promo harbolnas cek sekarang
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Kata ulang dengan angka 2">
+  Di pesan informal, kata ulang sering ditulis dengan angka 2: `hati2`, `anak2`, `jalan2`. Baca satu pesan, lalu ubah setiap kata yang terdiri dari huruf kecil dan diakhiri angka `2` menjadi bentuk lengkapnya dengan tanda hubung (`hati2` menjadi `hati-hati`). Angka yang berdiri sendiri, seperti `2` atau `12`, tidak diubah.
+
+  | Input | Output |
+  | --- | --- |
+  | `hati2 di jalan ya, anak2 pulang jam 2` | `hati-hati di jalan ya, anak-anak pulang jam 2` |
+
+  <Petunjuk>
+    Kata dasarnya harus berupa huruf, jadi pakai `[a-z]+`, bukan `\w+` (karena `\w` juga mencakup digit). Lalu rujuk grupnya dua kali di pengganti.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pola `\b([a-z]+)2\b` mencari huruf-huruf yang langsung diikuti `2` di akhir kata. Penggantinya `\1-\1` menuliskan kata dasar dua kali dengan tanda hubung. Angka `2` yang berdiri sendiri tidak cocok karena `[a-z]+` meminta minimal satu huruf sebelumnya.
+
+    ```python run="python" input="hati2 di jalan ya, anak2 pulang jam 2"
+    import re
+
+    pesan = input()
+    print(re.sub(r"\b([a-z]+)2\b", r"\1-\1", pesan))
+    ```
+
+    ```txt title="Output"
+    hati-hati di jalan ya, anak-anak pulang jam 2
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Ekstrak tanggal">
+  Baca satu pesan yang berisi tanggal berformat `hari/bulan/tahun` (hari dan bulan satu atau dua digit, tahun empat digit). Tampilkan setiap tanggal dalam format `tahun-bulan-hari` dengan bulan dan hari dua digit, satu per baris.
+
+  ```txt title="Contoh input"
+  UTS tanggal 7/10/2026, UAS 15/12/2026, libur mulai 2/1/2027
+  ```
+
+  ```txt title="Contoh output"
+  2026-10-07
+  2026-12-15
+  2027-01-02
+  ```
+
+  <Petunjuk>
+    Pakai tiga grup, lalu `findall` akan mengembalikan list tuple `(hari, bulan, tahun)`. Format dua digit bisa dibuat dengan f-string `f"{x:02d}"`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Jika pola punya lebih dari satu grup, `findall` mengembalikan tuple berisi isi setiap grup. Hari dan bulan diubah ke `int` agar bisa diformat dua digit. `\b` di kedua ujung mencegah pola mengambil bagian dari angka yang lebih panjang.
+
+    ```python run="python" input="UTS tanggal 7/10/2026, UAS 15/12/2026, libur mulai 2/1/2027"
+    import re
+
+    pesan = input()
+    for hari, bulan, tahun in re.findall(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", pesan):
+        print(f"{tahun}-{int(bulan):02d}-{int(hari):02d}")
+    ```
+
+    ```txt title="Output"
+    2026-10-07
+    2026-12-15
+    2027-01-02
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Sensor nomor HP">
+  Sebelum pesan disimpan, nomor HP harus disamarkan: semua digit diganti `x` kecuali **empat digit terakhir**. Nomor HP adalah `08` diikuti 8 sampai 11 digit. Angka lain tidak diubah.
+
+  | Input | Output |
+  | --- | --- |
+  | `hubungi 081234567890 atau 08571122334, ongkir 15000` | `hubungi xxxxxxxx7890 atau xxxxxxx2334, ongkir 15000` |
+
+  <Petunjuk>
+    `re.sub` boleh menerima **fungsi** sebagai pengganti. Fungsi itu menerima objek match dan mengembalikan string penggantinya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Panjang bagian yang disensor berbeda untuk setiap nomor, jadi pengganti berupa string tetap tidak cukup. Fungsi `samarkan` menerima objek match, mengambil nomornya dengan `group()`, lalu membangun string `x` sepanjang nomor dikurangi 4, ditambah empat digit terakhir.
+
+    ```python run="python" input="hubungi 081234567890 atau 08571122334, ongkir 15000"
+    import re
+
+    def samarkan(cocok):
+        nomor = cocok.group()
+        return "x" * (len(nomor) - 4) + nomor[-4:]
+
+    pesan = input()
+    print(re.sub(r"\b08\d{8,11}\b", samarkan, pesan))
+    ```
+
+    ```txt title="Output"
+    hubungi xxxxxxxx7890 atau xxxxxxx2334, ongkir 15000
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Pengurai pesanan">
+  Pesanan di grup WhatsApp ditulis bebas, tetapi setiap item berbentuk `<jumlah> <nama menu>`. Harga menu: `bakso` 15000, `mie ayam` 13000, `es teh` 5000. Baca satu pesan, tampilkan setiap item yang dikenali dengan format `nama x jumlah = subtotal`, lalu totalnya. Item yang tidak ada di daftar harga diabaikan.
+
+  ```txt title="Contoh input"
+  pesen 2 bakso, 1 mie ayam dan 3 es teh ya kak, 1 sate gak jadi
+  ```
+
+  ```txt title="Contoh output"
+  bakso x 2 = 30000
+  mie ayam x 1 = 13000
+  es teh x 3 = 15000
+  Total: 58000
+  ```
+
+  <Petunjuk>
+    Nama menu bisa dua kata. Daripada menebak bentuk nama, bangun polanya dari daftar menu: `(\d+) (bakso|mie ayam|es teh)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pola dibangun otomatis dari kunci dict harga dengan `"|".join(...)`, sehingga menambah menu cukup dengan menambah isi dict. Setiap kecocokan menghasilkan tuple `(jumlah, nama)`. `1 sate` tidak cocok karena `sate` tidak ada di pola, dan kata lain seperti `pesen` dan `kak` diabaikan.
+
+    ```python run="python" input="pesen 2 bakso, 1 mie ayam dan 3 es teh ya kak, 1 sate gak jadi"
+    import re
+
+    harga = {"bakso": 15000, "mie ayam": 13000, "es teh": 5000}
+    pola = r"(\d+) (" + "|".join(harga) + r")\b"
+
+    total = 0
+    for jumlah, nama in re.findall(pola, input().lower()):
+        subtotal = int(jumlah) * harga[nama]
+        print(f"{nama} x {jumlah} = {subtotal}")
+        total += subtotal
+    print("Total:", total)
+    ```
+
+    ```txt title="Output"
+    bakso x 2 = 30000
+    mie ayam x 1 = 13000
+    es teh x 3 = 15000
+    Total: 58000
+    ```
+  </Pembahasan>
+</Soal>

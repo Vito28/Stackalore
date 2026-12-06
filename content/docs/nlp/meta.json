@@ -1,0 +1,12 @@
+{
+  "title": "Natural Language Processing",
+  "description": "Mengolah teks dengan Python",
+  "icon": "Languages",
+  "root": true,
+  "pages": [
+    "index",
+    "(pengantar)",
+    "(pra-pemrosesan)",
+    "(representasi-teks)"
+  ]
+}
