@@ -12,6 +12,10 @@ sumber:
 
 <BackToLesson href="/docs/cpp/graph" label="Graph" />
 
+<Callout title="Baca DFS dan Union-Find lebih dulu">
+  Algoritma Kruskal di halaman ini memakai union-find, yang dibahas setelah materi DFS. Jika belum membacanya, baca dulu [DFS](/docs/cpp/dfs) dan pendalaman [Union-Find](/docs/cpp/pendalaman/union-find). Bagian Prim di akhir halaman memakai [Dijkstra](/docs/cpp/pendalaman/dijkstra), jadi boleh ditunda sampai kamu selesai membaca [BFS](/docs/cpp/bfs).
+</Callout>
+
 Lima desa akan dihubungkan dengan kabel internet. Tidak setiap pasang desa bisa disambung langsung, dan setiap jalur kabel punya biaya pemasangan yang berbeda, dalam juta rupiah:
 
 | Jalur kabel | Biaya |
@@ -54,9 +58,11 @@ Sisi disimpan sebagai **edge list**, bentuk ketiga penyimpanan graph di materi G
 | 1 – 2 (4) | sudah, lewat 3 | lewati | sama |
 | 2 – 4 (5) | belum | ambil | {1, 2, 3, 4, 5} |
 
-Setelah sisi kelima diperiksa, sudah ada 4 = `n - 1` sisi, dan semua desa satu grup. Sisi 3 – 5 dan 3 – 4 tidak perlu diperiksa lagi, karena keduanya pasti menutup siklus. Total biayanya 1 + 2 + 3 + 5 = 11 juta rupiah.
+Setelah sisi kelima diperiksa, sudah ada 4 = `n - 1` sisi, dan semua desa satu grup. Sisi 3 – 5 dan 3 – 4 tidak perlu diperiksa lagi, karena keduanya pasti menutup siklus, jadi program di bawah keluar dari perulangan dengan `break`. Total biayanya 1 + 2 + 3 + 5 = 11 juta rupiah.
 
-Kenapa greedy ini benar? Ambil sisi termurah yang menyambungkan dua grup yang berbeda. Misalkan sebuah jaringan termurah tidak memakainya. Jaringan itu tetap harus menyambungkan kedua grup lewat sisi lain yang **tidak lebih murah**. Tukar sisi itu dengan sisi termurah tadi: semua desa tetap tersambung, dan biayanya tidak naik. Ini [argumen pertukaran](/docs/cpp/algoritma-greedy#kenapa-selesai-paling-awal-pasti-benar) yang sama dengan di materi Greedy. Bukti lengkapnya ada di bab 7 buku Erickson.
+Kenapa greedy ini benar? Misalkan Kruskal akan mengambil sisi `e = u – v`, dan `u` ada di grup `A`. Anggap ada jaringan termurah yang sudah memuat semua sisi yang diambil Kruskal sejauh ini, tetapi tidak memuat `e`. Di jaringan itu, `u` dan `v` tetap tersambung lewat suatu jalur, dan karena `v` di luar grup `A`, jalur itu pasti keluar dari `A` lewat suatu sisi lain, sebut saja `f`.
+
+Sisi `f` belum diambil Kruskal, padahal ia juga menyambungkan dua grup yang berbeda. Jika `f` lebih murah dari `e`, Kruskal sudah memeriksa dan mengambilnya lebih dulu, jadi `f` **tidak lebih murah** dari `e`. Tukar `f` dengan `e`: semua desa tetap tersambung, biayanya tidak naik, dan jaringan baru ini memuat semua sisi Kruskal termasuk `e`. Ini [argumen pertukaran](/docs/cpp/algoritma-greedy#kenapa-selesai-paling-awal-pasti-benar) yang sama dengan di materi Greedy; bukti lengkapnya ada di bab 7 buku Erickson.
 
 ## Program lengkap
 
@@ -121,6 +127,9 @@ int main() {
             cout << s.u << " - " << s.v << " (" << s.bobot << ")" << endl;
             total += s.bobot;
             dipilih++;
+            if (dipilih == n - 1) {
+                break;                         // pohon merentang sudah lengkap
+            }
         }
     }
 
@@ -170,6 +179,8 @@ for bobot, u, v in sisi:
         print(f"{u} - {v} ({bobot})")
         total += bobot
         dipilih += 1
+        if dipilih == n - 1:
+            break                              # pohon merentang sudah lengkap
 
 if dipilih == n - 1:
     print("Total biaya:", total)
