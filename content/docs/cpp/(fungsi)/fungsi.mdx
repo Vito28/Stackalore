@@ -433,7 +433,7 @@ garis(5)          # -----
 garis(5, "=")     # =====
 ```
 
-Di C++, parameter yang diberi nilai bawaan harus berada **paling kanan**: `void garis(int panjang = 20, char simbol)` ditolak compiler, karena argumen selalu diisi dari kiri. Python punya keleluasaan tambahan, yaitu **argumen bernama**: `garis(simbol="=")` memakai panjang bawaan 20 dengan simbol `=`. C++ tidak punya fitur ini.
+Di C++, parameter yang diberi nilai bawaan harus berada **paling kanan**: `void garis(int panjang = 20, char simbol)` ditolak compiler, karena argumen selalu diisi dari kiri. Python punya keleluasaan tambahan, yaitu **argumen bernama** (_keyword argument_): `garis(simbol="=")` memakai panjang bawaan 20 dengan simbol `=`. C++ tidak punya fitur ini.
 
 ## Nama sama, parameter berbeda: overloading
 
@@ -536,7 +536,7 @@ Karena `return` langsung mengakhiri fungsi, `else` tidak diperlukan lagi. Bagian
 - `void` menandai fungsi tanpa nilai kembalian. `return` langsung mengakhiri fungsi.
 - Di C++, fungsi harus dikenal sebelum dipanggil: tulis di atas `main` atau gunakan deklarasi.
 - Fungsi yang menghitung sebaiknya **mengembalikan** hasilnya dengan `return`, bukan mencetaknya, agar hasilnya bisa dipakai lagi.
-- Variabel lokal hanya hidup di dalam fungsinya. Di Python, mengisi variabel global dari dalam fungsi menghasilkan `UnboundLocalError`; kirim sebagai parameter dan kembalikan hasilnya.
+- Variabel lokal hanya hidup di dalam fungsinya. Di Python, mengubah variabel global dari dalam fungsi (misalnya `skor += 10`) menghasilkan `UnboundLocalError`; kirim sebagai parameter dan kembalikan hasilnya.
 - Parameter menerima salinan nilai. Untuk mengubah data pemanggil, kembalikan hasil dengan `return`.
 - Python mengembalikan beberapa nilai sekaligus dengan `return a, b`. C++ memakai parameter reference (`int&`) atau struct.
 - C++ mendukung **overloading**: fungsi bernama sama dengan parameter berbeda. Python tidak.
