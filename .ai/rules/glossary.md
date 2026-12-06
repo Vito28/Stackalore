@@ -68,6 +68,8 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | bilangan pecahan | floating-point number |
 | galat pembulatan | rounding error |
 | toleransi | tolerance |
+| hukum De Morgan | De Morgan's laws |
+| nilai kebenaran (dari nilai yang bukan `bool`) | truthiness |
 
 ## Struktur data dan algoritma
 
