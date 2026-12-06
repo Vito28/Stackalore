@@ -112,7 +112,7 @@ Lihat baris `kopi` dan `teh`: keduanya muncul di dekat `minum`, `enak`, dan `seg
 
 ## Kemiripan antar kata
 
-Karena setiap kata sekarang berupa vektor, kemiripan dua kata bisa dihitung dengan kemiripan kosinus yang sudah kita kenal:
+Karena setiap kata sekarang berupa vektor, kemiripan dua kata bisa dihitung dengan kemiripan kosinus yang sudah kita kenal. Mulai di sini, matriksnya kita simpan sebagai array NumPy; jika belum mengenalnya, baca dulu materi [NumPy](/docs/machine-learning/numpy) seri Machine Learning.
 
 ```python run="python"
 import numpy as np
@@ -417,7 +417,7 @@ dingin -> panas (0.47), teh (0.36), dijual (0.36)
 - `np.linalg.norm(P, axis=1, keepdims=True)` menghitung panjang setiap baris. Membagi `P` dengannya membuat setiap baris berpanjang 1, persis seperti normalisasi L2 di TF-IDF.
 - `P @ P.T` mengalikan matriks dengan transposnya, sehingga `S[i][j]` adalah hasil kali titik baris i dan baris j. Karena semua baris sudah berpanjang 1, `S` adalah matriks kemiripan kosinus semua pasangan kata.
 
-`teh` dan `hp` muncul di puncak, sesuai harapan. Namun perhatikan tetangga berikutnya: `minum` dan `kafe` untuk `kopi`, `membeli` untuk `laptop`.
+`teh` (untuk `kopi`) dan `hp` (untuk `laptop`) muncul di puncak, sesuai harapan. Namun perhatikan tetangga berikutnya: `minum` dan `kafe` untuk `kopi`, `membeli` untuk `laptop`.
 
 <Callout type="warning" title="Mirip belum tentu sinonim">
   Vektor kata dari ko-okurensi menangkap kata yang **berhubungan** (`kopi`–`minum`, `kopi`–`kafe`), bukan hanya kata yang **sama artinya** (`kopi`–`teh`). Antonim pun sering bertetangga, karena `mahal` dan `murah` muncul di konteks yang sama. Periksa daftar tetangga dengan mata sebelum memakainya sebagai daftar sinonim.
@@ -441,7 +441,7 @@ Untuk mencari kata yang bisa saling menggantikan, jendela kecil biasanya lebih b
 ```python run="python"
 import math
 
-hitungan, total, p_w, p_c = 0, 270, 0.0444, 0.0148
+hitungan, total, p_w, p_c = 0, 270, 0.0444, 0.0148    # angka contoh, bukan dari korpus di atas
 try:
     print(math.log2((hitungan / total) / (p_w * p_c)))      # ✗
 except ValueError as e:
@@ -712,7 +712,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Hasilnya memperlihatkan kelemahan hitungan mentah: `naik` dan `kantor` ikut di atas, sejajar dengan `mobil`. Vektor `motor` dan `naik` sama-sama punya hitungan di kolom `aku` dan `ke`, kata yang muncul di hampir setiap kalimat. Coba ganti matriksnya dengan PPMI dan bandingkan hasilnya.
+    Hasilnya memperlihatkan kelemahan hitungan mentah: `naik` dan `kantor` ikut di atas, sejajar dengan `mobil`. Vektor `motor` dan `naik` sama-sama punya hitungan di kolom `aku` dan `ke`, kata yang muncul di banyak kalimat. Coba ganti matriksnya dengan PPMI dan bandingkan hasilnya.
 
     ```python run="python" input="5\naku naik motor ke kampus\naku naik mobil ke kantor\ndia naik sepeda ke sekolah\nmotor dan mobil parkir di depan\nsepeda parkir di belakang\nmotor"
     import numpy as np

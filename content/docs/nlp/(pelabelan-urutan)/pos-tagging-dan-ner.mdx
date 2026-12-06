@@ -9,7 +9,7 @@ sumber:
 
 ## Satu kata, satu label
 
-Sampai materi sebelumnya, kita memperlakukan teks sebagai kumpulan kata: bag of words tidak peduli urutan, dan vektor kata memberi satu vektor untuk setiap tipe kata. Sekarang kita ingin memberi **label pada setiap token** di kalimat. Lihat kata `bisa` di dua kalimat ini:
+Sampai materi sebelumnya, [Embedding](/docs/nlp/embedding), kita memperlakukan teks sebagai kumpulan kata: bag of words tidak peduli urutan, dan vektor kata memberi satu vektor untuk setiap tipe kata. Sekarang kita ingin memberi **label pada setiap token** di kalimat. Lihat kata `bisa` di dua kalimat ini:
 
 | Kalimat | `bisa` di sini | Jenisnya |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ LATIH = [
 ]
 UJI = [
     "Andi/PROPN bisa/AUX membeli/VERB rumah/NOUN baru/ADJ",
-    "bisa/NOUN ular/NOUN itu/DET mematikan/ADJ",
+    "bisa/NOUN ular/NOUN itu/DET mematikan/VERB",
     "jalan/NOUN ke/ADP kampus/NOUN sedang/AUX diperbaiki/VERB",
     "dia/PRON baru/ADV makan/VERB tiga/NUM pisang/NOUN",
 ]
@@ -183,7 +183,7 @@ print(f"Akurasi: {benar}/{total} = {benar / total:.2f}")
 ```txt title="Output"
   Andi: seharusnya PROPN, ditebak NOUN
   bisa: seharusnya NOUN, ditebak AUX
-  mematikan: seharusnya ADJ, ditebak NOUN
+  mematikan: seharusnya VERB, ditebak NOUN
   jalan: seharusnya NOUN, ditebak VERB
   diperbaiki: seharusnya VERB, ditebak NOUN
   baru: seharusnya ADV, ditebak ADJ
@@ -227,7 +227,7 @@ LATIH = [
 ]
 UJI = [
     "Andi/PROPN bisa/AUX membeli/VERB rumah/NOUN baru/ADJ",
-    "bisa/NOUN ular/NOUN itu/DET mematikan/ADJ",
+    "bisa/NOUN ular/NOUN itu/DET mematikan/VERB",
     "jalan/NOUN ke/ADP kampus/NOUN sedang/AUX diperbaiki/VERB",
     "dia/PRON baru/ADV makan/VERB tiga/NUM pisang/NOUN",
 ]
@@ -269,15 +269,16 @@ print(f"Akurasi: {benar}/{total} = {benar / total:.2f}")
 
 ```txt title="Output"
   bisa: seharusnya NOUN, ditebak AUX
-  mematikan: seharusnya ADJ, ditebak VERB
   jalan: seharusnya NOUN, ditebak VERB
   baru: seharusnya ADV, ditebak ADJ
-Akurasi: 15/19 = 0.79
+Akurasi: 16/19 = 0.84
 ```
 
 `kata.startswith(("me", "di", "ber"))` menerima tuple, dan bernilai `True` jika kata diawali salah satunya. `paling_sering.get(k) or tebak_asing(k)` memanggil `tebak_asing` hanya jika kata tidak ada di kamus, karena `get` mengembalikan `None` dan `None or x` bernilai `x`.
 
-Tiga kata asing kini benar. `mematikan` masih salah: bentuknya seperti kata kerja, tetapi di kalimat itu ia berperan sebagai kata sifat. Sisa kesalahannya adalah kata ambigu, dan untuk itu kita harus melihat **tetangganya**. Setelah `itu` atau di awal kalimat sebelum `ular`, `bisa` hampir pasti kata benda; setelah kata ganti, `bisa` hampir pasti kata bantu. Materi berikutnya, [HMM dan Viterbi](/docs/nlp/hmm-dan-viterbi), memakai urutan tag seperti ini.
+Keempat kata asing kini benar. Label `VERB` untuk `mematikan` mengikuti KBBI, yang mencatatnya sebagai verba; korpus lain bisa memakai pedoman yang berbeda, dan label emas selalu mengikuti pedoman korpusnya.
+
+Sisa kesalahannya adalah kata ambigu, dan untuk itu kita harus melihat **tetangganya**. Di awal kalimat dan sebelum kata benda seperti `ular`, `bisa` cenderung kata benda; sebelum kata kerja, seperti di "saya bisa datang" dan "ular itu bisa memanjat", ia kata bantu. Materi berikutnya, [HMM dan Viterbi](/docs/nlp/hmm-dan-viterbi), memakai urutan tag seperti ini.
 
 <Callout type="info" title="Pelabelan urutan sebagai klasifikasi">
   Tugas memberi tag juga bisa dipandang sebagai klasifikasi setiap token, dengan ciri seperti kata itu sendiri, imbuhannya, huruf kapitalnya, dan kata di kiri-kanannya. Pengklasifikasi seperti [Naive Bayes](/docs/nlp/naive-bayes) bisa dipakai untuk itu. Kelemahannya, setiap token ditebak sendiri-sendiri, tanpa memastikan urutan tag-nya masuk akal.

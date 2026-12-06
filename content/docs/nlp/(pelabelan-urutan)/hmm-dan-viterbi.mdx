@@ -65,7 +65,7 @@ setelah PRON : AUX 0.80, VERB 0.20
 setelah AUX  : VERB 1.00
 ```
 
-`transisi[sebelum][tag]` menghitung berapa kali `tag` muncul tepat setelah `sebelum`. Membaginya dengan jumlah baris menghasilkan **peluang transisi** (_transition probability_) P(tag | tag sebelumnya). Setelah `AUX`, tag berikutnya **selalu** `VERB` di data ini.
+`transisi[sebelum][tag]` menghitung berapa kali `tag` muncul tepat setelah `sebelum`. Membaginya dengan total hitungan sesudah tag `sebelum` (jumlah semua angka di `transisi[sebelum]`) menghasilkan **peluang transisi** (_transition probability_) P(tag | tag sebelumnya). Setelah `AUX`, tag berikutnya **selalu** `VERB` di data ini.
 
 Di sini kita memakai satu asumsi penting: tag sebuah token hanya bergantung pada **satu** tag sebelumnya, bukan pada seluruh kalimat. Asumsi ini disebut **asumsi Markov** (_Markov assumption_), dan urutan yang mengikutinya disebut **rantai Markov** (_Markov chain_). Ini cara berpikir yang sama dengan bigram di [model bahasa n-gram](/docs/nlp/model-bahasa-n-gram), hanya saja yang berurutan adalah tag, bukan kata.
 
@@ -294,7 +294,7 @@ VERB   0.000000  0.000000  0.000480
 Urutan terbaik: PRON AUX VERB
 ```
 
-- `v` adalah list berisi satu dict per kolom, dan `balik` menyimpan penunjuk baliknya dengan bentuk yang sama.
+- `v` adalah list berisi satu dict per kolom, dan `balik` menyimpan penunjuk baliknya dengan bentuk yang sama. Rumus di atas menomori kata mulai dari 1, sedangkan list Python mulai dari 0, jadi `v[0]` di kode adalah kolom kata pertama, v[1] di rumus.
 - `max(TAG, key=lambda q: v[t - 1][q] * TRANSISI[q][s])` memilih tag sebelumnya yang memberi nilai terbesar untuk sampai ke tag s.
 - Setelah perulangan, urutan disusun dari belakang lalu dibalik dengan `[::-1]`.
 
@@ -302,26 +302,9 @@ Untuk kalimat n kata dan T tag, Viterbi mengisi n × T sel, dan setiap sel memer
 
 ## Bekerja dengan logaritma
 
-Peluang selalu lebih kecil dari 1, sehingga hasil kalinya mengecil sangat cepat. Untuk kalimat panjang, angkanya bisa lebih kecil dari bilangan pecahan terkecil yang bisa disimpan komputer, dan menjadi 0. Peristiwa ini disebut **underflow**:
+Viterbi mengalikan banyak peluang: satu transisi dan satu emisi untuk setiap kata. Peluang paling besar 1 dan umumnya jauh lebih kecil, jadi untuk kalimat panjang hasil kalinya bisa menjadi 0 karena underflow. Masalah ini dan perbaikannya sudah kita temui di materi [Model Bahasa N-gram](/docs/nlp/model-bahasa-n-gram#log-peluang): simpan **logaritma** peluang, sehingga setiap perkalian berubah menjadi penjumlahan.
 
-```python run="python"
-import math
-
-p = 1.0
-log_p = 0.0
-for _ in range(200):          # 200 kata, setiap langkah peluangnya 0,01
-    p *= 0.01
-    log_p += math.log(0.01)
-print(p)
-print(f"{log_p:.1f}")
-```
-
-```txt title="Output"
-0.0
--921.0
-```
-
-Perbaikannya, simpan **logaritma** peluang. Karena log(a × b) = log a + log b, setiap perkalian berubah menjadi penjumlahan, dan angkanya tidak pernah underflow. Urutan yang terbaik tetap sama, karena logaritma tidak mengubah urutan besar-kecil: jika a > b, maka log a > log b. Peluang 0 menjadi minus tak hingga, `float("-inf")`, yang tetap kalah dari bilangan apa pun.
+Urutan yang terbaik tetap sama, karena logaritma tidak mengubah urutan besar-kecil: jika a > b, maka log a > log b. Peluang 0 menjadi minus tak hingga, `float("-inf")`, yang tetap kalah dari bilangan apa pun.
 
 Sekarang kita gabungkan semuanya: hitung HMM dari data latih, lalu jalankan Viterbi dengan logaritma pada kalimat yang semua katanya dikenal.
 
@@ -419,7 +402,7 @@ Baseline: 15/18, HMM: 17/18
 
 - `log_transisi` menambahkan 1 pada setiap hitungan transisi. Tanpa ini, transisi yang kebetulan tidak ada di 12 kalimat latih (misalnya `DET` ke `NOUN`) akan bernilai 0 dan melarang urutan itu sama sekali. Cara menambahkan 1 seperti ini dibahas di materi [Smoothing dan Perplexity](/docs/nlp/smoothing-dan-perplexity).
 - Semua perkalian di `viterbi` berubah menjadi penjumlahan, karena yang disimpan adalah logaritma.
-- `paling_sering` adalah baseline dari materi sebelumnya, untuk pembanding.
+- `paling_sering` adalah baseline dari materi sebelumnya, untuk pembanding. Bedanya hanya saat dua tag seri: di sini yang menang adalah tag yang lebih dulu di `TAG` (urut abjad), sedangkan `most_common` di materi sebelumnya memilih tag yang lebih dulu ditemui.
 
 Baseline salah di tiga token, HMM hanya di satu. `bisa` di awal "bisa ular itu besar" kini menjadi `NOUN`, dan `baru` mendapat tag yang berbeda di "dia baru datang" (`ADV`) dan "baju baru itu besar" (`ADJ`). Kata yang sama mendapat tag berbeda karena tetangganya berbeda.
 
@@ -770,7 +753,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={7} level="menengah" judul="Skor kalimat berlabel dari data">
-  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat uji berformat sama. Hitung HMM dari data latih tanpa penghalusan (hitungan dibagi jumlah), lalu tampilkan logaritma skor kalimat uji **dengan tag yang diberikan** (tiga angka di belakang koma), atau `-inf` jika ada peluang 0.
+  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat uji berformat sama. Hitung HMM dari data latih tanpa smoothing (hitungan dibagi jumlah), lalu tampilkan logaritma skor kalimat uji **dengan tag yang diberikan** (tiga angka di belakang koma), atau `-inf` jika ada peluang 0.
 
   ```txt title="Contoh input"
   3
@@ -899,7 +882,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={9} level="sulit" judul="Biarkan tetangga yang memutuskan">
-  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat tanpa tag. Hitung HMM dari data latih: transisi dengan tambah-1 seperti di materi, emisi tanpa penghalusan. Untuk kata yang **tidak pernah** muncul di data latih, beri logaritma emisi yang sama (`0.0`) untuk semua tag, sehingga tag-nya ditentukan oleh transisi saja. Jalankan Viterbi dengan logaritma dan tampilkan hasilnya berformat `kata/TAG`.
+  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat tanpa tag. Hitung HMM dari data latih: transisi dengan tambah-1 seperti di materi, emisi tanpa smoothing. Untuk kata yang **tidak pernah** muncul di data latih, beri logaritma emisi yang sama (`0.0`) untuk semua tag, sehingga tag-nya ditentukan oleh transisi saja. Jalankan Viterbi dengan logaritma dan tampilkan hasilnya berformat `kata/TAG`.
 
   ```txt title="Contoh input"
   3

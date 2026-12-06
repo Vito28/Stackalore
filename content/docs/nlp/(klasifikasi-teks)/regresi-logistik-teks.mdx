@@ -83,7 +83,7 @@ z =  6  ->  sigmoid = 0.998
 
 Beberapa sifat penting sigmoid:
 
-- Hasilnya selalu di antara 0 dan 1, berapa pun z-nya. Skor yang sangat besar mendekati 1, skor yang sangat negatif mendekati 0.
+- Secara matematika, hasilnya selalu di antara 0 dan 1, berapa pun z-nya. Skor yang sangat besar mendekati 1, skor yang sangat negatif mendekati 0. Di komputer, untuk z sekitar 37 ke atas, hasilnya dibulatkan menjadi tepat `1.0`, dan untuk z yang sangat negatif menjadi `0.0`, atau malah error (lihat [`math.exp` meluap](#mathexp-meluap-untuk-skor-yang-sangat-negatif)).
 - sigmoid(0) = 0,5. Jadi tebakan "pos jika z > 0" sama dengan "pos jika P(pos) > 0,5".
 - sigmoid(−z) = 1 − sigmoid(z). Karena itu P(neg) = 1 − P(pos) = sigmoid(−z).
 
@@ -105,7 +105,7 @@ loss = −log P(label benar)
 
 Jika model memberi label benar peluang 0,99, loss-nya −log(0,99) ≈ 0,01, hampir nol. Jika model memberi peluang 0,01, loss-nya −log(0,01) ≈ 4,6, besar sekali. Loss ini disebut _cross-entropy loss_.
 
-Cara memperbaikinya adalah **penurunan gradien** (_gradient descent_): untuk setiap contoh latih, geser setiap bobot sedikit ke arah yang mengurangi loss. Gambaran langkah demi langkahnya, lengkap dengan visualisasi, ada di materi [Penurunan Gradien](/docs/machine-learning/penurunan-gradien) seri Machine Learning. Untuk regresi logistik, aturan geserannya ternyata sederhana:
+Cara memperbaikinya adalah **penurunan gradien** (_gradient descent_): untuk setiap contoh latih, geser setiap bobot sedikit ke arah yang mengurangi loss. Karena bobot digeser setelah **setiap** contoh, bukan setelah melihat semua contoh, versi ini disebut **penurunan gradien stokastik** (_stochastic gradient descent_, SGD). Gambaran langkah demi langkahnya, lengkap dengan visualisasi dan perbedaan versi-versinya, ada di materi [Penurunan Gradien](/docs/machine-learning/penurunan-gradien#batch-stokastik-dan-mini-batch) seri Machine Learning. Untuk regresi logistik, aturan geserannya ternyata sederhana:
 
 ```txt
 selisih = P(pos) − y           (y = 1 jika labelnya pos, 0 jika neg)
@@ -186,7 +186,7 @@ Model ini menebak "pengiriman tidak cepat" sebagai negatif (P(pos) di bawah 0,5)
 
 Di praktik, kita memakai `LogisticRegression` dari scikit-learn. Ia memakai cara pencarian bobot yang lebih cepat dan stabil daripada versi kita, tetapi tujuannya sama: mengurangi loss di data latih.
 
-Karena model selalu didahului `CountVectorizer` atau `TfidfVectorizer`, scikit-learn menyediakan `Pipeline` untuk merangkai keduanya menjadi satu objek. `Pipeline` menerima list pasangan `(nama, langkah)`, dan menjalankannya berurutan:
+Di klasifikasi teks, model hampir selalu didahului `CountVectorizer` atau `TfidfVectorizer`. Karena itu scikit-learn menyediakan `Pipeline` untuk merangkai keduanya menjadi satu objek. `Pipeline` menerima list pasangan `(nama, langkah)`, dan menjalankannya berurutan:
 
 ```python run="python"
 from sklearn.feature_extraction.text import CountVectorizer
@@ -273,7 +273,7 @@ C=100   bobot terbesar 2.90   P(pos): 0.996, 0.006
 - `predict_proba(uji)[:, 1]` mengambil kolom kedua (P(pos)) dari semua baris. Penulisan `[:, 1]` berlaku untuk array NumPy: `:` berarti "semua baris".
 - `C` kecil membuat semua bobot kecil dan semua peluang dekat 0,5. `C` besar membuat model sangat yakin, mirip versi kita yang tanpa regularisasi.
 
-`C` adalah hiperparameter, seperti k di add-k smoothing dan `alpha` di Naive Bayes. Nilai terbaiknya dipilih dengan mengukur di data validasi, bukan di data latih.
+`C` adalah [hiperparameter](/docs/nlp/smoothing-dan-perplexity#data-latih-dan-data-uji), seperti k di add-k smoothing dan `alpha` di Naive Bayes. Nilai terbaiknya dipilih dengan mengukur di data validasi, bukan di data latih.
 
 ## Membaca bobot kata
 

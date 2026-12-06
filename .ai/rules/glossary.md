@@ -472,7 +472,7 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | underflow (tetap Inggris, ditulis biasa) | underflow |
 | algoritma maju | forward algorithm |
 | klaster / pusat klaster | cluster / centroid |
-| K-Means (tetap Inggris, ditulis biasa) | k-means |
+| K-Means (tetap Inggris, ditulis biasa; sama dengan seri ML) | k-means |
 | topik / proporsi topik | topic / document-topic proportion |
 | LDA (tetap disingkat) | latent Dirichlet allocation |
 | NMF (tetap disingkat) | non-negative matrix factorization |
@@ -492,6 +492,12 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | tokenizer (tetap Inggris, ditulis biasa) | tokenizer |
 | grup bernama (regex) | named group |
 | hukum Herdan (hukum Heaps) | Herdan's law / Heaps' law |
+| skip-gram dengan negative sampling (skip-gram dan negative sampling tetap Inggris, ditulis biasa) | skip-gram with negative sampling (SGNS) |
+| korelasi Spearman | Spearman rank correlation |
+| koherensi (topik) | (topic) coherence |
+| attention dua arah / attention bertopeng (attention kausal) | bidirectional / masked (causal) attention |
+| lapisan Transformer | Transformer layer |
+| jaringan saraf | neural network |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

@@ -305,17 +305,17 @@ Contoh latihannya diambil dari korpus itu sendiri, sehingga tidak perlu label bu
 | `kopi` | `baterai` | Kata acak dari kosakata | Tidak (0) |
 | `kopi` | `toko` | Kata acak dari kosakata | Tidak (0) |
 
-Pasangan "Ya" diambil dari jendela konteks, persis seperti matriks ko-okurensi. Pasangan "Tidak" dibuat dengan mengambil kata acak, disebut **sampel negatif** (_negative sample_). Cara ini disebut **skip-gram dengan negative sampling**, inti dari word2vec.
+Pasangan "Ya" diambil dari jendela konteks, persis seperti matriks ko-okurensi. Pasangan "Tidak" dibuat dengan mengambil kata acak, disebut **sampel negatif** (_negative sample_). Cara ini disebut **skip-gram dengan negative sampling** (_skip-gram with negative sampling_, SGNS), inti dari word2vec.
 
-Setiap kata punya dua vektor acak kecil: vektor sebagai kata target (w) dan vektor sebagai kata konteks (c). Tebakan "apakah c tetangga w?" dihitung dari hasil kali titik keduanya, lalu dimasukkan ke fungsi **sigmoid** (_sigmoid_) agar menjadi peluang antara 0 dan 1:
+Setiap kata punya dua vektor acak kecil: vektor sebagai kata target (w) dan vektor sebagai kata konteks (c). Tebakan "apakah c tetangga w?" dihitung dari hasil kali titik keduanya, lalu dimasukkan ke fungsi sigmoid yang sudah kita kenal dari materi [Regresi Logistik untuk Teks](/docs/nlp/regresi-logistik-teks#sigmoid-dari-skor-ke-peluang):
 
 ```txt
-                          1
-σ(x) = ──────────    peluang tetangga = σ(w · c)
-        1 + e^(−x)
+peluang tetangga = sigmoid(w · c),   dengan sigmoid(z) = 1 / (1 + e^(−z))
 ```
 
 Hasil kali titik yang besar menghasilkan peluang mendekati 1, dan yang sangat negatif mendekati 0. Belajarnya sederhana: untuk pasangan asli yang tebakannya terlalu kecil, geser w dan c sedikit agar saling mendekat; untuk sampel negatif yang tebakannya terlalu besar, geser agar saling menjauh. Besar geseran sebanding dengan selisih antara jawaban (1 atau 0) dan tebakan.
+
+Aturan ini sama dengan [aturan geser regresi logistik](/docs/nlp/regresi-logistik-teks#belajar-bobot-dari-data): **penurunan gradien** (_gradient descent_) pada loss −log peluang jawaban yang benar. Bedanya, yang digeser bukan bobot per kata, melainkan kedua vektor w dan c sekaligus.
 
 ```python run="python"
 import numpy as np
@@ -389,9 +389,13 @@ kopi-laptop: 0.02
 
 - `asli` berisi semua pasangan (target, konteks) dari jendela 2, sebagai nomor kata. Untuk setiap pasangan asli, `rng.choice(..., p=p_acak)` mengambil 3 sampel negatif. Peluang terambilnya sebanding dengan frekuensi kata dipangkatkan 0,75, sehingga kata langka sedikit lebih sering terambil daripada jika memakai frekuensi biasa.
 - `np.sum(W[tt] * C[kk], axis=1)` menghitung hasil kali titik untuk semua pasangan sekaligus, lalu `sigmoid` mengubahnya menjadi tebakan.
-- `geser = laju * (jawaban - tebakan)`: untuk pasangan asli (jawaban 1), geserannya positif sehingga w mendekat ke c; untuk sampel negatif (jawaban 0), geserannya negatif sehingga w menjauh. `np.add.at` menjumlahkan semua geseran ke baris yang sesuai, termasuk jika satu kata muncul di banyak pasangan.
+- `geser = laju * (jawaban - tebakan)`: untuk pasangan asli (jawaban 1), geserannya positif sehingga w mendekat ke c; untuk sampel negatif (jawaban 0), geserannya negatif sehingga w menjauh. `np.add.at` menjumlahkan semua geseran ke baris yang sesuai, termasuk jika satu kata muncul di banyak pasangan. Penulisan biasa `W[tt] += dW` tidak bisa dipakai, karena jika satu baris muncul berkali-kali di `tt`, hanya satu geserannya yang tersimpan.
 
-Di putaran 0, tebakan untuk pasangan asli dan acak sama-sama 0,5: model belum tahu apa-apa. Setelah 100 putaran, tebakan untuk pasangan acak turun ke 0,14, sedangkan pasangan asli tetap di atas 0,5. Model sudah bisa membedakan keduanya. Tebakan pasangan asli tidak bisa mendekati 1, karena kata umum seperti `di` juga sering terambil sebagai sampel negatif. Embedding yang kita pakai adalah `W` hasil belajar, dan sebagai efek sampingnya, `laptop` dan `hp` menjadi dekat. Hasilnya masih kasar karena korpusnya hanya 14 kalimat; word2vec yang sungguhan dilatih dengan miliaran kata.
+Di putaran 0, tebakan untuk pasangan asli dan acak sama-sama 0,5: model belum tahu apa-apa. Setelah 100 putaran, tebakan untuk pasangan acak turun ke 0,14, sedangkan pasangan asli tetap di atas 0,5. Model sudah bisa membedakan keduanya.
+
+Tebakan pasangan asli tidak bisa mendekati 1. Sampel negatif diambil dari seluruh kosakata, jadi kata konteks yang asli pun bisa terambil sebagai sampel negatif, dan model harus berkompromi antara menjawab "Ya" dan "Tidak" untuk pasangan yang sama. Di korpus sekecil ini, tebakan terbaik yang mungkin untuk pasangan asli rata-rata hanya sekitar 0,6.
+
+Embedding yang kita pakai adalah `W` hasil belajar, dan sebagai efek sampingnya, `laptop` dan `hp` menjadi dekat. Hasilnya masih kasar karena korpusnya hanya 14 kalimat; word2vec yang sungguhan dilatih dengan miliaran kata.
 
 <Callout title="Kenapa butuh sampel negatif?">
   Tanpa pasangan "Tidak", cara termudah menjawab "Ya" untuk semua pasangan adalah membuat semua vektor sama dan sangat panjang. Sampel negatif memaksa model membedakan tetangga asli dari kata sembarang, dan dari situlah makna muncul.
@@ -508,7 +512,7 @@ True True
 0.993 0.993
 ```
 
-Kedua hasil sama-sama sah, karena keduanya menghasilkan kembali matriks `P`. Angka embedding dari dua kali menjalankan SVD (atau dari dua versi pustaka) bisa berbeda tanda, dan embedding dari dua pelatihan word2vec bahkan bisa berbeda sepenuhnya. Jangan membandingkan angka embedding secara langsung; bandingkan kemiripan antar kata di dalam ruang yang sama.
+Kedua hasil sama-sama sah, karena keduanya menghasilkan kembali matriks `P`. Angka embedding dari pustaka, versi, atau algoritma SVD yang berbeda, atau setelah datanya sedikit berubah, bisa berbeda tanda, dan embedding dari dua pelatihan word2vec bahkan bisa berbeda sepenuhnya. Jangan membandingkan angka embedding secara langsung; bandingkan kemiripan antar kata di dalam ruang yang sama.
 
 ### Kata yang tidak ada di kosakata
 
@@ -539,7 +543,7 @@ Embedding statis hanya punya vektor untuk kata yang ada di korpus latih. Salah k
 - Vektor PPMI adalah **vektor jarang**: sepanjang kosakata dan hampir semuanya nol. **Embedding** adalah **vektor padat**: pendek (5–300 angka) dan hampir semuanya bukan nol.
 - **SVD** memecah matriks menjadi pola-pola yang diurutkan menurut **nilai singular**. **SVD terpotong** menyimpan k pola teratas, sehingga setiap kata diwakili k angka. Di scikit-learn: `TruncatedSVD(n_components=k)`.
 - Setelah dipadatkan, kata yang berbagi sebagian konteks pun menjadi dekat. Kosinus embedding berkisar −1 sampai 1.
-- **Word2vec** (skip-gram dengan negative sampling) belajar membedakan tetangga asli dari **sampel negatif**. Tebakannya σ(w · c), dengan **sigmoid** mengubah skor menjadi peluang.
+- **Word2vec** (skip-gram dengan negative sampling) belajar membedakan tetangga asli dari **sampel negatif**. Tebakannya sigmoid(w · c), sama seperti sigmoid di regresi logistik.
 - Arah di ruang embedding bisa bermakna, sehingga analogi bisa dijawab dengan `b − a + c`. Embedding juga menyerap bias dari teksnya.
 - **Embedding statis** memberi satu vektor untuk setiap tipe kata, sehingga kata bermakna ganda seperti `bisa` tidak bisa dibedakan.
 - Pilih dimensi yang cukup, bandingkan kemiripan (bukan angka mentah) embedding, dan tangani kata di luar kosakata.
@@ -593,7 +597,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   | `-2 0 2 5` | `0.119 0.500 0.881 0.993` |
 
   <Pembahasan>
-    σ(0) = 1 / (1 + 1) = 0,5: hasil kali titik nol berarti model belum condong ke mana pun. Sigmoid juga simetris: σ(−x) = 1 − σ(x), sehingga σ(−2) = 1 − 0,881.
+    sigmoid(0) = 1 / (1 + 1) = 0,5: hasil kali titik nol berarti model belum condong ke mana pun. Sigmoid juga simetris: sigmoid(−x) = 1 − sigmoid(x), sehingga sigmoid(−2) = 1 − 0,881.
 
     ```python run="python" input="-2 0 2 5"
     import math
@@ -719,7 +723,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={6} level="menengah" judul="Satu langkah word2vec">
-  Baris pertama berisi vektor target `w`, baris kedua vektor konteks `c`, baris ketiga berisi jawaban (`1` untuk pasangan asli, `0` untuk sampel negatif) dan laju belajar. Lakukan satu langkah pembaruan seperti di materi: `geser = laju × (jawaban − σ(w · c))`, lalu `w ← w + geser × c` dan `c ← c + geser × w` (keduanya memakai nilai **lama**). Tampilkan tebakan sebelum, `w` baru, `c` baru, dan tebakan sesudah, dengan tiga angka di belakang koma.
+  Baris pertama berisi vektor target `w`, baris kedua vektor konteks `c`, baris ketiga berisi jawaban (`1` untuk pasangan asli, `0` untuk sampel negatif) dan laju belajar. Lakukan satu langkah pembaruan seperti di materi: `geser = laju × (jawaban − sigmoid(w · c))`, lalu `w ← w + geser × c` dan `c ← c + geser × w` (keduanya memakai nilai **lama**). Tampilkan tebakan sebelum, `w` baru, `c` baru, dan tebakan sesudah, dengan tiga angka di belakang koma.
 
   ```txt title="Contoh input"
   0.5 -0.2
@@ -897,6 +901,8 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 <Soal no={10} level="sulit" judul="Menguji embedding dengan penilaian manusia">
   Embedding biasanya diuji dengan membandingkan kosinusnya dengan skor kemiripan yang diberikan manusia. Yang dibandingkan adalah **urutannya**: apakah pasangan yang dinilai manusia paling mirip juga mendapat kosinus tertinggi? Baris pertama berisi `n`, lalu `n` baris kata dan vektornya, lalu `m`, lalu `m` baris berisi dua kata dan skor manusia (0–10). Tampilkan kosinus setiap pasangan (dua angka di belakang koma), lalu korelasi Spearman antara kosinus dan skor manusia (tiga angka di belakang koma) dengan `scipy.stats.spearmanr`.
 
+  **Korelasi Spearman** (_Spearman rank correlation_) hanya melihat urutan. Setiap daftar diubah menjadi peringkat, lalu kedua daftar peringkat dibandingkan: hasilnya 1 jika urutannya persis sama, −1 jika terbalik, dan sekitar 0 jika tidak berhubungan. Misalnya `[3, 9, 5]` dan `[0.2, 0.8, 0.5]` sama-sama berperingkat kecil–besar–tengah, sehingga korelasi Spearman-nya 1, walaupun angkanya berbeda jauh.
+
   ```txt title="Contoh input"
   5
   mobil 0.9 0.1 0.2
@@ -920,7 +926,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Petunjuk>
-    Korelasi Spearman bernilai 1 jika urutan kedua daftar persis sama, dan −1 jika terbalik. `spearmanr(a, b)` mengembalikan objek yang nilai korelasinya ada di indeks `[0]`.
+    `spearmanr(a, b)` mengembalikan objek yang nilai korelasinya ada di indeks `[0]`.
   </Petunjuk>
 
   <Pembahasan>
