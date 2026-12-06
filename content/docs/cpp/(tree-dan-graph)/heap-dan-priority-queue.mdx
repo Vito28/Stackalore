@@ -1538,7 +1538,17 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
     Push satu per satu untuk data yang sama menghasilkan `[5, 20, 10, 35, 40, 50, 30]` dengan 5 pertukaran. Keduanya heap yang sah. Data yang sama bisa membentuk beberapa heap yang berbeda. Untuk contoh 2, push satu per satu butuh 10 pertukaran, karena setiap bilangan baru lebih kecil dari semua yang sudah ada dan harus naik sampai root. Cara di soal ini tetap hanya 4 pertukaran.
 
-    Secara umum, membangun heap dengan cara ini hanya O(n), lebih cepat dari `n` kali push yang O(n log n). Sebagian besar node berada di level bawah, dan node-node itu hanya bisa turun sedikit. Python menyediakannya sebagai `heapq.heapify(a)`, dan C++ sebagai `make_heap(a.begin(), a.end(), greater<int>())` dari `<algorithm>`. Untuk kedua contoh di atas, keduanya menghasilkan susunan yang sama dengan solusi ini.
+    Secara umum, membangun heap dengan cara ini hanya O(n), lebih cepat dari `n` kali push yang O(n log n). Alasannya, sebagian besar node berada di level bawah, dan node di sana hanya bisa turun sedikit. Lihat complete binary tree berisi 15 node:
+
+    | Letak node | Banyak node | Paling banyak turun | Pertukaran paling banyak |
+    | --- | --- | --- | --- |
+    | daun | 8, sekitar n/2 | 0 level | 0 |
+    | satu level di atas daun | 4, sekitar n/4 | 1 level | 4 × 1 = 4 |
+    | dua level di atas daun | 2, sekitar n/8 | 2 level | 2 × 2 = 4 |
+    | root | 1 | 3 level | 1 × 3 = 3 |
+    | **jumlah** | 15 | | **11** |
+
+    Node yang bisa turun jauh hanya sedikit, sedangkan node yang banyak hanya bisa turun sedikit. Jika dijumlahkan untuk `n` berapa pun, n/4 × 1 + n/8 × 2 + n/16 × 3 + … tidak pernah melebihi `n`. Push satu per satu justru kebalikannya: separuh node yang masuk terakhir berada di level paling bawah, dan masing-masing bisa naik sampai root, sekitar log₂ n level. Python menyediakannya sebagai `heapq.heapify(a)`, dan C++ sebagai `make_heap(a.begin(), a.end(), greater<int>())` dari `<algorithm>`. Untuk kedua contoh di atas, keduanya menghasilkan susunan yang sama dengan solusi ini.
 
     ```cpp tab="C++" input="7\n35 20 50 10 40 5 30"
     #include <iostream>
