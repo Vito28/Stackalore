@@ -1,5 +1,5 @@
 {
   "title": "Pelabelan Urutan",
   "icon": "Tags",
-  "pages": ["pos-tagging-dan-ner"]
+  "pages": ["pos-tagging-dan-ner", "hmm-dan-viterbi"]
 }

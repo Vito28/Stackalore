@@ -245,6 +245,14 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | baseline (tetap Inggris, ditulis biasa) | baseline |
 | label emas | gold label |
 | F1 (tetap disingkat) | F1 score |
+| peluang transisi / peluang emisi / peluang awal | transition / emission / initial probability |
+| asumsi Markov / rantai Markov | Markov assumption / Markov chain |
+| hidden Markov model, HMM (tetap Inggris, ditulis biasa) | hidden Markov model |
+| keadaan tersembunyi / pengamatan | hidden state / observation |
+| algoritma Viterbi | Viterbi algorithm |
+| penunjuk balik | backpointer |
+| underflow (tetap Inggris, ditulis biasa) | underflow |
+| algoritma maju | forward algorithm |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

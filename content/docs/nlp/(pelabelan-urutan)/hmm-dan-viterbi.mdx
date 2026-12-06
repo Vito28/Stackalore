@@ -1,0 +1,1026 @@
+---
+title: HMM dan Viterbi
+description: Memberi tag kelas kata dengan melihat urutan tag, memakai hidden Markov model yang dihitung dari data berlabel dan algoritma Viterbi untuk mencari urutan tag terbaik.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 18: Sequence Labeling for Parts of Speech and Named Entities, §18.4 HMM Part-of-Speech Tagging"
+    url: https://web.stanford.edu/~jurafsky/slp3/18.pdf
+  - ref: jurafsky-slp
+    judul: "Lampiran A: Hidden Markov Models, §A.1 Markov Chains, §A.2 The Hidden Markov Model, §A.4 Decoding: The Viterbi Algorithm"
+    url: https://web.stanford.edu/~jurafsky/slp3/A.pdf
+---
+
+## Tag yang bergantung pada tetangganya
+
+Baseline di materi [POS Tagging dan NER](/docs/nlp/pos-tagging-dan-ner) memberi `bisa` tag `AUX` di semua kalimat, karena itulah tag yang paling sering. Akibatnya, "bisa ular itu besar" salah ditandai. Padahal kita tahu petunjuknya: kata bantu hampir tidak pernah diikuti kata benda, dan sesudah kata bantu biasanya datang kata kerja.
+
+Jadi ada dua sumber petunjuk untuk setiap token:
+
+1. **Kata itu sendiri**: `bisa` lebih sering menjadi `AUX` daripada `NOUN`.
+2. **Tag di sebelahnya**: setelah `PRON`, tag `AUX` atau `VERB` wajar; sebelum `NOUN`, tag `NOUN` lebih wajar daripada `AUX`.
+
+Materi ini menggabungkan keduanya dalam satu model peluang, lalu mencari urutan tag yang paling masuk akal untuk **seluruh** kalimat sekaligus.
+
+## Urutan tag sebagai rantai
+
+Mari mulai dari petunjuk kedua. Dari data latih, hitung seberapa sering setiap tag diikuti tag lain. Tambahkan tag khusus `<s>` di awal setiap kalimat, supaya kita juga tahu tag apa yang biasa membuka kalimat.
+
+```python run="python"
+from collections import Counter, defaultdict
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+transisi = defaultdict(Counter)
+for baris in LATIH:
+    sebelum = "<s>"
+    for _, tag in baca(baris):
+        transisi[sebelum][tag] += 1
+        sebelum = tag
+
+for sebelum in ["<s>", "PRON", "AUX"]:
+    total = sum(transisi[sebelum].values())
+    peluang = ", ".join(f"{t} {c / total:.2f}" for t, c in transisi[sebelum].most_common())
+    print(f"setelah {sebelum:5}: {peluang}")
+```
+
+```txt title="Output"
+setelah <s>  : PRON 0.42, NOUN 0.42, PROPN 0.17
+setelah PRON : AUX 0.80, VERB 0.20
+setelah AUX  : VERB 1.00
+```
+
+`transisi[sebelum][tag]` menghitung berapa kali `tag` muncul tepat setelah `sebelum`. Membaginya dengan jumlah baris menghasilkan **peluang transisi** (_transition probability_) P(tag | tag sebelumnya). Setelah `AUX`, tag berikutnya **selalu** `VERB` di data ini.
+
+Di sini kita memakai satu asumsi penting: tag sebuah token hanya bergantung pada **satu** tag sebelumnya, bukan pada seluruh kalimat. Asumsi ini disebut **asumsi Markov** (_Markov assumption_), dan urutan yang mengikutinya disebut **rantai Markov** (_Markov chain_). Ini cara berpikir yang sama dengan bigram di [model bahasa n-gram](/docs/nlp/model-bahasa-n-gram), hanya saja yang berurutan adalah tag, bukan kata.
+
+## Hidden Markov model
+
+Sekarang petunjuk pertama. Untuk setiap tag, hitung seberapa sering tag itu "diwujudkan" sebagai setiap kata. Peluang ini disebut **peluang emisi** (_emission probability_) P(kata | tag).
+
+```python run="python"
+from collections import Counter, defaultdict
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+emisi = defaultdict(Counter)
+for baris in LATIH:
+    for kata, tag in baca(baris):
+        emisi[tag][kata] += 1
+
+def p_emisi(kata, tag):
+    return emisi[tag][kata] / sum(emisi[tag].values())
+
+print(f"P(bisa | AUX)  = {p_emisi('bisa', 'AUX'):.2f}")
+print(f"P(bisa | NOUN) = {p_emisi('bisa', 'NOUN'):.2f}")
+print(f"P(ular | NOUN) = {p_emisi('ular', 'NOUN'):.2f}")
+print(f"P(ular | AUX)  = {p_emisi('ular', 'AUX'):.2f}")
+```
+
+```txt title="Output"
+P(bisa | AUX)  = 0.60
+P(bisa | NOUN) = 0.07
+P(ular | NOUN) = 0.13
+P(ular | AUX)  = 0.00
+```
+
+Perhatikan arahnya: P(kata | tag), bukan P(tag | kata). Bayangkan model ini sebagai cerita tentang cara kalimat ditulis: penulis lebih dulu memilih urutan tag (mengikuti peluang transisi), lalu untuk setiap tag memilih sebuah kata (mengikuti peluang emisi). Kita hanya melihat kata-katanya; tag-nya **tersembunyi**. Karena itu model ini disebut **hidden Markov model** (HMM).
+
+| Bagian HMM | Isi | Dari data latih |
+| --- | --- | --- |
+| Keadaan tersembunyi | Tag: `PRON`, `AUX`, `NOUN`, ... | Tag set |
+| Pengamatan | Kata-kata di kalimat | Token |
+| Peluang awal | P(tag pertama), yaitu transisi dari `<s>` | Hitungan tag pembuka kalimat |
+| Peluang transisi | P(tag \| tag sebelumnya) | Hitungan pasangan tag berurutan |
+| Peluang emisi | P(kata \| tag) | Hitungan pasangan (tag, kata) |
+
+## Skor sebuah urutan tag
+
+Dengan HMM, setiap pasangan (kalimat, urutan tag) punya skor: kalikan peluang awal, lalu bergantian peluang emisi dan peluang transisi di sepanjang kalimat. Agar bisa dihitung dengan tangan, kita pakai HMM kecil dengan empat tag dan angka sederhana:
+
+```python run="python"
+AWAL = {"PRON": 0.5, "NOUN": 0.4, "AUX": 0.05, "VERB": 0.05}
+TRANSISI = {
+    "PRON": {"PRON": 0.1, "AUX": 0.4, "VERB": 0.4, "NOUN": 0.1},
+    "AUX":  {"PRON": 0.05, "AUX": 0.05, "VERB": 0.8, "NOUN": 0.1},
+    "VERB": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.1, "NOUN": 0.5},
+    "NOUN": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.3, "NOUN": 0.3},
+}
+EMISI = {
+    "PRON": {"dia": 0.3},
+    "AUX":  {"bisa": 0.2},
+    "VERB": {"jalan": 0.05},
+    "NOUN": {"bisa": 0.01, "jalan": 0.04},
+}
+
+def skor(kata, tag):
+    p = AWAL[tag[0]] * EMISI[tag[0]].get(kata[0], 0)
+    for i in range(1, len(kata)):
+        p *= TRANSISI[tag[i - 1]][tag[i]] * EMISI[tag[i]].get(kata[i], 0)
+    return p
+
+kalimat = ["dia", "bisa", "jalan"]
+for tag in [["PRON", "AUX", "VERB"], ["PRON", "NOUN", "NOUN"], ["PRON", "AUX", "NOUN"]]:
+    print(" ".join(tag), f"{skor(kalimat, tag):.7f}")
+```
+
+```txt title="Output"
+PRON AUX VERB 0.0004800
+PRON NOUN NOUN 0.0000018
+PRON AUX NOUN 0.0000480
+```
+
+Urutan pertama dihitung seperti ini:
+
+```txt
+P(PRON awal) × P(dia|PRON) × P(AUX|PRON) × P(bisa|AUX) × P(VERB|AUX) × P(jalan|VERB)
+    0,5      ×    0,3      ×    0,4      ×    0,2      ×    0,8      ×    0,05      = 0,00048
+```
+
+`EMISI[tag].get(kata, 0)` memberi peluang 0 untuk pasangan (tag, kata) yang tidak tercatat, sehingga urutan seperti `AUX` untuk `dia` langsung bernilai 0. Urutan tag terbaik adalah yang skornya paling besar.
+
+## Mencoba semua kemungkinan
+
+Cara paling langsung: coba setiap urutan tag yang mungkin, lalu ambil yang skornya terbesar. `itertools.product` membuat semua kombinasinya:
+
+```python run="python"
+from itertools import product
+
+AWAL = {"PRON": 0.5, "NOUN": 0.4, "AUX": 0.05, "VERB": 0.05}
+TRANSISI = {
+    "PRON": {"PRON": 0.1, "AUX": 0.4, "VERB": 0.4, "NOUN": 0.1},
+    "AUX":  {"PRON": 0.05, "AUX": 0.05, "VERB": 0.8, "NOUN": 0.1},
+    "VERB": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.1, "NOUN": 0.5},
+    "NOUN": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.3, "NOUN": 0.3},
+}
+EMISI = {
+    "PRON": {"dia": 0.3},
+    "AUX":  {"bisa": 0.2},
+    "VERB": {"jalan": 0.05},
+    "NOUN": {"bisa": 0.01, "jalan": 0.04},
+}
+
+def skor(kata, tag):
+    p = AWAL[tag[0]] * EMISI[tag[0]].get(kata[0], 0)
+    for i in range(1, len(kata)):
+        p *= TRANSISI[tag[i - 1]][tag[i]] * EMISI[tag[i]].get(kata[i], 0)
+    return p
+
+kalimat = ["dia", "bisa", "jalan"]
+semua = list(product(AWAL, repeat=len(kalimat)))
+terbaik = max(semua, key=lambda tag: skor(kalimat, tag))
+print(len(semua), "urutan dicoba")
+print("Terbaik:", " ".join(terbaik), f"{skor(kalimat, terbaik):.5f}")
+
+for n in [3, 10, 20]:
+    print(f"17 tag, {n} kata: {17 ** n:.1e} urutan")
+```
+
+```txt title="Output"
+64 urutan dicoba
+Terbaik: PRON AUX VERB 0.00048
+17 tag, 3 kata: 4.9e+03 urutan
+17 tag, 10 kata: 2.0e+12 urutan
+17 tag, 20 kata: 4.1e+24 urutan
+```
+
+`product(AWAL, repeat=3)` menghasilkan semua tuple tiga tag, yaitu 4³ = 64 urutan. Untuk kalimat pendek dengan tag set kecil, cara ini masih bisa. Namun dengan 17 tag Universal Dependencies, kalimat 20 kata punya 17²⁰ urutan, lebih dari 10²⁴. Tidak ada komputer yang bisa mencoba semuanya.
+
+## Algoritma Viterbi
+
+Kuncinya: kita tidak perlu mengingat **semua** urutan. Misalkan kita sudah sampai di kata ke-2 dan ingin tahu urutan terbaik yang berakhir dengan tag `AUX` di posisi itu. Dari semua urutan yang berakhir di `AUX`, hanya yang skornya terbesar yang mungkin menjadi bagian dari urutan terbaik secara keseluruhan; sisanya bisa dibuang. Ini cara berpikir [pemrograman dinamis](/docs/cpp/pemrograman-dinamis): simpan jawaban terbaik untuk setiap keadaan, lalu bangun jawaban berikutnya darinya.
+
+Kita isi sebuah tabel `v`, dengan satu kolom untuk setiap kata dan satu baris untuk setiap tag. `v[t][s]` adalah skor urutan terbaik untuk kata pertama sampai kata ke-t yang **berakhir** dengan tag s:
+
+```txt
+v[1][s] = P(s awal) × P(kata1 | s)
+
+v[t][s] = max  ( v[t−1][q] × P(s | q) )  × P(kata_t | s)
+         semua q
+```
+
+Di setiap sel, kita juga mencatat q mana yang memberi nilai maksimum. Catatan ini disebut **penunjuk balik** (_backpointer_). Setelah tabel penuh, pilih sel terbesar di kolom terakhir, lalu ikuti penunjuk balik ke kiri untuk mendapatkan urutan tag lengkapnya.
+
+Tabel lengkap untuk "dia bisa jalan" dengan HMM kecil di atas (sel bernilai 0 dikosongkan):
+
+| Tag | `dia` | `bisa` | `jalan` |
+| --- | --- | --- | --- |
+| `PRON` | 0,5 × 0,3 = **0,15** | | |
+| `AUX` | | 0,15 × 0,4 × 0,2 = **0,012** ← `PRON` | |
+| `VERB` | | | 0,012 × 0,8 × 0,05 = **0,00048** ← `AUX` |
+| `NOUN` | | 0,15 × 0,1 × 0,01 = 0,00015 ← `PRON` | 0,012 × 0,1 × 0,04 = 0,000048 ← `AUX` |
+
+Untuk sel `VERB` di kolom `jalan`, ada dua calon yang bukan nol: dari `AUX` (0,012 × 0,8 = 0,0096) dan dari `NOUN` (0,00015 × 0,3 = 0,000045). Yang terbesar dari `AUX`, sehingga penunjuk baliknya `AUX`. Di kolom terakhir, sel terbesar adalah `VERB`; ikuti penunjuk balik `VERB` ← `AUX` ← `PRON`, dan didapat urutan `PRON AUX VERB`.
+
+```python run="python"
+AWAL = {"PRON": 0.5, "NOUN": 0.4, "AUX": 0.05, "VERB": 0.05}
+TRANSISI = {
+    "PRON": {"PRON": 0.1, "AUX": 0.4, "VERB": 0.4, "NOUN": 0.1},
+    "AUX":  {"PRON": 0.05, "AUX": 0.05, "VERB": 0.8, "NOUN": 0.1},
+    "VERB": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.1, "NOUN": 0.5},
+    "NOUN": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.3, "NOUN": 0.3},
+}
+EMISI = {
+    "PRON": {"dia": 0.3},
+    "AUX":  {"bisa": 0.2},
+    "VERB": {"jalan": 0.05},
+    "NOUN": {"bisa": 0.01, "jalan": 0.04},
+}
+TAG = list(AWAL)
+
+def viterbi(kata):
+    v = [{s: AWAL[s] * EMISI[s].get(kata[0], 0) for s in TAG}]
+    balik = [{}]
+    for t in range(1, len(kata)):
+        v.append({})
+        balik.append({})
+        for s in TAG:
+            q = max(TAG, key=lambda q: v[t - 1][q] * TRANSISI[q][s])
+            v[t][s] = v[t - 1][q] * TRANSISI[q][s] * EMISI[s].get(kata[t], 0)
+            balik[t][s] = q
+
+    s = max(TAG, key=lambda s: v[-1][s])      # sel terbesar di kolom terakhir
+    urutan = [s]
+    for t in range(len(kata) - 1, 0, -1):     # ikuti penunjuk balik ke kiri
+        s = balik[t][s]
+        urutan.append(s)
+    return urutan[::-1], v
+
+kalimat = ["dia", "bisa", "jalan"]
+urutan, v = viterbi(kalimat)
+print(f"{'':5}" + "".join(f"{k:>10}" for k in kalimat))
+for s in TAG:
+    print(f"{s:5}" + "".join(f"{v[t][s]:10.6f}" for t in range(len(kalimat))))
+print("Urutan terbaik:", " ".join(urutan))
+```
+
+```txt title="Output"
+            dia      bisa     jalan
+PRON   0.150000  0.000000  0.000000
+NOUN   0.000000  0.000150  0.000048
+AUX    0.000000  0.012000  0.000000
+VERB   0.000000  0.000000  0.000480
+Urutan terbaik: PRON AUX VERB
+```
+
+- `v` adalah list berisi satu dict per kolom, dan `balik` menyimpan penunjuk baliknya dengan bentuk yang sama.
+- `max(TAG, key=lambda q: v[t - 1][q] * TRANSISI[q][s])` memilih tag sebelumnya yang memberi nilai terbesar untuk sampai ke tag s.
+- Setelah perulangan, urutan disusun dari belakang lalu dibalik dengan `[::-1]`.
+
+Untuk kalimat n kata dan T tag, Viterbi mengisi n × T sel, dan setiap sel memeriksa T calon. Jadi kompleksitas waktunya O(n × T²). Untuk 17 tag dan 20 kata, itu sekitar 5.800 langkah, bukan 10²⁴.
+
+## Bekerja dengan logaritma
+
+Peluang selalu lebih kecil dari 1, sehingga hasil kalinya mengecil sangat cepat. Untuk kalimat panjang, angkanya bisa lebih kecil dari bilangan pecahan terkecil yang bisa disimpan komputer, dan menjadi 0. Peristiwa ini disebut **underflow**:
+
+```python run="python"
+import math
+
+p = 1.0
+log_p = 0.0
+for _ in range(200):          # 200 kata, setiap langkah peluangnya 0,01
+    p *= 0.01
+    log_p += math.log(0.01)
+print(p)
+print(f"{log_p:.1f}")
+```
+
+```txt title="Output"
+0.0
+-921.0
+```
+
+Perbaikannya, simpan **logaritma** peluang. Karena log(a × b) = log a + log b, setiap perkalian berubah menjadi penjumlahan, dan angkanya tidak pernah underflow. Urutan yang terbaik tetap sama, karena logaritma tidak mengubah urutan besar-kecil: jika a > b, maka log a > log b. Peluang 0 menjadi minus tak hingga, `float("-inf")`, yang tetap kalah dari bilangan apa pun.
+
+Sekarang kita gabungkan semuanya: hitung HMM dari data latih, lalu jalankan Viterbi dengan logaritma pada kalimat yang semua katanya dikenal.
+
+```python run="python"
+import math
+from collections import Counter, defaultdict
+
+LATIH = [
+    "saya/PRON bisa/AUX datang/VERB besok/ADV",
+    "bisa/NOUN ular/NOUN itu/DET berbahaya/ADJ",
+    "dia/PRON sedang/AUX makan/VERB nasi/NOUN",
+    "ukuran/NOUN baju/NOUN itu/DET sedang/ADJ",
+    "jalan/NOUN di/ADP depan/NOUN rumah/NOUN rusak/ADJ",
+    "kami/PRON jalan/VERB ke/ADP pasar/NOUN",
+    "Budi/PROPN membeli/VERB buku/NOUN baru/ADJ",
+    "Dina/PROPN baru/ADV datang/VERB dari/ADP Medan/PROPN",
+    "ular/NOUN itu/DET bisa/AUX memanjat/VERB pohon/NOUN",
+    "mereka/PRON akan/AUX membeli/VERB dua/NUM buku/NOUN",
+    "rumah/NOUN baru/ADJ itu/DET besar/ADJ",
+    "kami/PRON bisa/AUX jalan/VERB ke/ADP kampus/NOUN",
+]
+UJI = [
+    "bisa/NOUN ular/NOUN itu/DET besar/ADJ",
+    "dia/PRON baru/ADV datang/VERB",
+    "baju/NOUN baru/ADJ itu/DET besar/ADJ",
+    "ular/NOUN bisa/AUX makan/VERB",
+    "jalan/NOUN ke/ADP pasar/NOUN rusak/ADJ",
+]
+
+def baca(baris):
+    return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+transisi = defaultdict(Counter)
+emisi = defaultdict(Counter)
+for baris in LATIH:
+    sebelum = "<s>"
+    for kata, tag in baca(baris):
+        transisi[sebelum][tag] += 1
+        emisi[tag][kata] += 1
+        sebelum = tag
+TAG = sorted(emisi)
+
+def log_transisi(q, s):
+    # tambah 1 pada setiap hitungan, agar transisi yang belum pernah terlihat tidak bernilai 0
+    return math.log((transisi[q][s] + 1) / (sum(transisi[q].values()) + len(TAG)))
+
+def log_emisi(s, kata):
+    c = emisi[s][kata]
+    return math.log(c / sum(emisi[s].values())) if c else float("-inf")
+
+def viterbi(kata):
+    v = [{s: log_transisi("<s>", s) + log_emisi(s, kata[0]) for s in TAG}]
+    balik = [{}]
+    for t in range(1, len(kata)):
+        v.append({})
+        balik.append({})
+        for s in TAG:
+            q = max(TAG, key=lambda q: v[t - 1][q] + log_transisi(q, s))
+            v[t][s] = v[t - 1][q] + log_transisi(q, s) + log_emisi(s, kata[t])
+            balik[t][s] = q
+    s = max(TAG, key=lambda s: v[-1][s])
+    urutan = [s]
+    for t in range(len(kata) - 1, 0, -1):
+        s = balik[t][s]
+        urutan.append(s)
+    return urutan[::-1]
+
+paling_sering = {}
+for tag in TAG:
+    for kata, c in emisi[tag].items():
+        if kata not in paling_sering or c > emisi[paling_sering[kata]][kata]:
+            paling_sering[kata] = tag
+
+benar_baseline = benar_hmm = total = 0
+for baris in UJI:
+    pasangan = baca(baris)
+    kata = [k for k, _ in pasangan]
+    emas = [t for _, t in pasangan]
+    tebakan = viterbi(kata)
+    print(" ".join(f"{k}/{t}" for k, t in zip(kata, tebakan)))
+    benar_baseline += sum(paling_sering[k] == t for k, t in pasangan)
+    benar_hmm += sum(a == b for a, b in zip(emas, tebakan))
+    total += len(pasangan)
+print(f"Baseline: {benar_baseline}/{total}, HMM: {benar_hmm}/{total}")
+```
+
+```txt title="Output"
+bisa/NOUN ular/NOUN itu/DET besar/ADJ
+dia/PRON baru/ADV datang/VERB
+baju/NOUN baru/ADJ itu/DET besar/ADJ
+ular/NOUN bisa/AUX makan/VERB
+jalan/VERB ke/ADP pasar/NOUN rusak/ADJ
+Baseline: 15/18, HMM: 17/18
+```
+
+- `log_transisi` menambahkan 1 pada setiap hitungan transisi. Tanpa ini, transisi yang kebetulan tidak ada di 12 kalimat latih (misalnya `DET` ke `NOUN`) akan bernilai 0 dan melarang urutan itu sama sekali. Cara menambahkan 1 seperti ini dibahas di materi [Smoothing dan Perplexity](/docs/nlp/smoothing-dan-perplexity).
+- Semua perkalian di `viterbi` berubah menjadi penjumlahan, karena yang disimpan adalah logaritma.
+- `paling_sering` adalah baseline dari materi sebelumnya, untuk pembanding.
+
+Baseline salah di tiga token, HMM hanya di satu. `bisa` di awal "bisa ular itu besar" kini menjadi `NOUN`, dan `baru` mendapat tag yang berbeda di "dia baru datang" (`ADV`) dan "baju baru itu besar" (`ADJ`). Kata yang sama mendapat tag berbeda karena tetangganya berbeda.
+
+Satu kesalahan tersisa: `jalan` di "jalan ke pasar rusak" ditandai `VERB`. Di data latih, `jalan` yang diikuti `ke` selalu kata kerja ("kami jalan ke pasar"), dan HMM hanya melihat satu tag ke belakang, sehingga ia tidak tahu bahwa `rusak` di ujung kalimat mengubah segalanya. Model yang melihat seluruh kalimat sekaligus dibahas di materi [Menuju Transformer](/docs/nlp/menuju-transformer).
+
+## Kesalahan yang sering terjadi
+
+### Kata yang belum pernah dilihat
+
+```python run="python"
+import math
+
+EMISI = {"NOUN": {"ular": 0.5, "bisa": 0.5}, "AUX": {"bisa": 1.0}}
+
+def log_emisi(s, kata):
+    p = EMISI[s].get(kata, 0)
+    return math.log(p) if p else float("-inf")
+
+print([log_emisi(s, "kobra") for s in EMISI])        # ✗ semua tag -inf
+
+def log_emisi_aman(s, kata):
+    if all(kata not in EMISI[t] for t in EMISI):     # kata asing
+        return 0.0 if s == "NOUN" else math.log(1e-6)
+    return log_emisi(s, kata)
+
+print([round(log_emisi_aman(s, "kobra"), 1) for s in EMISI])   # ✓
+```
+
+```txt title="Output"
+[-inf, -inf]
+[0.0, -13.8]
+```
+
+Kata yang tidak ada di data latih punya peluang emisi 0 untuk **semua** tag. Seluruh kolom tabel Viterbi menjadi minus tak hingga, sehingga semua urutan seri dan hasilnya sembarang. Beri kata asing peluang emisi yang bukan nol, misalnya mengikuti tebakan dari bentuk kata (kapital, angka, imbuhan) seperti di materi sebelumnya.
+
+### Memilih tag terbaik di setiap kolom
+
+```python run="python"
+AWAL = {"AUX": 0.3, "NOUN": 0.3}
+TRANSISI = {"AUX": {"AUX": 0.1, "NOUN": 0.01}, "NOUN": {"AUX": 0.1, "NOUN": 0.5}}
+EMISI = {"AUX": {"bisa": 0.2}, "NOUN": {"bisa": 0.01, "ular": 0.05}}
+kata = ["bisa", "ular"]
+TAG = list(AWAL)
+
+v1 = {s: AWAL[s] * EMISI[s].get(kata[0], 0) for s in TAG}
+v2, balik = {}, {}
+for s in TAG:
+    q = max(TAG, key=lambda q: v1[q] * TRANSISI[q][s])
+    v2[s] = v1[q] * TRANSISI[q][s] * EMISI[s].get(kata[1], 0)
+    balik[s] = q
+
+per_kolom = [max(v1, key=v1.get), max(v2, key=v2.get)]   # ✗
+akhir = max(v2, key=v2.get)
+dengan_balik = [balik[akhir], akhir]                     # ✓
+print("Per kolom:", per_kolom)
+print("Penunjuk balik:", dengan_balik)
+```
+
+```txt title="Output"
+Per kolom: ['AUX', 'NOUN']
+Penunjuk balik: ['NOUN', 'NOUN']
+```
+
+Di kolom pertama, `AUX` memang paling besar (0,06 lawan 0,003). Namun urutan terbaik yang berakhir di `NOUN` pada kolom kedua datang dari `NOUN`, bukan dari `AUX`, karena `AUX` hampir tidak pernah diikuti kata benda. Memilih sel terbesar di setiap kolom secara terpisah bisa menghasilkan urutan yang tidak pernah dihitung skornya. Selalu ikuti penunjuk balik dari sel terbesar di kolom **terakhir**.
+
+### Mengalikan logaritma
+
+```python run="python"
+import math
+
+peluang = [0.5, 0.3, 0.4]
+salah = math.log(peluang[0]) * math.log(peluang[1]) * math.log(peluang[2])   # ✗
+benar = math.log(peluang[0]) + math.log(peluang[1]) + math.log(peluang[2])   # ✓
+print(f"{salah:.3f} {benar:.3f} {math.log(0.5 * 0.3 * 0.4):.3f}")
+```
+
+```txt title="Output"
+-0.765 -2.813 -2.813
+```
+
+Setelah pindah ke logaritma, setiap `×` di rumus harus menjadi `+`. Mengalikan logaritma menghasilkan −0,765, angka yang tidak ada hubungannya dengan peluang aslinya. Periksa dengan contoh kecil: jumlah logaritma (−2,813) harus sama dengan logaritma hasil kali peluangnya.
+
+## Rangkuman
+
+- POS tagging yang baik memakai dua petunjuk: kata itu sendiri dan tag di sebelahnya.
+- **Peluang transisi** P(tag | tag sebelumnya) dihitung dari pasangan tag berurutan, dengan `<s>` sebagai pembuka kalimat. **Asumsi Markov**: tag hanya bergantung pada satu tag sebelumnya.
+- **Peluang emisi** P(kata | tag) dihitung dari pasangan (tag, kata). Bersama peluang awal dan transisi, keduanya membentuk **hidden Markov model** (HMM): tag tersembunyi, kata teramati.
+- Skor sebuah urutan tag adalah hasil kali peluang awal, emisi, dan transisi di sepanjang kalimat. Mencoba semua urutan butuh Tⁿ percobaan.
+- **Algoritma Viterbi** mengisi tabel `v[t][s]` (skor terbaik yang berakhir di tag s pada kata ke-t) dan **penunjuk balik**, lalu menelusuri balik dari sel terbesar di kolom terakhir. Kompleksitasnya O(n × T²).
+- Pakai **logaritma** peluang agar tidak terjadi **underflow**: perkalian menjadi penjumlahan, dan peluang 0 menjadi `-inf`.
+- Tangani kata yang belum dikenal, jangan memilih tag terbaik per kolom, dan jangan mengalikan logaritma.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai peluang transisi dan emisi, skor urutan tag, algoritma Viterbi, dan logaritma dari materi ini, beserta format `kata/TAG` dari materi sebelumnya.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Peluang transisi">
+  Baris pertama berisi `n`, lalu `n` baris urutan tag (satu kalimat per baris), lalu dua tag `q s`. Tampilkan P(s | q) dengan dua angka di belakang koma. Hanya hitung pasangan tag yang berurutan di dalam kalimat yang sama.
+
+  ```txt title="Contoh input"
+  3
+  PRON AUX VERB
+  PRON VERB NOUN
+  NOUN AUX VERB NOUN
+  AUX VERB
+  ```
+
+  ```txt title="Contoh output"
+  1.00
+  ```
+
+  <Pembahasan>
+    `AUX` muncul dua kali dengan tag sesudahnya, dan keduanya `VERB`, sehingga P(VERB | AUX) = 2/2. `zip(tag, tag[1:])` memasangkan setiap tag dengan tag sesudahnya.
+
+    ```python run="python" input="3\nPRON AUX VERB\nPRON VERB NOUN\nNOUN AUX VERB NOUN\nAUX VERB"
+    from collections import Counter
+
+    n = int(input())
+    pasangan = Counter()
+    for _ in range(n):
+        tag = input().split()
+        pasangan.update(zip(tag, tag[1:]))
+    q, s = input().split()
+
+    total_q = sum(c for (a, _), c in pasangan.items() if a == q)
+    print(f"{pasangan[(q, s)] / total_q:.2f}")
+    ```
+
+    ```txt title="Output"
+    1.00
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Skor satu urutan">
+  Pakai HMM kecil dari materi ini dan kalimat "dia bisa jalan". Baca satu urutan tiga tag, lalu tampilkan skornya dalam notasi ilmiah dengan dua angka di belakang koma (`:.2e`).
+
+  | Input | Output |
+  | --- | --- |
+  | `PRON NOUN VERB` | `2.25e-06` |
+
+  <Pembahasan>
+    0,5 × 0,3 (PRON, `dia`) × 0,1 × 0,01 (ke NOUN, `bisa`) × 0,3 × 0,05 (ke VERB, `jalan`) = 0,00000225. Skor ini jauh di bawah `PRON AUX VERB` (0,00048), terutama karena P(bisa | NOUN) kecil.
+
+    ```python run="python" input="PRON NOUN VERB"
+    AWAL = {"PRON": 0.5, "NOUN": 0.4, "AUX": 0.05, "VERB": 0.05}
+    TRANSISI = {
+        "PRON": {"PRON": 0.1, "AUX": 0.4, "VERB": 0.4, "NOUN": 0.1},
+        "AUX":  {"PRON": 0.05, "AUX": 0.05, "VERB": 0.8, "NOUN": 0.1},
+        "VERB": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.1, "NOUN": 0.5},
+        "NOUN": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.3, "NOUN": 0.3},
+    }
+    EMISI = {
+        "PRON": {"dia": 0.3},
+        "AUX":  {"bisa": 0.2},
+        "VERB": {"jalan": 0.05},
+        "NOUN": {"bisa": 0.01, "jalan": 0.04},
+    }
+
+    kata = ["dia", "bisa", "jalan"]
+    tag = input().split()
+    p = AWAL[tag[0]] * EMISI[tag[0]].get(kata[0], 0)
+    for i in range(1, len(kata)):
+        p *= TRANSISI[tag[i - 1]][tag[i]] * EMISI[tag[i]].get(kata[i], 0)
+    print(f"{p:.2e}")
+    ```
+
+    ```txt title="Output"
+    2.25e-06
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Isi tabel Viterbi dengan tangan">
+  Dengan HMM kecil dari materi ini, isi tabel Viterbi untuk kalimat "bisa jalan" (tanpa `dia`), lengkap dengan penunjuk balik, lalu tentukan urutan tag terbaiknya.
+
+  <Pembahasan>
+    Kolom pertama hanya memakai peluang awal dan emisi: `AUX` = 0,05 × 0,2 = 0,01 dan `NOUN` = 0,4 × 0,01 = 0,004. Tag lain bernilai 0 karena tidak bisa memancarkan `bisa`.
+
+    | Tag | `bisa` | `jalan` |
+    | --- | --- | --- |
+    | `AUX` | **0,01** | |
+    | `NOUN` | 0,004 | max(0,01 × 0,1; 0,004 × 0,3) × 0,04 = 0,0012 × 0,04 = 0,000048 ← `NOUN` |
+    | `VERB` | | max(0,01 × 0,8; 0,004 × 0,3) × 0,05 = 0,008 × 0,05 = **0,0004** ← `AUX` |
+
+    Sel terbesar di kolom terakhir adalah `VERB` (0,0004), dengan penunjuk balik `AUX`. Urutan terbaiknya `AUX VERB`. Perhatikan bahwa sel `NOUN` di kolom kedua punya penunjuk balik `NOUN`, bukan `AUX`: setiap sel menyimpan asalnya sendiri, dan baru di akhir kita memilih satu jalur.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Tabel transisi lengkap">
+  Baris pertama berisi `n`, lalu `n` kalimat berformat `kata/TAG`. Tampilkan peluang transisi dari `<s>` dan dari setiap tag (diurutkan menurut abjad) ke tag-tag sesudahnya, juga diurutkan menurut abjad, dengan format seperti contoh.
+
+  ```txt title="Contoh input"
+  3
+  dia/PRON bisa/AUX datang/VERB
+  bisa/NOUN ular/NOUN berbahaya/ADJ
+  kami/PRON datang/VERB
+  ```
+
+  ```txt title="Contoh output"
+  <s>: NOUN 0.33, PRON 0.67
+  AUX: VERB 1.00
+  NOUN: ADJ 0.50, NOUN 0.50
+  PRON: AUX 0.50, VERB 0.50
+  ```
+
+  <Pembahasan>
+    Tag yang tidak pernah diikuti tag lain, seperti `ADJ` dan `VERB` di akhir kalimat, tidak punya baris. `<` lebih kecil dari huruf kapital di urutan karakter, sehingga `<s>` muncul pertama setelah diurutkan.
+
+    ```python run="python" input="3\ndia/PRON bisa/AUX datang/VERB\nbisa/NOUN ular/NOUN berbahaya/ADJ\nkami/PRON datang/VERB"
+    from collections import Counter, defaultdict
+
+    n = int(input())
+    transisi = defaultdict(Counter)
+    for _ in range(n):
+        sebelum = "<s>"
+        for token in input().split():
+            tag = token.rsplit("/", 1)[1]
+            transisi[sebelum][tag] += 1
+            sebelum = tag
+
+    for q in sorted(transisi):
+        total = sum(transisi[q].values())
+        print(f"{q}: " + ", ".join(f"{s} {transisi[q][s] / total:.2f}" for s in sorted(transisi[q])))
+    ```
+
+    ```txt title="Output"
+    <s>: NOUN 0.33, PRON 0.67
+    AUX: VERB 1.00
+    NOUN: ADJ 0.50, NOUN 0.50
+    PRON: AUX 0.50, VERB 0.50
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Viterbi dengan logaritma">
+  Ubah fungsi `viterbi` di bagian Algoritma Viterbi agar bekerja dengan logaritma, memakai HMM kecil yang sama. Baca satu kalimat, lalu tampilkan urutan tag terbaik dan logaritma skornya (tiga angka di belakang koma). Jika skor terbaiknya 0 (logaritma `-inf`), tampilkan `Tidak ada urutan`.
+
+  ```txt title="Contoh input"
+  dia bisa jalan
+  ```
+
+  ```txt title="Contoh output"
+  PRON AUX VERB
+  -7.642
+  ```
+
+  <Pembahasan>
+    log(0,00048) ≈ −7,642. Fungsi `log` membantu mengubah peluang 0 menjadi `-inf`, karena `math.log(0)` sendiri melempar `ValueError`.
+
+    ```python run="python" input="dia bisa jalan"
+    import math
+
+    AWAL = {"PRON": 0.5, "NOUN": 0.4, "AUX": 0.05, "VERB": 0.05}
+    TRANSISI = {
+        "PRON": {"PRON": 0.1, "AUX": 0.4, "VERB": 0.4, "NOUN": 0.1},
+        "AUX":  {"PRON": 0.05, "AUX": 0.05, "VERB": 0.8, "NOUN": 0.1},
+        "VERB": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.1, "NOUN": 0.5},
+        "NOUN": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.3, "NOUN": 0.3},
+    }
+    EMISI = {
+        "PRON": {"dia": 0.3},
+        "AUX":  {"bisa": 0.2},
+        "VERB": {"jalan": 0.05},
+        "NOUN": {"bisa": 0.01, "jalan": 0.04},
+    }
+    TAG = list(AWAL)
+
+    def log(p):
+        return math.log(p) if p > 0 else float("-inf")
+
+    kata = input().split()
+    v = [{s: log(AWAL[s]) + log(EMISI[s].get(kata[0], 0)) for s in TAG}]
+    balik = [{}]
+    for t in range(1, len(kata)):
+        v.append({})
+        balik.append({})
+        for s in TAG:
+            q = max(TAG, key=lambda q: v[t - 1][q] + log(TRANSISI[q][s]))
+            v[t][s] = v[t - 1][q] + log(TRANSISI[q][s]) + log(EMISI[s].get(kata[t], 0))
+            balik[t][s] = q
+
+    s = max(TAG, key=lambda s: v[-1][s])
+    if v[-1][s] == float("-inf"):
+        print("Tidak ada urutan")
+    else:
+        skor = v[-1][s]
+        urutan = [s]
+        for t in range(len(kata) - 1, 0, -1):
+            s = balik[t][s]
+            urutan.append(s)
+        print(" ".join(urutan[::-1]))
+        print(f"{skor:.3f}")
+    ```
+
+    ```txt title="Output"
+    PRON AUX VERB
+    -7.642
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Dua arah peluang">
+  Baris pertama berisi `n`, lalu `n` kalimat berformat `kata/TAG`, lalu satu kata. Untuk setiap tag yang pernah dimiliki kata itu (urut abjad), tampilkan P(tag | kata) dan P(kata | tag) dengan dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  3
+  saya/PRON bisa/AUX datang/VERB
+  kami/PRON bisa/AUX pergi/VERB
+  bisa/NOUN ular/NOUN
+  bisa
+  ```
+
+  ```txt title="Contoh output"
+  AUX P(tag|kata)=0.67 P(kata|tag)=1.00
+  NOUN P(tag|kata)=0.33 P(kata|tag)=0.50
+  ```
+
+  <Pembahasan>
+    `bisa` muncul 3 kali, 2 di antaranya sebagai `AUX`, sehingga P(AUX | bisa) = 2/3. Sebaliknya, semua `AUX` di data ini adalah `bisa`, sehingga P(bisa | AUX) = 1. Kedua peluang ini menjawab pertanyaan yang berbeda, dan HMM memakai yang kedua: "jika tag-nya AUX, seberapa mungkin kata yang muncul adalah `bisa`?"
+
+    ```python run="python" input="3\nsaya/PRON bisa/AUX datang/VERB\nkami/PRON bisa/AUX pergi/VERB\nbisa/NOUN ular/NOUN\nbisa"
+    from collections import Counter
+
+    n = int(input())
+    pasangan = Counter()
+    for _ in range(n):
+        for token in input().split():
+            pasangan[tuple(token.rsplit("/", 1))] += 1
+    kata = input()
+
+    jumlah_kata = sum(c for (k, _), c in pasangan.items() if k == kata)
+    for tag in sorted(t for k, t in pasangan if k == kata):
+        jumlah_tag = sum(c for (_, t), c in pasangan.items() if t == tag)
+        c = pasangan[(kata, tag)]
+        print(f"{tag} P(tag|kata)={c / jumlah_kata:.2f} P(kata|tag)={c / jumlah_tag:.2f}")
+    ```
+
+    ```txt title="Output"
+    AUX P(tag|kata)=0.67 P(kata|tag)=1.00
+    NOUN P(tag|kata)=0.33 P(kata|tag)=0.50
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Skor kalimat berlabel dari data">
+  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat uji berformat sama. Hitung HMM dari data latih tanpa penghalusan (hitungan dibagi jumlah), lalu tampilkan logaritma skor kalimat uji **dengan tag yang diberikan** (tiga angka di belakang koma), atau `-inf` jika ada peluang 0.
+
+  ```txt title="Contoh input"
+  3
+  dia/PRON bisa/AUX datang/VERB
+  kami/PRON datang/VERB
+  bisa/NOUN ular/NOUN
+  dia/PRON datang/VERB
+  ```
+
+  ```txt title="Contoh output"
+  -1.792
+  ```
+
+  <Pembahasan>
+    P(PRON | `<s>`) = 2/3, P(dia | PRON) = 1/2, P(VERB | PRON) = 1/2, dan P(datang | VERB) = 2/2. Hasil kalinya 1/6, dan log(1/6) ≈ −1,792. Logaritma setiap faktor dijumlahkan; begitu ada satu faktor 0, hasilnya `-inf`.
+
+    ```python run="python" input="3\ndia/PRON bisa/AUX datang/VERB\nkami/PRON datang/VERB\nbisa/NOUN ular/NOUN\ndia/PRON datang/VERB"
+    import math
+    from collections import Counter, defaultdict
+
+    def baca(baris):
+        return [tuple(token.rsplit("/", 1)) for token in baris.split()]
+
+    transisi = defaultdict(Counter)
+    emisi = defaultdict(Counter)
+    for _ in range(int(input())):
+        sebelum = "<s>"
+        for kata, tag in baca(input()):
+            transisi[sebelum][tag] += 1
+            emisi[tag][kata] += 1
+            sebelum = tag
+
+    def peluang(tabel, a, b):
+        total = sum(tabel[a].values())
+        return tabel[a][b] / total if total else 0
+
+    skor = 0.0
+    sebelum = "<s>"
+    for kata, tag in baca(input()):
+        p = peluang(transisi, sebelum, tag) * peluang(emisi, tag, kata)
+        if p == 0:
+            skor = float("-inf")
+            break
+        skor += math.log(p)
+        sebelum = tag
+
+    print("-inf" if skor == float("-inf") else f"{skor:.3f}")
+    ```
+
+    ```txt title="Output"
+    -1.792
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Viterbi untuk HMM apa pun">
+  Tulis Viterbi yang membaca HMM-nya dari input:
+
+  - baris 1: nama-nama tag;
+  - baris 2: peluang awal setiap tag, dengan urutan yang sama;
+  - T baris berikutnya: peluang transisi, baris ke-i dari tag ke-i ke setiap tag;
+  - satu baris `m`, lalu `m` baris emisi berformat `tag kata peluang` (pasangan yang tidak disebut bernilai 0);
+  - baris terakhir: kalimat.
+
+  Tampilkan urutan tag terbaik dan skornya dalam notasi ilmiah (`:.2e`).
+
+  ```txt title="Contoh input"
+  AUX NOUN
+  0.3 0.3
+  0.1 0.01
+  0.1 0.5
+  3
+  AUX bisa 0.2
+  NOUN bisa 0.01
+  NOUN ular 0.05
+  bisa ular
+  ```
+
+  ```txt title="Contoh output"
+  NOUN NOUN
+  7.50e-05
+  ```
+
+  <Pembahasan>
+    Ini HMM dari kesalahan "Memilih tag terbaik di setiap kolom". Urutan `NOUN NOUN` bernilai 0,3 × 0,01 × 0,5 × 0,05 = 0,000075, sedangkan `AUX NOUN` hanya 0,3 × 0,2 × 0,01 × 0,05 = 0,00003. Transisi disimpan sebagai dict bersarang agar bisa dibaca dengan nama tag.
+
+    ```python run="python" input="AUX NOUN\n0.3 0.3\n0.1 0.01\n0.1 0.5\n3\nAUX bisa 0.2\nNOUN bisa 0.01\nNOUN ular 0.05\nbisa ular"
+    from collections import defaultdict
+
+    TAG = input().split()
+    awal = dict(zip(TAG, map(float, input().split())))
+    transisi = {q: dict(zip(TAG, map(float, input().split()))) for q in TAG}
+    emisi = defaultdict(dict)
+    for _ in range(int(input())):
+        tag, kata, p = input().split()
+        emisi[tag][kata] = float(p)
+    kata = input().split()
+
+    v = [{s: awal[s] * emisi[s].get(kata[0], 0) for s in TAG}]
+    balik = [{}]
+    for t in range(1, len(kata)):
+        v.append({})
+        balik.append({})
+        for s in TAG:
+            q = max(TAG, key=lambda q: v[t - 1][q] * transisi[q][s])
+            v[t][s] = v[t - 1][q] * transisi[q][s] * emisi[s].get(kata[t], 0)
+            balik[t][s] = q
+
+    s = max(TAG, key=lambda s: v[-1][s])
+    skor = v[-1][s]
+    urutan = [s]
+    for t in range(len(kata) - 1, 0, -1):
+        s = balik[t][s]
+        urutan.append(s)
+    print(" ".join(urutan[::-1]))
+    print(f"{skor:.2e}")
+    ```
+
+    ```txt title="Output"
+    NOUN NOUN
+    7.50e-05
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Biarkan tetangga yang memutuskan">
+  Baris pertama berisi `n`, lalu `n` kalimat latih berformat `kata/TAG`, lalu satu kalimat tanpa tag. Hitung HMM dari data latih: transisi dengan tambah-1 seperti di materi, emisi tanpa penghalusan. Untuk kata yang **tidak pernah** muncul di data latih, beri logaritma emisi yang sama (`0.0`) untuk semua tag, sehingga tag-nya ditentukan oleh transisi saja. Jalankan Viterbi dengan logaritma dan tampilkan hasilnya berformat `kata/TAG`.
+
+  ```txt title="Contoh input"
+  3
+  dia/PRON bisa/AUX datang/VERB
+  kami/PRON akan/AUX membeli/VERB buku/NOUN
+  bisa/NOUN ular/NOUN itu/DET besar/ADJ
+  kami akan menulis surat
+  ```
+
+  ```txt title="Contoh output"
+  kami/PRON akan/AUX menulis/VERB surat/NOUN
+  ```
+
+  <Pembahasan>
+    `menulis` dan `surat` tidak pernah dilihat. Karena emisinya sama untuk semua tag, Viterbi memilih tag yang transisinya paling masuk akal: setelah `AUX` paling sering `VERB`, dan setelah `VERB` paling sering `NOUN`. Inilah kekuatan model urutan: kata yang belum dikenal pun bisa ditebak dari posisinya di kalimat.
+
+    ```python run="python" input="3\ndia/PRON bisa/AUX datang/VERB\nkami/PRON akan/AUX membeli/VERB buku/NOUN\nbisa/NOUN ular/NOUN itu/DET besar/ADJ\nkami akan menulis surat"
+    import math
+    from collections import Counter, defaultdict
+
+    transisi = defaultdict(Counter)
+    emisi = defaultdict(Counter)
+    for _ in range(int(input())):
+        sebelum = "<s>"
+        for token in input().split():
+            kata, tag = token.rsplit("/", 1)
+            transisi[sebelum][tag] += 1
+            emisi[tag][kata] += 1
+            sebelum = tag
+    TAG = sorted(emisi)
+    dikenal = {k for t in TAG for k in emisi[t]}
+
+    def log_transisi(q, s):
+        return math.log((transisi[q][s] + 1) / (sum(transisi[q].values()) + len(TAG)))
+
+    def log_emisi(s, kata):
+        if kata not in dikenal:
+            return 0.0
+        c = emisi[s][kata]
+        return math.log(c / sum(emisi[s].values())) if c else float("-inf")
+
+    kata = input().split()
+    v = [{s: log_transisi("<s>", s) + log_emisi(s, kata[0]) for s in TAG}]
+    balik = [{}]
+    for t in range(1, len(kata)):
+        v.append({})
+        balik.append({})
+        for s in TAG:
+            q = max(TAG, key=lambda q: v[t - 1][q] + log_transisi(q, s))
+            v[t][s] = v[t - 1][q] + log_transisi(q, s) + log_emisi(s, kata[t])
+            balik[t][s] = q
+
+    s = max(TAG, key=lambda s: v[-1][s])
+    urutan = [s]
+    for t in range(len(kata) - 1, 0, -1):
+        s = balik[t][s]
+        urutan.append(s)
+    print(" ".join(f"{k}/{t}" for k, t in zip(kata, urutan[::-1])))
+    ```
+
+    ```txt title="Output"
+    kami/PRON akan/AUX menulis/VERB surat/NOUN
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Peluang total sebuah kalimat">
+  Viterbi mencari **satu** urutan tag terbaik. Kadang yang dibutuhkan adalah peluang kalimat itu sendiri, yaitu **jumlah** skor semua urutan tag. Ganti `max` di Viterbi dengan penjumlahan (tanpa penunjuk balik), lalu hitung peluang total kalimat dengan HMM kecil dari materi ini. Untuk memeriksa, hitung juga jumlah skor semua urutan dengan `itertools.product`. Tampilkan keduanya dengan delapan angka di belakang koma.
+
+  ```txt title="Contoh input"
+  dia bisa jalan
+  ```
+
+  ```txt title="Contoh output"
+  Maju: 0.00053205
+  Semua urutan: 0.00053205
+  ```
+
+  <Petunjuk>
+    `a[t][s] = (jumlah semua q dari a[t−1][q] × P(s | q)) × P(kata_t | s)`. Peluang total adalah jumlah semua sel di kolom terakhir.
+  </Petunjuk>
+
+  <Pembahasan>
+    Penggantian `max` dengan jumlah ini disebut **algoritma maju** (_forward algorithm_). Hasilnya sama dengan menjumlahkan keempat urutan yang skornya bukan nol (0,00048 + 0,000048 + 0,00000225 + 0,0000018), tetapi langkahnya tetap O(n × T²). Peluang total kalimat seperti ini dipakai, misalnya, untuk melatih HMM dari teks yang belum berlabel.
+
+    ```python run="python" input="dia bisa jalan"
+    from itertools import product
+
+    AWAL = {"PRON": 0.5, "NOUN": 0.4, "AUX": 0.05, "VERB": 0.05}
+    TRANSISI = {
+        "PRON": {"PRON": 0.1, "AUX": 0.4, "VERB": 0.4, "NOUN": 0.1},
+        "AUX":  {"PRON": 0.05, "AUX": 0.05, "VERB": 0.8, "NOUN": 0.1},
+        "VERB": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.1, "NOUN": 0.5},
+        "NOUN": {"PRON": 0.2, "AUX": 0.2, "VERB": 0.3, "NOUN": 0.3},
+    }
+    EMISI = {
+        "PRON": {"dia": 0.3},
+        "AUX":  {"bisa": 0.2},
+        "VERB": {"jalan": 0.05},
+        "NOUN": {"bisa": 0.01, "jalan": 0.04},
+    }
+    TAG = list(AWAL)
+    kata = input().split()
+
+    a = {s: AWAL[s] * EMISI[s].get(kata[0], 0) for s in TAG}
+    for t in range(1, len(kata)):
+        a = {s: sum(a[q] * TRANSISI[q][s] for q in TAG) * EMISI[s].get(kata[t], 0) for s in TAG}
+    print(f"Maju: {sum(a.values()):.8f}")
+
+    def skor(tag):
+        p = AWAL[tag[0]] * EMISI[tag[0]].get(kata[0], 0)
+        for i in range(1, len(kata)):
+            p *= TRANSISI[tag[i - 1]][tag[i]] * EMISI[tag[i]].get(kata[i], 0)
+        return p
+
+    print(f"Semua urutan: {sum(skor(tag) for tag in product(TAG, repeat=len(kata))):.8f}")
+    ```
+
+    ```txt title="Output"
+    Maju: 0.00053205
+    Semua urutan: 0.00053205
+    ```
+  </Pembahasan>
+</Soal>
