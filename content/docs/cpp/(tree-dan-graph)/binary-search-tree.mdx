@@ -360,6 +360,58 @@ def nilai_maks(root):                  # syarat: root bukan None
 
 Pada tree contoh, `nilaiMin` berjalan `45 → 23 → 11` dan menghasilkan 11, sedangkan `nilaiMaks` berjalan `45 → 71` dan menghasilkan 71. Bandingkan dengan `nilaiMaks` di materi [Tree](/docs/cpp/tree), yang harus mengunjungi **semua** node karena binary tree biasa tidak punya aturan urutan.
 
+## Nilai terdekat dari x
+
+Pertanyaan yang sering muncul: "berapa nilai terkecil di tree yang **≥ x**?" Misalnya tree berisi jam keberangkatan bus, dan kita ingin tahu bus pertama setelah pukul `x`. Ini adalah batas bawah yang sudah kamu kenal dari [Algoritma Pencarian](/docs/cpp/algoritma-pencarian#varian-mencari-batas), tetapi sekarang di BST. Di buku berbahasa Inggris, nilai ini disebut _ceiling_ dari `x`, dan kebalikannya, nilai terbesar yang **≤ x**, disebut _floor_.
+
+Caranya sama dengan mencari, ditambah satu variabel `jawaban` untuk menyimpan **kandidat**:
+
+- Jika `p->data >= x`, nilai itu kandidat. Simpan, lalu cari yang lebih kecil lagi di kiri.
+- Jika `p->data < x`, nilai itu dan seluruh subtree kirinya terlalu kecil. Ke kanan.
+
+```cpp tab="C++"
+// nilai terkecil yang >= x, atau -1 jika tidak ada (isi tree diasumsikan tidak negatif)
+int terkecilMinimal(Node* root, int x) {
+    int jawaban = -1;
+    Node* p = root;
+    while (p != nullptr) {
+        if (p->data >= x) {
+            jawaban = p->data;     // kandidat, coba cari yang lebih kecil
+            p = p->left;
+        } else {
+            p = p->right;          // terlalu kecil
+        }
+    }
+    return jawaban;
+}
+```
+
+```python tab="Python"
+# nilai terkecil yang >= x, atau None jika tidak ada
+def terkecil_minimal(root, x):
+    jawaban = None
+    p = root
+    while p is not None:
+        if p.data >= x:
+            jawaban = p.data       # kandidat, coba cari yang lebih kecil
+            p = p.left
+        else:
+            p = p.right            # terlalu kecil
+    return jawaban
+```
+
+Jejaknya pada tree contoh:
+
+| `x` | Jalur | Kandidat yang tersimpan | Hasil |
+| --- | --- | --- | --- |
+| 50 | 45 → 71 → 58 → ∅ | 71, lalu 58 | 58 |
+| 40 | 45 → 23 → 30 → 36 → ∅ | 45 | 45 |
+| 72 | 45 → 71 → ∅ | tidak ada | tidak ada |
+
+Untuk `x = 40`, kandidat pertama 45 tetap jawabannya, walaupun pencarian masih turun tiga langkah lagi. Semua nilai yang dilewati sesudahnya (23, 30, 36) lebih kecil dari 40. Versi _floor_ ditulis simetris: simpan kandidat saat `p->data <= x` lalu ke kanan, dan ke kiri jika tidak. Untuk `x = 50` hasilnya 45, dan untuk `x = 40` hasilnya 36.
+
+Kedua fungsi hanya menuruni satu jalur, jadi waktunya sebanding dengan tinggi tree. Di C++, `set` sudah menyediakan keduanya: `s.lower_bound(x)` memberi nilai pertama yang ≥ x (lihat [Map & Set](/docs/cpp/map-dan-set#memanfaatkan-urutan-kunci)).
+
 ## Menghapus nilai
 
 Menghapus lebih rumit daripada menyisipkan, karena node yang dihapus bisa saja punya anak. Ada tiga kasus.
@@ -672,6 +724,7 @@ Untuk tree dengan `52` di bawah `23` pada bagian [Aturan BST](#aturan-bst), fung
 - **Menghapus** punya tiga kasus: daun, satu anak, dan dua anak (salin successor, lalu hapus successor dari tempat asalnya). Di C++, simpan alamat anak sebelum `delete`.
 - Kecepatan BST ditentukan oleh tingginya: O(log n) jika seimbang, O(n) jika miring. Data yang disisipkan dalam keadaan terurut membuat BST miring seperti linked list. AVL tree dan red-black tree menyeimbangkan dirinya sendiri.
 - `set` dan `map` di C++ biasanya berupa BST seimbang, sedangkan `set` dan `dict` di Python memakai hashing dan tidak terurut.
+- Nilai terkecil yang ≥ `x` dicari dengan menuruni satu jalur sambil menyimpan **kandidat**, sama seperti batas bawah di pencarian biner. Di C++, `set::lower_bound` sudah melakukannya.
 
 ## Latihan
 
