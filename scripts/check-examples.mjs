@@ -129,8 +129,9 @@ async function checkPythonOnly({ rel, source, group, lineOf }, dir) {
   if (py.timedOut) problems.push(`✗ ${where}: Python tidak selesai dalam ${PYTHON_ONLY_LIMIT_S} detik`);
   else if (py.status !== 0) problems.push(`✗ ${where}: Python error\n  ${py.stderr.trim().split('\n').slice(-1)[0]}`);
   else if (attribute(block.meta, 'check') !== 'no-compare') {
-    const after = /^\s*```(?:txt|text)[^\n]*title="Output"[^\n]*\n([\s\S]*?)^[ \t]*```/m.exec(source.slice(block.end));
-    const expected = after && /^\s*$/.test(source.slice(block.end, block.end + after.index)) ? after[1] : undefined;
+    // The Output block may be indented, e.g. inside <Pembahasan>; strip its fence indentation like the code block's.
+    const after = /^([ \t]*)```(?:txt|text)[^\n]*title="Output"[^\n]*\n([\s\S]*?)^[ \t]*```/m.exec(source.slice(block.end));
+    const expected = after && /^\s*$/.test(source.slice(block.end, block.end + after.index)) ? dedent(after[2], after[1].length) : undefined;
     if (expected !== undefined && normalize(py.stdout) !== normalize(expected)) {
       problems.push(`✗ ${where}: output Python berbeda dari blok Output\n  dapat: ${JSON.stringify(normalize(py.stdout).slice(0, 200))}\n  harap: ${JSON.stringify(normalize(expected).slice(0, 200))}`);
     }

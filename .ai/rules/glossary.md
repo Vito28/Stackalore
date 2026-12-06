@@ -76,6 +76,8 @@ Tetap Inggris: class, method, constructor, getter
 | enkapsulasi | encapsulation |
 | pewarisan | inheritance |
 | class induk / class turunan | base class / derived class (subclass) |
+| melempar (exception) | throw / raise |
+| menangkap (exception) | catch |
 
 ## Struktur data dan algoritma
 

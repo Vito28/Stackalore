@@ -1,0 +1,1700 @@
+---
+title: Exception
+description: Menangani kesalahan saat program berjalan dengan try, catch, dan throw di C++ serta try, except, dan raise di Python, dan memilih kapan memakai exception atau cukup if.
+sumber:
+  - ref: cppreference
+    judul: Exceptions
+    url: https://en.cppreference.com/w/cpp/language/exceptions
+  - ref: cppreference
+    judul: try block
+    url: https://en.cppreference.com/w/cpp/language/try
+  - ref: cppreference
+    judul: std::exception
+    url: https://en.cppreference.com/w/cpp/error/exception
+  - ref: cppreference
+    judul: "std::stoi, std::stol, std::stoll"
+    url: https://en.cppreference.com/w/cpp/string/basic_string/stol
+  - ref: python-docs
+    judul: Tutorial, Errors and Exceptions
+    url: https://docs.python.org/3/tutorial/errors.html
+  - ref: python-docs
+    judul: Built-in Exceptions
+    url: https://docs.python.org/3/library/exceptions.html
+  - ref: py4e
+    judul: Chapter 3, Catching exceptions using try and except
+    url: https://www.py4e.com/html3/03-conditional
+---
+
+## Saat program gagal di tengah jalan
+
+Di materi [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#membaca-pesan-error-python), kamu sudah melihat program Python berhenti dengan traceback saat `int()` menerima teks yang bukan angka:
+
+```python
+usia = int(input("Usia: "))     # pengguna mengetik: dua puluh
+print("Tahun depan usiamu", usia + 1)
+```
+
+```txt title="Output"
+Traceback (most recent call last):
+  File "usia.py", line 1, in <module>
+    usia = int(input("Usia: "))
+           ^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'dua puluh'
+```
+
+Untuk program latihan, berhenti seperti ini tidak masalah. Bayangkan program kasir yang dipakai seharian: satu salah ketik tidak boleh menutup seluruh program dan menghapus transaksi yang belum disimpan. Program seharusnya **menyadari** ada yang salah, **menangani**-nya (misalnya meminta input ulang), lalu **tetap berjalan**.
+
+`ValueError` di traceback itu adalah sebuah **exception**: tanda bahwa sebuah operasi gagal dan tidak bisa melanjutkan pekerjaannya. Saat kesalahan terjadi, exception **dilempar** (_thrown_ atau _raised_) dari tempat kejadiannya. Jika ada bagian program yang siap **menangkap** (_catch_) exception itu, program melompat ke sana dan berjalan terus. Jika tidak ada, program berhenti, dan pesan yang kita lihat di atas adalah tanda bahwa tidak ada yang menangkapnya.
+
+## Menangkap exception dengan `try`
+
+Bagian kode yang mungkin gagal dibungkus dengan blok `try`. Tepat setelahnya ditulis blok penangkap: `catch` di C++, `except` di Python.
+
+```cpp tab="C++" run="none" input="dua puluh"
+#include <iostream>
+#include <string>
+#include <stdexcept>
+using namespace std;
+
+int main() {
+    string teks;
+    getline(cin, teks);
+
+    try {
+        int usia = stoi(teks);                       // bisa gagal
+        cout << "Tahun depan usiamu " << usia + 1 << endl;
+    } catch (const invalid_argument& e) {
+        cout << "'" << teks << "' bukan bilangan bulat" << endl;
+    }
+
+    cout << "Program tetap berjalan" << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+teks = input()
+
+try:
+    usia = int(teks)                                 # bisa gagal
+    print(f"Tahun depan usiamu {usia + 1}")
+except ValueError:
+    print(f"'{teks}' bukan bilangan bulat")
+
+print("Program tetap berjalan")
+```
+
+<Callout type="info" title="Contoh C++ di halaman ini tidak bisa dijalankan di situs">
+  Compiler C++ di Playground situs ini dibuat tanpa dukungan exception, jadi contoh yang memakai `try`, `catch`, atau `throw` tidak punya tombol **Jalankan**. Coba versi Python yang bisa dijalankan di bawahnya, atau jalankan versi C++ dengan `g++` di komputermu sendiri.
+</Callout>
+
+```python run="python" input="dua puluh"
+teks = input()
+
+try:
+    usia = int(teks)                                 # bisa gagal
+    print(f"Tahun depan usiamu {usia + 1}")
+except ValueError:
+    print(f"'{teks}' bukan bilangan bulat")
+
+print("Program tetap berjalan")
+```
+
+```txt title="Output"
+'dua puluh' bukan bilangan bulat
+Program tetap berjalan
+```
+
+Di C++, `stoi` (_string to int_) mengubah string menjadi `int` dan melempar exception `invalid_argument` jika teksnya tidak diawali angka. Perhatikan urutan baris yang dijalankan untuk dua input berbeda:
+
+| Input | Yang terjadi |
+| --- | --- |
+| `20` | Semua isi `try` dijalankan dan mencetak `Tahun depan usiamu 21`. Blok `catch`/`except` **dilewati**. Lalu `Program tetap berjalan` |
+| `dua puluh` | `stoi`/`int` gagal dan melempar exception. Sisa isi `try` **dilewati**, termasuk baris `cout`/`print` di bawahnya. Program melompat ke blok `catch`/`except`, lalu ke `Program tetap berjalan` |
+
+Jadi sebuah exception bukan sekadar pesan. Ia **mengubah alur program**: baris-baris setelah titik gagal di dalam `try` tidak pernah dijalankan.
+
+| | C++ | Python |
+| --- | --- | --- |
+| Blok yang dicoba | `try { ... }` | `try:` |
+| Blok penangkap | `catch (const JenisError& e) { ... }` | `except JenisError:` atau `except JenisError as e:` |
+| Isi pesan exception | `e.what()` | `str(e)`, atau langsung `print(e)` |
+| Header | `<stdexcept>` untuk jenis-jenis exception bawaan | – |
+
+Tanda `&` pada `const invalid_argument& e` berarti exception diterima sebagai reference, sama seperti parameter fungsi di materi [Struct](/docs/cpp/struct#struct-sebagai-parameter-fungsi). Selalu tulis dengan `const` dan `&`. Alasannya dibahas di [Kesalahan yang sering terjadi](#menangkap-exception-tanpa--di-c).
+
+<Callout type="warning" title="stoi tidak seketat int()">
+  `stoi("12abc")` menghasilkan `12` tanpa exception, karena `stoi` berhenti membaca di karakter pertama yang bukan angka. Python lebih ketat: `int("12abc")` melempar `ValueError`. Jika teks harus berisi angka seluruhnya, periksa sendiri sisa teksnya di C++.
+</Callout>
+
+## Jenis-jenis exception
+
+Setiap exception punya **jenis**, dan blok penangkap hanya menangkap jenis yang ia sebutkan. Berikut jenis yang paling sering kamu temui:
+
+| Python | C++ | Contoh penyebab |
+| --- | --- | --- |
+| `ValueError` | `invalid_argument` | `int("abc")`, `stoi("abc")` |
+| `IndexError` | `out_of_range` | `nilai[10]` di Python, `nilai.at(10)` di C++ |
+| `KeyError` | `out_of_range` | Kunci yang tidak ada: `d["x"]` di Python, `m.at("x")` di C++ |
+| `ZeroDivisionError` | – (lihat di bawah) | `10 / 0` di Python |
+| `TypeError` | – (ditolak compiler) | `"umur: " + 20` di Python |
+| `FileNotFoundError` | – (lihat materi berikutnya) | Membuka berkas yang tidak ada |
+
+Satu blok `try` boleh diikuti beberapa blok penangkap. Program memeriksanya dari atas ke bawah dan menjalankan yang **pertama** cocok dengan jenis exception-nya, mirip `else if`:
+
+```cpp tab="C++" run="none" input="7"
+#include <iostream>
+#include <string>
+#include <vector>
+#include <stdexcept>
+using namespace std;
+
+int main() {
+    vector<int> nilai = {80, 75, 90};
+    string teks;
+    cin >> teks;
+
+    try {
+        int i = stoi(teks);
+        int x = nilai.at(i);                         // ambil dulu, baru cetak
+        cout << "Nilai ke-" << i << ": " << x << endl;
+    } catch (const invalid_argument& e) {
+        cout << "Indeks harus bilangan bulat" << endl;
+    } catch (const out_of_range& e) {
+        cout << "Indeks " << teks << " di luar batas" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+nilai = [80, 75, 90]
+teks = input()
+
+try:
+    i = int(teks)
+    print(f"Nilai ke-{i}: {nilai[i]}")
+except ValueError:
+    print("Indeks harus bilangan bulat")
+except IndexError:
+    print(f"Indeks {teks} di luar batas")
+```
+
+```txt title="Output (input 7)"
+Indeks 7 di luar batas
+```
+
+C++ memakai `nilai.at(i)`, bukan `nilai[i]`. Hanya `at` yang memeriksa batas dan melempar `out_of_range`. Python juga menerima indeks negatif: input `-1` menghasilkan nilai terakhir, bukan error.
+
+Perhatikan juga bahwa versi C++ menyimpan `nilai.at(i)` ke variabel `x` sebelum mencetak apa pun. Jika ditulis langsung sebagai `cout << "Nilai ke-" << i << ": " << nilai.at(i)`, potongan `Nilai ke-7: ` sudah terlanjur tercetak sebelum `at` melempar exception, sehingga outputnya menjadi `Nilai ke-7: Indeks 7 di luar batas`.
+
+### Menangkap semua jenis sekaligus
+
+Jenis-jenis exception tersusun dengan [pewarisan](/docs/cpp/class-dan-objek#pewarisan-class-baru-dari-class-yang-sudah-ada). Di C++, `invalid_argument` dan `out_of_range` adalah class turunan dari `exception`. Di Python, `ValueError` dan `IndexError` adalah turunan dari `Exception`. Penangkap untuk class induk juga menangkap semua turunannya:
+
+```cpp tab="C++"
+catch (const exception& e) {        // menangkap invalid_argument, out_of_range, dan lainnya
+    cout << "Gagal: " << e.what() << endl;
+}
+```
+
+```python tab="Python"
+except Exception as e:              # menangkap ValueError, IndexError, dan lainnya
+    print("Gagal:", e)
+```
+
+Ini berguna sebagai jaring pengaman terakhir, misalnya di bagian paling luar program. Namun penangkap yang terlalu umum juga bisa menyembunyikan bug, seperti dibahas di [Kesalahan yang sering terjadi](#menelan-error-dengan-except-pass). Pegangannya: tangkap jenis yang paling khusus yang memang bisa kamu tangani.
+
+## Tidak semua kesalahan menjadi exception di C++
+
+Di Python, hampir semua kesalahan saat program berjalan menjadi exception yang bisa ditangkap. C++ berbeda. Banyak kesalahan **tidak** melempar exception apa pun, sehingga `try` dan `catch` tidak berguna untuknya:
+
+| Kesalahan | Python | C++ |
+| --- | --- | --- |
+| Pembagian bilangan bulat dengan nol | `ZeroDivisionError` | Crash atau _undefined behavior_, tidak bisa ditangkap |
+| Indeks di luar batas dengan `[]` | `IndexError` | [_Undefined behavior_](/docs/cpp/pendalaman/undefined-behavior), tidak bisa ditangkap |
+| Indeks di luar batas dengan `.at()` | – | `out_of_range` |
+| `cin >> x` menerima huruf | – | Tidak ada exception. `cin` masuk [mode gagal](/docs/cpp/pendalaman/buffer#saat-input-gagal) |
+| Teks bukan angka | `ValueError` dari `int()` | `invalid_argument` dari `stoi()` |
+
+Jadi di C++, kesalahan seperti pembagian dengan nol harus **dicegah dengan `if`** sebelum terjadi. Exception di C++ terutama datang dari fungsi pustaka (`stoi`, `at`) dan dari kode yang sengaja melemparnya, seperti di bagian berikut.
+
+## Melempar exception sendiri: `throw` dan `raise`
+
+Fungsi buatanmu juga bisa melempar exception. Contohnya fungsi rata-rata: jika datanya kosong, tidak ada jawaban yang masuk akal. Mengembalikan `0` atau `-1` menyesatkan, karena keduanya bisa saja rata-rata yang sah. Lebih jujur jika fungsi itu menolak bekerja dan memberi tahu pemanggilnya.
+
+```cpp tab="C++" run="none" input="0"
+#include <iostream>
+#include <vector>
+#include <stdexcept>
+using namespace std;
+
+double rataRata(const vector<int>& data) {
+    if (data.empty()) {
+        throw invalid_argument("data kosong");    // berhenti di sini
+    }
+    double total = 0;
+    for (int x : data) {
+        total += x;
+    }
+    return total / data.size();
+}
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> nilai(n);
+    for (int i = 0; i < n; i++) {
+        cin >> nilai[i];
+    }
+
+    try {
+        double rata = rataRata(nilai);
+        cout << "Rata-rata: " << rata << endl;
+    } catch (const invalid_argument& e) {
+        cout << "Tidak bisa menghitung: " << e.what() << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+def rata_rata(data):
+    if len(data) == 0:
+        raise ValueError("data kosong")           # berhenti di sini
+    return sum(data) / len(data)
+
+
+n = int(input())
+nilai = []
+for i in range(n):
+    nilai.append(int(input()))
+
+try:
+    print("Rata-rata:", rata_rata(nilai))
+except ValueError as e:
+    print("Tidak bisa menghitung:", e)
+```
+
+```txt title="Output (input 0)"
+Tidak bisa menghitung: data kosong
+```
+
+`throw` (Python: `raise`) bekerja mirip `return`: fungsi langsung berhenti. Bedanya, yang dikirim ke pemanggil bukan nilai biasa, melainkan exception. Pemanggil **tidak bisa mengabaikannya tanpa sengaja**. Jika tidak ada yang menangkap, program berhenti dengan pesan `data kosong`, sehingga kesalahan langsung terlihat. Bandingkan dengan nilai kembalian `-1` yang bisa diam-diam ikut dihitung.
+
+Pesan di dalam kurung, `"data kosong"`, dibawa oleh exception-nya dan bisa dibaca penangkap lewat `e.what()` atau `str(e)`.
+
+## Exception naik ke pemanggil
+
+Exception tidak harus ditangkap di fungsi tempat ia dilempar. Jika fungsi itu tidak menangkapnya, exception **naik** ke fungsi pemanggilnya, lalu ke pemanggil berikutnya, sampai bertemu `try` yang cocok. Semua baris yang belum dijalankan di sepanjang jalan dilewati.
+
+```cpp tab="C++" run="none"
+#include <iostream>
+#include <string>
+#include <stdexcept>
+using namespace std;
+
+int bacaNilai(const string& teks) {
+    cout << "  baca nilai mulai" << endl;
+    int x = stoi(teks);                    // exception dilempar di sini
+    cout << "  baca nilai selesai" << endl;
+    return x;
+}
+
+int hitung(const string& teks) {
+    cout << " hitung mulai" << endl;
+    int x = bacaNilai(teks);
+    cout << " hitung selesai" << endl;
+    return x * 2;
+}
+
+int main() {
+    try {
+        cout << hitung("abc") << endl;
+    } catch (const invalid_argument& e) {
+        cout << "ditangkap di bagian utama" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+def baca_nilai(teks):
+    print("  baca nilai mulai")
+    x = int(teks)                          # exception dilempar di sini
+    print("  baca nilai selesai")
+    return x
+
+
+def hitung(teks):
+    print(" hitung mulai")
+    x = baca_nilai(teks)
+    print(" hitung selesai")
+    return x * 2
+
+
+try:
+    print(hitung("abc"))
+except ValueError:
+    print("ditangkap di bagian utama")
+```
+
+```txt title="Output"
+ hitung mulai
+  baca nilai mulai
+ditangkap di bagian utama
+```
+
+Baris `selesai` di kedua fungsi tidak pernah tercetak. Exception keluar dari `bacaNilai`, lalu keluar dari `hitung`, dan baru berhenti di `try` milik `main`. Dalam bahasa [Call Stack & Rekursi](/docs/cpp/pendalaman/call-stack), exception melewati frame di _call stack_ satu per satu, mulai dari yang paling atas, dan membuang setiap frame yang dilewatinya. Traceback Python yang kamu kenal adalah catatan perjalanan ini.
+
+Inilah kekuatan exception yang tidak dimiliki nilai kembalian biasa. Fungsi di lapisan dalam cukup **melaporkan** masalah. Keputusan **apa yang harus dilakukan**, misalnya menampilkan pesan atau meminta input ulang, diambil oleh fungsi di lapisan luar yang tahu konteksnya.
+
+## `else` dan `finally` di Python
+
+Python punya dua bagian tambahan yang boleh ditulis setelah `except`:
+
+```python
+try:
+    usia = int(teks)
+except ValueError:
+    print("Bukan angka")
+else:
+    print("Berhasil:", usia)       # hanya jika try tidak melempar exception
+finally:
+    print("Selesai memeriksa")     # SELALU dijalankan, gagal atau tidak
+```
+
+`else` cocok untuk kode yang hanya boleh berjalan jika `try` berhasil, tanpa ikut "dijaga" oleh `except`. `finally` dipakai untuk pekerjaan bersih-bersih yang wajib terjadi apa pun hasilnya, misalnya menutup berkas. C++ tidak punya `finally`. Sebagai gantinya, objek C++ membereskan dirinya sendiri saat keluar dari blok, seperti yang akan kamu lihat pada berkas di materi berikutnya.
+
+## Exception buatan sendiri
+
+Jenis bawaan seperti `ValueError` kadang terlalu umum. Untuk masalah khusus programmu, kamu bisa membuat jenis exception sendiri dengan **mewarisi** class exception yang sudah ada. Contohnya untuk class `Rekening` dari materi [Class & Objek](/docs/cpp/class-dan-objek):
+
+```cpp tab="C++" run="none"
+#include <iostream>
+#include <string>
+#include <stdexcept>
+using namespace std;
+
+class SaldoTidakCukup : public runtime_error {
+public:
+    SaldoTidakCukup(const string& pesan) : runtime_error(pesan) {}
+};
+
+class Rekening {
+private:
+    long long saldo = 0;
+
+public:
+    void setor(long long jumlah) {
+        saldo += jumlah;
+    }
+
+    void tarik(long long jumlah) {
+        if (jumlah > saldo) {
+            throw SaldoTidakCukup("saldo " + to_string(saldo) + ", diminta " + to_string(jumlah));
+        }
+        saldo -= jumlah;
+    }
+};
+
+int main() {
+    Rekening budi;
+    budi.setor(50000);
+    try {
+        budi.tarik(20000);
+        cout << "Tarik 20000 berhasil" << endl;
+        budi.tarik(80000);
+        cout << "Tarik 80000 berhasil" << endl;
+    } catch (const SaldoTidakCukup& e) {
+        cout << "Ditolak: " << e.what() << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+class SaldoTidakCukup(Exception):
+    pass
+
+
+class Rekening:
+    def __init__(self):
+        self._saldo = 0
+
+    def setor(self, jumlah):
+        self._saldo += jumlah
+
+    def tarik(self, jumlah):
+        if jumlah > self._saldo:
+            raise SaldoTidakCukup(f"saldo {self._saldo}, diminta {jumlah}")
+        self._saldo -= jumlah
+
+
+budi = Rekening()
+budi.setor(50000)
+try:
+    budi.tarik(20000)
+    print("Tarik 20000 berhasil")
+    budi.tarik(80000)
+    print("Tarik 80000 berhasil")
+except SaldoTidakCukup as e:
+    print("Ditolak:", e)
+```
+
+```python run="python"
+class SaldoTidakCukup(Exception):
+    pass
+
+
+class Rekening:
+    def __init__(self):
+        self._saldo = 0
+
+    def setor(self, jumlah):
+        self._saldo += jumlah
+
+    def tarik(self, jumlah):
+        if jumlah > self._saldo:
+            raise SaldoTidakCukup(f"saldo {self._saldo}, diminta {jumlah}")
+        self._saldo -= jumlah
+
+
+budi = Rekening()
+budi.setor(50000)
+try:
+    budi.tarik(20000)
+    print("Tarik 20000 berhasil")
+    budi.tarik(80000)
+    print("Tarik 80000 berhasil")
+except SaldoTidakCukup as e:
+    print("Ditolak:", e)
+```
+
+```txt title="Output"
+Tarik 20000 berhasil
+Ditolak: saldo 30000, diminta 80000
+```
+
+- Di Python, class exception cukup mewarisi `Exception`. Badannya boleh kosong, ditandai dengan `pass`, karena pesannya sudah diurus oleh `Exception`.
+- Di C++, class exception biasanya mewarisi `runtime_error`, dan constructor-nya meneruskan pesan ke constructor induk, persis seperti `Tabungan` meneruskan nama pemilik ke `Rekening`.
+
+Dengan jenis sendiri, penangkap bisa membedakan "saldo tidak cukup" dari kesalahan lain, dan nama exception-nya sudah menjelaskan apa yang terjadi saat muncul di traceback.
+
+## Exception atau `if`?
+
+Sekarang ada dua cara menangani masalah: memeriksa dengan `if` sebelum bertindak, atau mencoba lalu menangkap exception. Keduanya benar. Pilihannya bergantung pada situasi:
+
+| Situasi | Pilihan yang umum |
+| --- | --- |
+| Kondisi yang wajar dan mudah diperiksa sebelumnya: pilihan menu tidak tersedia, stack kosong sebelum `pop`, pembagi bernilai nol | `if` |
+| Kesalahan terjadi jauh di dalam fungsi, dan fungsi itu tidak tahu cara menanganinya | Lempar exception, tangkap di lapisan luar |
+| Mengubah teks menjadi angka di Python | `try`/`except ValueError`. Memeriksa lebih dulu dengan `isdigit()` mudah salah: `"-5".isdigit()` bernilai `False` |
+| C++ tanpa exception (Playground situs ini, program untuk perangkat kecil, sebagian proyek besar yang melarang exception) | `if` dan status `cin` |
+| Kesalahan pemrograman, bukan kesalahan data: indeks salah hitung, variabel lupa diisi | Jangan ditangkap. Perbaiki kodenya |
+
+Baris terakhir penting. Exception adalah alat untuk keadaan yang **bisa terjadi walaupun programnya benar**: pengguna salah ketik, berkas tidak ada, data rusak. Bug di kodemu sendiri harus diperbaiki, bukan disembunyikan dengan `try`.
+
+Contoh berikut memakai kedua gaya untuk masalah yang sama. Versi C++ memeriksa hasil `cin >> x`, yang bernilai `false` jika pembacaan gagal. Versi Python mencoba `int()` lalu menangkap `ValueError`. Karena tidak ada exception di versi C++, pasangan ini bisa dijalankan:
+
+```cpp tab="C++" input="abc"
+#include <iostream>
+using namespace std;
+
+int main() {
+    int x;
+    if (cin >> x) {
+        cout << "Kuadratnya " << x * x << endl;
+    } else {
+        cout << "Input bukan bilangan bulat" << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+try:
+    x = int(input())
+    print(f"Kuadratnya {x * x}")
+except ValueError:
+    print("Input bukan bilangan bulat")
+```
+
+Gaya Python di sini sering disebut "lebih mudah minta maaf daripada minta izin" (_EAFP, easier to ask for forgiveness than permission_): coba saja, lalu tangani jika gagal. Gaya C++ di atas adalah kebalikannya: periksa dulu, baru bertindak.
+
+## Kesalahan yang sering terjadi
+
+### Menelan error dengan `except: pass` [#menelan-error-dengan-except-pass]
+
+```python
+total = 0
+for teks in ["80", "7O", "90"]:      # "7O" berisi huruf O, bukan angka 0
+    try:
+        total += int(teks)
+    except:                          # ✗ menangkap SEMUA error
+        pass                         # ✗ lalu diam saja
+print(total)                         # 170, tanpa peringatan apa pun
+```
+
+`except:` tanpa jenis menangkap semua exception, dan `pass` membuangnya tanpa jejak. Program terlihat berjalan normal padahal satu data hilang. Kode buatan AI cukup sering berisi pola ini. Perbaikannya, tangkap jenis yang spesifik dan **laporkan** masalahnya:
+
+```python
+    except ValueError:               # ✓ hanya kesalahan konversi
+        print(f"Data '{teks}' dilewati: bukan angka")
+```
+
+### Menangkap exception tanpa `&` di C++ [#menangkap-exception-tanpa--di-c]
+
+```cpp
+try {
+    throw invalid_argument("data kosong");
+} catch (exception e) {              // ✗ tanpa const dan &
+    cout << e.what() << endl;        // std::exception, pesan aslinya hilang
+}
+```
+
+Saat ditangkap tanpa `&`, exception **disalin** ke variabel bertipe `exception`, dan hanya bagian induknya yang ikut tersalin. Pesan `data kosong` milik `invalid_argument` hilang, dan `e.what()` hanya menghasilkan `std::exception`. Perbaikannya, selalu tangkap dengan `const` dan `&`: `catch (const exception& e)`. Compiler juga memperingatkannya jika dikompilasi dengan `-Wall`.
+
+### Penangkap umum ditulis lebih dulu
+
+```python
+try:
+    i = int(teks)
+    print(nilai[i])
+except Exception:                    # ✗ menangkap semuanya lebih dulu
+    print("Terjadi kesalahan")
+except IndexError:                   # tidak akan pernah dijalankan
+    print("Indeks di luar batas")
+```
+
+Penangkap diperiksa dari atas, dan `Exception` cocok dengan semua jenis. Akibatnya `except IndexError` tidak pernah tercapai. Di C++, `g++` memberi peringatan `exception of type 'std::out_of_range' will be caught by earlier handler`. Perbaikannya, tulis jenis yang paling khusus lebih dulu, dan penangkap umum paling akhir, sama seperti urutan kondisi pada `else if`.
+
+## Rangkuman
+
+- **Exception** adalah tanda bahwa sebuah operasi gagal. Ia **dilempar** di tempat kejadian dan **ditangkap** oleh kode yang siap menanganinya. Jika tidak ada yang menangkap, program berhenti.
+- Bungkus kode yang mungkin gagal dengan `try`, lalu tangkap dengan `catch (const Jenis& e)` di C++ atau `except Jenis as e:` di Python. Sisa isi `try` setelah titik gagal dilewati.
+- Penangkap diperiksa dari atas ke bawah. Tulis jenis yang paling khusus lebih dulu. Penangkap untuk class induk (`exception`, `Exception`) menangkap semua turunannya.
+- Di C++, banyak kesalahan **bukan** exception: pembagian dengan nol, indeks di luar batas dengan `[]`, dan `cin` yang gagal. Cegah dengan `if`.
+- Lempar exception sendiri dengan `throw` (C++) atau `raise` (Python). Exception naik ke pemanggil sampai ada yang menangkapnya.
+- Buat jenis exception sendiri dengan mewarisi `runtime_error` (C++) atau `Exception` (Python).
+- Pakai `if` untuk kondisi wajar yang mudah diperiksa, exception untuk kesalahan yang harus dilaporkan ke lapisan luar. Jangan menelan error dengan `except: pass`.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal memakai exception beserta materi sebelumnya, termasuk class. Pembahasan yang versi C++-nya memakai exception juga menyertakan versi Python yang bisa dijalankan.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Tebak output">
+  Tanpa menjalankannya, tentukan output program berikut.
+
+  ```cpp tab="C++" run="none"
+  #include <iostream>
+  #include <string>
+  #include <stdexcept>
+  using namespace std;
+
+  int main() {
+      string data[] = {"10", "x", "30"};
+      int total = 0;
+      for (int i = 0; i < 3; i++) {
+          try {
+              cout << "Mulai " << data[i] << endl;
+              total += stoi(data[i]);
+              cout << "Total " << total << endl;
+          } catch (const invalid_argument& e) {
+              cout << "Lewati " << data[i] << endl;
+          }
+      }
+      cout << "Akhir " << total << endl;
+      return 0;
+  }
+  ```
+
+  ```python tab="Python"
+  data = ["10", "x", "30"]
+  total = 0
+  for teks in data:
+      try:
+          print("Mulai", teks)
+          total += int(teks)
+          print("Total", total)
+      except ValueError:
+          print("Lewati", teks)
+  print("Akhir", total)
+  ```
+
+  <Pembahasan>
+    `try` berada **di dalam** perulangan, jadi setiap putaran punya kesempatan gagal sendiri. Kegagalan di putaran kedua tidak menghentikan putaran ketiga.
+
+    | Putaran | Yang terjadi | Output |
+    | --- | --- | --- |
+    | `"10"` | Berhasil | `Mulai 10`, `Total 10` |
+    | `"x"` | Konversi gagal, baris `Total` dilewati | `Mulai x`, `Lewati x` |
+    | `"30"` | Berhasil | `Mulai 30`, `Total 40` |
+
+    ```txt title="Output"
+    Mulai 10
+    Total 10
+    Mulai x
+    Lewati x
+    Mulai 30
+    Total 40
+    Akhir 40
+    ```
+
+    Jika `try` diletakkan **di luar** perulangan, kegagalan di `"x"` langsung melompat keluar dari perulangan, sehingga `"30"` tidak pernah diproses dan outputnya berakhir dengan `Akhir 10`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Penjumlahan dengan input yang diperiksa">
+  Baca dua baris, masing-masing seharusnya berisi satu bilangan bulat. Jika keduanya bilangan bulat, tampilkan jumlahnya. Jika salah satunya bukan, tampilkan `Input tidak valid`. Tulis versi C++ **tanpa** exception, dengan memeriksa hasil `cin >>`. Tulis versi Python dengan `try`/`except`.
+
+  | Input | Output |
+  | --- | --- |
+  | `12` lalu `30` | `42` |
+  | `12` lalu `tiga` | `Input tidak valid` |
+
+  ```txt title="Contoh input"
+  12
+  tiga
+  ```
+
+  ```txt title="Contoh output"
+  Input tidak valid
+  ```
+
+  <Pembahasan>
+    `cin >> a >> b` bernilai `false` jika salah satu pembacaan gagal, jadi satu `if` cukup untuk keduanya. Di Python, kedua konversi diletakkan di satu `try`, sehingga kegagalan di salah satunya ditangani oleh `except` yang sama.
+
+    ```cpp tab="C++" input="12\ntiga"
+    #include <iostream>
+    using namespace std;
+
+    int main() {
+        int a, b;
+        if (cin >> a >> b) {
+            cout << a + b << endl;
+        } else {
+            cout << "Input tidak valid" << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    try:
+        a = int(input())
+        b = int(input())
+        print(a + b)
+    except ValueError:
+        print("Input tidak valid")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Nilai tertinggi yang menolak data kosong">
+  Tulis fungsi `tertinggi(data)` yang mengembalikan nilai terbesar di sebuah vector/list. Jika datanya kosong, fungsi itu **melempar** exception `invalid_argument` (C++) atau `ValueError` (Python) dengan pesan `data kosong`.
+
+  Program utama membaca `n`, lalu `n` bilangan dalam satu baris. Tampilkan `Tertinggi: x`, atau `Gagal: data kosong` jika exception ditangkap.
+
+  | Input | Output |
+  | --- | --- |
+  | `4` lalu `70 85 60 90` | `Tertinggi: 90` |
+  | `0` lalu baris kosong | `Gagal: data kosong` |
+
+  <Pembahasan>
+    Fungsi `tertinggi` tidak mencetak apa pun. Ia hanya melapor lewat exception, dan program utama yang memutuskan pesan yang ditampilkan. Pembagian tugas seperti ini membuat `tertinggi` bisa dipakai di program lain yang ingin menangani data kosong dengan cara berbeda.
+
+    ```cpp tab="C++" run="none" input="4\n70 85 60 90"
+    #include <iostream>
+    #include <vector>
+    #include <stdexcept>
+    using namespace std;
+
+    int tertinggi(const vector<int>& data) {
+        if (data.empty()) {
+            throw invalid_argument("data kosong");
+        }
+        int maks = data[0];
+        for (int x : data) {
+            if (x > maks) {
+                maks = x;
+            }
+        }
+        return maks;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<int> nilai(n);
+        for (int i = 0; i < n; i++) {
+            cin >> nilai[i];
+        }
+        try {
+            int maks = tertinggi(nilai);
+            cout << "Tertinggi: " << maks << endl;
+        } catch (const invalid_argument& e) {
+            cout << "Gagal: " << e.what() << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def tertinggi(data):
+        if len(data) == 0:
+            raise ValueError("data kosong")
+        maks = data[0]
+        for x in data:
+            if x > maks:
+                maks = x
+        return maks
+
+
+    n = int(input())
+    nilai = [int(x) for x in input().split()]
+    try:
+        print(f"Tertinggi: {tertinggi(nilai)}")
+    except ValueError as e:
+        print(f"Gagal: {e}")
+    ```
+
+    Versi Python yang bisa dijalankan, dengan data kosong:
+
+    ```python run="python" input="0\n\n"
+    def tertinggi(data):
+        if len(data) == 0:
+            raise ValueError("data kosong")
+        maks = data[0]
+        for x in data:
+            if x > maks:
+                maks = x
+        return maks
+
+
+    n = int(input())
+    nilai = [int(x) for x in input().split()]
+    try:
+        print(f"Tertinggi: {tertinggi(nilai)}")
+    except ValueError as e:
+        print(f"Gagal: {e}")
+    ```
+
+    ```txt title="Output"
+    Gagal: data kosong
+    ```
+
+    Baris `[int(x) for x in input().split()]` membuat list dari setiap potongan input sekaligus, seperti yang dibahas di materi [Matriks](/docs/cpp/matriks).
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Kalkulator yang tidak mudah berhenti">
+  Baca `q`, lalu `q` baris berbentuk `a op b` (dipisah spasi), dengan `op` salah satu dari `+`, `-`, `*`, `/`. Untuk setiap baris, tampilkan hasilnya sebagai bilangan bulat (`/` adalah pembagian bulat untuk bilangan tidak negatif), atau salah satu pesan berikut:
+
+  - `Bukan angka` jika `a` atau `b` bukan bilangan bulat.
+  - `Pembagian dengan nol` jika membagi dengan 0.
+  - `Operator tidak dikenal` untuk operator lain.
+
+  Satu baris yang salah tidak boleh menghentikan baris-baris berikutnya.
+
+  ```txt title="Contoh input"
+  5
+  8 * 4
+  9 / 0
+  7 - x
+  10 / 3
+  2 ^ 5
+  ```
+
+  ```txt title="Contoh output"
+  32
+  Pembagian dengan nol
+  Bukan angka
+  3
+  Operator tidak dikenal
+  ```
+
+  <Petunjuk>
+    Tulis fungsi `hitung(a, op, b)` yang melempar exception untuk pembagian dengan nol dan operator yang tidak dikenal. Di C++, pembagian dengan nol harus diperiksa sendiri dengan `if` lalu dilempar, karena C++ tidak melemparnya. Letakkan `try` di dalam perulangan.
+  </Petunjuk>
+
+  <Pembahasan>
+    Fungsi `hitung` hanya menghitung, dan melapor lewat exception jika tidak bisa. Di C++, ia melempar `domain_error` untuk pembagian dengan nol dan `invalid_argument` untuk operator yang tidak dikenal, masing-masing dengan pesan yang langsung bisa dicetak lewat `e.what()`. Karena `stoi` juga melempar `invalid_argument`, angka diubah lebih dulu di blok `try` tersendiri agar kedua kesalahan tidak tertukar. Setelah gagal, `continue` langsung melompat ke baris input berikutnya.
+
+    ```cpp tab="C++" run="none" input="5\n8 * 4\n9 / 0\n7 - x\n10 / 3\n2 ^ 5"
+    #include <iostream>
+    #include <string>
+    #include <stdexcept>
+    using namespace std;
+
+    int hitung(int a, const string& op, int b) {
+        if (op == "+") return a + b;
+        if (op == "-") return a - b;
+        if (op == "*") return a * b;
+        if (op == "/") {
+            if (b == 0) {
+                throw domain_error("Pembagian dengan nol");
+            }
+            return a / b;
+        }
+        throw invalid_argument("Operator tidak dikenal");
+    }
+
+    int main() {
+        int q;
+        cin >> q;
+        for (int i = 0; i < q; i++) {
+            string teksA, op, teksB;
+            cin >> teksA >> op >> teksB;
+
+            int a, b;
+            try {
+                a = stoi(teksA);
+                b = stoi(teksB);
+            } catch (const exception& e) {      // invalid_argument atau out_of_range
+                cout << "Bukan angka" << endl;
+                continue;
+            }
+
+            try {
+                cout << hitung(a, op, b) << endl;
+            } catch (const exception& e) {
+                cout << e.what() << endl;
+            }
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def hitung(a, op, b):
+        if op == "+":
+            return a + b
+        if op == "-":
+            return a - b
+        if op == "*":
+            return a * b
+        if op == "/":
+            return a // b              # ZeroDivisionError jika b == 0
+        raise ValueError("Operator tidak dikenal")
+
+
+    q = int(input())
+    for i in range(q):
+        teks_a, op, teks_b = input().split()
+        try:
+            a = int(teks_a)
+            b = int(teks_b)
+        except ValueError:
+            print("Bukan angka")
+            continue
+
+        try:
+            print(hitung(a, op, b))
+        except ZeroDivisionError:
+            print("Pembagian dengan nol")
+        except ValueError as e:
+            print(e)
+    ```
+
+    ```python run="python" input="5\n8 * 4\n9 / 0\n7 - x\n10 / 3\n2 ^ 5"
+    def hitung(a, op, b):
+        if op == "+":
+            return a + b
+        if op == "-":
+            return a - b
+        if op == "*":
+            return a * b
+        if op == "/":
+            return a // b              # ZeroDivisionError jika b == 0
+        raise ValueError("Operator tidak dikenal")
+
+
+    q = int(input())
+    for i in range(q):
+        teks_a, op, teks_b = input().split()
+        try:
+            a = int(teks_a)
+            b = int(teks_b)
+        except ValueError:
+            print("Bukan angka")
+            continue
+
+        try:
+            print(hitung(a, op, b))
+        except ZeroDivisionError:
+            print("Pembagian dengan nol")
+        except ValueError as e:
+            print(e)
+    ```
+
+    ```txt title="Output"
+    32
+    Pembagian dengan nol
+    Bukan angka
+    3
+    Operator tidak dikenal
+    ```
+
+    Python tidak perlu memeriksa `b == 0` sendiri, karena `a // b` sudah melempar `ZeroDivisionError`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Menjumlahkan data yang valid saja">
+  Sebuah sensor mengirim `n` data dalam satu baris, tetapi sebagian rusak. Data yang valid adalah bilangan bulat yang hanya berisi angka, boleh diawali tanda minus. Jumlahkan semua data yang valid, lalu tampilkan jumlahnya dan banyak data yang rusak.
+
+  Tulis versi C++ tanpa exception, dengan fungsi `bool valid(const string& s)` yang memeriksa setiap karakter. Tulis versi Python dengan `try`/`except`.
+
+  ```txt title="Contoh input"
+  6
+  12 -5 7a 30 -- 8
+  ```
+
+  ```txt title="Contoh output"
+  Jumlah: 45
+  Rusak: 2
+  ```
+
+  <Petunjuk>
+    Teks valid jika tidak kosong, dan setiap karakternya angka `'0'` sampai `'9'`, kecuali karakter pertama yang boleh `'-'`. Hati-hati: `"-"` sendirian tidak valid.
+  </Petunjuk>
+
+  <Pembahasan>
+    Versi C++ memeriksa lebih dulu (`if`), versi Python mencoba lalu menangkap. Untuk data di soal, keduanya sepakat: `7a` dan `--` rusak, sisanya 12 − 5 + 30 + 8 = 45. Keduanya baru berbeda untuk teks yang jarang muncul, misalnya `+5` atau `1_000`, yang diterima `int()` Python tetapi ditolak fungsi `valid`. Inilah risiko menulis pemeriksaan sendiri: aturannya harus kamu tentukan dengan teliti.
+
+    ```cpp tab="C++" input="6\n12 -5 7a 30 -- 8"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    bool valid(const string& s) {
+        int mulai = 0;
+        if (s.size() > 0 && s[0] == '-') {
+            mulai = 1;
+        }
+        if (mulai == (int)s.size()) {
+            return false;                  // kosong, atau hanya "-"
+        }
+        for (int i = mulai; i < (int)s.size(); i++) {
+            if (s[i] < '0' || s[i] > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        long long jumlah = 0;
+        int rusak = 0;
+        for (int i = 0; i < n; i++) {
+            string teks;
+            cin >> teks;
+            if (valid(teks)) {
+                jumlah += stoll(teks);
+            } else {
+                rusak++;
+            }
+        }
+        cout << "Jumlah: " << jumlah << endl;
+        cout << "Rusak: " << rusak << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    n = int(input())
+    jumlah = 0
+    rusak = 0
+    for teks in input().split():
+        try:
+            jumlah += int(teks)
+        except ValueError:
+            rusak += 1
+    print(f"Jumlah: {jumlah}")
+    print(f"Rusak: {rusak}")
+    ```
+
+    `stoll` di versi C++ hanya dipanggil setelah `valid` memastikan teksnya angka, jadi tidak akan melempar exception. Program ini tetap bisa dijalankan di Playground.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Rekening dengan dua jenis penolakan">
+  Kembangkan class `Rekening` dari materi ini. Method `setor` dan `tarik` melempar exception `JumlahTidakValid` jika jumlahnya tidak positif. Method `tarik` juga melempar `SaldoTidakCukup` jika jumlahnya melebihi saldo.
+
+  Baca `q` transaksi berbentuk `setor x` atau `tarik x`. Untuk setiap transaksi, tampilkan `OK`, `Jumlah tidak valid`, atau `Saldo tidak cukup`. Di akhir, tampilkan `Saldo: s`.
+
+  ```txt title="Contoh input"
+  5
+  setor 100000
+  tarik 30000
+  tarik 90000
+  setor -5000
+  tarik 70000
+  ```
+
+  ```txt title="Contoh output"
+  OK
+  OK
+  Saldo tidak cukup
+  Jumlah tidak valid
+  OK
+  Saldo: 0
+  ```
+
+  <Petunjuk>
+    Buat dua class exception yang mewarisi `runtime_error` (C++) atau `Exception` (Python). Tangkap keduanya dengan dua blok penangkap berbeda di dalam perulangan.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pemeriksaan jumlah tidak positif ditulis sekali di method `private` bernama `periksaJumlah`, lalu dipakai oleh `setor` dan `tarik`. Urutan pemeriksaan di `tarik` penting: jumlah diperiksa dulu, baru saldonya, sehingga `tarik -5000` menghasilkan `Jumlah tidak valid`, bukan diterima sebagai penarikan negatif yang malah menambah saldo.
+
+    ```cpp tab="C++" run="none" input="5\nsetor 100000\ntarik 30000\ntarik 90000\nsetor -5000\ntarik 70000"
+    #include <iostream>
+    #include <string>
+    #include <stdexcept>
+    using namespace std;
+
+    class JumlahTidakValid : public runtime_error {
+    public:
+        JumlahTidakValid(const string& pesan) : runtime_error(pesan) {}
+    };
+
+    class SaldoTidakCukup : public runtime_error {
+    public:
+        SaldoTidakCukup(const string& pesan) : runtime_error(pesan) {}
+    };
+
+    class Rekening {
+    private:
+        long long saldo = 0;
+
+        void periksaJumlah(long long jumlah) const {
+            if (jumlah <= 0) {
+                throw JumlahTidakValid("jumlah harus positif");
+            }
+        }
+
+    public:
+        void setor(long long jumlah) {
+            periksaJumlah(jumlah);
+            saldo += jumlah;
+        }
+
+        void tarik(long long jumlah) {
+            periksaJumlah(jumlah);
+            if (jumlah > saldo) {
+                throw SaldoTidakCukup("saldo kurang");
+            }
+            saldo -= jumlah;
+        }
+
+        long long lihatSaldo() const {
+            return saldo;
+        }
+    };
+
+    int main() {
+        int q;
+        cin >> q;
+        Rekening r;
+        for (int i = 0; i < q; i++) {
+            string jenis;
+            long long jumlah;
+            cin >> jenis >> jumlah;
+            try {
+                if (jenis == "setor") {
+                    r.setor(jumlah);
+                } else {
+                    r.tarik(jumlah);
+                }
+                cout << "OK" << endl;
+            } catch (const JumlahTidakValid& e) {
+                cout << "Jumlah tidak valid" << endl;
+            } catch (const SaldoTidakCukup& e) {
+                cout << "Saldo tidak cukup" << endl;
+            }
+        }
+        cout << "Saldo: " << r.lihatSaldo() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    class JumlahTidakValid(Exception):
+        pass
+
+
+    class SaldoTidakCukup(Exception):
+        pass
+
+
+    class Rekening:
+        def __init__(self):
+            self._saldo = 0
+
+        def _periksa_jumlah(self, jumlah):
+            if jumlah <= 0:
+                raise JumlahTidakValid("jumlah harus positif")
+
+        def setor(self, jumlah):
+            self._periksa_jumlah(jumlah)
+            self._saldo += jumlah
+
+        def tarik(self, jumlah):
+            self._periksa_jumlah(jumlah)
+            if jumlah > self._saldo:
+                raise SaldoTidakCukup("saldo kurang")
+            self._saldo -= jumlah
+
+        def lihat_saldo(self):
+            return self._saldo
+
+
+    q = int(input())
+    r = Rekening()
+    for i in range(q):
+        jenis, teks = input().split()
+        jumlah = int(teks)
+        try:
+            if jenis == "setor":
+                r.setor(jumlah)
+            else:
+                r.tarik(jumlah)
+            print("OK")
+        except JumlahTidakValid:
+            print("Jumlah tidak valid")
+        except SaldoTidakCukup:
+            print("Saldo tidak cukup")
+    print(f"Saldo: {r.lihat_saldo()}")
+    ```
+
+    ```python run="python" input="5\nsetor 100000\ntarik 30000\ntarik 90000\nsetor -5000\ntarik 70000"
+    class JumlahTidakValid(Exception):
+        pass
+
+
+    class SaldoTidakCukup(Exception):
+        pass
+
+
+    class Rekening:
+        def __init__(self):
+            self._saldo = 0
+
+        def _periksa_jumlah(self, jumlah):
+            if jumlah <= 0:
+                raise JumlahTidakValid("jumlah harus positif")
+
+        def setor(self, jumlah):
+            self._periksa_jumlah(jumlah)
+            self._saldo += jumlah
+
+        def tarik(self, jumlah):
+            self._periksa_jumlah(jumlah)
+            if jumlah > self._saldo:
+                raise SaldoTidakCukup("saldo kurang")
+            self._saldo -= jumlah
+
+        def lihat_saldo(self):
+            return self._saldo
+
+
+    q = int(input())
+    r = Rekening()
+    for i in range(q):
+        jenis, teks = input().split()
+        jumlah = int(teks)
+        try:
+            if jenis == "setor":
+                r.setor(jumlah)
+            else:
+                r.tarik(jumlah)
+            print("OK")
+        except JumlahTidakValid:
+            print("Jumlah tidak valid")
+        except SaldoTidakCukup:
+            print("Saldo tidak cukup")
+    print(f"Saldo: {r.lihat_saldo()}")
+    ```
+
+    ```txt title="Output"
+    OK
+    OK
+    Saldo tidak cukup
+    Jumlah tidak valid
+    OK
+    Saldo: 0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Durasi dari dua jam">
+  Baca dua waktu berformat `HH:MM` dalam satu baris, misalnya `08:30 10:15`. Tampilkan durasi di antara keduanya dalam menit. Tulis fungsi `keMenit(teks)` yang mengubah `HH:MM` menjadi jumlah menit sejak tengah malam, dan **melempar** exception dengan pesan `format salah: <teks>` jika:
+
+  - panjang teks bukan 5 atau karakter ketiganya bukan `:`,
+  - jam atau menit bukan angka,
+  - jam di luar 0–23 atau menit di luar 0–59.
+
+  Jika ada waktu yang salah, tampilkan pesan exception-nya. Jika waktu kedua lebih awal dari waktu pertama, tampilkan `Waktu selesai lebih awal`.
+
+  | Input | Output |
+  | --- | --- |
+  | `08:30 10:15` | `105` |
+  | `08:30 25:00` | `format salah: 25:00` |
+  | `8.30 10:15` | `format salah: 8.30` |
+  | `10:00 09:00` | `Waktu selesai lebih awal` |
+
+  ```txt title="Contoh input"
+  08:30 25:00
+  ```
+
+  ```txt title="Contoh output"
+  format salah: 25:00
+  ```
+
+  <Petunjuk>
+    Potong jam dan menit dengan `substr(0, 2)` dan `substr(3, 2)` (Python: `teks[0:2]` dan `teks[3:5]`). Pastikan kedua potongan benar-benar dua digit angka sebelum mengubahnya, karena `stoi` menerima `"3a"` sebagai 3. Pakai satu jenis exception untuk semua kegagalan, supaya pemanggil cukup menangkap satu jenis.
+  </Petunjuk>
+
+  <Pembahasan>
+    Semua aturan format dikumpulkan di `keMenit`, dan semua kegagalan dilaporkan dengan jenis dan pesan yang sama. Bagian utama program cukup menangkap satu jenis exception.
+
+    Di C++, `stoi("3a")` menghasilkan 3 tanpa exception, jadi kedua digit diperiksa langsung dengan fungsi bantu `duaDigit`. Di Python, `int()` sudah ketat, tetapi ia menerima `" 8"` (spasi di depan). Karena itu versi Python juga memeriksa digitnya dengan `isdigit()`, yang aman di sini karena tanda minus memang tidak boleh ada.
+
+    ```cpp tab="C++" run="none" input="08:30 25:00"
+    #include <iostream>
+    #include <string>
+    #include <stdexcept>
+    using namespace std;
+
+    bool duaDigit(const string& s) {
+        return s.size() == 2 && s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9';
+    }
+
+    int keMenit(const string& teks) {
+        if (teks.size() != 5 || teks[2] != ':') {
+            throw invalid_argument("format salah: " + teks);
+        }
+        string jamTeks = teks.substr(0, 2);
+        string menitTeks = teks.substr(3, 2);
+        if (!duaDigit(jamTeks) || !duaDigit(menitTeks)) {
+            throw invalid_argument("format salah: " + teks);
+        }
+        int jam = stoi(jamTeks);
+        int menit = stoi(menitTeks);
+        if (jam > 23 || menit > 59) {
+            throw invalid_argument("format salah: " + teks);
+        }
+        return jam * 60 + menit;
+    }
+
+    int main() {
+        string awal, akhir;
+        cin >> awal >> akhir;
+        try {
+            int mulai = keMenit(awal);
+            int selesai = keMenit(akhir);
+            int durasi = selesai - mulai;
+            if (durasi < 0) {
+                cout << "Waktu selesai lebih awal" << endl;
+            } else {
+                cout << durasi << endl;
+            }
+        } catch (const invalid_argument& e) {
+            cout << e.what() << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def ke_menit(teks):
+        if len(teks) != 5 or teks[2] != ":":
+            raise ValueError(f"format salah: {teks}")
+        jam_teks = teks[0:2]
+        menit_teks = teks[3:5]
+        if not (jam_teks.isdigit() and menit_teks.isdigit()):
+            raise ValueError(f"format salah: {teks}")
+        jam = int(jam_teks)
+        menit = int(menit_teks)
+        if jam > 23 or menit > 59:
+            raise ValueError(f"format salah: {teks}")
+        return jam * 60 + menit
+
+
+    awal, akhir = input().split()
+    try:
+        mulai = ke_menit(awal)
+        selesai = ke_menit(akhir)
+        durasi = selesai - mulai
+        if durasi < 0:
+            print("Waktu selesai lebih awal")
+        else:
+            print(durasi)
+    except ValueError as e:
+        print(e)
+    ```
+
+    ```python run="python" input="08:30 25:00"
+    def ke_menit(teks):
+        if len(teks) != 5 or teks[2] != ":":
+            raise ValueError(f"format salah: {teks}")
+        jam_teks = teks[0:2]
+        menit_teks = teks[3:5]
+        if not (jam_teks.isdigit() and menit_teks.isdigit()):
+            raise ValueError(f"format salah: {teks}")
+        jam = int(jam_teks)
+        menit = int(menit_teks)
+        if jam > 23 or menit > 59:
+            raise ValueError(f"format salah: {teks}")
+        return jam * 60 + menit
+
+
+    awal, akhir = input().split()
+    try:
+        mulai = ke_menit(awal)
+        selesai = ke_menit(akhir)
+        durasi = selesai - mulai
+        if durasi < 0:
+            print("Waktu selesai lebih awal")
+        else:
+            print(durasi)
+    except ValueError as e:
+        print(e)
+    ```
+
+    ```txt title="Output"
+    format salah: 25:00
+    ```
+
+    Jika **kedua** waktu salah, hanya pesan untuk waktu awal yang muncul, karena exception pertama langsung menghentikan sisa isi `try`. Kedua pemanggilan sengaja ditulis di baris terpisah. Pada ekspresi `keMenit(akhir) - keMenit(awal)`, C++ tidak menjamin fungsi mana yang dijalankan lebih dulu, sehingga pesan yang muncul bisa berbeda antarcompiler.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Memvalidasi data nilai">
+  Data nilai dikirim sebagai `n` baris berformat `nama,nilai`. Sebagian barisnya rusak. Untuk setiap baris yang rusak, tampilkan `Baris i: <alasan>` dengan `i` mulai dari 1, lalu di akhir tampilkan rata-rata nilai yang valid dengan satu angka di belakang koma. Alasannya:
+
+  - `tidak ada koma` jika baris tidak berisi `,`.
+  - `nilai bukan angka` jika bagian setelah koma bukan bilangan bulat.
+  - `nilai di luar 0-100` jika angkanya di luar rentang itu.
+
+  Jika tidak ada baris yang valid, tampilkan `Tidak ada data valid` sebagai pengganti rata-rata.
+
+  ```txt title="Contoh input"
+  5
+  Budi,80
+  Ani 90
+  Citra,sembilan
+  Dodi,120
+  Eka,65
+  ```
+
+  ```txt title="Contoh output"
+  Baris 2: tidak ada koma
+  Baris 3: nilai bukan angka
+  Baris 4: nilai di luar 0-100
+  Rata-rata: 72.5
+  ```
+
+  <Petunjuk>
+    Tulis fungsi `bacaNilai(baris)` yang mengembalikan nilai dari satu baris, atau melempar exception dengan alasan sebagai pesannya. Bagian utama cukup menangkap exception, mencetak `Baris i: ` diikuti pesannya, lalu lanjut ke baris berikutnya. Baca setiap baris utuh dengan `getline`, karena nama bisa saja berisi spasi.
+  </Petunjuk>
+
+  <Pembahasan>
+    Pola "satu fungsi memeriksa satu baris dan melempar alasan kegagalannya" sangat umum saat membaca data dari berkas, yang akan kamu pelajari di materi berikutnya. Semua aturan validasi ada di satu tempat, dan perulangan utamanya tetap pendek.
+
+    Di C++, setelah `cin >> n`, karakter ganti baris masih tertinggal di buffer, jadi kita memanggil `getline` sekali untuk membuangnya. Penjelasannya ada di [Buffer](/docs/cpp/pendalaman/buffer#newline-tertinggal). Untuk memastikan seluruh teks nilai berupa angka, C++ memakai parameter kedua `stoi`, yang mencatat berapa karakter yang berhasil dibaca.
+
+    ```cpp tab="C++" run="none" input="5\nBudi,80\nAni 90\nCitra,sembilan\nDodi,120\nEka,65"
+    #include <iostream>
+    #include <iomanip>
+    #include <string>
+    #include <stdexcept>
+    using namespace std;
+
+    int bacaNilai(const string& baris) {
+        size_t koma = baris.find(',');
+        if (koma == string::npos) {
+            throw invalid_argument("tidak ada koma");
+        }
+        string teks = baris.substr(koma + 1);
+        int nilai;
+        size_t terbaca = 0;
+        try {
+            nilai = stoi(teks, &terbaca);
+        } catch (const exception& e) {
+            throw invalid_argument("nilai bukan angka");
+        }
+        if (terbaca != teks.size()) {
+            throw invalid_argument("nilai bukan angka");
+        }
+        if (nilai < 0 || nilai > 100) {
+            throw out_of_range("nilai di luar 0-100");
+        }
+        return nilai;
+    }
+
+    int main() {
+        int n;
+        cin >> n;
+        string baris;
+        getline(cin, baris);               // buang sisa baris setelah n
+
+        int total = 0, banyak = 0;
+        for (int i = 1; i <= n; i++) {
+            getline(cin, baris);
+            try {
+                total += bacaNilai(baris);
+                banyak++;
+            } catch (const exception& e) {
+                cout << "Baris " << i << ": " << e.what() << endl;
+            }
+        }
+
+        if (banyak == 0) {
+            cout << "Tidak ada data valid" << endl;
+        } else {
+            cout << fixed << setprecision(1) << "Rata-rata: " << (double)total / banyak << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def baca_nilai(baris):
+        if "," not in baris:
+            raise ValueError("tidak ada koma")
+        teks = baris.split(",", 1)[1]
+        try:
+            nilai = int(teks)
+        except ValueError:
+            raise ValueError("nilai bukan angka")
+        if nilai < 0 or nilai > 100:
+            raise ValueError("nilai di luar 0-100")
+        return nilai
+
+
+    n = int(input())
+    total = 0
+    banyak = 0
+    for i in range(1, n + 1):
+        baris = input()
+        try:
+            total += baca_nilai(baris)
+            banyak += 1
+        except ValueError as e:
+            print(f"Baris {i}: {e}")
+
+    if banyak == 0:
+        print("Tidak ada data valid")
+    else:
+        print(f"Rata-rata: {total / banyak:.1f}")
+    ```
+
+    ```python run="python" input="5\nBudi,80\nAni 90\nCitra,sembilan\nDodi,120\nEka,65"
+    def baca_nilai(baris):
+        if "," not in baris:
+            raise ValueError("tidak ada koma")
+        teks = baris.split(",", 1)[1]
+        try:
+            nilai = int(teks)
+        except ValueError:
+            raise ValueError("nilai bukan angka")
+        if nilai < 0 or nilai > 100:
+            raise ValueError("nilai di luar 0-100")
+        return nilai
+
+
+    n = int(input())
+    total = 0
+    banyak = 0
+    for i in range(1, n + 1):
+        baris = input()
+        try:
+            total += baca_nilai(baris)
+            banyak += 1
+        except ValueError as e:
+            print(f"Baris {i}: {e}")
+
+    if banyak == 0:
+        print("Tidak ada data valid")
+    else:
+        print(f"Rata-rata: {total / banyak:.1f}")
+    ```
+
+    ```txt title="Output"
+    Baris 2: tidak ada koma
+    Baris 3: nilai bukan angka
+    Baris 4: nilai di luar 0-100
+    Rata-rata: 72.5
+    ```
+
+    Di dalam `baca_nilai`, `ValueError` dari `int()` ditangkap lalu dilempar ulang dengan pesan yang lebih jelas. Pesan aslinya (`invalid literal for int() ...`) berguna bagi programmer, tetapi tidak bagi orang yang memperbaiki datanya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Konversi aman tanpa exception">
+  Tidak semua lingkungan C++ mengizinkan exception, termasuk Playground situs ini. Tulis fungsi `bool keInt(const string& s, int& hasil)` di C++ yang mengembalikan `false` jika `s` bukan bilangan bulat, atau `true` dan mengisi `hasil` jika valid. Bilangan valid hanya berisi angka, boleh diawali `-`, dan panjangnya paling banyak 9 karakter agar muat di `int`. Di Python, tulis `ke_int(s)` yang mengembalikan `None` jika gagal.
+
+  Baca `q` potongan teks dalam satu baris. Untuk setiap potongan, tampilkan dua kali nilainya, atau `abaikan <teks>` jika tidak valid.
+
+  ```txt title="Contoh input"
+  5
+  21 -4 x9 1000000000 007
+  ```
+
+  ```txt title="Contoh output"
+  42
+  -8
+  abaikan x9
+  abaikan 1000000000
+  14
+  ```
+
+  <Petunjuk>
+    Bangun nilainya digit demi digit: `hasil = hasil * 10 + (c - '0')`. Tanda minus diproses terakhir. Di Python, `try`/`except` di dalam `ke_int` mengubah exception menjadi `None`. Jangan lupa aturan panjang 9 karakter juga harus berlaku di Python, walaupun Python sanggup menampung bilangan sebesar apa pun.
+  </Petunjuk>
+
+  <Pembahasan>
+    Ini teknik yang dipakai banyak program C++ yang tidak memakai exception: fungsi mengembalikan `bool` sebagai tanda berhasil, dan hasilnya dikirim lewat parameter reference. Pemanggil **wajib** memeriksa nilai kembaliannya. Itulah kelemahannya dibanding exception: jika lupa memeriksa, tidak ada yang mengingatkan.
+
+    Versi Python membungkus exception menjadi `None`. Pola ini wajar jika kegagalan memang hal biasa dan pemanggil selalu siap menanganinya.
+
+    Batas 9 karakter dihitung tanpa tanda minus, jadi nilai terbesarnya 999.999.999. Nilai ini dan dua kali lipatnya masih muat di `int` (batasnya sekitar 2,1 miliar). Karena itu `1000000000` (10 digit) diabaikan, sedangkan `007` diterima sebagai 7.
+
+    ```cpp tab="C++" input="5\n21 -4 x9 1000000000 007"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    bool keInt(const string& s, int& hasil) {
+        int mulai = 0;
+        if (s.size() > 0 && s[0] == '-') {
+            mulai = 1;
+        }
+        int panjang = (int)s.size() - mulai;
+        if (panjang == 0 || panjang > 9) {
+            return false;
+        }
+        int nilai = 0;
+        for (int i = mulai; i < (int)s.size(); i++) {
+            if (s[i] < '0' || s[i] > '9') {
+                return false;
+            }
+            nilai = nilai * 10 + (s[i] - '0');
+        }
+        if (mulai == 1) {
+            nilai = -nilai;
+        }
+        hasil = nilai;
+        return true;
+    }
+
+    int main() {
+        int q;
+        cin >> q;
+        for (int i = 0; i < q; i++) {
+            string teks;
+            cin >> teks;
+            int x;
+            if (keInt(teks, x)) {
+                cout << 2 * x << endl;
+            } else {
+                cout << "abaikan " << teks << endl;
+            }
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    def ke_int(s):
+        angka = s[1:] if s.startswith("-") else s
+        if len(angka) == 0 or len(angka) > 9 or not angka.isdigit():
+            return None
+        try:
+            return int(s)
+        except ValueError:
+            return None
+
+
+    q = int(input())
+    for teks in input().split():
+        x = ke_int(teks)
+        if x is None:
+            print(f"abaikan {teks}")
+        else:
+            print(2 * x)
+    ```
+
+    Pemeriksaan `isdigit()` di versi Python membuat `try` di dalamnya hampir tidak pernah gagal, tetapi tetap dipertahankan sebagai jaring pengaman. Python menulis "tidak ada nilai" dengan `None`, dan memeriksanya dengan `is None`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Semua input dianggap salah">
+  Program Python berikut dibuat dengan bantuan AI. Seharusnya ia menampilkan luas lingkaran untuk jari-jari yang dimasukkan, atau `Input tidak valid` jika input-nya bukan angka. Masalahnya, program ini **selalu** menampilkan `Input tidak valid`, bahkan untuk input `7`.
+
+  ```python
+  import math
+
+  teks = input()
+  try:
+      r = float(teks)
+      luas = math.pi * r * r
+      print(f"Luas: {luas:.2f}")
+  except Exception:
+      print("Input tidak valid")
+  ```
+
+  Pemiliknya bersumpah kodenya sama persis dengan yang di atas, kecuali satu baris yang ia ketik ulang: `luas = math.pi * r * r` menjadi `luas = math.PI * r * r`. Jelaskan kenapa kesalahan ketik itu tidak memunculkan pesan error yang jelas, lalu perbaiki programnya agar kesalahan seperti ini tidak tersembunyi lagi.
+
+  ```txt title="Contoh input"
+  7
+  ```
+
+  ```txt title="Contoh output"
+  Luas: 153.94
+  ```
+
+  Soal ini khusus Python, karena di C++ salah ketik nama seperti `M_PI` menjadi `M_Pi` sudah ditolak compiler.
+
+  <Petunjuk>
+    Exception apa yang dilempar oleh `math.PI`? Apakah `except Exception` menangkapnya?
+  </Petunjuk>
+
+  <Pembahasan>
+    `math.PI` tidak ada (namanya `math.pi`, huruf kecil), jadi Python melempar `AttributeError`. Karena `AttributeError` adalah turunan `Exception`, ia ikut tertangkap oleh `except Exception`, lalu disamarkan sebagai `Input tidak valid`. Bug di kode kita tampil seolah-olah kesalahan pengguna.
+
+    Perbaikannya ada dua:
+
+    1. Tangkap hanya jenis yang memang bisa disebabkan pengguna, yaitu `ValueError` dari `float()`.
+    2. Persempit isi `try` sampai hanya baris yang bisa gagal karena input. Perhitungan dan `print` dipindah ke `else`.
+
+    Dengan perbaikan ini, jika ada salah ketik seperti `math.PI` lagi, program berhenti dengan traceback `AttributeError` yang menunjuk barisnya, sehingga bug langsung ketahuan.
+
+    ```python run="python" input="7"
+    import math
+
+    teks = input()
+    try:
+        r = float(teks)
+    except ValueError:
+        print("Input tidak valid")
+    else:
+        luas = math.pi * r * r
+        print(f"Luas: {luas:.2f}")
+    ```
+
+    ```txt title="Output"
+    Luas: 153.94
+    ```
+  </Pembahasan>
+</Soal>
