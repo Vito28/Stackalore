@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -217,6 +217,30 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | batas keputusan | decision boundary |
 | terkalibrasi | calibrated |
 | klasifikasi biner / multikelas | binary / multiclass classification |
+| positif benar / positif palsu / negatif palsu / negatif benar | true positive / false positive / false negative / true negative (TP, FP, FN, TN) |
+| kesalahan tipe I / tipe II | type I / type II error |
+| sensitivitas (nama lain recall) / spesifisitas | sensitivity / specificity |
+| skor F1 | F1 score |
+| rata-rata harmonik | harmonic mean |
+| laju positif benar / laju positif palsu | true / false positive rate (TPR, FPR) |
+| kurva ROC / kurva presisi–recall | ROC curve / precision–recall curve |
+| presisi rata-rata | average precision (AP) |
+| rata-rata makro / rata-rata berbobot | macro / weighted average |
+| node keputusan | decision node |
+| pemisahan (decision tree) | split |
+| impuritas Gini | Gini impurity |
+| murni (node) | pure |
+| entropi | entropy |
+| perolehan informasi | information gain |
+| kepentingan fitur | feature importance |
+| interaksi fitur | feature interaction |
+| sejajar sumbu | axis-aligned |
+| tidak stabil (model) | unstable |
+| tetangga terdekat | nearest neighbor(s) |
+| suara terbanyak | majority vote |
+| pembelajaran malas | lazy learning |
+| kutukan dimensi | curse of dimensionality |
+| jarak Manhattan | Manhattan distance |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

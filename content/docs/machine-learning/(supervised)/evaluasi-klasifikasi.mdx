@@ -1,0 +1,1253 @@
+---
+title: Evaluasi Klasifikasi
+description: Menilai model klasifikasi lebih dari sekadar akurasi, yaitu matriks kebingungan, presisi, recall, F1, trade-off ambang, kurva ROC dan AUC, serta metrik untuk banyak kelas.
+sumber:
+  - ref: sklearn-docs
+    judul: "3.4.4 Classification metrics"
+    url: https://scikit-learn.org/stable/modules/model_evaluation.html#classification-metrics
+  - ref: sklearn-docs
+    judul: "sklearn.metrics.confusion_matrix"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.confusion_matrix.html
+  - ref: sklearn-docs
+    judul: "sklearn.metrics.roc_auc_score"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html
+  - ref: google-mlcc
+    judul: "Classification: Thresholds and the confusion matrix"
+    url: https://developers.google.com/machine-learning/crash-course/classification/thresholding
+  - ref: google-mlcc
+    judul: "Classification: Accuracy, recall, precision, and related metrics"
+    url: https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall
+  - ref: google-mlcc
+    judul: "Classification: ROC and AUC"
+    url: https://developers.google.com/machine-learning/crash-course/classification/roc-and-auc
+  - ref: islp
+    judul: "Chapter 4.4.2, Linear Discriminant Analysis for p > 1 (confusion matrix dan kurva ROC)"
+    url: https://www.statlearning.com/
+---
+
+## Akurasi saja tidak cukup
+
+Tiga materi terakhir memperkenalkan tiga model klasifikasi: [Regresi Logistik](/docs/machine-learning/regresi-logistik), [k-Nearest Neighbors](/docs/machine-learning/knn), dan [Decision Tree](/docs/machine-learning/decision-tree). Sejauh ini kita menilai semuanya dengan satu angka, yaitu akurasi. Di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#saat-akurasi-menipu) kamu sudah melihat bahwa angka itu bisa menipu. Sekarang kita lihat masalahnya lebih dekat.
+
+Sebuah dompet digital ingin menandai transaksi penipuan. Dari 2.000 transaksi uji, hanya 20 yang penipuan (kelas `1`). Ada dua model:
+
+```python run="python"
+import numpy as np
+
+# 2.000 transaksi, 20 di antaranya penipuan (kelas 1)
+asli = np.zeros(2000, dtype=int)
+asli[:20] = 1
+
+# Model A: selalu menebak "aman"
+tebakan_a = np.zeros(2000, dtype=int)
+
+# Model B: menandai 16 penipuan dengan benar, tetapi juga 60 transaksi aman
+tebakan_b = np.zeros(2000, dtype=int)
+tebakan_b[:16] = 1
+tebakan_b[20:80] = 1
+
+for nama, tebakan in [("A", tebakan_a), ("B", tebakan_b)]:
+    akurasi = (tebakan == asli).mean()
+    tertangkap = ((tebakan == 1) & (asli == 1)).sum()
+    print(f"Model {nama}: akurasi {akurasi:.3f}, penipuan tertangkap {tertangkap} dari 20")
+```
+
+```txt title="Output"
+Model A: akurasi 0.990, penipuan tertangkap 0 dari 20
+Model B: akurasi 0.968, penipuan tertangkap 16 dari 20
+```
+
+Model A lebih akurat, padahal tidak berguna sama sekali. Ada dua hal yang disembunyikan akurasi:
+
+1. **Kelas tidak seimbang.** Jika 99% data adalah satu kelas, menebak kelas itu terus-menerus sudah mendapat 99%.
+2. **Biaya kesalahan berbeda.** Penipuan yang lolos membuat uang pelanggan hilang, misalnya Rp 5 juta. Transaksi aman yang salah ditandai hanya membuat pelanggan perlu konfirmasi lewat SMS. Akurasi menghitung keduanya sebagai "satu kesalahan" yang sama beratnya.
+
+Model A merugikan 20 × Rp 5 juta = Rp 100 juta. Model B hanya meloloskan 4 penipuan (Rp 20 juta) ditambah 60 SMS konfirmasi. Kita butuh cara mengukur yang **memisahkan jenis-jenis kesalahan**. Itulah isi materi ini.
+
+## Matriks kebingungan
+
+Mari mulai dari contoh kecil. Sebuah kampus memakai model untuk menandai mahasiswa yang **berisiko drop out** (DO) agar bisa didampingi lebih awal. Kelas positifnya `1` = berisiko, dan `0` = aman. Berikut hasil model pada 20 mahasiswa:
+
+```python run="python"
+import numpy as np
+
+# 1 = berisiko DO (kelas positif), 0 = aman
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+tebakan = np.array([0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+
+tp = ((asli == 1) & (tebakan == 1)).sum()
+fp = ((asli == 0) & (tebakan == 1)).sum()
+fn = ((asli == 1) & (tebakan == 0)).sum()
+tn = ((asli == 0) & (tebakan == 0)).sum()
+
+print("TP =", tp, " FP =", fp, " FN =", fn, " TN =", tn)
+print("Akurasi:", (tp + tn) / len(asli))
+```
+
+```txt title="Output"
+TP = 4  FP = 3  FN = 2  TN = 11
+Akurasi: 0.75
+```
+
+Setiap tebakan jatuh ke salah satu dari empat kotak. Nama setiap kotak terdiri dari dua bagian: **positif/negatif** adalah apa yang **ditebak** model, dan **benar/palsu** menyatakan apakah tebakan itu tepat.
+
+| Kotak | Asli | Ditebak | Arti di contoh ini | Jumlah |
+| --- | --- | --- | --- | --- |
+| **Positif benar** (_true positive_, TP) | 1 | 1 | Berisiko, dan tertandai | 4 |
+| **Positif palsu** (_false positive_, FP) | 0 | 1 | Aman, tetapi ditandai berisiko | 3 |
+| **Negatif palsu** (_false negative_, FN) | 1 | 0 | Berisiko, tetapi terlewat | 2 |
+| **Negatif benar** (_true negative_, TN) | 0 | 0 | Aman, dan tidak ditandai | 11 |
+
+Keempat angka itu biasanya disusun dalam tabel 2 × 2 yang disebut **matriks kebingungan** (_confusion matrix_). Namanya berasal dari pertanyaan yang dijawabnya: kelas mana yang sering "tertukar" oleh model?
+
+| | Ditebak berisiko (1) | Ditebak aman (0) |
+| --- | --- | --- |
+| **Asli berisiko (1)** | TP = 4 | FN = 2 |
+| **Asli aman (0)** | FP = 3 | TN = 11 |
+
+Angka di diagonal (TP dan TN) adalah tebakan yang benar. Akurasi hanyalah jumlah diagonal dibagi semua: (4 + 11) / 20 = 0,75. Yang tidak terlihat dari akurasi adalah **di mana** 5 kesalahan sisanya: 3 alarm palsu dan 2 mahasiswa berisiko yang terlewat.
+
+Dalam statistik, positif palsu juga disebut **kesalahan tipe I** (_type I error_) dan negatif palsu **kesalahan tipe II** (_type II error_). Kamu akan menemukan kedua nama itu di buku dan makalah; artinya sama.
+
+### Dengan scikit-learn
+
+`confusion_matrix(asli, tebakan)` dari `sklearn.metrics` menghitung matriks yang sama.
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import confusion_matrix
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+tebakan = np.array([0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+
+print(confusion_matrix(asli, tebakan))
+print(confusion_matrix(asli, tebakan, labels=[1, 0]))
+
+tn, fp, fn, tp = confusion_matrix(asli, tebakan).ravel()
+print("TP =", tp, " FP =", fp, " FN =", fn, " TN =", tn)
+```
+
+```txt title="Output"
+[[11  3]
+ [ 2  4]]
+[[ 4  2]
+ [ 3 11]]
+TP = 4  FP = 3  FN = 2  TN = 11
+```
+
+Dua aturan untuk membaca hasilnya:
+
+- **Baris = kelas asli, kolom = kelas tebakan.** Isi baris `i` kolom `j` adalah banyaknya data yang aslinya kelas ke-`i` tetapi ditebak kelas ke-`j`.
+- **Urutan kelasnya mengikuti `labels`.** Tanpa `labels`, kelas diurutkan dari yang terkecil, yaitu `0` lalu `1`. Akibatnya TN berada di kiri atas dan TP di kanan bawah, terbalik dari tabel di buku yang biasanya menaruh kelas positif di depan. `labels=[1, 0]` menyusunnya seperti tabel kita di atas.
+
+`.ravel()` meratakan matriks 2 × 2 menjadi empat angka, dibaca per baris. Dengan urutan bawaan, hasilnya `tn, fp, fn, tp`. Pola ini sering dipakai untuk mengambil keempat angka sekaligus.
+
+<Callout type="warning" title="Cek urutan sebelum membaca matriks">
+  Buku, Wikipedia, dan scikit-learn tidak selalu memakai susunan yang sama. Sebelum membaca angka di matriks, pastikan mana baris (asli) dan mana kolom (tebakan), serta urutan kelasnya. Jika ragu, tulis `labels=` secara eksplisit.
+</Callout>
+
+## Presisi, recall, dan F1
+
+Dari empat angka di matriks kebingungan, kita bisa membuat beberapa metrik. Masing-masing menjawab pertanyaan yang berbeda.
+
+```txt
+akurasi      = (TP + TN) / (TP + TN + FP + FN)
+presisi      = TP / (TP + FP)          dari semua yang DITEBAK positif
+recall       = TP / (TP + FN)          dari semua yang ASLINYA positif
+F1           = 2 × presisi × recall / (presisi + recall)
+spesifisitas = TN / (TN + FP)          dari semua yang ASLINYA negatif
+```
+
+| Metrik | Pertanyaan yang dijawab | Contoh DO |
+| --- | --- | --- |
+| **Akurasi** (_accuracy_) | Berapa bagian dari semua tebakan yang benar? | 15 / 20 = 0,75 |
+| **Presisi** (_precision_) | Dari mahasiswa yang **ditandai** berisiko, berapa bagian yang memang berisiko? | 4 / 7 = 0,571 |
+| **Recall** | Dari mahasiswa yang **memang** berisiko, berapa bagian yang tertandai? | 4 / 6 = 0,667 |
+| **F1** (_F1 score_) | Satu angka yang menggabungkan presisi dan recall | 0,615 |
+| **Spesifisitas** (_specificity_) | Dari mahasiswa yang **memang** aman, berapa bagian yang tidak ditandai? | 11 / 14 = 0,786 |
+
+Perhatikan bedanya penyebut presisi dan recall. Presisi melihat kolom "ditebak berisiko" (TP + FP), sedangkan recall melihat baris "asli berisiko" (TP + FN). Presisi rendah berarti banyak alarm palsu; recall rendah berarti banyak kasus terlewat. Recall juga disebut **sensitivitas** (_sensitivity_), terutama di bidang kesehatan, dan spesifisitas adalah recall untuk kelas negatif.
+
+Sekarang hitung dengan NumPy, lalu cocokkan dengan fungsi scikit-learn:
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+tebakan = np.array([0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+
+tp = ((asli == 1) & (tebakan == 1)).sum()
+fp = ((asli == 0) & (tebakan == 1)).sum()
+fn = ((asli == 1) & (tebakan == 0)).sum()
+
+presisi = tp / (tp + fp)
+recall = tp / (tp + fn)
+f1 = 2 * presisi * recall / (presisi + recall)
+print("Manual  :", round(presisi, 3), round(recall, 3), round(f1, 3))
+
+print("sklearn :",
+      round(precision_score(asli, tebakan), 3),
+      round(recall_score(asli, tebakan), 3),
+      round(f1_score(asli, tebakan), 3))
+print("Akurasi :", accuracy_score(asli, tebakan))
+```
+
+```txt title="Output"
+Manual  : 0.571 0.667 0.615
+sklearn : 0.571 0.667 0.615
+Akurasi : 0.75
+```
+
+Sama persis. Secara bawaan, `precision_score`, `recall_score`, dan `f1_score` menganggap kelas `1` sebagai kelas positif.
+
+### Kenapa F1 bukan rata-rata biasa
+
+F1 adalah **rata-rata harmonik** (_harmonic mean_) presisi dan recall. Bedanya dengan rata-rata biasa terlihat saat salah satunya sangat kecil. Bayangkan model yang hanya menandai **satu** mahasiswa, dan tebakannya kebetulan benar: presisi 1,0, tetapi recall hanya 1 / 6 ≈ 0,167.
+
+| | Presisi | Recall | Rata-rata biasa | F1 |
+| --- | --- | --- | --- | --- |
+| Model yang seimbang | 0,571 | 0,667 | 0,619 | 0,615 |
+| Model yang hanya menandai satu | 1,000 | 0,167 | 0,583 | 0,286 |
+
+Rata-rata biasa masih memberi model kedua 0,583, hampir sama dengan model pertama. F1 menghukumnya jauh lebih keras, karena F1 hanya tinggi jika **keduanya** tinggi.
+
+### Metrik mana yang dipakai
+
+| Situasi | Utamakan | Contoh |
+| --- | --- | --- |
+| Kelas kira-kira seimbang dan kedua kesalahan sama beratnya | Akurasi | Menebak jenis bunga iris |
+| Alarm palsu mahal (FP mahal) | Presisi | Filter spam: email penting yang masuk folder spam bisa tidak terbaca |
+| Kasus terlewat mahal (FN mahal) | Recall | Skrining kanker, deteksi penipuan, mahasiswa berisiko DO |
+| Kelas tidak seimbang dan butuh satu angka untuk membandingkan | F1 | Membandingkan beberapa model deteksi penipuan |
+
+Dalam praktik, laporkan beberapa metrik sekaligus. `classification_report` menampilkan presisi, recall, dan F1 untuk **setiap** kelas dalam satu tabel:
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import classification_report
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+tebakan = np.array([0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+
+print(classification_report(asli, tebakan, target_names=["aman", "berisiko"], digits=3))
+```
+
+```txt title="Output"
+              precision    recall  f1-score   support
+
+        aman      0.846     0.786     0.815        14
+    berisiko      0.571     0.667     0.615         6
+
+    accuracy                          0.750        20
+   macro avg      0.709     0.726     0.715        20
+weighted avg      0.764     0.750     0.755        20
+```
+
+Baris `berisiko` adalah angka-angka yang sudah kita hitung. Baris `aman` menghitung hal yang sama dengan menganggap `aman` sebagai kelas positif; recall-nya adalah spesifisitas tadi, 0,786. Kolom `support` berisi banyaknya data **asli** di setiap kelas. Baris `macro avg` dan `weighted avg` dibahas di bagian [banyak kelas](#lebih-dari-dua-kelas).
+
+## Memilih kelas positif
+
+Presisi dan recall selalu dihitung **untuk satu kelas tertentu**. Kelas mana yang dianggap positif mengubah arti angkanya. Ini penting di dataset kanker payudara dari materi [Regresi Logistik](/docs/machine-learning/regresi-logistik#data-yang-lebih-besar-kanker-payudara), karena di sana kelas `0` adalah ganas dan kelas `1` adalah jinak.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+print(data.target_names.tolist())
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LogisticRegression(max_iter=1000)),
+]).fit(X_latih, y_latih)
+tebakan = model.predict(X_uji)
+
+print("Recall bawaan (kelas 1, jinak):", round(recall_score(y_uji, tebakan), 3))
+print("Recall ganas (pos_label=0)    :", round(recall_score(y_uji, tebakan, pos_label=0), 3))
+```
+
+```txt title="Output"
+['malignant', 'benign']
+Recall bawaan (kelas 1, jinak): 0.989
+Recall ganas (pos_label=0)    : 0.981
+```
+
+Pertanyaan dokter adalah "berapa banyak tumor **ganas** yang tertangkap?". Recall bawaan menjawab pertanyaan lain, yaitu berapa banyak tumor jinak yang dikenali sebagai jinak. Di model ini kedua angkanya kebetulan mirip, tetapi di model lain selisihnya bisa besar (contohnya ada di [Kesalahan yang sering terjadi](#pos_label-yang-salah)).
+
+Ada dua cara menjadikan ganas sebagai kelas positif:
+
+| Cara | Kode | Kapan cocok |
+| --- | --- | --- |
+| Beri tahu fungsi metriknya | `recall_score(y_uji, tebakan, pos_label=0)` | Sekali-sekali, labelnya dibiarkan |
+| Balik labelnya | `y_ganas = 1 - y` | Seluruh analisis berpusat pada kelas ganas |
+
+Di sisa materi ini kita pakai cara kedua. Pembagian datanya sengaja dibuat sama dengan materi Regresi Logistik, lalu labelnya dibalik, sehingga `1` = ganas:
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+# balik label: 1 = ganas (kelas yang kita cari), 0 = jinak
+y_latih, y_uji = 1 - y_latih, 1 - y_uji
+
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LogisticRegression(max_iter=1000)),
+]).fit(X_latih, y_latih)
+tebakan = model.predict(X_uji)
+
+print(confusion_matrix(y_uji, tebakan, labels=[1, 0]))
+print(classification_report(y_uji, tebakan, target_names=["jinak", "ganas"], digits=3))
+```
+
+```txt title="Output"
+[[52  1]
+ [ 1 89]]
+              precision    recall  f1-score   support
+
+       jinak      0.989     0.989     0.989        90
+       ganas      0.981     0.981     0.981        53
+
+    accuracy                          0.986       143
+   macro avg      0.985     0.985     0.985       143
+weighted avg      0.986     0.986     0.986       143
+```
+
+Dari 53 pasien ganas di data uji, 52 tertangkap dan 1 terlewat (FN). Dari 90 pasien jinak, 1 ditandai ganas (FP). Di kasus ini, satu negatif palsu jauh lebih berbahaya daripada satu positif palsu: pasien yang terlewat pulang dengan rasa aman, sedangkan alarm palsu "hanya" berujung pemeriksaan lanjutan.
+
+## Ambang dan trade-off presisi–recall
+
+Di [Regresi Logistik](/docs/machine-learning/regresi-logistik#ambang-dari-peluang-ke-kelas), `predict` mengubah peluang menjadi kelas dengan **ambang** (_threshold_) 0,5. Ambang itu bisa kita geser tanpa melatih ulang model. Untuk skrining kanker, kita mungkin rela menerima lebih banyak alarm palsu asalkan lebih sedikit pasien ganas yang terlewat.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+y_latih, y_uji = 1 - y_latih, 1 - y_uji  # 1 = ganas
+
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LogisticRegression(max_iter=1000)),
+]).fit(X_latih, y_latih)
+peluang_ganas = model.predict_proba(X_uji)[:, 1]
+
+for ambang in [0.1, 0.3, 0.5, 0.7, 0.9]:
+    tebakan = (peluang_ganas >= ambang).astype(int)
+    tp, fn, fp, tn = confusion_matrix(y_uji, tebakan, labels=[1, 0]).ravel()
+    presisi = precision_score(y_uji, tebakan)
+    recall = recall_score(y_uji, tebakan)
+    biaya = 20 * fn + 1 * fp
+    print(f"ambang {ambang:.1f}: TP={tp} FN={fn} FP={fp:2d}  "
+          f"presisi={presisi:.3f} recall={recall:.3f}  biaya={biaya}")
+```
+
+```txt title="Output"
+ambang 0.1: TP=53 FN=0 FP=11  presisi=0.828 recall=1.000  biaya=11
+ambang 0.3: TP=52 FN=1 FP= 6  presisi=0.897 recall=0.981  biaya=26
+ambang 0.5: TP=52 FN=1 FP= 1  presisi=0.981 recall=0.981  biaya=21
+ambang 0.7: TP=50 FN=3 FP= 0  presisi=1.000 recall=0.943  biaya=60
+ambang 0.9: TP=46 FN=7 FP= 0  presisi=1.000 recall=0.868  biaya=140
+```
+
+Karena di sini `labels=[1, 0]`, `.ravel()` menghasilkan urutan `tp, fn, fp, tn` (baris pertama lalu baris kedua). Hasilnya dalam tabel:
+
+| Ambang | FN (ganas terlewat) | FP (alarm palsu) | Presisi | Recall |
+| --- | --- | --- | --- | --- |
+| 0,1 | 0 | 11 | 0,828 | 1,000 |
+| 0,3 | 1 | 6 | 0,897 | 0,981 |
+| 0,5 | 1 | 1 | 0,981 | 0,981 |
+| 0,7 | 3 | 0 | 1,000 | 0,943 |
+| 0,9 | 7 | 0 | 1,000 | 0,868 |
+
+Polanya selalu sama:
+
+- **Ambang turun** → model lebih mudah berkata "ganas" → lebih sedikit yang terlewat (recall naik), tetapi lebih banyak alarm palsu (presisi turun).
+- **Ambang naik** → model hanya berkata "ganas" jika sangat yakin → alarm palsu hilang (presisi naik), tetapi lebih banyak yang terlewat (recall turun).
+
+Inilah **trade-off presisi–recall**: dengan model yang sama, menaikkan yang satu biasanya menurunkan yang lain. Satu-satunya cara menaikkan keduanya sekaligus adalah model yang lebih baik.
+
+Ambang mana yang dipilih bergantung pada **biaya** setiap kesalahan, bukan pada metriknya sendiri. Kolom `biaya` di atas memisalkan satu pasien ganas yang terlewat 20 kali lebih mahal daripada satu pemeriksaan lanjutan yang sia-sia. Dengan anggapan itu, ambang 0,1 (biaya 11) lebih murah daripada ambang bawaan 0,5 (biaya 21). Cara memilih ambang berbasis biaya secara lebih teliti dibahas di modul Diagnosis Model.
+
+<Callout type="warning" title="Jangan memilih ambang dengan data uji">
+  Di contoh ini kita mencoba ambang langsung di data uji agar mudah dilihat. Dalam proyek sungguhan, ambang adalah keputusan seperti hiperparameter: pilih memakai data validasi, lalu data uji dipakai sekali saja untuk melaporkan hasil akhirnya.
+</Callout>
+
+## Kurva ROC
+
+Setiap ambang menghasilkan matriks kebingungan yang berbeda. Daripada melaporkan satu ambang saja, kita bisa melihat **semua** ambang sekaligus. Caranya dengan dua angka per ambang:
+
+```txt
+TPR (true positive rate)  = TP / (TP + FN)     = recall
+FPR (false positive rate) = FP / (FP + TN)     = 1 − spesifisitas
+```
+
+**Laju positif benar** (_true positive rate_, TPR) adalah nama lain recall: bagian dari kasus positif yang tertangkap. **Laju positif palsu** (_false positive rate_, FPR) adalah bagian dari kasus negatif yang ikut ditandai. Model yang baik punya TPR tinggi dan FPR rendah.
+
+Kembali ke 20 mahasiswa tadi. Tebakan mereka sebenarnya berasal dari peluang berisiko DO yang dihitung model, dipotong dengan ambang 0,5. Sekarang coba beberapa ambang:
+
+```python run="python"
+import numpy as np
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+peluang = np.array([0.12, 0.92, 0.45, 0.05, 0.38, 0.74, 0.29, 0.67, 0.03, 0.58,
+                    0.81, 0.18, 0.24, 0.21, 0.52, 0.09, 0.55, 0.33, 0.15, 0.07])
+
+for ambang in [0.9, 0.7, 0.5, 0.3, 0.1]:
+    tebakan = (peluang >= ambang).astype(int)
+    tp = ((asli == 1) & (tebakan == 1)).sum()
+    fp = ((asli == 0) & (tebakan == 1)).sum()
+    tpr = tp / (asli == 1).sum()
+    fpr = fp / (asli == 0).sum()
+    print(f"ambang {ambang:.1f}: TP={tp} FP={fp:2d}  TPR={tpr:.3f}  FPR={fpr:.3f}")
+```
+
+```txt title="Output"
+ambang 0.9: TP=1 FP= 0  TPR=0.167  FPR=0.000
+ambang 0.7: TP=2 FP= 1  TPR=0.333  FPR=0.071
+ambang 0.5: TP=4 FP= 3  TPR=0.667  FPR=0.214
+ambang 0.3: TP=5 FP= 5  TPR=0.833  FPR=0.357
+ambang 0.1: TP=6 FP=10  TPR=1.000  FPR=0.714
+```
+
+Ambang 0,5 menghasilkan TP = 4 dan FP = 3, sama dengan matriks kebingungan di awal. Jika setiap pasangan (FPR, TPR) digambar sebagai titik, dengan FPR di sumbu mendatar dan TPR di sumbu tegak, lalu titik-titiknya disambung, kita mendapat **kurva ROC** (_receiver operating characteristic curve_):
+
+| Ambang | FPR (sumbu mendatar) | TPR (sumbu tegak) | Letak titik |
+| --- | --- | --- | --- |
+| di atas semua peluang | 0 | 0 | Kiri bawah: tidak ada yang ditandai |
+| 0,9 | 0,000 | 0,167 | |
+| 0,7 | 0,071 | 0,333 | |
+| 0,5 | 0,214 | 0,667 | |
+| 0,3 | 0,357 | 0,833 | |
+| 0,1 | 0,714 | 1,000 | |
+| 0 | 1 | 1 | Kanan atas: semua ditandai |
+
+Cara membaca kurva ini:
+
+- Kurva selalu berjalan dari **(0, 0)** ke **(1, 1)**. Menurunkan ambang menggeser titik ke kanan atas.
+- Titik ideal adalah **(0, 1)**, pojok kiri atas: semua kasus positif tertangkap tanpa satu pun alarm palsu. Makin dekat kurva ke pojok itu, makin baik modelnya.
+- Model yang menebak **acak** menghasilkan garis diagonal TPR = FPR. Menandai 30% data secara acak hanya akan menangkap sekitar 30% kasus positif dan 30% kasus negatif.
+
+scikit-learn menghitung semua titiknya dengan `roc_curve(asli, skor)`. Argumen keduanya adalah **skor** atau peluang kelas positif, bukan kelas 0/1.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.metrics import roc_curve
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+peluang = np.array([0.12, 0.92, 0.45, 0.05, 0.38, 0.74, 0.29, 0.67, 0.03, 0.58,
+                    0.81, 0.18, 0.24, 0.21, 0.52, 0.09, 0.55, 0.33, 0.15, 0.07])
+
+fpr, tpr, ambang = roc_curve(asli, peluang)
+print(pd.DataFrame({"ambang": ambang, "FPR": fpr, "TPR": tpr}).round(3))
+```
+
+```txt title="Output"
+    ambang    FPR    TPR
+0      inf  0.000  0.000
+1     0.92  0.000  0.167
+2     0.81  0.000  0.333
+3     0.74  0.071  0.333
+4     0.67  0.071  0.500
+5     0.58  0.143  0.500
+6     0.55  0.143  0.667
+7     0.45  0.286  0.667
+8     0.38  0.286  0.833
+9     0.24  0.500  0.833
+10    0.21  0.500  1.000
+11    0.03  1.000  1.000
+```
+
+`roc_curve` mencoba setiap nilai peluang yang ada sebagai ambang, lalu membuang titik yang hanya memperpanjang garis lurus karena tidak mengubah bentuk kurva. Ambang pertama ditulis `inf` (tak hingga): ambang yang lebih tinggi dari semua peluang, sehingga tidak ada yang ditandai. Itulah titik (0, 0).
+
+## AUC: satu angka untuk semua ambang
+
+Kurva ROC enak dilihat, tetapi sulit dibandingkan. Ringkasannya adalah luas daerah di bawah kurva itu, yang disebut **AUC** (_area under the curve_). Nilainya antara 0 dan 1.
+
+AUC punya arti yang mudah dibayangkan. Ambil **satu** mahasiswa yang memang berisiko dan **satu** yang aman secara acak. AUC adalah peluang model memberi skor lebih tinggi kepada yang berisiko. Kita bisa membuktikannya dengan menghitung semua pasangan memakai broadcasting:
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import roc_auc_score
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+peluang = np.array([0.12, 0.92, 0.45, 0.05, 0.38, 0.74, 0.29, 0.67, 0.03, 0.58,
+                    0.81, 0.18, 0.24, 0.21, 0.52, 0.09, 0.55, 0.33, 0.15, 0.07])
+
+skor_positif = peluang[asli == 1]   # 6 mahasiswa berisiko
+skor_negatif = peluang[asli == 0]   # 14 mahasiswa aman
+
+# tabel 6 × 14: apakah yang berisiko mendapat skor lebih tinggi?
+menang = skor_positif[:, None] > skor_negatif[None, :]
+print(menang.shape, menang.sum())
+print("Proporsi pasangan yang benar:", round(menang.mean(), 3))
+print("roc_auc_score               :", round(roc_auc_score(asli, peluang), 3))
+```
+
+```txt title="Output"
+(6, 14) 70
+Proporsi pasangan yang benar: 0.833
+roc_auc_score               : 0.833
+```
+
+Dari 6 × 14 = 84 pasangan, model mengurutkan 70 pasangan dengan benar, dan 70 / 84 ≈ 0,833 sama dengan hasil `roc_auc_score`. (Jika ada skor yang sama persis, pasangan itu dihitung setengah.)
+
+| AUC | Artinya |
+| --- | --- |
+| 1,0 | Setiap kasus positif mendapat skor lebih tinggi dari setiap kasus negatif. Ada ambang yang memisahkan keduanya dengan sempurna |
+| 0,5 | Sama dengan menebak acak. Skornya tidak membedakan kedua kelas |
+| Di bawah 0,5 | Lebih buruk dari acak. Biasanya tanda ada yang terbalik, misalnya memakai kolom `predict_proba` yang salah |
+
+Karena dihitung dari **urutan** skor, AUC tidak bergantung pada ambang mana pun. Itulah gunanya: AUC menilai seberapa baik model **memisahkan** kedua kelas, sedangkan presisi dan recall menilai satu keputusan pada satu ambang. Tidak ada batas baku "AUC berapa yang cukup"; bandingkan dengan baseline dan dengan model lain di data yang sama.
+
+### Kurva presisi–recall untuk data yang sangat tidak seimbang
+
+Saat kelas positif sangat sedikit, kurva ROC bisa terlihat terlalu bagus. Penyebut FPR adalah banyaknya kasus negatif, dan jika kasus negatifnya ribuan, puluhan alarm palsu hampir tidak menggeser FPR.
+
+Alternatifnya adalah **kurva presisi–recall** (_precision–recall curve_): presisi dan recall untuk setiap ambang. Ringkasannya disebut **presisi rata-rata** (_average precision_, AP), dihitung dengan `average_precision_score`. Model acak mendapat AP sebesar proporsi kelas positif, bukan 0,5.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.model_selection import train_test_split
+
+# data buatan: sekitar 3% kelas positif
+X, y = make_classification(n_samples=4000, n_features=10, weights=[0.97], random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.5, stratify=y, random_state=42)
+
+model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+skor = model.predict_proba(X_uji)[:, 1]
+
+print("Proporsi positif :", round(y_uji.mean(), 3))
+print("ROC AUC          :", round(roc_auc_score(y_uji, skor), 3))
+print("Average precision:", round(average_precision_score(y_uji, skor), 3))
+```
+
+```txt title="Output"
+Proporsi positif : 0.034
+ROC AUC          : 0.901
+Average precision: 0.751
+```
+
+ROC AUC 0,901 terdengar sangat baik. AP 0,751 memberi gambaran yang lebih hati-hati: di sebagian ambang, alarm palsunya masih cukup banyak dibandingkan kasus positif yang tertangkap. Sebagai pembanding, tebakan acak hanya mendapat AP sekitar 0,034, jadi model ini tetap jauh lebih baik dari acak.
+
+Masalah data tidak seimbang dan cara menanganinya dibahas tersendiri di modul Model Lanjutan. Untuk sekarang, ingat aturan praktisnya: jika kelas positif hanya sebagian kecil data dan kamu peduli menemukannya, laporkan AP di samping ROC AUC.
+
+## Membandingkan beberapa model
+
+Sekarang kita punya cukup alat untuk membandingkan model-model dari materi sebelumnya secara adil: regresi logistik, kNN, decision tree, dan baseline `DummyClassifier`, semuanya di data kanker payudara dengan ganas sebagai kelas positif.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.dummy import DummyClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+y_latih, y_uji = 1 - y_latih, 1 - y_uji  # 1 = ganas
+
+model_model = {
+    "Baseline": DummyClassifier(strategy="most_frequent"),
+    "Regresi logistik": Pipeline([("skala", StandardScaler()),
+                                  ("model", LogisticRegression(max_iter=1000))]),
+    "kNN (k=5)": Pipeline([("skala", StandardScaler()),
+                           ("model", KNeighborsClassifier(n_neighbors=5))]),
+    "Decision tree": DecisionTreeClassifier(max_depth=4, random_state=42),
+}
+
+baris = []
+for nama, model in model_model.items():
+    model.fit(X_latih, y_latih)
+    tebakan = model.predict(X_uji)
+    peluang = model.predict_proba(X_uji)[:, 1]
+    baris.append({
+        "model": nama,
+        "akurasi": accuracy_score(y_uji, tebakan),
+        "presisi": precision_score(y_uji, tebakan, zero_division=0),
+        "recall": recall_score(y_uji, tebakan),
+        "F1": f1_score(y_uji, tebakan),
+        "AUC": roc_auc_score(y_uji, peluang),
+    })
+
+print(pd.DataFrame(baris).set_index("model").round(3))
+```
+
+```txt title="Output"
+                  akurasi  presisi  recall     F1    AUC
+model
+Baseline            0.629    0.000   0.000  0.000  0.500
+Regresi logistik    0.986    0.981   0.981  0.981  0.998
+kNN (k=5)           0.979    1.000   0.943  0.971  0.984
+Decision tree       0.944    0.925   0.925  0.925  0.938
+```
+
+Cara membaca tabel ini:
+
+- **Baseline** mendapat akurasi 0,629, karena 63% data uji memang jinak. Recall-nya 0: tidak ada satu pun pasien ganas yang tertangkap. AUC-nya tepat 0,5, karena skornya sama untuk semua pasien. Baseline yang selalu menebak satu kelas tidak pernah menebak positif, sehingga presisinya tidak terdefinisi (0 dibagi 0); `zero_division=0` memintanya ditulis 0 tanpa peringatan.
+- **Regresi logistik** dan **kNN** sama-sama sangat baik. kNN tidak pernah membuat alarm palsu (presisi 1,0), tetapi meloloskan 3 pasien ganas (recall 0,943); regresi logistik meloloskan hanya 1.
+- **Decision tree** paling lemah di antara ketiga model sungguhan, di semua metrik: 4 pasien ganas terlewat dan 4 alarm palsu. AUC-nya juga paling rendah, jadi masalahnya bukan sekadar ambang yang kurang pas; menggeser ambang tidak akan banyak menolong.
+
+Untuk skrining kanker, recall dan AUC adalah dua kolom yang paling penting. Regresi logistik unggul di keduanya, walaupun selisihnya dengan kNN kecil. Dengan data uji hanya 143 pasien, selisih satu atau dua pasien bisa saja kebetulan; cara membandingkan model dengan lebih yakin dibahas di materi validasi silang.
+
+## Lebih dari dua kelas
+
+Untuk masalah dengan tiga kelas atau lebih, matriks kebingungan menjadi berukuran 3 × 3 atau lebih besar, dengan aturan yang sama: baris = kelas asli, kolom = kelas tebakan, diagonal = benar. Presisi, recall, dan F1 dihitung untuk **setiap** kelas dengan menganggap kelas itu positif dan semua kelas lain negatif.
+
+Dataset anggur (`load_wine`) berisi 178 anggur dari tiga kebun (kelas `0`, `1`, `2`). Kita pakai decision tree yang sengaja dibuat dangkal agar ada kesalahan yang bisa dibaca.
+
+```python run="python"
+from sklearn.datasets import load_wine
+from sklearn.metrics import classification_report, confusion_matrix, f1_score
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+wine = load_wine()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    wine.data, wine.target, test_size=0.25, stratify=wine.target, random_state=42
+)
+
+model = DecisionTreeClassifier(max_depth=2, random_state=42).fit(X_latih, y_latih)
+tebakan = model.predict(X_uji)
+
+print(confusion_matrix(y_uji, tebakan))
+print(classification_report(y_uji, tebakan, digits=3))
+print("F1 per kelas:", f1_score(y_uji, tebakan, average=None).round(3))
+print("F1 macro    :", round(f1_score(y_uji, tebakan, average="macro"), 3))
+print("F1 weighted :", round(f1_score(y_uji, tebakan, average="weighted"), 3))
+```
+
+```txt title="Output"
+[[13  2  0]
+ [ 4 14  0]
+ [ 0  0 12]]
+              precision    recall  f1-score   support
+
+           0      0.765     0.867     0.812        15
+           1      0.875     0.778     0.824        18
+           2      1.000     1.000     1.000        12
+
+    accuracy                          0.867        45
+   macro avg      0.880     0.881     0.879        45
+weighted avg      0.872     0.867     0.867        45
+
+F1 per kelas: [0.812 0.824 1.   ]
+F1 macro    : 0.879
+F1 weighted : 0.867
+```
+
+Matriksnya menunjukkan bahwa kelas `2` selalu ditebak benar, sedangkan kelas `0` dan `1` saling tertukar: 2 anggur kelas `0` ditebak kelas `1`, dan 4 anggur kelas `1` ditebak kelas `0`.
+
+Untuk merangkum metrik per kelas menjadi satu angka, ada dua cara rata-rata yang paling sering dipakai:
+
+| `average=` | Cara menghitung | Cocok untuk |
+| --- | --- | --- |
+| `"macro"` | **Rata-rata makro** (_macro average_): rata-rata biasa dari semua kelas, setiap kelas berbobot sama | Kelas kecil sama pentingnya dengan kelas besar |
+| `"weighted"` | **Rata-rata berbobot** (_weighted average_): setiap kelas diberi bobot sebanyak `support`-nya | Ingin angka yang mencerminkan seluruh data |
+| `None` | Tidak dirata-rata; satu angka per kelas | Melihat kelas mana yang bermasalah |
+
+Di data anggur, ketiga kelas hampir sama besar, jadi kedua rata-rata hampir sama. Pada data yang tidak seimbang, keduanya bisa berbeda jauh: kelas kecil yang buruk menurunkan rata-rata makro, tetapi hampir tidak terlihat di rata-rata berbobot. Kamu akan melihatnya di Latihan.
+
+<Callout type="info" title="average wajib untuk banyak kelas">
+  Untuk klasifikasi biner, `precision_score` dan kawan-kawannya memakai `average="binary"` dan `pos_label=1`. Untuk banyak kelas, kamu harus memilih `average=` sendiri; tanpa itu, fungsinya berhenti dengan `ValueError`.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Salah membaca orientasi matriks kebingungan
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import confusion_matrix
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+tebakan = np.array([0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+
+cm = confusion_matrix(asli, tebakan)
+tp, fn = cm[0, 0], cm[0, 1]  # ✗ kiri atas dianggap TP
+print("Recall (salah):", round(tp / (tp + fn), 3))
+
+tn, fp, fn, tp = confusion_matrix(asli, tebakan).ravel()  # ✓ urutan bawaan: tn, fp, fn, tp
+print("Recall (benar):", round(tp / (tp + fn), 3))
+```
+
+```txt title="Output"
+Recall (salah): 0.786
+Recall (benar): 0.667
+```
+
+Dengan urutan bawaan, kiri atas adalah kelas `0` yang ditebak `0`, yaitu TN. Kode yang salah sebenarnya menghitung spesifisitas, bukan recall. Ambil keempat angka dengan `.ravel()` dalam urutan `tn, fp, fn, tp`, atau tulis `labels=[1, 0]` agar susunannya sesuai tabel buku.
+
+### `pos_label` yang salah
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)  # 0 = ganas, 1 = jinak
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+model = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+tebakan = model.fit(X_latih, y_latih).predict(X_uji)
+
+print("Recall ganas:", round(recall_score(y_uji, tebakan), 3))               # ✗ ini recall jinak
+print("Recall ganas:", round(recall_score(y_uji, tebakan, pos_label=0), 3))  # ✓
+```
+
+```txt title="Output"
+Recall ganas: 1.0
+Recall ganas: 0.943
+```
+
+Laporan pertama terlihat sempurna, padahal 3 dari 53 pasien ganas terlewat. Sebelum menghitung metrik, lihat `target_names` dan pastikan kelas positifnya adalah kelas yang kamu cari: pakai `pos_label=` atau balik labelnya.
+
+### Menghitung AUC dari `predict`
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import roc_auc_score
+
+asli    = np.array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
+peluang = np.array([0.12, 0.92, 0.45, 0.05, 0.38, 0.74, 0.29, 0.67, 0.03, 0.58,
+                    0.81, 0.18, 0.24, 0.21, 0.52, 0.09, 0.55, 0.33, 0.15, 0.07])
+tebakan = (peluang >= 0.5).astype(int)  # seperti hasil predict
+
+print("AUC dari kelas 0/1:", round(roc_auc_score(asli, tebakan), 3))   # ✗
+print("AUC dari peluang  :", round(roc_auc_score(asli, peluang), 3))   # ✓
+```
+
+```txt title="Output"
+AUC dari kelas 0/1: 0.726
+AUC dari peluang  : 0.833
+```
+
+`roc_auc_score` tidak menolak kelas 0/1, jadi tidak ada error. Namun kelas 0/1 hanya punya satu ambang, sehingga "kurvanya" hanya satu titik yang disambung ke (0, 0) dan (1, 1), dan AUC-nya tidak menggambarkan kemampuan model mengurutkan. Selalu berikan `predict_proba(X)[:, 1]` (atau skor dari `decision_function`).
+
+### Membandingkan model hanya di satu ambang
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import f1_score, roc_auc_score
+
+asli   = np.array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0])
+skor_a = np.array([0.45, 0.40, 0.35, 0.30, 0.25, 0.20, 0.15, 0.12, 0.10, 0.08, 0.05, 0.02])
+skor_b = np.array([0.80, 0.60, 0.40, 0.30, 0.70, 0.55, 0.35, 0.20, 0.15, 0.10, 0.05, 0.02])
+
+for nama, skor in [("A", skor_a), ("B", skor_b)]:
+    f1_05 = f1_score(asli, (skor >= 0.5).astype(int), zero_division=0)  # ✗ hanya ambang 0,5
+    auc = roc_auc_score(asli, skor)                                     # ✓ semua ambang
+    print(f"Model {nama}: F1 di ambang 0,5 = {f1_05:.3f}, AUC = {auc:.3f}")
+
+print("F1 model A di ambang 0,3:", round(f1_score(asli, (skor_a >= 0.3).astype(int)), 3))
+```
+
+```txt title="Output"
+Model A: F1 di ambang 0,5 = 0.000, AUC = 1.000
+Model B: F1 di ambang 0,5 = 0.500, AUC = 0.812
+F1 model A di ambang 0,3: 1.0
+```
+
+Di ambang 0,5, model A tampak tidak berguna (F1 = 0), karena semua skornya di bawah 0,5. Padahal urutannya sempurna (AUC = 1,0): cukup turunkan ambangnya ke 0,3 dan F1-nya menjadi 1,0. Model yang skornya "terlalu rendah" seperti ini sering muncul saat kelas positifnya jarang. Bandingkan model dengan AUC (atau AP), lalu pilih ambang untuk model yang menang.
+
+## Rangkuman
+
+- **Akurasi** tidak cukup saat kelas **tidak seimbang** atau saat dua jenis kesalahan punya biaya berbeda.
+- **Matriks kebingungan** memisahkan tebakan menjadi **TP**, **FP**, **FN**, dan **TN**. "Positif/negatif" adalah tebakan model; "benar/palsu" menyatakan apakah tebakan itu tepat.
+- `confusion_matrix(asli, tebakan)`: baris = asli, kolom = tebakan, kelas urut naik (`0`, `1`). `.ravel()` memberi `tn, fp, fn, tp`; `labels=[1, 0]` menaruh kelas positif di depan.
+- **Presisi** = TP / (TP + FP): seberapa bisa dipercaya tanda positif. **Recall** (sensitivitas) = TP / (TP + FN): seberapa banyak kasus positif yang tertangkap. **Spesifisitas** = TN / (TN + FP).
+- **F1** adalah rata-rata harmonik presisi dan recall; hanya tinggi jika keduanya tinggi.
+- Metrik biner dihitung untuk satu **kelas positif**. Pastikan kelas itu adalah yang kamu cari, dengan `pos_label=` atau dengan membalik label.
+- Menurunkan **ambang** menaikkan recall dan menurunkan presisi, dan sebaliknya. Ambang dipilih menurut biaya kesalahan, memakai data validasi.
+- **Kurva ROC** menggambar TPR (recall) terhadap FPR untuk semua ambang. **AUC** adalah peluang model memberi skor lebih tinggi ke kasus positif daripada ke kasus negatif: 1,0 sempurna, 0,5 acak.
+- AUC dihitung dari **peluang atau skor**, bukan dari hasil `predict`.
+- Untuk data yang sangat tidak seimbang, lengkapi dengan **average precision** (`average_precision_score`).
+- Untuk banyak kelas, metrik dihitung per kelas lalu dirata-rata: **macro** (setiap kelas sama berat) atau **weighted** (berbobot `support`).
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Setiap soal sudah menyediakan datanya. Pakai NumPy, pandas, dan scikit-learn sampai materi ini: matriks kebingungan, akurasi, presisi, recall, F1, spesifisitas, ambang, kurva ROC, AUC, average precision, dan rata-rata macro/weighted.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Mengisi matriks kebingungan">
+  Sebuah filter menebak apakah email adalah spam (`1`) atau bukan (`0`). Tampilkan matriks kebingungan dengan kelas spam di depan, lalu tampilkan TP, FP, FN, dan TN.
+
+  ```python
+  asli    = [1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1]
+  tebakan = [1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0]
+  ```
+
+  ```txt title="Output"
+  [[3 2]
+   [2 5]]
+  TP = 3  FP = 2  FN = 2  TN = 5
+  ```
+
+  <Pembahasan>
+    `labels=[1, 0]` menaruh kelas spam di baris dan kolom pertama. Dengan susunan itu, `.ravel()` menghasilkan `tp, fn, fp, tn`, bukan urutan bawaan `tn, fp, fn, tp`.
+
+    ```python run="python"
+    from sklearn.metrics import confusion_matrix
+
+    asli    = [1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1]
+    tebakan = [1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0]
+
+    cm = confusion_matrix(asli, tebakan, labels=[1, 0])
+    print(cm)
+
+    tp, fn, fp, tn = cm.ravel()
+    print("TP =", tp, " FP =", fp, " FN =", fn, " TN =", tn)
+    ```
+
+    ```txt title="Output"
+    [[3 2]
+     [2 5]]
+    TP = 3  FP = 2  FN = 2  TN = 5
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Skrining TBC di puskesmas">
+  Sebuah model skrining TBC diuji pada 200 pasien dan menghasilkan TP = 18, FN = 2, FP = 30, TN = 150. Hitung akurasi, presisi, recall, F1, dan spesifisitas (3 angka di belakang koma). Apa arti presisinya bagi petugas puskesmas?
+
+  ```txt title="Output"
+  akurasi      0.84
+  presisi      0.375
+  recall       0.9
+  F1           0.529
+  spesifisitas 0.833
+  ```
+
+  <Pembahasan>
+    Masukkan keempat angka ke rumusnya. Presisi 0,375 berarti dari 48 pasien yang ditandai, hanya 18 yang benar-benar TBC: sebagian besar tanda positif adalah alarm palsu. Untuk skrining awal ini masih wajar, karena recall-nya 0,9 (hanya 2 dari 20 pasien TBC yang terlewat) dan pasien yang ditandai akan menjalani tes dahak sebelum diobati.
+
+    ```python run="python"
+    tp, fn, fp, tn = 18, 2, 30, 150
+
+    akurasi = (tp + tn) / (tp + tn + fp + fn)
+    presisi = tp / (tp + fp)
+    recall = tp / (tp + fn)
+    f1 = 2 * presisi * recall / (presisi + recall)
+    spesifisitas = tn / (tn + fp)
+
+    print("akurasi     ", round(akurasi, 3))
+    print("presisi     ", round(presisi, 3))
+    print("recall      ", round(recall, 3))
+    print("F1          ", round(f1, 3))
+    print("spesifisitas", round(spesifisitas, 3))
+    ```
+
+    ```txt title="Output"
+    akurasi      0.84
+    presisi      0.375
+    recall       0.9
+    F1           0.529
+    spesifisitas 0.833
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Membaca matriks bawaan">
+  Seorang teman menjalankan `print(confusion_matrix(asli, tebakan))` tanpa `labels`, dengan kelas `1` = pelanggan berhenti berlangganan (positif) dan `0` = tetap. Hasilnya:
+
+  ```txt
+  [[85  5]
+   [12 48]]
+  ```
+
+  Ia menyimpulkan: "Recall-nya 85 / (85 + 5) = 0,944." Benarkah? Tentukan TP, FP, FN, TN, lalu hitung recall dan presisi yang benar.
+
+  <Petunjuk>
+    Tanpa `labels`, baris dan kolom pertama adalah kelas `0`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Salah. Baris pertama adalah pelanggan yang aslinya **tetap** (kelas `0`), jadi 85 adalah TN dan 5 adalah FP. Angka 0,944 yang ia hitung sebenarnya spesifisitas.
+
+    | | Ditebak tetap (0) | Ditebak berhenti (1) |
+    | --- | --- | --- |
+    | **Asli tetap (0)** | TN = 85 | FP = 5 |
+    | **Asli berhenti (1)** | FN = 12 | TP = 48 |
+
+    - Recall = 48 / (48 + 12) = 0,8: dari 60 pelanggan yang berhenti, 48 tertangkap.
+    - Presisi = 48 / (48 + 5) ≈ 0,906.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Metrik yang tepat">
+  Untuk setiap situasi berikut, metrik mana yang paling perlu diutamakan: akurasi, presisi, recall, atau F1? Jelaskan alasannya dalam satu kalimat.
+
+  1. Filter spam di email kantor. Email penting yang salah masuk folder spam bisa membuat kontrak terlewat.
+  2. Skrining demam berdarah di puskesmas. Pasien yang ditandai akan menjalani tes darah yang murah.
+  3. Mengelompokkan foto buah menjadi apel, jeruk, dan pisang; ketiganya sama banyak dan semua kesalahan sama beratnya.
+  4. Memilih satu dari lima model deteksi penipuan kartu kredit, dengan penipuan hanya 0,5% dari transaksi. Tim ingin satu angka yang memperhitungkan alarm palsu **dan** penipuan yang lolos pada ambang yang akan dipakai.
+
+  <Pembahasan>
+    | No | Utamakan | Alasan |
+    | --- | --- | --- |
+    | 1 | Presisi | Kesalahan yang mahal adalah FP (email penting ditandai spam), jadi yang ditandai spam harus benar-benar spam |
+    | 2 | Recall | Kesalahan yang mahal adalah FN (pasien DBD terlewat), sedangkan FP hanya berujung tes darah yang murah |
+    | 3 | Akurasi | Kelas seimbang dan biaya kesalahan sama, sehingga akurasi tidak menipu |
+    | 4 | F1 | Kelas sangat tidak seimbang (akurasi menipu) dan kedua jenis kesalahan perlu diperhitungkan dalam satu angka |
+
+    Untuk nomor 4, AUC atau average precision juga layak dilaporkan, karena keduanya membandingkan kemampuan model di semua ambang. F1 dipilih karena tim menanyakan kinerja pada satu ambang yang akan dipakai.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Menggeser ambang">
+  Sebuah model memberi peluang berhenti berlangganan untuk 12 pelanggan. Hitung presisi dan recall untuk ambang 0,3, 0,5, dan 0,7. Ambang mana yang dipilih jika tim ingin menangkap minimal 80% pelanggan yang berhenti?
+
+  ```python
+  asli    = np.array([1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0])
+  peluang = np.array([0.82, 0.35, 0.55, 0.28, 0.61, 0.12, 0.74, 0.44, 0.08, 0.39, 0.22, 0.67])
+  ```
+
+  ```txt title="Output"
+  ambang 0.3: presisi 0.500, recall 0.800
+  ambang 0.5: presisi 0.600, recall 0.600
+  ambang 0.7: presisi 1.000, recall 0.400
+  ```
+
+  <Pembahasan>
+    Untuk setiap ambang, ubah peluang menjadi kelas dengan `peluang >= ambang`, lalu hitung kedua metrik. Hanya ambang 0,3 yang mencapai recall 0,8, dengan harga presisi turun ke 0,5: setengah pelanggan yang ditandai sebenarnya tidak akan berhenti.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.metrics import precision_score, recall_score
+
+    asli    = np.array([1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0])
+    peluang = np.array([0.82, 0.35, 0.55, 0.28, 0.61, 0.12, 0.74, 0.44, 0.08, 0.39, 0.22, 0.67])
+
+    for ambang in [0.3, 0.5, 0.7]:
+        tebakan = (peluang >= ambang).astype(int)
+        presisi = precision_score(asli, tebakan)
+        recall = recall_score(asli, tebakan)
+        print(f"ambang {ambang}: presisi {presisi:.3f}, recall {recall:.3f}")
+    ```
+
+    ```txt title="Output"
+    ambang 0.3: presisi 0.500, recall 0.800
+    ambang 0.5: presisi 0.600, recall 0.600
+    ambang 0.7: presisi 1.000, recall 0.400
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="AUC dengan menghitung pasangan">
+  Tanpa `roc_auc_score`, hitung AUC dengan memeriksa semua pasangan (satu kasus positif, satu kasus negatif) memakai dua perulangan `for`. Lalu cocokkan dengan `roc_auc_score`. Apa arti angkanya?
+
+  ```python
+  asli = [1, 1, 1, 1, 0, 0, 0, 0, 0]
+  skor = [0.9, 0.7, 0.4, 0.35, 0.8, 0.5, 0.3, 0.2, 0.1]
+  ```
+
+  ```txt title="Output"
+  15 dari 20 pasangan
+  0.75
+  0.75
+  ```
+
+  <Pembahasan>
+    Ada 4 kasus positif dan 5 kasus negatif, jadi 20 pasangan. Untuk setiap pasangan, periksa apakah skor kasus positif lebih tinggi. AUC 0,75 berarti jika kita ambil satu kasus positif dan satu kasus negatif secara acak, 75% kemungkinan model memberi skor lebih tinggi kepada yang positif. Pelaku utamanya adalah kasus negatif berskor 0,8, yang mengalahkan tiga dari empat kasus positif.
+
+    ```python run="python"
+    from sklearn.metrics import roc_auc_score
+
+    asli = [1, 1, 1, 1, 0, 0, 0, 0, 0]
+    skor = [0.9, 0.7, 0.4, 0.35, 0.8, 0.5, 0.3, 0.2, 0.1]
+
+    skor_positif = [s for s, a in zip(skor, asli) if a == 1]
+    skor_negatif = [s for s, a in zip(skor, asli) if a == 0]
+
+    benar = 0
+    for p in skor_positif:
+        for n in skor_negatif:
+            if p > n:
+                benar += 1
+            elif p == n:
+                benar += 0.5  # skor sama dihitung setengah
+
+    total = len(skor_positif) * len(skor_negatif)
+    print(benar, "dari", total, "pasangan")
+    print(round(benar / total, 3))
+    print(round(roc_auc_score(asli, skor), 3))
+    ```
+
+    ```txt title="Output"
+    15 dari 20 pasangan
+    0.75
+    0.75
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Macro atau weighted">
+  Model sentimen ulasan menebak `0` = negatif, `1` = netral, `2` = positif. Tampilkan recall per kelas, recall macro, recall weighted, dan akurasi (3 angka di belakang koma). Kenapa macro jauh lebih kecil daripada weighted? Apa yang kamu perhatikan tentang recall weighted dan akurasi?
+
+  ```python
+  asli    = [2, 2, 0, 2, 1, 2, 0, 2, 2, 0, 1, 2, 2, 0, 2, 1, 2, 0, 2, 2]
+  tebakan = [2, 2, 0, 2, 2, 2, 0, 2, 2, 0, 2, 2, 2, 2, 2, 1, 2, 0, 2, 2]
+  ```
+
+  ```txt title="Output"
+  [0.8   0.333 1.   ]
+  0.711
+  0.85
+  0.85
+  ```
+
+  <Pembahasan>
+    Kelas netral hanya punya 3 ulasan, dan model hanya mengenali 1 di antaranya (recall 0,333). Rata-rata makro memberi kelas kecil itu bobot sepertiga, sehingga kelemahannya terlihat jelas: (0,8 + 0,333 + 1,0) / 3 = 0,711. Rata-rata berbobot memberi kelas netral bobot 3/20 saja, sehingga kelemahannya hampir tertutup oleh kelas positif yang besar.
+
+    Recall weighted selalu sama dengan akurasi. Recall setiap kelas dikalikan `support`-nya menghasilkan banyaknya tebakan benar di kelas itu, dan jumlah semuanya dibagi total data adalah akurasi.
+
+    ```python run="python"
+    from sklearn.metrics import accuracy_score, recall_score
+
+    asli    = [2, 2, 0, 2, 1, 2, 0, 2, 2, 0, 1, 2, 2, 0, 2, 1, 2, 0, 2, 2]
+    tebakan = [2, 2, 0, 2, 2, 2, 0, 2, 2, 0, 2, 2, 2, 2, 2, 1, 2, 0, 2, 2]
+
+    print(recall_score(asli, tebakan, average=None).round(3))
+    print(round(recall_score(asli, tebakan, average="macro"), 3))
+    print(round(recall_score(asli, tebakan, average="weighted"), 3))
+    print(round(accuracy_score(asli, tebakan), 3))
+    ```
+
+    ```txt title="Output"
+    [0.8   0.333 1.   ]
+    0.711
+    0.85
+    0.85
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Perbaiki laporan skrining">
+  Program berikut seharusnya melaporkan recall untuk kelas **ganas** dan AUC model kNN pada data kanker payudara. Program berjalan tanpa error, tetapi kedua angkanya salah.
+
+  ```python run="python"
+  from sklearn.datasets import load_breast_cancer
+  from sklearn.metrics import recall_score, roc_auc_score
+  from sklearn.model_selection import train_test_split
+  from sklearn.neighbors import KNeighborsClassifier
+  from sklearn.pipeline import Pipeline
+  from sklearn.preprocessing import StandardScaler
+
+  X, y = load_breast_cancer(return_X_y=True)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      X, y, test_size=0.25, stratify=y, random_state=42
+  )
+  model = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+  model.fit(X_latih, y_latih)
+  tebakan = model.predict(X_uji)
+
+  print("Recall ganas:", round(recall_score(y_uji, tebakan), 3))
+  print("AUC         :", round(roc_auc_score(y_uji, tebakan), 3))
+  ```
+
+  ```txt title="Output"
+  Recall ganas: 1.0
+  AUC         : 0.972
+  ```
+
+  Ada **dua** kesalahan. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  Recall ganas: 0.943
+  AUC         : 0.984
+  ```
+
+  <Petunjuk>
+    Lihat `target_names` dataset ini. Lalu tanyakan: apa yang seharusnya diberikan ke `roc_auc_score`?
+  </Petunjuk>
+
+  <Pembahasan>
+    1. Di dataset ini kelas `0` adalah ganas, sedangkan `recall_score` bawaan menghitung recall kelas `1` (jinak). Tambahkan `pos_label=0`.
+    2. `roc_auc_score` diberi kelas 0/1 dari `predict`, sehingga hanya ada satu ambang. Berikan peluang ganas, yaitu kolom ke-0 `predict_proba`, dan nyatakan ganas sebagai positif dengan `y_uji == 0`.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.metrics import recall_score, roc_auc_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_breast_cancer(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    model = Pipeline([("skala", StandardScaler()), ("model", KNeighborsClassifier())])
+    model.fit(X_latih, y_latih)
+    tebakan = model.predict(X_uji)
+    peluang_ganas = model.predict_proba(X_uji)[:, 0]  # kolom ke-0 = kelas 0 = ganas
+
+    print("Recall ganas:", round(recall_score(y_uji, tebakan, pos_label=0), 3))
+    print("AUC         :", round(roc_auc_score(y_uji == 0, peluang_ganas), 3))
+    ```
+
+    ```txt title="Output"
+    Recall ganas: 0.943
+    AUC         : 0.984
+    ```
+
+    Menariknya, `roc_auc_score(y_uji, model.predict_proba(X_uji)[:, 1])` (peluang jinak untuk kelas jinak) memberi AUC yang sama. Peluang mengurutkan pasien jinak di atas pasien ganas sama dengan peluang mengurutkan pasien ganas di atas pasien jinak jika skornya dibalik. Recall tidak punya sifat ini, sehingga `pos_label` tetap penting.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Ambang dengan biaya terkecil">
+  Dengan regresi logistik di data kanker payudara (ganas = `1`, pembagian data seperti di materi), anggap satu pasien ganas yang terlewat berbiaya 20 dan satu alarm palsu berbiaya 1. Coba ambang 0,05, 0,10, …, 0,95, lalu tampilkan ambang dengan total biaya terkecil (jika ada beberapa, yang terkecil), biayanya, dan biaya pada ambang 0,5.
+
+  ```txt title="Output"
+  Ambang terbaik: 0.1
+  Biaya terkecil: 11
+  Biaya di 0,5  : 21
+  ```
+
+  <Petunjuk>
+    `np.round(np.arange(0.05, 1.0, 0.05), 2)` membuat daftar ambangnya. Simpan biaya setiap ambang di sebuah list, lalu `np.argmin` memberi posisi biaya terkecil yang pertama.
+  </Petunjuk>
+
+  <Pembahasan>
+    Untuk setiap ambang, hitung FN dan FP dari matriks kebingungan, lalu biaya = 20 × FN + FP. `np.argmin` mengembalikan posisi pertama dari nilai terkecil, sehingga jika beberapa ambang sama murahnya, yang terkecil yang dipilih.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import confusion_matrix
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    data = load_breast_cancer()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+    )
+    y_latih, y_uji = 1 - y_latih, 1 - y_uji  # 1 = ganas
+
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("model", LogisticRegression(max_iter=1000)),
+    ]).fit(X_latih, y_latih)
+    peluang_ganas = model.predict_proba(X_uji)[:, 1]
+
+    daftar_ambang = np.round(np.arange(0.05, 1.0, 0.05), 2)
+    daftar_biaya = []
+    for ambang in daftar_ambang:
+        tebakan = (peluang_ganas >= ambang).astype(int)
+        tn, fp, fn, tp = confusion_matrix(y_uji, tebakan).ravel()
+        daftar_biaya.append(20 * int(fn) + int(fp))
+
+    terbaik = int(np.argmin(daftar_biaya))
+    print("Ambang terbaik:", float(daftar_ambang[terbaik]))
+    print("Biaya terkecil:", daftar_biaya[terbaik])
+    print("Biaya di 0,5  :", daftar_biaya[list(daftar_ambang).index(0.5)])
+    ```
+
+    ```txt title="Output"
+    Ambang terbaik: 0.1
+    Biaya terkecil: 11
+    Biaya di 0,5  : 21
+    ```
+
+    Ambang 0,1 menangkap ke-53 pasien ganas dengan 11 alarm palsu, hampir setengah biaya ambang bawaan. Ingat bahwa di sini ambang dipilih dengan data uji agar latihannya sederhana; dalam proyek sungguhan, pilih dengan data validasi.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Membuat titik ROC sendiri">
+  Tulis fungsi `titik_roc(asli, skor)` yang mengembalikan array FPR dan TPR untuk setiap ambang, tanpa `roc_curve`. Ambangnya adalah setiap nilai skor yang berbeda, dari yang terbesar ke terkecil, ditambah titik awal (0, 0). Cocokkan hasilnya dengan `roc_curve(..., drop_intermediate=False)`, lalu hitung luas di bawah kurvanya dengan `sklearn.metrics.auc(fpr, tpr)`. Pakai data dari soal 6.
+
+  ```txt title="Output"
+  FPR: [0.  0.  0.2 0.2 0.4 0.4 0.4 0.6 0.8 1. ]
+  TPR: [0.   0.25 0.25 0.5  0.5  0.75 1.   1.   1.   1.  ]
+  Sama dengan roc_curve: True
+  AUC: 0.75
+  ```
+
+  <Petunjuk>
+    `np.unique(skor)[::-1]` memberi skor unik dari yang terbesar. Untuk setiap ambang, hitung TP dan FP dengan boolean mask, lalu bagi dengan banyaknya kasus positif dan kasus negatif.
+  </Petunjuk>
+
+  <Pembahasan>
+    Setiap ambang yang lebih rendah menambah satu atau lebih data yang ditandai positif, sehingga titiknya bergeser ke atas (jika data itu positif) atau ke kanan (jika negatif). `auc` menghitung luas di bawah garis-garis yang menyambung titik-titik itu, dan hasilnya sama dengan AUC hasil menghitung pasangan di soal 6.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.metrics import auc, roc_curve
+
+    def titik_roc(asli, skor):
+        asli = np.asarray(asli)
+        skor = np.asarray(skor)
+        banyak_positif = (asli == 1).sum()
+        banyak_negatif = (asli == 0).sum()
+        fpr, tpr = [0.0], [0.0]
+        for ambang in np.unique(skor)[::-1]:
+            ditandai = skor >= ambang
+            tpr.append(float((ditandai & (asli == 1)).sum() / banyak_positif))
+            fpr.append(float((ditandai & (asli == 0)).sum() / banyak_negatif))
+        return np.array(fpr), np.array(tpr)
+
+    asli = [1, 1, 1, 1, 0, 0, 0, 0, 0]
+    skor = [0.9, 0.7, 0.4, 0.35, 0.8, 0.5, 0.3, 0.2, 0.1]
+
+    fpr, tpr = titik_roc(asli, skor)
+    print("FPR:", fpr.round(2))
+    print("TPR:", tpr.round(2))
+
+    fpr_sk, tpr_sk, _ = roc_curve(asli, skor, drop_intermediate=False)
+    print("Sama dengan roc_curve:", np.allclose(fpr, fpr_sk) and np.allclose(tpr, tpr_sk))
+    print("AUC:", round(auc(fpr, tpr), 3))
+    ```
+
+    ```txt title="Output"
+    FPR: [0.  0.  0.2 0.2 0.4 0.4 0.4 0.6 0.8 1. ]
+    TPR: [0.   0.25 0.25 0.5  0.5  0.75 1.   1.   1.   1.  ]
+    Sama dengan roc_curve: True
+    AUC: 0.75
+    ```
+  </Pembahasan>
+</Soal>

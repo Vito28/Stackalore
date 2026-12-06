@@ -41,9 +41,9 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 | 10 | `penurunan-gradien` | Penurunan Gradien | Fungsi kerugian MSE, gradien, laju belajar, implementasi NumPy, konvergen/divergen. Kandidat visualisasi | selesai |
 | 11 | `evaluasi-regresi` | Evaluasi Regresi | MAE, MSE, RMSE, R², residual, regresi polinomial, underfitting/overfitting, Ridge dan Lasso | selesai |
 | 12 | `regresi-logistik` | Regresi Logistik | Sigmoid, probabilitas, threshold, decision boundary, `predict_proba` | selesai |
-| 13 | `knn` | k-Nearest Neighbors | Jarak, memilih K, pentingnya scaling, voting | belum |
-| 14 | `decision-tree` | Decision Tree | Pertanyaan bercabang, Gini, kedalaman, overfitting, `export_text` | belum |
-| 15 | `evaluasi-klasifikasi` | Evaluasi Klasifikasi | Matriks kebingungan, akurasi, presisi, recall, F1, kurva ROC dan AUC, trade-off threshold | belum |
+| 13 | `knn` | k-Nearest Neighbors | Jarak, memilih K, pentingnya scaling, voting | selesai |
+| 14 | `decision-tree` | Decision Tree | Pertanyaan bercabang, Gini, kedalaman, overfitting, `export_text` | selesai |
+| 15 | `evaluasi-klasifikasi` | Evaluasi Klasifikasi | Matriks kebingungan, akurasi, presisi, recall, F1, kurva ROC dan AUC, trade-off threshold | selesai |
 
 ### Modul 4: Model Lanjutan `(model-lanjut)`
 

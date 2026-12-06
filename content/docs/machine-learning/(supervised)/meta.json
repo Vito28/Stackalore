@@ -5,6 +5,9 @@
     "regresi-linear",
     "penurunan-gradien",
     "evaluasi-regresi",
-    "regresi-logistik"
+    "regresi-logistik",
+    "knn",
+    "decision-tree",
+    "evaluasi-klasifikasi"
   ]
 }
