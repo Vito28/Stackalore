@@ -12,11 +12,15 @@ sumber:
 
 <BackToLesson href="/docs/cpp/pendalaman/kompleksitas-waktu" label="Kompleksitas Waktu" />
 
+<Callout title="Paling jelas setelah materi BFS">
+  Halaman ini menyebut banyak algoritma dari materi sesudah Rekursi: pengurutan, pencarian biner, [pemrograman dinamis](/docs/cpp/pemrograman-dinamis), [greedy](/docs/cpp/algoritma-greedy), graph, dan [BFS](/docs/cpp/bfs). Jika kamu datang dari materi Rekursi, bagian subset sum di awal sudah bisa diikuti; sisanya baca lagi setelah sampai di materi BFS.
+</Callout>
+
 Di <Term href="/docs/cpp/pendalaman/kompleksitas-waktu">kompleksitas waktu</Term>, O(2ⁿ) muncul setiap kali program mencoba semua kemungkinan, misalnya semua cara memilih sebagian dari `n` barang. Untuk banyak masalah, kita kemudian menemukan cara yang jauh lebih cepat: pengurutan, pencarian biner, DP, greedy. Namun ada sekelompok masalah yang sampai hari ini belum ada yang tahu cara menyelesaikannya dengan cepat, padahal sudah dicoba ilmuwan komputer selama puluhan tahun. Halaman ini menjelaskan apa yang membuat masalah-masalah itu istimewa, tanpa pembuktian.
 
 ## Mencari jauh lebih sulit dari memeriksa
 
-Dina punya voucher belanja Rp53.000 yang harus habis tepat, tanpa kembalian. Ada delapan barang di keranjang, dengan harga dalam ribu rupiah:
+Dina punya voucer belanja Rp53.000 yang harus habis tepat, tanpa kembalian. Ada delapan barang di keranjang, dengan harga dalam ribu rupiah:
 
 | Barang | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -135,7 +139,7 @@ Untuk membicarakan masalah seperti ini dengan rapi, ilmuwan komputer memakai **m
 
 Lalu masalah-masalah itu dikelompokkan:
 
-- **P**: masalah keputusan yang bisa **diselesaikan** dalam **waktu polinomial** (_polynomial time_), yaitu O(nᶜ) untuk suatu konstanta `c`, seperti O(n), O(n log n), atau O(n³). Ini kelompok masalah yang dianggap "cepat". Mengurutkan, mencari jalur terpendek dengan BFS atau Dijkstra, dan memeriksa apakah graph terhubung termasuk di sini.
+- **P**: masalah keputusan yang bisa **diselesaikan** dalam **waktu polinomial** (_polynomial time_), yaitu O(nᶜ) untuk suatu konstanta `c`, seperti O(n), O(n log n), atau O(n³). Ini kelompok masalah yang dianggap "cepat". Contohnya "apakah array ini sudah terurut?", "apakah graph ini terhubung?", dan "adakah jalur dari `s` ke `t` yang panjangnya paling banyak `k`?", yang dijawab dengan BFS atau Dijkstra.
 - **NP**: masalah keputusan yang jawaban **ya**-nya bisa **diperiksa** dalam waktu polinomial, asalkan diberi bukti. Untuk subset sum, buktinya adalah daftar barang yang dipilih, dan memeriksanya cukup O(n).
 
 Setiap masalah di P juga ada di NP. Jika sebuah masalah bisa diselesaikan dengan cepat, jawaban "ya"-nya juga bisa diperiksa dengan cepat: selesaikan saja ulang dari awal.
@@ -154,6 +158,8 @@ Hampir semua ilmuwan komputer percaya jawabannya **tidak**. Rasanya jelas bahwa 
 
 Di antara masalah NP, ada kelompok yang paling sulit, disebut **NP-complete**. Semuanya saling terkait: jika satu saja di antaranya bisa diselesaikan dalam waktu polinomial, **semua** masalah di NP juga bisa, dan P = NP. Sebaliknya, jika P ≠ NP, tidak ada satu pun yang bisa diselesaikan dengan cepat.
 
+Masalah yang paling sedikit sama sulitnya dengan NP-complete, tetapi tidak harus berupa masalah keputusan, disebut **NP-hard**. Contohnya [ransel](/docs/cpp/pemrograman-dinamis#soal-9) yang mencari total nilai **terbesar**: jawabannya angka, bukan ya atau tidak, sehingga ia tidak termasuk NP dan disebut NP-hard, bukan NP-complete. Versi ya/tidak-nya, "bisakah dibawa barang dengan total nilai paling sedikit `V`?", adalah NP-complete.
+
 Subset sum adalah salah satunya. Beberapa yang lain:
 
 | Masalah | Pertanyaannya |
@@ -164,17 +170,17 @@ Subset sum adalah salah satunya. Beberapa yang lain:
 
 Untuk ketiganya, memeriksa usulan jawaban mudah: periksa warna setiap sisi, periksa urutan simpul siklusnya, atau periksa setiap pasangan di antara `k` simpul. Mencarinya, sejauh yang diketahui, tetap butuh waktu eksponensial pada kasus terburuk.
 
-Bandingkan dengan masalah yang mirip tetapi mudah. Pewarnaan graph dengan **2** warna adalah pemeriksaan [bipartit](/docs/cpp/bfs) dengan BFS, cukup O(n + m). Mencari jalur yang melewati setiap **sisi** tepat sekali (bukan setiap simpul) juga bisa diselesaikan dengan cepat. Perbedaan kecil di soal bisa mengubah segalanya.
+Bandingkan dengan masalah yang mirip tetapi mudah. Pewarnaan graph dengan **2** warna disebut pemeriksaan **bipartit** (_bipartite_), dan cukup O(n + m) dengan [BFS](/docs/cpp/bfs): warnai simpul awal merah, semua tetangganya biru, tetangga mereka merah lagi, dan seterusnya. Jawabannya "tidak" hanya jika ada dua simpul bertetangga yang terpaksa sewarna. Mencari jalur yang melewati setiap **sisi** tepat sekali (bukan setiap simpul) juga bisa diselesaikan dengan cepat. Perbedaan kecil di soal bisa mengubah segalanya.
 
 ## Bagaimana dengan DP?
 
 Mungkin kamu ingat bahwa soal seperti subset sum dan ransel bisa diselesaikan dengan [pemrograman dinamis](/docs/cpp/pemrograman-dinamis) dalam O(n × K), dengan `K` jumlah targetnya. Bukankah itu polinomial?
 
-Ternyata tidak, karena "ukuran input" diukur dari **banyak digit** yang dibutuhkan untuk menuliskannya, bukan dari besarnya angka. Target `K = 10¹⁸` hanya butuh 19 digit, tetapi tabel DP-nya butuh 10¹⁸ kolom. Setiap digit tambahan pada `K` membuat tabelnya sepuluh kali lebih besar, jadi waktunya eksponensial terhadap panjang input. DP ini sangat berguna jika angkanya kecil, misalnya harga dalam ribu rupiah dan voucher di bawah satu juta, tetapi tidak menyelesaikan pertanyaan P = NP.
+Ternyata tidak, karena "ukuran input" diukur dari **banyak digit** yang dibutuhkan untuk menuliskannya, bukan dari besarnya angka. Target `K = 10¹⁸` hanya butuh 19 digit, tetapi tabel DP-nya butuh 10¹⁸ kolom. Setiap digit tambahan pada `K` membuat tabelnya sepuluh kali lebih besar, jadi waktunya eksponensial terhadap panjang input. DP ini sangat berguna jika angkanya kecil, misalnya harga dalam ribu rupiah dan voucer di bawah satu juta, tetapi tidak menyelesaikan pertanyaan P = NP.
 
 ## Apa artinya bagi programmer?
 
-Jika masalah yang sedang kamu kerjakan ternyata NP-complete, jangan menghabiskan waktu mencari algoritma yang cepat dan selalu tepat untuk semua input. Pilihan yang realistis:
+Jika masalah yang sedang kamu kerjakan ternyata NP-complete atau NP-hard, jangan menghabiskan waktu mencari algoritma yang cepat dan selalu tepat untuk semua input. Pilihan yang realistis:
 
 - **`n` kecil**: coba semua kemungkinan dengan runut-balik dan pemangkasan. Untuk `n` sekitar 20–25, ini sering cukup.
 - **Angkanya kecil**: pakai DP seperti di atas.
@@ -190,6 +196,7 @@ Sifat "mudah diperiksa, sulit dicari" juga dimanfaatkan di kriptografi. Keamanan
 - Apakah **P = NP** adalah pertanyaan terbuka. Hampir semua orang percaya P ≠ NP, tetapi belum ada buktinya.
 - **NP-complete** adalah masalah tersulit di NP, misalnya subset sum, pewarnaan graph dengan 3 warna, dan siklus Hamilton. Algoritma cepat untuk salah satunya berarti P = NP.
 - DP O(n × K) untuk subset sum tidak polinomial, karena `K` bisa sangat besar dibanding banyak digitnya.
-- Untuk masalah NP-complete, pakai runut-balik untuk `n` kecil, DP untuk angka kecil, atau greedy untuk jawaban yang cukup bagus.
+- Masalah seperti ransel yang mencari nilai terbesar disebut **NP-hard**: paling sedikit sama sulitnya dengan NP-complete, walaupun bukan masalah ya/tidak.
+- Untuk masalah NP-complete dan NP-hard, pakai runut-balik untuk `n` kecil, DP untuk angka kecil, atau greedy untuk jawaban yang cukup bagus.
 
 <BackToLesson href="/docs/cpp/pendalaman/kompleksitas-waktu" label="Kompleksitas Waktu" />
