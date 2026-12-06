@@ -68,7 +68,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Class dan membangun program
 
-Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv
+Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, assert
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -84,6 +84,11 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv
 | pustaka standar | standard library |
 | paket (Python) | package |
 | lingkungan virtual | virtual environment |
+| pengujian | testing |
+| kasus uji | test case |
+| hasil yang diharapkan | expected output |
+| contoh gagal | counterexample |
+| toleransi | tolerance |
 
 ## Struktur data dan algoritma
 
