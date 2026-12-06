@@ -103,6 +103,8 @@ Mencoba semua kombinasi koin akan sangat lambat untuk jumlah besar. Kita jawab e
 3. **Transisi:** koin terakhir yang dipakai untuk membayar `x` pasti salah satu dari 1, 3, atau 4. Jika koin terakhirnya `c`, sisanya `x − c` dibayar dengan cara terbaik, yaitu `dp[x − c]` koin. Jadi `dp[x]` = nilai terkecil dari `dp[x − c] + 1` untuk setiap koin `c ≤ x`.
 4. **Urutan:** `x` dari 1 sampai jumlah target, karena `dp[x − c]` selalu lebih kecil dari `x`. Jawabannya di `dp[target]`.
 
+Transisi di langkah 3 bergantung pada satu sifat: cara terbaik untuk `x` pasti memakai cara terbaik untuk sisanya, `x − c`. Jika sisa itu dibayar dengan cara yang lebih boros, seluruh pembayaran ikut boros. Sifat ini disebut **substruktur optimal** (_optimal substructure_), dan DP hanya bisa dipakai pada masalah yang memilikinya.
+
 Ada satu hal lagi. Tidak semua jumlah bisa dibayar. Dengan koin 5 dan 7, jumlah 3 mustahil. Kita butuh penanda "mustahil" yang lebih besar dari jawaban mana pun, misalnya `TAK_HINGGA = 1000000000`. Sel bernilai `TAK_HINGGA` tidak boleh dipakai untuk menghitung sel lain.
 
 Format input: baris pertama berisi banyak jenis koin `k` dan jumlah target, baris kedua berisi `k` nilai koin.
@@ -179,7 +181,7 @@ Perhatikan baris `x = 6`. Mengambil koin 4 lebih dulu (kolom terakhir) menghasil
 Biayanya: ada `target` sel, dan setiap sel mencoba `k` koin, jadi waktunya **O(k × target)** dengan memori O(target). Untuk 10 jenis koin dan target 1.000.000, itu sekitar 10 juta langkah, selesai dalam sepersekian detik.
 
 <Callout type="info" title="Kenapa tidak cukup memakai koin terbesar?">
-  Untuk pecahan rupiah (100, 200, 500, 1.000, …), memilih koin terbesar lebih dulu kebetulan selalu benar. Untuk pecahan 1, 3, 4, tidak. Kapan cara "ambil yang terbaik saat ini" boleh dipakai dibahas di materi berikutnya, [Algoritma Greedy](/docs/cpp/algoritma-greedy).
+  Untuk pecahan rupiah (100, 200, 500, 1.000, …), memilih koin terbesar lebih dulu selalu menghasilkan koin paling sedikit. Untuk pecahan 1, 3, 4, tidak. Kenapa pecahan rupiah aman, dan kapan cara "ambil yang terbaik saat ini" boleh dipakai, dibahas di materi berikutnya, [Algoritma Greedy](/docs/cpp/algoritma-greedy).
 </Callout>
 
 ## Menyusun kembali pilihannya
@@ -220,7 +222,7 @@ while x > 0:
 
 Untuk contoh tadi, `terakhir[6] = 3`, lalu `terakhir[3] = 3`, lalu sisanya 0. Outputnya `3 3`. Pola "catat pilihan terbaik, lalu telusuri mundur dari jawaban" berlaku untuk hampir semua masalah DP. Idenya sama dengan array `induk` yang akan kamu temui di materi BFS.
 
-Perbandingannya memakai `<`, bukan `<=`. Dengan `<`, koin yang dicoba lebih dulu menang jika ada beberapa cara yang sama baiknya, sehingga hasilnya selalu sama setiap kali program dijalankan.
+Perbandingannya memakai `<`, bukan `<=`. Jika ada beberapa cara yang sama baiknya, `<` mencatat koin yang dicoba **pertama**, sedangkan `<=` mencatat yang terakhir. Keduanya benar; hanya cara yang dicetak bisa berbeda.
 
 ## Tabel dua dimensi: rute tercepat di kebun
 
@@ -318,7 +320,7 @@ Ketiganya memecah masalah menjadi bagian yang lebih kecil. Bedanya ada pada hubu
 | Pemrograman dinamis | **Tumpang tindih.** Bagian yang sama dibutuhkan berkali-kali, jadi dicatat di tabel | tangga, koin paling sedikit, rute grid |
 | [Greedy](/docs/cpp/algoritma-greedy) | Cukup **satu pilihan terbaik saat ini**, tanpa mencoba pilihan lain | koin rupiah, penjadwalan kegiatan |
 
-DP mencoba **semua** pilihan langkah terakhir, tetapi setiap pilihan murah karena jawabannya sudah ada di tabel. Greedy hanya mencoba **satu** pilihan, sehingga lebih cepat, tetapi hanya benar untuk masalah tertentu.
+DP mencoba **semua** pilihan langkah terakhir, tetapi setiap pilihan murah karena jawabannya sudah ada di tabel. Greedy hanya mencoba **satu** pilihan, sehingga lebih cepat, tetapi hanya benar untuk masalah tertentu. Keduanya butuh substruktur optimal; greedy masih butuh syarat tambahan, yaitu pilihan terbaik saat ini pasti termasuk dalam jawaban terbaik.
 
 ## Kesalahan yang sering terjadi
 
@@ -528,6 +530,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 <Soal no={4} level="menengah" judul="Jadwal lembur">
   Budi boleh lembur di hari-hari tertentu dalam `n` hari ke depan (1 ≤ n ≤ 100.000). Upah lembur hari ke-`i` adalah `a[i]` ribu rupiah (0 ≤ a[i] ≤ 1.000). Agar tidak kelelahan, Budi **tidak boleh lembur dua hari berturut-turut**. Berapa total upah terbesar yang bisa ia dapat?
 
+  Format input: baris pertama berisi `n`, baris kedua berisi `n` bilangan `a[0]` sampai `a[n − 1]`.
+
   ```txt title="Contoh input"
   5
   3 2 7 10 1
@@ -549,7 +553,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     | `a[i]` | 3 | 2 | 7 | 10 | 1 |
     | `dp[i]` | 3 | 3 | 10 | 13 | 13 |
 
-    `dp[3] = max(10, 3 + 10) = 13`: lembur di hari 0 dan hari 3. Perhatikan bahwa memilih hari dengan upah terbesar lebih dulu (10, lalu 3 atau 1) kebetulan benar di sini, tetapi gagal untuk `5 6 5`: hari bernilai 6 diambil, padahal 5 + 5 = 10 lebih besar.
+    `dp[3] = max(10, 3 + 10) = 13`: lembur di hari 0 dan hari 3. Perhatikan bahwa memilih hari dengan upah terbesar lebih dulu (10, lalu 3) kebetulan benar di sini, tetapi gagal untuk `5 6 5`: hari bernilai 6 diambil, padahal 5 + 5 = 10 lebih besar.
 
     ```cpp tab="C++" input="5\n3 2 7 10 1"
     #include <iostream>
@@ -593,6 +597,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 <Soal no={5} level="menengah" judul="Banyak cara membayar">
   Ada `k` jenis koin, masing-masing tersedia sebanyak apa pun. Berapa banyak cara membayar tepat `target` (1 ≤ target ≤ 10.000)? Urutan koin **tidak** dibedakan: 2 + 2 + 1 dan 1 + 2 + 2 dihitung satu cara.
+
+  Format input: baris pertama berisi `k` dan `target`, baris kedua berisi `k` nilai koin yang berbeda (masing-masing 1 sampai 10.000). Banyak cara untuk setiap jumlah dari 0 sampai `target` dijamin tidak melebihi 10¹⁸, sehingga muat di `long long`.
 
   ```txt title="Contoh input"
   3 5
@@ -655,6 +661,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 <Soal no={6} level="menengah" judul="Segitiga angka">
   Sebuah segitiga punya `n` baris (1 ≤ n ≤ 1.000). Baris ke-`i` (mulai dari 0) berisi `i + 1` bilangan. Mulai dari puncak, setiap langkah turun ke bilangan tepat di bawah atau di bawah kanannya. Berapa jumlah terbesar yang bisa dikumpulkan dari puncak sampai baris terakhir?
+
+  Format input: baris pertama berisi `n`, lalu `n` baris segitiga, dari puncak ke bawah. Setiap bilangan bernilai 0 sampai 1.000.
 
   ```txt title="Contoh input"
   4
@@ -808,6 +816,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 <Soal no={8} level="sulit" judul="Huruf bersama terpanjang">
   Diberikan dua kata `s` dan `t` (huruf kecil, panjang masing-masing paling banyak 1.000). Cari panjang barisan huruf terpanjang yang muncul di **kedua** kata dengan urutan yang sama, walaupun tidak harus bersebelahan. Contohnya, `king` muncul di `kucing` (k, i, n, g) dan di `kambing` (k, i, n, g).
 
+  Format input: `s` di baris pertama dan `t` di baris kedua.
+
   ```txt title="Contoh input"
   kucing
   kambing
@@ -952,6 +962,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 <Soal no={10} level="sulit" judul="Nilai yang terus naik">
   Diberikan `n` nilai ujian Budi sepanjang semester (1 ≤ n ≤ 2.000). Pilih beberapa nilai **sesuai urutan aslinya** (tidak harus berurutan) sehingga setiap nilai yang dipilih **lebih besar** dari nilai sebelumnya. Berapa banyak nilai terbanyak yang bisa dipilih?
+
+  Format input: baris pertama berisi `n`, baris kedua berisi `n` nilai (0 sampai 100) sesuai urutan waktu.
 
   ```txt title="Contoh input"
   8

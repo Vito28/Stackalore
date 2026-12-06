@@ -317,7 +317,7 @@ Tanpa disebut namanya, kamu sudah beberapa kali memakai greedy:
 | Pilihan di setiap langkah | satu, yang terlihat terbaik | semua pilihan dicoba, lewat tabel |
 | Meninjau ulang | tidak pernah | jawaban setiap submasalah dibandingkan |
 | Kode | pendek, sering diawali `sort` | tabel + perulangan |
-| Waktu | sering O(n log n) | sering O(n × ukuran tabel) |
+| Waktu | sering O(n log n) | banyak sel × kerja per sel, misalnya O(k × target) untuk koin |
 | Benar untuk | masalah tertentu yang **bisa dibuktikan** | semua masalah yang bisa dirumuskan dengan tabel |
 
 Aturan praktisnya: jika kamu bisa menemukan argumen pertukaran, pakai greedy. Jika kamu menemukan contoh tandingan, beralihlah ke DP. Jika belum yakin, tulis keduanya untuk data kecil dan bandingkan hasilnya seperti di atas.
@@ -444,6 +444,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 <Soal no={3} level="mudah" judul="Sumbangan paling sedikit orang">
   Panitia butuh dana paling sedikit `X` ribu rupiah. Ada `n` donatur (1 ≤ n ≤ 100.000), dan donatur ke-`i` bersedia menyumbang `s[i]` ribu (1 ≤ s[i] ≤ 10.000). Berapa donatur paling sedikit yang perlu dihubungi agar dananya cukup? Tampilkan `-1` jika semua donatur pun tidak cukup.
 
+  Format input: baris pertama berisi `n` dan `X` (1 ≤ X ≤ 10⁹), baris kedua berisi `n` bilangan `s[i]`.
+
   ```txt title="Contoh input"
   5 100
   30 50 10 40 20
@@ -508,6 +510,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 <Soal no={4} level="menengah" judul="Antrean fotokopi">
   Ada `n` pekerjaan fotokopi (1 ≤ n ≤ 100.000) yang dikerjakan satu per satu oleh satu mesin. Pekerjaan ke-`i` butuh `d[i]` menit (1 ≤ d[i] ≤ 1.000). Setiap pemesan menunggu sampai pekerjaannya **selesai**. Atur urutannya agar **total waktu selesai** semua pemesan sekecil mungkin, lalu tampilkan total itu.
 
+  Format input: baris pertama berisi `n`, baris kedua berisi `n` bilangan `d[i]`.
+
   ```txt title="Contoh input"
   3
   5 2 8
@@ -569,6 +573,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 <Soal no={5} level="menengah" judul="Perahu penyeberangan">
   Setiap perahu memuat **paling banyak dua orang** dengan berat total paling banyak `W` kg. Ada `n` orang (1 ≤ n ≤ 100.000), dan berat setiap orang tidak lebih dari `W`. Berapa perahu paling sedikit yang dibutuhkan?
+
+  Format input: baris pertama berisi `n` dan `W` (1 ≤ W ≤ 1.000.000), baris kedua berisi berat `n` orang.
 
   ```txt title="Contoh input"
   5 100
@@ -638,6 +644,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 <Soal no={6} level="menengah" judul="Lampu jalan">
   Ada `n` rumah di sebuah jalan lurus (1 ≤ n ≤ 100.000), di posisi bilangan bulat `p[i]` (tidak harus urut). Lampu yang dipasang di posisi `x` menerangi semua rumah dari `x − r` sampai `x + r`. Berapa lampu paling sedikit agar semua rumah terang?
 
+  Format input: baris pertama berisi `n` dan `r` (0 ≤ r ≤ 1.000.000), baris kedua berisi `n` posisi `p[i]` (0 ≤ p[i] ≤ 1.000.000).
+
   ```txt title="Contoh input"
   6 2
   1 2 3 7 8 12
@@ -703,6 +711,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 <Soal no={7} level="menengah" judul="Tugas dengan tenggat">
   Dina punya `n` tugas (1 ≤ n ≤ 100.000). Tugas ke-`i` butuh `d[i]` hari dan bertenggat hari ke-`t[i]`. Ia mulai di hari 0 dan mengerjakan satu tugas sampai selesai sebelum memulai tugas lain. Keterlambatan sebuah tugas adalah `selesai − tenggat` jika positif, selain itu 0. Atur urutannya agar keterlambatan **terbesar** sekecil mungkin, lalu tampilkan nilainya.
+
+  Format input: baris pertama berisi `n`, lalu `n` baris berisi **durasi lalu tenggat**, `d[i] t[i]` (1 ≤ d[i] ≤ 1.000, 0 ≤ t[i] ≤ 10⁸). Jadi baris `3 4` berarti tugas 3 hari bertenggat hari ke-4.
 
   ```txt title="Contoh input"
   4
@@ -972,6 +982,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 
 <Soal no={10} level="sulit" judul="Kegiatan berhonor">
   Seorang pembicara menerima tawaran mengisi `n` kegiatan (1 ≤ n ≤ 2.000). Kegiatan ke-`i` berlangsung dari jam `mulai` sampai `selesai` dan memberi honor `h` ribu rupiah. Ia tidak bisa mengisi dua kegiatan yang bertabrakan, tetapi kegiatan boleh mulai tepat saat kegiatan lain selesai. Berapa total honor terbesar?
+
+  Format input: baris pertama berisi `n`, lalu `n` baris berisi `mulai selesai h` (0 ≤ mulai < selesai ≤ 10⁹, 1 ≤ h ≤ 1.000.000).
 
   ```txt title="Contoh input"
   5
