@@ -1,6 +1,7 @@
 import { algoritmaVisualizations } from './keluarga-algoritma';
 import { graphVisualizations } from './keluarga-graph';
 import { linearVisualizations } from './keluarga-linear';
+import { mlVisualizations } from './keluarga-ml';
 import { pohonVisualizations } from './keluarga-pohon';
 import { rekursiVisualizations } from './keluarga-rekursi';
 import { VisualisasiStack } from './stack-visualizer';
@@ -13,4 +14,5 @@ export const visualisasiComponents = {
   ...graphVisualizations,
   ...rekursiVisualizations,
   ...algoritmaVisualizations,
+  ...mlVisualizations,
 };

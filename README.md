@@ -131,6 +131,7 @@ Konsep yang punya proses berubah dari langkah ke langkah (operasi stack, pencari
 | `<VisualisasiTrie />` | Sisip kata, cari kata, cek awalan | `operasi="sisip(kata) cari(kita) awalan(kat)"`, `judul` |
 | `<VisualisasiDFS />` | DFS rekursif atau dengan stack sendiri | `simpul={6}`, `sisi="1-2 1-3 2-4"`, `mulai={1}`, `mode="rekursif"` atau `"stack"`, `judul` |
 | `<VisualisasiBFS />` | BFS dengan antrean, `dist`, dan rute terpendek | `simpul`, `sisi`, `mulai`, `tujuan` (menampilkan `induk` dan rute), `judul` |
+| `<VisualisasiPenurunanGradien />` | Penurunan gradien pada model `w × x`: garis tebakan dan titik di kurva loss bergerak bersama | `laju="kecil"`, `"pas"` (bawaan), atau `"besar"`, `judul` |
 
 Setiap visualisasi terdiri dari tiga bagian:
 

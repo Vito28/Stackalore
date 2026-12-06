@@ -57,6 +57,12 @@ Visualisasi langkah demi langkah untuk konsep yang punya **proses** (operasi sta
 | `<VisualisasiMergeSort />` | Merge sort | `kasus`: `materi` \| `urut` \| `terbalik` \| `ganjil` |
 | `<VisualisasiQuickSort />` | Quick sort (partisi Lomuto) | `kasus`: `materi` \| `urut` \| `terbalik` \| `kembar` |
 
+### Machine Learning
+
+| Komponen | Isi | Props |
+| --- | --- | --- |
+| `<VisualisasiPenurunanGradien />` | Penurunan gradien pada model `tebakan = w × x` (data materi Penurunan Gradien): panel kiri titik data, garis tebakan, dan selisihnya; panel kanan kurva loss (MSE), garis singgung (gradien), dan jejak `w` | `laju`: `kecil` (0,005) \| `pas` (0,03, bawaan) \| `besar` (0,1, meledak); pembaca juga bisa memilih di atas visualisasi |
+
 ## Membuat visualisasi baru
 
 Cek dulu apakah salah satu di atas bisa dipakai dengan props lain. Jika tidak, visualisasi baru disusun dari tiga lapis yang sudah ada:
