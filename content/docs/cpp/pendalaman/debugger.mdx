@@ -93,7 +93,7 @@ Setelah gdb terbuka, ketik perintah berikut satu per satu:
 | `print i` lalu `print total` | Tampilkan `1` dan `0`: putaran pertama, belum ada yang dijumlahkan |
 | `display total` | Tampilkan `total` setiap kali program berhenti |
 | `continue` | Lanjut sampai breakpoint lagi. Ulangi dan perhatikan `i` dan `total` |
-| `print i < n` | Saat `i` bernilai 3, ini masih `true` (`1`). Setelah `continue` berikutnya, program tidak berhenti lagi di baris 7 dan langsung selesai |
+| `print i < n` | Saat `i` bernilai 3, gdb menampilkan `true`, karena program C++ dibaca dengan aturan C++ (`bool`). Setelah `continue` berikutnya, program tidak berhenti lagi di baris 7 dan langsung selesai |
 | `quit` | Keluar dari gdb |
 
 Dari sini terlihat bahwa baris 7 hanya dikunjungi untuk `i` = 1, 2, 3, dan tidak pernah untuk `i = 4`. Penyebabnya ada di kondisi `i < n`.
@@ -136,7 +136,9 @@ Di VS Code, semua perintah di atas tersedia sebagai tombol:
 
 ## Mencari baris penyebab crash
 
-Di C++, program yang crash karena [rekursi tanpa akhir](/docs/cpp/pendalaman/call-stack) atau pointer yang salah hanya mencetak `Segmentation fault`, tanpa nomor baris. Jalankan program yang sama di dalam gdb (`gdb ./program`, lalu `run`). Saat crash terjadi, gdb menghentikan program tepat di baris penyebabnya. Ketik `backtrace` (`bt`) untuk melihat urutan pemanggilan fungsi sampai ke baris itu, mirip traceback Python. Cara ini melengkapi [sanitizer](/docs/cpp/membaca-error-dan-debugging#sanitizer-menangkap-kesalahan-saat-program-berjalan), dan tetap bisa dipakai di compiler yang tidak menyediakan sanitizer.
+Di C++, program yang crash karena [rekursi tanpa akhir](/docs/cpp/pendalaman/call-stack) atau pointer yang salah hanya mencetak `Segmentation fault`, tanpa nomor baris.
+
+Jalankan program yang sama di dalam gdb (`gdb ./program`, lalu `run`). Saat crash terjadi, gdb menghentikan program tepat di baris penyebabnya. Ketik `backtrace` (`bt`) untuk melihat urutan pemanggilan fungsi sampai ke baris itu, mirip traceback Python. Cara ini melengkapi [sanitizer](/docs/cpp/membaca-error-dan-debugging#sanitizer-menangkap-kesalahan-saat-program-berjalan), dan tetap bisa dipakai di compiler yang tidak menyediakan sanitizer.
 
 <Callout title="Debugger tidak menggantikan berpikir">
   Debugger memperlihatkan **apa** yang terjadi, tetapi kamu tetap harus tahu **apa yang seharusnya** terjadi. Sebelum menekan <kbd>F10</kbd>, tebak dulu nilai variabel di langkah berikutnya. Bug ada di langkah pertama ketika tebakanmu dan isi variabel berbeda.
