@@ -1,0 +1,894 @@
+---
+title: Penurunan Gradien
+description: Mencari bobot model dengan memperbaikinya sedikit demi sedikit, yaitu fungsi kerugian MSE, gradien, laju belajar, dua parameter w dan b, scaling, kriteria berhenti, dan SGDRegressor.
+sumber:
+  - ref: google-mlcc
+    judul: "Linear regression: Gradient descent"
+    url: https://developers.google.com/machine-learning/crash-course/linear-regression/gradient-descent
+  - ref: google-mlcc
+    judul: "Linear regression: Hyperparameters"
+    url: https://developers.google.com/machine-learning/crash-course/linear-regression/hyperparameters
+  - ref: sklearn-docs
+    judul: "1.5 Stochastic Gradient Descent"
+    url: https://scikit-learn.org/stable/modules/sgd.html
+  - ref: mml
+    judul: "Chapter 7, Continuous Optimization"
+    url: https://mml-book.github.io/
+---
+
+## Saat rumus langsung tidak tersedia
+
+Di [Regresi Linear](/docs/machine-learning/regresi-linear) kita mencari garis `w × x + b` dengan kuadrat terkecil: ada rumus yang langsung memberi `w` dan `b` terbaik. Kita cukup memasukkan data, dan jawabannya keluar dalam satu kali hitung.
+
+Sayangnya, kemewahan itu jarang ada. Regresi logistik, jaringan saraf, dan kebanyakan model lain yang akan kamu temui **tidak punya** rumus langsung untuk bobot terbaiknya. Untuk data yang sangat besar (jutaan baris dan ribuan fitur), rumus langsung regresi linear pun menjadi mahal dihitung. Kita butuh cara yang lebih umum.
+
+Idenya sudah kamu lihat di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#kemiringan-ke-mana-harus-melangkah): mulai dari tebakan sembarang, lihat ke mana kesalahan menurun, melangkah sedikit ke arah itu, lalu ulangi. Di materi ini kita menerapkannya pada data sungguhan dan membahas apa saja yang bisa salah.
+
+## Fungsi kerugian: lembah kesalahan
+
+Kita mulai dari model yang paling sederhana: satu bobot, tanpa bias.
+
+```txt
+tebakan = w × x
+```
+
+Datanya lima mahasiswa: `x` adalah jam belajar tambahan, `y` adalah poin yang mereka dapat di kuis. Untuk setiap nilai `w`, kita bisa menghitung seberapa meleset tebakannya dengan **MSE** (_mean squared error_) dari materi sebelumnya: rata-rata dari kuadrat selisih tebakan dan nilai sebenarnya.
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+def loss(w):
+    tebakan = w * jam
+    return np.mean((tebakan - poin) ** 2)
+
+for w in [0, 5, 10, 15, 20]:
+    print(f"w = {w:2}: loss = {loss(w):.1f}")
+```
+
+```txt title="Output"
+w =  0: loss = 1106.8
+w =  5: loss = 279.8
+w = 10: loss = 2.8
+w = 15: loss = 275.8
+w = 20: loss = 1098.8
+```
+
+Fungsi yang mengubah bobot model menjadi satu angka "seberapa buruk" disebut **fungsi kerugian** (_loss function_); selanjutnya kita sebut saja **loss**. Di sini loss-nya adalah MSE. Perhatikan polanya: loss besar di `w = 0`, turun sampai sekitar `w = 10`, lalu naik lagi. Jika digambar dengan `w` di sumbu mendatar, bentuknya seperti lembah, dan `w` terbaik ada di dasarnya.
+
+Untuk model satu bobot ini, dasar lembahnya bisa dihitung langsung: `w = Σxy / Σx² = 551 / 55 ≈ 10.02`, dengan loss sekitar `2.80`. Kita akan memakai angka ini untuk memeriksa apakah cara bertahap kita nanti benar-benar sampai ke sana.
+
+Bayangkan kamu berdiri di lereng Gunung Sibayak saat kabut tebal dan harus turun ke lembah. Kamu tidak bisa melihat lembahnya, tetapi kakimu bisa merasakan ke arah mana tanah menurun. Jadi kamu melangkah ke sana, merasakan lagi, melangkah lagi, sampai tanah terasa datar.
+
+Model berada di posisi yang sama: ia tidak bisa melihat seluruh kurva loss, hanya bisa menghitung loss dan kemiringannya di posisinya sekarang.
+
+## Gradien: kemiringan loss
+
+Di Matematika Secukupnya, kemiringan dihitung dengan pendekatan `(f(w + h) − f(w)) / h` untuk `h` yang sangat kecil. Cara ini selalu bisa dipakai, tetapi untuk MSE ada rumus yang lebih tepat dan lebih murah:
+
+```txt
+galat   = w × x − y                  (selisih tebakan dan nilai sebenarnya, per data)
+gradien = rata-rata(2 × x × galat)
+```
+
+Kemiringan loss terhadap bobot disebut **gradien** (_gradient_). Untuk model satu bobot, gradien sama dengan kemiringan yang sudah kamu kenal. Perhatikan bahwa `galat` adalah residual dari [Regresi Linear](/docs/machine-learning/regresi-linear) dengan tanda terbalik (tebakan − asli), supaya rumus gradiennya tidak perlu tanda minus; nilai kuadratnya sama saja. Kita periksa bahwa rumus dan pendekatannya memberi angka yang sama.
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+def loss(w):
+    return np.mean((w * jam - poin) ** 2)
+
+def gradien(w):
+    galat = w * jam - poin
+    return np.mean(2 * jam * galat)
+
+h = 0.0001
+for w in [0, 5, 10, 15]:
+    pendekatan = (loss(w + h) - loss(w)) / h
+    print(f"w = {w:2}: rumus = {gradien(w):8.2f}, pendekatan = {pendekatan:8.2f}")
+```
+
+```txt title="Output"
+w =  0: rumus =  -220.40, pendekatan =  -220.40
+w =  5: rumus =  -110.40, pendekatan =  -110.40
+w = 10: rumus =    -0.40, pendekatan =    -0.40
+w = 15: rumus =   109.60, pendekatan =   109.60
+```
+
+Cara membacanya sama dengan tabel kemiringan di Matematika Secukupnya:
+
+| Gradien | Artinya | Agar loss turun |
+| --- | --- | --- |
+| Negatif besar (`w = 0`) | Masih jauh di lereng kiri | Naikkan `w` dengan langkah besar |
+| Mendekati nol (`w = 10`) | Hampir di dasar lembah | Langkah kecil saja |
+| Positif (`w = 15`) | Sudah melewati dasar, di lereng kanan | Turunkan `w` |
+
+<Accordions>
+  <Accordion title="Dari mana rumus 2 × x × galat?">
+    Ambil satu data saja. Loss-nya `(w × x − y)²`. Jika `w` dinaikkan sebesar `h`, isi kurungnya bertambah `h × x`, sehingga loss menjadi `(galat + h × x)² = galat² + 2 × h × x × galat + h² × x²`. Perubahannya dibagi `h` adalah `2 × x × galat + h × x²`. Karena `h` sangat kecil, suku terakhir bisa diabaikan, dan tersisa `2 × x × galat`. MSE adalah rata-rata loss semua data, jadi gradiennya juga rata-rata dari `2 × x × galat`.
+  </Accordion>
+</Accordions>
+
+## Melangkah menuruni lembah
+
+Sekarang kita punya semua bahannya. **Penurunan gradien** (_gradient descent_) mengulang dua langkah:
+
+```txt
+w = 0                                  (tebakan awal)
+ulangi:
+    gradien = rata-rata(2 × x × (w × x − y))
+    w = w − laju × gradien
+```
+
+Tanda minus membuat `w` bergerak **berlawanan** dengan gradien: gradien negatif menaikkan `w`, gradien positif menurunkan `w`. Angka `laju` mengatur seberapa jauh setiap langkah. Satu kali putaran disebut satu **iterasi** (_iteration_). Kita jalankan 8 iterasi dengan laju `0.03`.
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+def loss(w):
+    return np.mean((w * jam - poin) ** 2)
+
+def gradien(w):
+    return np.mean(2 * jam * (w * jam - poin))
+
+w = 0.0
+laju = 0.03
+print("iterasi  gradien       w     loss")
+for i in range(1, 9):
+    g = gradien(w)
+    w = w - laju * g
+    print(f"{i:7}  {g:7.2f}  {w:6.3f}  {loss(w):7.2f}")
+```
+
+```txt title="Output"
+iterasi  gradien       w     loss
+      1  -220.40   6.612   130.42
+      2   -74.94   8.860    17.55
+      3   -25.48   9.624     4.50
+      4    -8.66   9.884     2.99
+      5    -2.95   9.973     2.82
+      6    -1.00  10.003     2.80
+      7    -0.34  10.013     2.80
+      8    -0.12  10.016     2.80
+```
+
+Ikuti iterasi pertama dengan tangan: di `w = 0`, gradiennya `−220.40`, jadi `w = 0 − 0.03 × (−220.40) = 6.612`. Loss langsung turun dari `1106.8` ke `130.42`. Semakin dekat ke dasar, gradiennya semakin kecil, sehingga langkahnya juga mengecil dengan sendirinya. Setelah 8 iterasi, `w = 10.016`, hampir tepat `10.02` dari rumus langsung.
+
+Visualisasi berikut menjalankan proses yang sama. Panel kiri menunjukkan titik data dan garis tebakan `w × x`; panel kanan menunjukkan kurva loss, garis singgung yang kemiringannya adalah gradien, dan jejak `w` dari iterasi ke iterasi. Coba juga pilih laju belajar yang lain di atasnya.
+
+<VisualisasiPenurunanGradien />
+
+## Laju belajar
+
+Angka `0.03` tadi disebut **laju belajar** (_learning rate_). Ia bukan dipelajari dari data, tetapi dipilih oleh kita sebelum pelatihan dimulai. Angka pengaturan seperti ini disebut **hiperparameter** (_hyperparameter_), untuk membedakannya dari parameter `w` yang dicari model.
+
+Kita bandingkan tiga laju belajar dengan kode yang sama persis.
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+def loss(w):
+    return np.mean((w * jam - poin) ** 2)
+
+def gradien(w):
+    return np.mean(2 * jam * (w * jam - poin))
+
+for laju in [0.005, 0.03, 0.1]:
+    w = 0.0
+    jejak = []
+    for i in range(8):
+        w = w - laju * gradien(w)
+        jejak.append(f"{w:.1f}")
+    print(f"laju {laju:<5}: w = {' '.join(jejak)} | loss = {loss(w):.2f}")
+```
+
+```txt title="Output"
+laju 0.005: w = 1.1 2.1 3.0 3.7 4.4 5.0 5.6 6.1 | loss = 173.88
+laju 0.03 : w = 6.6 8.9 9.6 9.9 10.0 10.0 10.0 10.0 | loss = 2.80
+laju 0.1  : w = 22.0 -4.4 27.3 -10.8 34.9 -19.9 45.9 -33.1 | loss = 20414.09
+```
+
+| Laju | Yang terjadi | Akibatnya |
+| --- | --- | --- |
+| Terlalu kecil (`0.005`) | Langkahnya pendek; setelah 8 iterasi `w` baru sampai 6,1 | Benar arahnya, tetapi butuh jauh lebih banyak iterasi |
+| Pas (`0.03`) | `w` mendekati 10 dalam beberapa langkah | Cepat dan stabil |
+| Terlalu besar (`0.1`) | Langkah pertama melompat ke 22, melewati dasar lembah. Di sana gradiennya lebih curam, jadi lompatan berikutnya lebih jauh lagi | Bolak-balik makin lebar; loss membesar terus. Kita sebut **meledak** (_diverge_) |
+
+Laju yang terlalu besar tidak hanya "kurang bagus": ia membuat hasilnya **makin buruk** setiap iterasi. Untuk data ini, setiap laju di atas sekitar `0.09` pasti meledak. Di data lain batasnya berbeda, karena bergantung pada besar angka fiturnya.
+
+<Callout title="Aturan praktis memilih laju belajar">
+  Mulai dari satu nilai (misalnya `0.01`), lalu coba nilai 10 kali lebih besar dan 10 kali lebih kecil. Jika loss naik atau bolak-balik, kecilkan lajunya; jika loss turun sangat lambat, besarkan.
+</Callout>
+
+## Dua parameter: `w` dan `b`
+
+Model regresi linear sungguhan punya bias: `tebakan = w × x + b`. Sekarang loss bergantung pada **dua** angka, sehingga lembahnya berbentuk mangkuk. Gradiennya juga dua, satu untuk setiap parameter:
+
+```txt
+galat      = w × x + b − y
+gradien_w  = rata-rata(2 × x × galat)
+gradien_b  = rata-rata(2 × galat)
+
+w = w − laju × gradien_w
+b = b − laju × gradien_b
+```
+
+`gradien_b` tidak punya `x`, karena menaikkan `b` sebesar `h` menggeser semua tebakan sebesar `h`, tidak bergantung pada `x`. Kedua gradien dihitung dari `w` dan `b` yang **sama**, baru keduanya diperbarui bersamaan.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+w, b = 0.0, 0.0
+laju = 0.05
+for i in range(1, 1001):
+    galat = w * jam + b - poin
+    gradien_w = np.mean(2 * jam * galat)
+    gradien_b = np.mean(2 * galat)
+    w, b = w - laju * gradien_w, b - laju * gradien_b
+    if i in [1, 10, 100, 1000]:
+        mse = np.mean((w * jam + b - poin) ** 2)
+        print(f"iterasi {i:4}: w = {w:.3f}, b = {b:.3f}, MSE = {mse:.3f}")
+
+w_polyfit, b_polyfit = np.polyfit(jam, poin, 1)
+print(f"np.polyfit      : w = {w_polyfit:.3f}, b = {b_polyfit:.3f}")
+
+model = LinearRegression().fit(jam.reshape(-1, 1), poin)
+print(f"LinearRegression: w = {model.coef_[0]:.3f}, b = {model.intercept_:.3f}")
+```
+
+```txt title="Output"
+iterasi    1: w = 11.020, b = 3.040, MSE = 39.251
+iterasi   10: w = 9.341, b = 2.473, MSE = 2.200
+iterasi  100: w = 9.466, b = 2.023, MSE = 2.143
+iterasi 1000: w = 9.500, b = 1.900, MSE = 2.140
+np.polyfit      : w = 9.500, b = 1.900
+LinearRegression: w = 9.500, b = 1.900
+```
+
+Setelah 1000 iterasi, penurunan gradien sampai ke jawaban yang sama dengan kuadrat terkecil: `w = 9.5` dan `b = 1.9`. MSE-nya (`2.140`) lebih kecil daripada model tanpa bias (`2.80`), karena garisnya kini boleh tidak melewati titik nol.
+
+`w, b = w − ..., b − ...` di Python menghitung seluruh sisi kanan dulu, baru mengisi keduanya. Itulah yang membuat pembaruannya bersamaan.
+
+## Fitur perlu diskalakan
+
+Pada data jam belajar, angka `x` kecil (1 sampai 5). Bagaimana jika fiturnya besar, misalnya luas rumah dalam m²? Gradien `w` mengandung `x`, sehingga ikut membesar, dan laju belajar harus dikecilkan agar tidak meledak. Tetapi laju yang sama juga dipakai untuk `b`, yang gradiennya tidak mengandung `x`. Akibatnya `b` bergerak sangat lambat.
+
+```python run="python"
+import numpy as np
+
+luas = np.array([36, 45, 60, 72, 90, 120])        # m²
+harga = np.array([450, 560, 700, 820, 980, 1250])  # juta rupiah
+
+def latih(x, y, laju, n_iterasi):
+    w, b = 0.0, 0.0
+    for _ in range(n_iterasi):
+        galat = w * x + b - y
+        gradien_w = np.mean(2 * x * galat)
+        gradien_b = np.mean(2 * galat)
+        w, b = w - laju * gradien_w, b - laju * gradien_b
+    return w, b, np.mean((w * x + b - y) ** 2)
+
+# tanpa scaling: laju harus sangat kecil, di atas sekitar 0.00017 meledak
+w, b, mse = latih(luas, harga, 0.0001, 1000)
+print(f"tanpa scaling : b = {b:7.2f}, MSE = {mse:7.2f}")
+
+# standardisasi: rata-rata 0, simpangan baku 1
+luas_s = (luas - luas.mean()) / luas.std()
+w, b, mse = latih(luas_s, harga, 0.1, 100)
+print(f"dengan scaling: b = {b:7.2f}, MSE = {mse:7.2f}")
+
+w, b = np.polyfit(luas, harga, 1)
+print(f"MSE terkecil  : {np.mean((w * luas + b - harga) ** 2):.2f}")
+```
+
+```txt title="Output"
+tanpa scaling : b =    3.65, MSE = 2292.12
+dengan scaling: b =  793.33, MSE =  112.25
+MSE terkecil  : 112.25
+```
+
+Tanpa scaling, setelah 1000 iterasi `b` baru bergeser ke 3,65 (seharusnya sekitar 129), dan MSE-nya masih 20 kali lipat dari yang terkecil. Setelah luas distandardisasi seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#menyamakan-skala-scaling), laju `0.1` aman dipakai, dan 100 iterasi sudah cukup untuk mencapai MSE terkecil.
+
+Nilai `b` di baris kedua memang berbeda dari baris pertama, karena fiturnya sudah diubah: `793.33` adalah rata-rata harga, yaitu tebakan untuk rumah dengan luas rata-rata (`luas_s = 0`). Garisnya sama, hanya ditulis dalam satuan yang berbeda.
+
+<Callout type="warning" title="Fitur dengan skala berbeda memperlambat penurunan gradien">
+  Jika satu fitur bernilai ribuan dan fitur lain satuan, laju yang aman untuk fitur besar terlalu kecil untuk yang lain, sehingga pelatihan sangat lambat atau berhenti sebelum sampai. Standardisasi fitur dulu (misalnya dengan `StandardScaler`) sebelum memakai penurunan gradien.
+</Callout>
+
+## Kapan berhenti
+
+Sejauh ini kita menetapkan banyaknya iterasi di depan (8, 100, 1000). Itu cara pertama: **banyak iterasi tetap**. Kelemahannya, kita tidak tahu berapa yang cukup. Terlalu sedikit, `w` belum sampai; terlalu banyak, komputer bekerja percuma.
+
+Cara kedua: berhenti saat loss **hampir tidak berubah lagi**. Kita bandingkan loss sekarang dengan loss iterasi sebelumnya; jika selisihnya di bawah sebuah **toleransi** (_tolerance_), kita anggap sudah sampai di dasar. Batas iterasi maksimum tetap dipasang, untuk berjaga-jaga jika loss tidak pernah tenang (misalnya karena laju terlalu besar).
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+def mse(w, b):
+    return np.mean((w * jam + b - poin) ** 2)
+
+w, b = 0.0, 0.0
+laju = 0.05
+toleransi = 1e-6
+maks_iterasi = 10000
+
+loss_lama = mse(w, b)
+for i in range(1, maks_iterasi + 1):
+    galat = w * jam + b - poin
+    w, b = w - laju * np.mean(2 * jam * galat), b - laju * np.mean(2 * galat)
+    loss_baru = mse(w, b)
+    if abs(loss_lama - loss_baru) < toleransi:
+        break
+    loss_lama = loss_baru
+
+print(f"berhenti di iterasi {i}")
+print(f"w = {w:.3f}, b = {b:.3f}, MSE = {loss_baru:.4f}")
+```
+
+```txt title="Output"
+berhenti di iterasi 234
+w = 9.497, b = 1.913, MSE = 2.1400
+```
+
+Pelatihan berhenti sendiri di iterasi 234, jauh sebelum 10.000. Hasilnya sedikit berbeda dari `9.5` dan `1.9`, karena kita berhenti saat perbaikannya sudah di bawah satu per sejuta. Untuk kebanyakan keperluan, selisih sekecil itu tidak berarti. Saat proses seperti ini berakhir di dasar lembah, kita katakan penurunan gradien **konvergen** (_converge_).
+
+## Batch, stokastik, dan mini-batch
+
+Setiap iterasi di atas menghitung gradien dari **semua** data. Untuk lima data itu murah. Untuk sepuluh juta data, satu langkah kecil saja butuh sepuluh juta perhitungan. Ada tiga variasi menurut berapa banyak data yang dipakai untuk menghitung satu gradien:
+
+| Variasi | Data per langkah | Sifat |
+| --- | --- | --- |
+| **Batch** | Semua data | Langkahnya tepat dan mulus, tetapi setiap langkah mahal |
+| **Stokastik** (_stochastic gradient descent_, SGD) | Satu data, dipilih acak | Langkahnya sangat murah, tetapi arahnya goyah karena hanya melihat satu data |
+| **Mini-batch** | Sekelompok kecil, misalnya 32 data | Jalan tengah; inilah yang paling sering dipakai, terutama di deep learning |
+
+Satu kali putaran melewati seluruh data latih disebut satu **epoch**. Dengan SGD, satu epoch berisi sebanyak data itu jumlah langkah.
+
+scikit-learn menyediakan `SGDRegressor`, regresi linear yang dilatih dengan SGD. Dokumentasinya menyebut bahwa SGD peka terhadap skala fitur, jadi kita standardisasi dulu. Kita bandingkan dengan `LinearRegression`, yang memakai rumus langsung.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_regression
+from sklearn.linear_model import LinearRegression, SGDRegressor
+from sklearn.preprocessing import StandardScaler
+
+X, y = make_regression(n_samples=200, n_features=3, noise=10, random_state=42)
+X_s = StandardScaler().fit_transform(X)
+
+sgd = SGDRegressor(random_state=42).fit(X_s, y)
+langsung = LinearRegression().fit(X_s, y)
+
+print("SGDRegressor    :", np.round(sgd.coef_, 1), round(float(sgd.intercept_[0]), 1))
+print("LinearRegression:", np.round(langsung.coef_, 1), round(float(langsung.intercept_), 1))
+print("banyak epoch    :", sgd.n_iter_)
+```
+
+```txt title="Output"
+SGDRegressor    : [71.9 19.4 72.8] -6.6
+LinearRegression: [71.9 19.5 72.8] -6.5
+banyak epoch    : 32
+```
+
+Bobot dari keduanya hampir sama, tetapi tidak persis: SGD berhenti saat perbaikannya sudah kecil (aturannya mirip toleransi kita tadi), dan langkahnya bergantung pada urutan data yang diacak. Untuk lima data, `LinearRegression` lebih tepat dan lebih cepat. `SGDRegressor` berguna saat datanya terlalu besar untuk rumus langsung.
+
+## Kesalahan yang sering terjadi
+
+### Tanda terbalik: naik bukit
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+w = 0.0
+for i in range(3):
+    gradien = np.mean(2 * jam * (w * jam - poin))
+    w = w + 0.03 * gradien  # ✗ searah gradien: loss naik
+    print(f"w = {w:.1f}, loss = {np.mean((w * jam - poin) ** 2):.1f}")
+```
+
+```txt title="Output"
+w = -6.6, loss = 3045.0
+w = -17.6, loss = 8385.9
+w = -35.8, loss = 23103.2
+```
+
+Gradien menunjuk ke arah loss **naik**. Menambahkannya membuat model mendaki lembah, dan loss bertambah setiap iterasi. Perbaikannya: `w = w - laju * gradien`, dengan tanda minus.
+
+### Laju terlalu besar sampai `nan`
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+w = 0.0
+for i in range(5000):
+    w = w - 0.1 * np.mean(2 * jam * (w * jam - poin))  # ✗ laju 0.1 terlalu besar
+print(w)
+```
+
+```txt title="Output"
+nan
+```
+
+Seperti di bagian laju belajar, `w` melompat bolak-balik makin jauh. Setelah ribuan iterasi angkanya melebihi batas bilangan pecahan (`inf`), lalu perhitungan `inf − inf` menghasilkan `nan`. NumPy hanya memberi peringatan `RuntimeWarning: overflow`, bukan error, sehingga mudah terlewat. Perbaikannya: kecilkan laju belajar (di sini `0.03` sudah pas), dan cetak loss setiap beberapa iterasi agar kenaikannya langsung terlihat.
+
+### Memperbarui `w` sebelum menghitung gradien `b`
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+laju = 0.05
+
+# ✗ gradien b dihitung dengan w yang sudah berubah
+w, b = 0.0, 0.0
+w = w - laju * np.mean(2 * jam * (w * jam + b - poin))
+b = b - laju * np.mean(2 * (w * jam + b - poin))
+print(f"salah: w = {w:.3f}, b = {b:.3f}")
+
+# ✓ hitung kedua gradien dari w dan b lama, baru perbarui bersamaan
+w, b = 0.0, 0.0
+galat = w * jam + b - poin
+w, b = w - laju * np.mean(2 * jam * galat), b - laju * np.mean(2 * galat)
+print(f"benar: w = {w:.3f}, b = {b:.3f}")
+```
+
+```txt title="Output"
+salah: w = 11.020, b = -0.266
+benar: w = 11.020, b = 3.040
+```
+
+Pada versi salah, `b` dihitung dari garis yang sudah memakai `w = 11.02`, sehingga `b` malah bergerak ke arah negatif. Itu bukan lagi langkah penurunan gradien. Di data sekecil ini hasilnya mungkin tetap sampai setelah banyak iterasi, tetapi setiap langkahnya berbeda dari algoritma yang dimaksud, dan pada model lain bisa tidak sampai sama sekali. Hitung semua gradien dulu, baru perbarui semua parameter.
+
+### Menjumlahkan, bukan merata-rata
+
+```python run="python"
+import numpy as np
+
+jam = np.array([1, 2, 3, 4, 5])
+poin = np.array([12, 19, 31, 42, 48])
+
+w = 0.0
+for i in range(4):
+    gradien = np.sum(2 * jam * (w * jam - poin))  # ✗ sum, bukan mean
+    w = w - 0.03 * gradien
+    print(f"w = {w:.1f}")
+```
+
+```txt title="Output"
+w = 33.1
+w = -43.0
+w = 131.9
+w = -270.3
+```
+
+Dengan `np.sum`, gradien menjadi 5 kali lebih besar (sebanyak data), sehingga laju `0.03` yang tadinya pas kini terlalu besar. Lebih buruk lagi, laju yang cocok berubah setiap kali banyak datanya berubah. Perbaikannya: pakai `np.mean`, sesuai definisi MSE sebagai **rata-rata**.
+
+## Rangkuman
+
+- **Penurunan gradien** (_gradient descent_) mencari bobot model tanpa rumus langsung: mulai dari tebakan, lalu berulang kali melangkah ke arah loss menurun.
+- **Fungsi kerugian** (_loss function_) mengubah bobot menjadi satu angka kesalahan. Untuk regresi, loss-nya biasanya MSE, dan bentuknya seperti lembah.
+- **Gradien** adalah kemiringan loss terhadap setiap parameter. Untuk MSE: `gradien_w = rata-rata(2 × x × galat)` dan `gradien_b = rata-rata(2 × galat)`, dengan `galat = tebakan − y`.
+- Aturan pembaruannya `w = w − laju × gradien`. Tanda minus membuat `w` bergerak berlawanan dengan gradien.
+- **Laju belajar** (_learning rate_) adalah hiperparameter: terlalu kecil lambat, terlalu besar melompat dan meledak sampai `nan`.
+- Hitung semua gradien dari parameter lama, baru perbarui semuanya **bersamaan**.
+- **Standardisasi fitur** sebelum penurunan gradien, agar satu laju belajar cocok untuk semua parameter.
+- Berhenti setelah banyak iterasi tetap, atau saat perubahan loss di bawah **toleransi** (dengan batas iterasi maksimum).
+- **Batch** memakai semua data per langkah, **stokastik** (SGD) satu data, **mini-batch** sekelompok kecil. `SGDRegressor` di scikit-learn memakai SGD.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah tersedia di kode. Pakai NumPy, dan scikit-learn hanya jika soal memintanya. Cukup konsep dari materi ini dan sebelumnya: MSE, gradien, laju belajar, pembaruan `w` dan `b`, scaling, dan kriteria berhenti.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Loss di beberapa titik">
+  Dengan data jam belajar dan poin dari materi ini dan model `tebakan = w × x`, hitung loss (MSE) untuk `w = 8`, `w = 9`, dan `w = 11`, dibulatkan 2 angka di belakang koma. Dari ketiganya, mana yang paling dekat ke dasar lembah?
+
+  ```python
+  jam = np.array([1, 2, 3, 4, 5])
+  poin = np.array([12, 19, 31, 42, 48])
+  ```
+
+  ```txt title="Output"
+  w = 8: loss = 47.60
+  w = 9: loss = 14.20
+  w = 11: loss = 13.40
+  ```
+
+  <Pembahasan>
+    `w = 11` paling dekat: loss-nya terkecil. `w = 9` dan `w = 11` hampir sama loss-nya karena keduanya berjarak sekitar 1 dari dasar lembah (`w ≈ 10.02`), dan `w = 11` sedikit lebih dekat. `w = 8` berjarak sekitar 2, dan loss-nya melonjak jauh lebih besar: makin jauh dari dasar, lereng lembahnya makin curam.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    for w in [8, 9, 11]:
+        loss = np.mean((w * jam - poin) ** 2)
+        print(f"w = {w}: loss = {loss:.2f}")
+    ```
+
+    ```txt title="Output"
+    w = 8: loss = 47.60
+    w = 9: loss = 14.20
+    w = 11: loss = 13.40
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Satu langkah dengan tangan">
+  Masih dengan data yang sama, mulai dari `w = 12` dan laju `0.03`. Hitung gradien di `w = 12`, lalu `w` setelah satu langkah. Hitung dulu dengan tangan, lalu periksa dengan kode. Apakah `w` naik atau turun, dan kenapa?
+
+  ```txt title="Output"
+  gradien = 43.6
+  w baru = 10.692
+  ```
+
+  <Petunjuk>
+    Hitung `galat = 12 × x − y` untuk kelima data, kalikan masing-masing dengan `2 × x`, lalu rata-ratakan.
+  </Petunjuk>
+
+  <Pembahasan>
+    | `x` | `y` | `12 × x` | galat | `2 × x × galat` |
+    | --- | --- | --- | --- | --- |
+    | 1 | 12 | 12 | 0 | 0 |
+    | 2 | 19 | 24 | 5 | 20 |
+    | 3 | 31 | 36 | 5 | 30 |
+    | 4 | 42 | 48 | 6 | 48 |
+    | 5 | 48 | 60 | 12 | 120 |
+
+    Jumlahnya 218, rata-ratanya `218 / 5 = 43.6`. Lalu `w = 12 − 0.03 × 43.6 = 12 − 1.308 = 10.692`. Gradiennya positif (di `w = 12` kita sudah melewati dasar lembah), jadi `w` turun.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    w = 12
+    gradien = np.mean(2 * jam * (w * jam - poin))
+    print(f"gradien = {gradien:.1f}")
+    print(f"w baru = {w - 0.03 * gradien:.3f}")
+    ```
+
+    ```txt title="Output"
+    gradien = 43.6
+    w baru = 10.692
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Membaca jejak loss">
+  Tiga pelatihan model satu bobot pada data materi (mulai `w = 0`, loss awal `1106.8`) memakai laju belajar `0.001`, `0.02`, dan `0.12`, tetapi catatannya tertukar. Berikut loss setelah iterasi 1 sampai 5 pada masing-masing pelatihan. Pasangkan setiap catatan dengan laju belajarnya, dan jelaskan alasannya.
+
+  | Catatan | Loss iterasi 1–5 |
+  | --- | --- |
+  | A | 349, 111, 37, 13, 6 |
+  | B | 1059, 1013, 969, 927, 887 |
+  | C | 2972, 7989, 21483, 57775, 155388 |
+
+  <Pembahasan>
+    | Catatan | Laju | Alasan |
+    | --- | --- | --- |
+    | A | `0.02` | Loss turun cepat dan teratur, tanda laju yang pas |
+    | B | `0.001` | Loss turun, tetapi sangat pelan: langkahnya terlalu pendek |
+    | C | `0.12` | Loss naik berlipat-lipat setiap iterasi: langkahnya melompati dasar lembah dan makin jauh, yaitu meledak |
+
+    Yang penting adalah **pola** loss dari iterasi ke iterasi, bukan satu angka saja. Loss yang naik adalah tanda pertama laju belajar terlalu besar (atau tanda pembaruan terbalik).
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Mencari laju yang meledak">
+  Jalankan penurunan gradien satu bobot (data materi, mulai `w = 0`) selama 30 iterasi untuk setiap laju di `[0.05, 0.08, 0.09, 0.1]`. Tampilkan loss akhirnya (2 angka di belakang koma), lalu tentukan laju terkecil di daftar itu yang meledak.
+
+  ```txt title="Output"
+  laju 0.05: loss = 2.80
+  laju 0.08: loss = 2.80
+  laju 0.09: loss = 331.30
+  laju 0.1: loss = 62207863.54
+  ```
+
+  <Pembahasan>
+    Laju `0.09` belum meledak: loss-nya masih turun, hanya sangat pelan karena `w` bolak-balik di kedua lereng dan setiap lompatan hanya sedikit lebih pendek dari sebelumnya. Laju `0.1` adalah yang terkecil di daftar yang meledak: loss-nya membesar dari `1106.8` menjadi puluhan juta. Untuk data ini, batasnya sekitar `0.09`, sama seperti yang disebut di materi.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    for laju in [0.05, 0.08, 0.09, 0.1]:
+        w = 0.0
+        for i in range(30):
+            w = w - laju * np.mean(2 * jam * (w * jam - poin))
+        loss = np.mean((w * jam - poin) ** 2)
+        print(f"laju {laju}: loss = {loss:.2f}")
+    ```
+
+    ```txt title="Output"
+    laju 0.05: loss = 2.80
+    laju 0.08: loss = 2.80
+    laju 0.09: loss = 331.30
+    laju 0.1: loss = 62207863.54
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Berapa iterasi sampai cukup baik">
+  Untuk model satu bobot (data materi, mulai `w = 0`), hitung berapa iterasi yang dibutuhkan sampai loss di bawah `3` untuk laju `0.005`, `0.01`, dan `0.03`. Batasi paling banyak 1000 iterasi.
+
+  ```txt title="Output"
+  laju 0.005: 37 iterasi
+  laju 0.01: 18 iterasi
+  laju 0.03: 4 iterasi
+  ```
+
+  <Pembahasan>
+    Pakai `for` dengan batas 1000 dan `break` saat loss sudah di bawah 3. Laju 6 kali lebih besar (`0.005` ke `0.03`) memangkas iterasi sekitar 9 kali, selama lajunya masih di bawah batas meledak.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    for laju in [0.005, 0.01, 0.03]:
+        w = 0.0
+        for i in range(1, 1001):
+            w = w - laju * np.mean(2 * jam * (w * jam - poin))
+            if np.mean((w * jam - poin) ** 2) < 3:
+                break
+        print(f"laju {laju}: {i} iterasi")
+    ```
+
+    ```txt title="Output"
+    laju 0.005: 37 iterasi
+    laju 0.01: 18 iterasi
+    laju 0.03: 4 iterasi
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Memeriksa rumus gradien b">
+  Di materi, rumus gradien `w` diperiksa dengan pendekatan `(f(w + h) − f(w)) / h`. Lakukan hal yang sama untuk `b`: di titik `w = 9`, `b = 0`, bandingkan `rata-rata(2 × galat)` dengan pendekatan `(mse(w, b + h) − mse(w, b)) / h` untuk `h = 0.0001`. Bulatkan 2 angka di belakang koma.
+
+  ```txt title="Output"
+  rumus      = -6.80
+  pendekatan = -6.80
+  ```
+
+  <Pembahasan>
+    Yang digeser hanya `b`; `w` tetap 9. Gradien `b` negatif, artinya menaikkan `b` dari 0 akan menurunkan loss, cocok dengan `b` terbaik yang positif (1,9).
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    def mse(w, b):
+        return np.mean((w * jam + b - poin) ** 2)
+
+    w, b, h = 9, 0, 0.0001
+    galat = w * jam + b - poin
+    print(f"rumus      = {np.mean(2 * galat):.2f}")
+    print(f"pendekatan = {(mse(w, b + h) - mse(w, b)) / h:.2f}")
+    ```
+
+    ```txt title="Output"
+    rumus      = -6.80
+    pendekatan = -6.80
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Kriteria berhenti pada perubahan w">
+  Ubah penurunan gradien satu bobot (data materi, laju `0.03`, mulai `w = 0`) agar berhenti saat **perubahan `w`** dalam satu iterasi lebih kecil dari `0.001`, dengan batas 1000 iterasi. Tampilkan iterasi saat berhenti dan `w` akhirnya (3 angka di belakang koma).
+
+  ```txt title="Output"
+  berhenti di iterasi 10
+  w = 10.018
+  ```
+
+  <Pembahasan>
+    Perubahan `w` dalam satu iterasi adalah `laju × gradien`. Simpan `w` lama sebelum memperbarui, lalu bandingkan `abs(w_baru − w_lama)` dengan toleransi. Kriteria ini sama masuk akalnya dengan perubahan loss: keduanya mengecil saat kita mendekati dasar lembah.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    w = 0.0
+    laju = 0.03
+    for i in range(1, 1001):
+        w_lama = w
+        w = w - laju * np.mean(2 * jam * (w * jam - poin))
+        if abs(w - w_lama) < 0.001:
+            break
+
+    print(f"berhenti di iterasi {i}")
+    print(f"w = {w:.3f}")
+    ```
+
+    ```txt title="Output"
+    berhenti di iterasi 10
+    w = 10.018
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Dari fitur terstandardisasi kembali ke satuan asli">
+  Latih model `w × x + b` dengan penurunan gradien pada data nilai ujian berikut. Standardisasi `jam` dulu, pakai laju `0.1` selama 200 iterasi. Lalu ubah `w` dan `b` hasilnya kembali ke satuan jam asli, dan bandingkan dengan `np.polyfit`. Bulatkan 2 angka di belakang koma.
+
+  ```python
+  jam = np.array([2, 4, 5, 7, 8, 10])
+  nilai = np.array([55, 62, 70, 74, 83, 90])
+  ```
+
+  ```txt title="Output"
+  gradien  : w = 4.43, b = 45.76
+  polyfit  : w = 4.43, b = 45.76
+  ```
+
+  <Petunjuk>
+    Dengan `z = (jam − rata) / sb`, tebakannya `w_z × z + b_z = (w_z / sb) × jam + (b_z − w_z × rata / sb)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Model yang dilatih memakai `z`, bukan `jam`. Karena `z` hanyalah `jam` yang digeser dan diskalakan, garisnya bisa ditulis ulang dalam satuan jam: bobotnya dibagi simpangan baku, dan biasnya dikurangi bagian yang tadinya "dipindahkan" oleh pengurangan rata-rata.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([2, 4, 5, 7, 8, 10])
+    nilai = np.array([55, 62, 70, 74, 83, 90])
+
+    rata, sb = jam.mean(), jam.std()
+    z = (jam - rata) / sb
+
+    w_z, b_z = 0.0, 0.0
+    for i in range(200):
+        galat = w_z * z + b_z - nilai
+        w_z, b_z = w_z - 0.1 * np.mean(2 * z * galat), b_z - 0.1 * np.mean(2 * galat)
+
+    w = w_z / sb
+    b = b_z - w_z * rata / sb
+    print(f"gradien  : w = {w:.2f}, b = {b:.2f}")
+
+    w_p, b_p = np.polyfit(jam, nilai, 1)
+    print(f"polyfit  : w = {w_p:.2f}, b = {b_p:.2f}")
+    ```
+
+    ```txt title="Output"
+    gradien  : w = 4.43, b = 45.76
+    polyfit  : w = 4.43, b = 45.76
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Penurunan gradien stokastik sendiri">
+  Implementasikan SGD untuk model `w × x + b` pada data jam belajar dan poin dari materi: setiap epoch, acak urutan data dengan `rng.permutation`, lalu perbarui `w` dan `b` sekali **untuk setiap data** memakai gradien dari data itu saja. Pakai `rng = np.random.default_rng(42)`, laju `0.01`, dan 200 epoch. Tampilkan `w`, `b` (1 angka di belakang koma), dan MSE di seluruh data (2 angka di belakang koma).
+
+  ```txt title="Output"
+  w = 9.4, b = 2.0, MSE = 2.17
+  ```
+
+  <Petunjuk>
+    Untuk satu data `(x, y)`, gradiennya `2 × x × galat` dan `2 × galat` tanpa rata-rata, dengan `galat = w × x + b − y`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Satu epoch berisi 5 langkah, satu per data. Setiap langkah hanya melihat satu data, jadi arahnya tidak persis menuju dasar lembah, tetapi rata-ratanya benar. Hasilnya dekat dengan jawaban kuadrat terkecil (`9.5` dan `1.9`), tetapi tidak persis: dengan laju yang tetap, setiap langkah masih sedikit tertarik ke data yang sedang dilihat, sehingga `w` dan `b` terus bergoyang di sekitar dasar lembah. Itu sebabnya MSE-nya sedikit di atas `2.14`.
+
+    ```python run="python"
+    import numpy as np
+
+    jam = np.array([1, 2, 3, 4, 5])
+    poin = np.array([12, 19, 31, 42, 48])
+
+    rng = np.random.default_rng(42)
+    w, b = 0.0, 0.0
+    laju = 0.01
+    for epoch in range(200):
+        for i in rng.permutation(len(jam)):
+            galat = w * jam[i] + b - poin[i]
+            w, b = w - laju * 2 * jam[i] * galat, b - laju * 2 * galat
+
+    mse = np.mean((w * jam + b - poin) ** 2)
+    print(f"w = {w:.1f}, b = {b:.1f}, MSE = {mse:.2f}")
+    ```
+
+    ```txt title="Output"
+    w = 9.4, b = 2.0, MSE = 2.17
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki pelatihan harga rumah">
+  Program berikut melatih `w × x + b` untuk harga rumah (juta rupiah) dari luas (m²). Ada **tiga** kesalahan, dan hasilnya `nan`. Perbaiki programnya tanpa mengubah laju `0.1` dan banyak iterasi.
+
+  ```python run="python"
+  import numpy as np
+
+  luas = np.array([36, 45, 60, 72, 90, 120])
+  harga = np.array([450, 560, 700, 820, 980, 1250])
+
+  w, b = 0.0, 0.0
+  for i in range(300):
+      w = w - 0.1 * np.sum(2 * luas * (w * luas + b - harga))
+      b = b - 0.1 * np.sum(2 * (w * luas + b - harga))
+
+  print(f"MSE = {np.mean((w * luas + b - harga) ** 2):.2f}")
+  ```
+
+  ```txt title="Output"
+  MSE = nan
+  ```
+
+  Setelah diperbaiki (luas distandardisasi sebelum dilatih), output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  MSE = 112.25
+  ```
+
+  <Petunjuk>
+    Periksa tiga hal: `sum` atau `mean`, urutan pembaruan `w` dan `b`, dan skala `luas`.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `np.sum` membuat gradien 6 kali lebih besar dari seharusnya. Pakai `np.mean`.
+    2. `b` dihitung dari `w` yang sudah diperbarui. Hitung `galat` sekali, lalu perbarui `w` dan `b` bersamaan.
+    3. Luas bernilai puluhan sampai ratusan, sehingga laju `0.1` jauh di atas batas aman. Standardisasi luas dulu.
+
+    ```python run="python"
+    import numpy as np
+
+    luas = np.array([36, 45, 60, 72, 90, 120])
+    harga = np.array([450, 560, 700, 820, 980, 1250])
+
+    luas_s = (luas - luas.mean()) / luas.std()
+
+    w, b = 0.0, 0.0
+    for i in range(300):
+        galat = w * luas_s + b - harga
+        w, b = w - 0.1 * np.mean(2 * luas_s * galat), b - 0.1 * np.mean(2 * galat)
+
+    print(f"MSE = {np.mean((w * luas_s + b - harga) ** 2):.2f}")
+    ```
+
+    ```txt title="Output"
+    MSE = 112.25
+    ```
+  </Pembahasan>
+</Soal>

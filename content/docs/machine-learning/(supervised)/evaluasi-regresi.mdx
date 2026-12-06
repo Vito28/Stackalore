@@ -1,0 +1,1316 @@
+---
+title: Evaluasi Regresi
+description: Mengukur seberapa bagus model regresi dengan MAE, MSE, RMSE, R², dan residual, lalu mengenali underfitting dan overfitting dengan regresi polinomial dan mengendalikannya dengan Ridge dan Lasso.
+sumber:
+  - ref: sklearn-docs
+    judul: "3.4.6 Regression metrics"
+    url: https://scikit-learn.org/stable/modules/model_evaluation.html#regression-metrics
+  - ref: sklearn-docs
+    judul: "1.1.2 Ridge regression and classification"
+    url: https://scikit-learn.org/stable/modules/linear_model.html#ridge-regression-and-classification
+  - ref: sklearn-docs
+    judul: "1.1.3 Lasso"
+    url: https://scikit-learn.org/stable/modules/linear_model.html#lasso
+  - ref: sklearn-docs
+    judul: "1.1.16 Polynomial regression: extending linear models with basis functions"
+    url: https://scikit-learn.org/stable/modules/linear_model.html#polynomial-regression-extending-linear-models-with-basis-functions
+  - ref: sklearn-docs
+    judul: "Underfitting vs. Overfitting"
+    url: https://scikit-learn.org/stable/auto_examples/model_selection/plot_underfitting_overfitting.html
+  - ref: islp
+    judul: "3.1.3 Assessing the Accuracy of the Model"
+    url: https://www.statlearning.com/
+  - ref: islp
+    judul: "6.2 Shrinkage Methods"
+    url: https://www.statlearning.com/
+  - ref: islp
+    judul: "7.1 Polynomial Regression"
+    url: https://www.statlearning.com/
+  - ref: google-mlcc
+    judul: "Linear regression: Loss"
+    url: https://developers.google.com/machine-learning/crash-course/linear-regression/loss
+  - ref: google-mlcc
+    judul: "Overfitting: Model complexity"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/model-complexity
+  - ref: google-mlcc
+    judul: "Overfitting: L2 regularization"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/regularization
+---
+
+## Model sudah menebak, lalu seberapa bagus?
+
+Di [Regresi Linear](/docs/machine-learning/regresi-linear) kita melatih garis `w × x + b` dan memakai MSE untuk mengukur kesalahannya. Di [Penurunan Gradien](/docs/machine-learning/penurunan-gradien), MSE yang sama menjadi loss yang diperkecil langkah demi langkah. Sekarang pertanyaannya bergeser: setelah model selesai dilatih, **seberapa bagus** tebakannya?
+
+Misalkan sebuah model menebak harga lima rumah, dan MSE-nya 2.860. Bagus atau buruk? Angka itu sendirian tidak menjawab apa-apa. Kita perlu tahu satuannya, membandingkannya dengan tebakan paling sederhana, melihat apakah kesalahannya merata atau ada satu tebakan yang meleset jauh, dan memastikan angka itu diukur di data yang belum pernah dilihat model.
+
+Halaman ini menjawab keempat pertanyaan itu. Kita mulai dari empat metrik regresi, lalu memeriksa pola kesalahannya. Setelah itu kita membuat model yang lebih lentur dengan regresi polinomial, melihat bahaya model yang terlalu lentur, dan cara mengendalikannya.
+
+## Residual: titik awal semua metrik
+
+Semua metrik di halaman ini dibangun dari **residual** (_residual_) yang sudah kamu kenal di materi Regresi Linear: selisih nilai asli dan tebakan untuk setiap data.
+
+```txt
+residual = asli − tebakan
+```
+
+Residual positif berarti tebakan terlalu rendah, residual negatif berarti tebakan terlalu tinggi. Berikut harga lima rumah di Medan dan tebakan sebuah model.
+
+```python run="python"
+import numpy as np
+
+# Harga lima rumah di Medan (juta rupiah) dan tebakan model
+asli = np.array([450, 800, 620, 1100, 530])
+tebakan = np.array([480, 760, 650, 1000, 560])
+
+residual = asli - tebakan
+print(residual)
+print(residual.sum())
+```
+
+```txt title="Output"
+[-30  40 -30 100 -30]
+50
+```
+
+Tiga rumah ditebak 30 juta terlalu mahal, dua rumah ditebak terlalu murah. Jumlah residualnya hanya 50, padahal satu rumah saja meleset 100 juta. Residual positif dan negatif saling menghapus, jadi jumlah biasa tidak bisa dipakai sebagai ukuran. Ada dua cara menghilangkan tandanya: ambil nilai mutlaknya, atau kuadratkan.
+
+## MAE: rata-rata kesalahan mutlak
+
+Cara pertama: buang tandanya dengan nilai mutlak, lalu hitung rata-ratanya. Hasilnya disebut **rata-rata kesalahan mutlak** (_mean absolute error_, MAE).
+
+```txt
+MAE = (|r₁| + |r₂| + ... + |rₙ|) / n
+    = (30 + 40 + 30 + 100 + 30) / 5 = 46
+```
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import mean_absolute_error
+
+asli = np.array([450, 800, 620, 1100, 530])
+tebakan = np.array([480, 760, 650, 1000, 560])
+
+mae = np.abs(asli - tebakan).mean()
+print(mae)
+print(mean_absolute_error(asli, tebakan))
+```
+
+```txt title="Output"
+46.0
+46.0
+```
+
+`mean_absolute_error(asli, tebakan)` dari `sklearn.metrics` menghasilkan angka yang sama dengan rumus NumPy. Cara membacanya sangat langsung: **rata-rata, tebakan model meleset 46 juta rupiah**. Satuan MAE sama dengan satuan target, dan makin kecil makin baik.
+
+## MSE dan RMSE
+
+Cara kedua: kuadratkan residualnya, lalu hitung rata-ratanya. Inilah **MSE** (_mean squared error_) yang sudah kamu kenal sebagai loss. Masalahnya, satuan MSE ikut dikuadratkan: "2.860 juta rupiah kuadrat" tidak punya arti yang bisa dibayangkan. Karena itu kita mengambil akarnya, dan hasilnya disebut **RMSE** (_root mean squared error_).
+
+```txt
+MSE  = (30² + 40² + 30² + 100² + 30²) / 5 = 14.300 / 5 = 2.860
+RMSE = √MSE = √2.860 ≈ 53,48
+```
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import mean_squared_error
+
+asli = np.array([450, 800, 620, 1100, 530])
+tebakan = np.array([480, 760, 650, 1000, 560])
+
+mse = ((asli - tebakan) ** 2).mean()
+rmse = np.sqrt(mse)
+print(mse, round(rmse, 2))
+
+mse_sk = mean_squared_error(asli, tebakan)
+print(mse_sk, round(np.sqrt(mse_sk), 2))
+```
+
+```txt title="Output"
+2860.0 53.48
+2860.0 53.48
+```
+
+RMSE kembali ke satuan target: sekitar 53,5 juta rupiah. Angkanya mirip MAE, tetapi sedikit lebih besar. Selisih itu bukan kebetulan, dan justru memberi informasi tambahan.
+
+<Callout type="warning" title="Ambil akar MSE sendiri dengan np.sqrt">
+  Versi lama scikit-learn menghitung RMSE dengan `mean_squared_error(..., squared=False)`, versi baru dengan fungsi `root_mean_squared_error`. Keduanya tidak tersedia di semua versi. `np.sqrt(mean_squared_error(asli, tebakan))` selalu bekerja dan hasilnya sama.
+</Callout>
+
+### MAE atau RMSE: pengaruh kesalahan besar
+
+Dua model menebak lima rumah yang sama. Model A meleset 40 juta di **setiap** rumah. Model B menebak empat rumah dengan tepat, tetapi meleset 200 juta di satu rumah.
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+asli = np.array([450, 800, 620, 1100, 530])
+tebakan_a = np.array([490, 760, 660, 1060, 570])  # setiap rumah meleset 40
+tebakan_b = np.array([450, 800, 620, 900, 530])   # satu rumah meleset 200
+
+for nama, tebakan in [("A", tebakan_a), ("B", tebakan_b)]:
+    mae = mean_absolute_error(asli, tebakan)
+    rmse = np.sqrt(mean_squared_error(asli, tebakan))
+    print(f"Model {nama}: MAE {mae:.1f}, RMSE {rmse:.1f}")
+```
+
+```txt title="Output"
+Model A: MAE 40.0, RMSE 40.0
+Model B: MAE 40.0, RMSE 89.4
+```
+
+MAE keduanya sama, 40 juta. RMSE model B lebih dari dua kali lipat, karena kuadrat membuat kesalahan besar jauh lebih berat: 200² = 40.000, sedangkan 40² hanya 1.600. Artinya, RMSE **peka terhadap pencilan** dan kesalahan besar, sedangkan MAE memperlakukan setiap juta rupiah kesalahan sama beratnya.
+
+| Situasi | Perhatikan |
+| --- | --- |
+| Setiap kesalahan sama merugikannya, dan data punya beberapa pencilan yang tidak penting | MAE |
+| Satu kesalahan besar jauh lebih merugikan daripada banyak kesalahan kecil | RMSE |
+| RMSE jauh lebih besar dari MAE | Ada beberapa tebakan yang meleset jauh; periksa data mana |
+
+RMSE tidak pernah lebih kecil dari MAE. Keduanya sama hanya jika semua kesalahan sama besar, seperti model A.
+
+## R²: dibandingkan dengan menebak rata-rata
+
+MAE 46 juta terdengar kecil untuk rumah seharga satu miliar, tetapi besar untuk rumah seharga 100 juta. Kita butuh ukuran yang membandingkan model dengan sesuatu. Pembanding paling wajar adalah **baseline** dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#baseline-tebakan-paling-sederhana): selalu menebak rata-rata.
+
+Rata-rata harga kelima rumah adalah 700 juta. Bandingkan jumlah kuadrat kesalahan model dengan jumlah kuadrat kesalahan tebakan "selalu 700":
+
+```txt
+kesalahan model      = 30² + 40² + 30² + 100² + 30²       =  14.300
+kesalahan rata-rata  = 250² + 100² + 80² + 400² + 170²    = 267.800
+
+R² = 1 − kesalahan model / kesalahan rata-rata
+   = 1 − 14.300 / 267.800 ≈ 0,947
+```
+
+Angka ini disebut **koefisien determinasi** (_coefficient of determination_), ditulis **R²**. Kesalahan model hanya sekitar 5% dari kesalahan menebak rata-rata, jadi R² sekitar 0,95. Cara membacanya: model menjelaskan sekitar 95% variasi harga rumah yang tidak bisa dijelaskan oleh rata-rata saja.
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import r2_score
+
+asli = np.array([450, 800, 620, 1100, 530])
+tebakan = np.array([480, 760, 650, 1000, 560])
+
+rata = asli.mean()
+kesalahan_model = ((asli - tebakan) ** 2).sum()
+kesalahan_rata = ((asli - rata) ** 2).sum()
+r2 = 1 - kesalahan_model / kesalahan_rata
+
+print(rata, kesalahan_model, kesalahan_rata)
+print(round(r2, 3))
+print(round(r2_score(asli, tebakan), 3))
+```
+
+```txt title="Output"
+700.0 14300 267800.0
+0.947
+0.947
+```
+
+Inilah angka yang dihasilkan `model.score(X, y)` untuk setiap model regresi scikit-learn, seperti yang sempat disebut di materi Regresi Linear.
+
+### R² bisa negatif
+
+Nama "R kuadrat" membuat banyak orang mengira nilainya selalu antara 0 dan 1. Kenyataannya, batas atasnya memang 1, tetapi tidak ada batas bawah.
+
+```python run="python"
+import numpy as np
+from sklearn.metrics import r2_score
+
+asli = np.array([450, 800, 620, 1100, 530])
+
+semua_tebakan = {
+    "selalu rata-rata": np.full(5, asli.mean()),
+    "model bagus": np.array([480, 760, 650, 1000, 560]),
+    "model buruk": np.array([620, 530, 800, 450, 1100]),
+}
+for nama, tebakan in semua_tebakan.items():
+    print(f"{nama:16}: R² = {r2_score(asli, tebakan):.3f}")
+```
+
+```txt title="Output"
+selalu rata-rata: R² = 0.000
+model bagus     : R² = 0.947
+model buruk     : R² = -2.292
+```
+
+| R² | Artinya |
+| --- | --- |
+| 1 | Semua tebakan tepat |
+| Antara 0 dan 1 | Lebih baik dari menebak rata-rata; makin dekat 1 makin baik |
+| 0 | Sama saja dengan selalu menebak rata-rata |
+| Negatif | **Lebih buruk** dari selalu menebak rata-rata |
+
+Model buruk di atas menebak harga yang tertukar antarrumah, sehingga kesalahannya jauh melebihi tebakan rata-rata. R² negatif di data uji adalah tanda bahaya: modelmu kalah dari tebakan tanpa berpikir.
+
+<Callout type="warning" title="Urutan argumen r2_score penting">
+  Semua fungsi di `sklearn.metrics` menerima nilai asli lebih dulu, lalu tebakan: `r2_score(y_uji, tebakan)`. MAE dan MSE tidak berubah jika urutannya tertukar, tetapi R² berubah, karena rata-rata yang dipakai pembanding diambil dari argumen pertama.
+</Callout>
+
+## Mengukur model sungguhan
+
+Sekarang kita pakai keempat metrik pada dataset diabetes dari materi Regresi Linear. Targetnya adalah angka perkembangan penyakit setahun kemudian. Kita bandingkan `LinearRegression` dengan `DummyRegressor`, yang selalu menebak rata-rata target data latih.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_diabetes
+from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
+
+X, y = load_diabetes(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+print(f"Target: {y.min():.0f} sampai {y.max():.0f}, rata-rata {y.mean():.1f}")
+
+for nama, model in [("Baseline", DummyRegressor()), ("Linear", LinearRegression())]:
+    model.fit(X_latih, y_latih)
+    tebakan = model.predict(X_uji)
+    mae = mean_absolute_error(y_uji, tebakan)
+    mse = mean_squared_error(y_uji, tebakan)
+    rmse = np.sqrt(mse)
+    r2 = r2_score(y_uji, tebakan)
+    print(f"{nama:8}  MAE {mae:5.1f}  MSE {mse:6.1f}  RMSE {rmse:4.1f}  R² {r2:6.3f}")
+```
+
+```txt title="Output"
+Target: 25 sampai 346, rata-rata 152.1
+Baseline  MAE  65.5  MSE 5607.2  RMSE 74.9  R² -0.014
+Linear    MAE  41.5  MSE 2848.3  RMSE 53.4  R²  0.485
+```
+
+Cara membaca hasilnya:
+
+- **MAE** turun dari 65,5 menjadi 41,5. Rata-rata, tebakan model meleset sekitar 41 poin pada skala 25 sampai 346.
+- **RMSE** 53,4 lebih besar dari MAE 41,5. Ada beberapa pasien yang tebakannya meleset cukup jauh.
+- **R²** 0,485: model menjelaskan sekitar separuh variasi target. Lumayan untuk data medis, tetapi masih jauh dari sempurna.
+- Baseline mendapat R² **sedikit negatif**, bukan tepat 0. Rata-rata yang ditebaknya diambil dari data latih, dan rata-rata data uji sedikit berbeda.
+
+Ringkasnya:
+
+| Metrik | Satuan | Bagus jika | Peka kesalahan besar | Kegunaan utama |
+| --- | --- | --- | --- | --- |
+| MAE | Sama dengan target | Kecil | Tidak terlalu | Dijelaskan ke orang lain: "rata-rata meleset sekian" |
+| MSE | Target kuadrat | Kecil | Sangat | Loss saat melatih model |
+| RMSE | Sama dengan target | Kecil | Ya | Melaporkan kesalahan dengan hukuman untuk meleset jauh |
+| R² | Tanpa satuan | Dekat 1 | Ya | Membandingkan dengan menebak rata-rata |
+
+Laporkan lebih dari satu metrik. MAE dan RMSE memberi besarnya kesalahan dalam satuan yang dimengerti, sedangkan R² memberi gambaran seberapa jauh model lebih baik dari baseline.
+
+## Analisis residual: mencari pola kesalahan
+
+Metrik meringkas semua kesalahan menjadi satu angka, sehingga **polanya** hilang. Untuk melihatnya, kita periksa residual satu per satu.
+
+Data berikut adalah hasil uji sebuah motor di 30 kecepatan berbeda. Targetnya jarak tempuh per liter bensin (km/liter). Motor paling irit di kecepatan sedang, dan boros saat terlalu pelan maupun terlalu kencang. Kita paksa garis lurus untuk mempelajarinya, lalu urutkan residual data latih menurut tebakannya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+
+# Satu motor diuji di 30 kecepatan; target: jarak tempuh per liter bensin
+rng = np.random.default_rng(42)
+kecepatan = np.linspace(20, 100, 30).round()                       # km/jam
+irit = 50 - 0.012 * (kecepatan - 55) ** 2 + rng.normal(0, 2, 30)   # km/liter
+
+X = kecepatan.reshape(-1, 1)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, irit, test_size=0.3, random_state=42)
+
+model = LinearRegression().fit(X_latih, y_latih)
+tebakan = model.predict(X_latih)
+
+tabel = pd.DataFrame({
+    "kecepatan": X_latih.ravel(),
+    "tebakan": tebakan,
+    "residual": y_latih - tebakan,
+}).sort_values("tebakan")
+print(tabel.iloc[::2].round(1).to_string(index=False))
+print("R² latih:", round(model.score(X_latih, y_latih), 3))
+```
+
+```txt title="Output"
+ kecepatan  tebakan  residual
+     100.0     41.2     -14.6
+      89.0     41.7      -6.3
+      78.0     42.2       0.1
+      72.0     42.5       3.9
+      64.0     42.9       6.9
+      56.0     43.3       9.0
+      48.0     43.6       7.5
+      37.0     44.2       2.2
+      31.0     44.5      -5.3
+      26.0     44.7      -3.3
+      20.0     45.0      -9.1
+R² latih: 0.03
+```
+
+`iloc[::2]` mengambil setiap baris kedua agar tabelnya pendek. Lihat kolom residual dari atas ke bawah: **negatif, lalu positif, lalu negatif lagi**. Untuk kecepatan sangat tinggi dan sangat rendah, garis menebak terlalu tinggi. Untuk kecepatan sedang, garis menebak terlalu rendah. Kesalahannya tidak acak; ia mengikuti lengkungan yang tidak bisa diikuti garis lurus. R² latih yang hampir 0 menegaskan hal yang sama.
+
+| Pola residual (urut tebakan) | Artinya | Yang bisa dicoba |
+| --- | --- | --- |
+| Tanda bercampur acak, besarnya mirip | Model sudah menangkap pola utama | Tidak perlu diubah |
+| Melengkung (− + − atau + − +) | Hubungan sebenarnya melengkung, model terlalu lurus | Tambah fitur pangkat (regresi polinomial) |
+| Makin melebar saat tebakan makin besar | Kesalahan tidak merata: data besar lebih sulit ditebak | Transformasi log pada target, laporkan MAE dan RMSE |
+
+Biasanya pola ini dilihat dengan grafik titik residual terhadap tebakan. Tabel yang diurutkan seperti di atas memberi informasi yang sama.
+
+## Regresi polinomial
+
+Garis lurus tidak bisa melengkung. Tetapi kita bisa memberinya fitur baru: kuadrat kecepatan. Modelnya menjadi:
+
+```txt
+irit = w₁ × v + w₂ × v² + b
+```
+
+Bentuk ini tetap regresi linear, karena tebakannya masih jumlah fitur dikali bobot. Yang berubah hanya fiturnya: selain `v`, ada `v²`. Teknik ini disebut **regresi polinomial** (_polynomial regression_), dan pangkat tertingginya disebut **derajat** (_degree_).
+
+`PolynomialFeatures` dari scikit-learn membuat kolom-kolom pangkat itu.
+
+```python run="python"
+import numpy as np
+from sklearn.preprocessing import PolynomialFeatures
+
+X = np.array([[2], [3], [4]])
+poli = PolynomialFeatures(degree=3, include_bias=False)
+print(poli.fit_transform(X))
+print(poli.get_feature_names_out(["v"]).tolist())
+```
+
+```txt title="Output"
+[[ 2.  4.  8.]
+ [ 3.  9. 27.]
+ [ 4. 16. 64.]]
+['v', 'v^2', 'v^3']
+```
+
+Satu kolom `v` menjadi tiga kolom: `v`, `v²`, dan `v³`. `include_bias=False` mencegah `PolynomialFeatures` menambah kolom berisi angka 1, karena `LinearRegression` sudah punya bias `b` sendiri.
+
+Karena `PolynomialFeatures` adalah transformer, ia bisa dirangkai dengan `LinearRegression` dalam `Pipeline`, seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#menggabungkan-semuanya-columntransformer-dan-pipeline).
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures
+
+rng = np.random.default_rng(42)
+kecepatan = np.linspace(20, 100, 30).round()
+irit = 50 - 0.012 * (kecepatan - 55) ** 2 + rng.normal(0, 2, 30)
+X = kecepatan.reshape(-1, 1)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, irit, test_size=0.3, random_state=42)
+
+model = Pipeline([
+    ("poli", PolynomialFeatures(degree=2, include_bias=False)),
+    ("linear", LinearRegression()),
+])
+model.fit(X_latih, y_latih)
+
+w1, w2 = model.named_steps["linear"].coef_
+b = model.named_steps["linear"].intercept_
+print(f"irit = {w1:.3f} × v + ({w2:.4f}) × v² + {b:.2f}")
+print("R² latih:", round(model.score(X_latih, y_latih), 3))
+print("R² uji  :", round(model.score(X_uji, y_uji), 3))
+print("Tebakan di 30, 55, 90 km/jam:", model.predict([[30], [55], [90]]).round(1).tolist())
+
+# Tanda residual data latih, diurutkan menurut tebakan
+tebakan = model.predict(X_latih)
+urutan = np.argsort(tebakan)
+tanda = ["+" if r > 0 else "-" for r in (y_latih - tebakan)[urutan]]
+print("".join(tanda))
+```
+
+```txt title="Output"
+irit = 1.400 × v + (-0.0126) × v² + 11.58
+R² latih: 0.944
+R² uji  : 0.953
+Tebakan di 30, 55, 90 km/jam: [42.3, 50.6, 35.9]
++++--+++----+--++++++
+```
+
+Bobot `v²` negatif, sehingga kurvanya berbentuk seperti bukit: naik, mencapai puncak di sekitar 55 km/jam, lalu turun. R² melonjak dari hampir 0 menjadi sekitar 0,95, baik di data latih maupun data uji. Tanda residualnya sekarang bercampur tanpa pola yang jelas, tanda bahwa lengkungannya sudah tertangkap.
+
+## Underfitting dan overfitting
+
+Kalau derajat 2 jauh lebih baik dari derajat 1, apakah derajat 15 lebih baik lagi? Mari coba. Kecepatan sampai 100 km/jam berarti `v¹⁵` sampai 10³⁰, angka yang terlalu besar untuk dihitung dengan teliti. Karena itu kecepatan di-scaling dulu dengan `StandardScaler` sebelum dipangkatkan.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+rng = np.random.default_rng(42)
+kecepatan = np.linspace(20, 100, 30).round()
+irit = 50 - 0.012 * (kecepatan - 55) ** 2 + rng.normal(0, 2, 30)
+X = kecepatan.reshape(-1, 1)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, irit, test_size=0.3, random_state=42)
+
+print("derajat  R² latih  R² uji  RMSE latih  RMSE uji")
+for derajat in [1, 2, 15]:
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("poli", PolynomialFeatures(degree=derajat, include_bias=False)),
+        ("linear", LinearRegression()),
+    ])
+    model.fit(X_latih, y_latih)
+    r2_latih = model.score(X_latih, y_latih)
+    r2_uji = model.score(X_uji, y_uji)
+    rmse_latih = np.sqrt(mean_squared_error(y_latih, model.predict(X_latih)))
+    rmse_uji = np.sqrt(mean_squared_error(y_uji, model.predict(X_uji)))
+    print(f"{derajat:7}  {r2_latih:8.3f}  {r2_uji:6.3f}  {rmse_latih:10.2f}  {rmse_uji:8.2f}")
+```
+
+```txt title="Output"
+derajat  R² latih  R² uji  RMSE latih  RMSE uji
+      1     0.030   0.224        6.52      6.19
+      2     0.944   0.953        1.57      1.52
+     15     0.993   0.711        0.57      3.78
+```
+
+Derajat 15 adalah juara di data latih: R² 0,993 dan RMSE hanya 0,57 km/liter. Di data uji, R²-nya turun menjadi 0,711 dan RMSE-nya lebih dari dua kali lipat derajat 2. Model itu melengkung ke sana kemari untuk melewati hampir setiap titik latih, termasuk naik-turun acak yang hanya kebetulan, sehingga tebakannya untuk kecepatan lain menjadi kacau.
+
+Ketiga baris itu mewakili tiga keadaan:
+
+| Derajat | Latih | Uji | Diagnosis |
+| --- | --- | --- | --- |
+| 1 | Buruk | Buruk | **Underfitting**: model terlalu sederhana untuk polanya |
+| 2 | Baik | Baik | Pas: menangkap pola tanpa menghafal |
+| 15 | Sangat baik | Jauh lebih buruk | **Overfitting**: model menghafal data latih, termasuk noise-nya |
+
+Ukuran yang paling berguna adalah **selisih latih–uji** (_generalization gap_). Untuk derajat 2, R² latih dan uji hampir sama. Untuk derajat 15, selisihnya sekitar 0,28. Selisih yang besar adalah tanda overfitting paling jelas; skor latih dan uji yang sama-sama rendah adalah tanda underfitting.
+
+Dua istilah sering dipakai untuk kedua masalah ini. Model underfitting punya **bias** tinggi: ia terlalu yakin pada bentuk sederhana (garis lurus), sehingga salah secara konsisten. Bias di sini adalah sifat model, bukan bias `b` di rumus garis. Model overfitting punya **varians** (_variance_) tinggi: sedikit saja data latihnya diganti, kurvanya berubah drastis. Menambah derajat menurunkan bias tetapi menaikkan varians, dan model terbaik ada di tengahnya. Cara mendiagnosis keduanya secara sistematis dibahas di modul Diagnosis Model.
+
+<Callout title="Aturan praktis">
+  Skor latih dan uji sama-sama rendah: tambah kerumitan model (fitur baru, derajat lebih tinggi). Skor latih tinggi tetapi uji jauh lebih rendah: kurangi kerumitan, tambah data, atau pakai regularisasi.
+</Callout>
+
+## Regularisasi: menghukum bobot yang besar
+
+Model derajat 15 tadi tidak hanya melengkung liar; bobotnya juga sangat besar. Untuk membuat kurva naik-turun tajam di antara titik-titik yang berdekatan, model butuh bobot ratusan yang saling meniadakan. Kurva yang tenang hanya butuh bobot kecil.
+
+Itulah ide **regularisasi** (_regularization_): tambahkan "denda" untuk bobot besar ke dalam loss.
+
+```txt
+Ridge:  loss = MSE + alpha × (w₁² + w₂² + ... + wₖ²)
+Lasso:  loss = MSE + alpha × (|w₁| + |w₂| + ... + |wₖ|)
+```
+
+Model sekarang harus menyeimbangkan dua hal: tebakan yang dekat dengan data latih, dan bobot yang kecil. **`alpha`** mengatur seberapa berat dendanya. Dengan `alpha = 0`, model kembali menjadi regresi linear biasa. Makin besar `alpha`, makin kuat bobot ditekan ke arah 0. `alpha` adalah **hiperparameter** (_hyperparameter_): angka yang kita pilih sebelum melatih, bukan dipelajari dari data. Bias `b` tidak ikut didenda.
+
+Regresi linear dengan denda kuadrat disebut **Ridge** (regularisasi **L2**). Dengan denda nilai mutlak disebut **Lasso** (regularisasi **L1**). Keduanya ada di `sklearn.linear_model` dan dipakai persis seperti `LinearRegression`.
+
+### Ridge pada model derajat 15
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+rng = np.random.default_rng(42)
+kecepatan = np.linspace(20, 100, 30).round()
+irit = 50 - 0.012 * (kecepatan - 55) ** 2 + rng.normal(0, 2, 30)
+X = kecepatan.reshape(-1, 1)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, irit, test_size=0.3, random_state=42)
+
+pilihan = [("tanpa", LinearRegression())] + [(a, Ridge(alpha=a)) for a in [0.0001, 0.01, 1, 10]]
+
+print("alpha    R² latih  R² uji  bobot terbesar")
+for alpha, regresi in pilihan:
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("poli", PolynomialFeatures(degree=15, include_bias=False)),
+        ("skala_poli", StandardScaler()),
+        ("regresi", regresi),
+    ])
+    model.fit(X_latih, y_latih)
+    bobot = np.abs(model.named_steps["regresi"].coef_).max()
+    print(f"{alpha!s:7}  {model.score(X_latih, y_latih):8.3f}  {model.score(X_uji, y_uji):6.3f}  {bobot:14.1f}")
+```
+
+```txt title="Output"
+alpha    R² latih  R² uji  bobot terbesar
+tanpa       0.993   0.711         81531.2
+0.0001      0.965   0.849            75.4
+0.01        0.956   0.939            10.1
+1           0.938   0.960             5.4
+10          0.860   0.926             2.8
+```
+
+`StandardScaler` kedua (`skala_poli`) menyamakan skala kelima belas kolom pangkat, karena denda Ridge memperlakukan semua bobot sama (lihat [kesalahan regularisasi tanpa scaling](#regularisasi-tanpa-scaling)). `{alpha!s:7}` hanya mencetak `alpha` sebagai teks selebar 7 karakter.
+
+Perhatikan bagaimana tabel itu berubah:
+
+- **Tanpa regularisasi**, bobot terbesar puluhan ribu dan R² uji hanya sekitar 0,71.
+- Makin besar `alpha`, bobot makin kecil, R² latih turun sedikit, dan R² uji **naik**. Model tidak lagi sanggup menghafal setiap titik.
+- Di `alpha = 10` bobot ditekan terlalu kuat, dan kedua skor mulai turun. Regularisasi yang terlalu kuat membawa kita kembali ke underfitting.
+
+Jadi `alpha` adalah tombol yang mengatur kerumitan model, sama seperti derajat: terlalu kecil membuat overfitting, terlalu besar membuat underfitting.
+
+### Ridge dan Lasso pada data diabetes
+
+Pada data dengan banyak fitur, perbedaan Ridge dan Lasso terlihat dari koefisiennya. Kita latih keduanya dengan beberapa `alpha` pada 10 fitur dataset diabetes, lalu bandingkan koefisiennya. Fitur di-scaling dulu agar dendanya adil.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_diabetes()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, random_state=42
+)
+
+pilihan = {"linear": LinearRegression()}
+for alpha in [10, 100, 1000]:
+    pilihan[f"ridge_{alpha}"] = Ridge(alpha=alpha)
+
+koefisien = {}
+for nama, regresi in pilihan.items():
+    model = Pipeline([("skala", StandardScaler()), ("regresi", regresi)])
+    model.fit(X_latih, y_latih)
+    koefisien[nama] = model.named_steps["regresi"].coef_
+    print(f"{nama:10} R² uji {model.score(X_uji, y_uji):.3f}")
+
+print(pd.DataFrame(koefisien, index=data.feature_names).round(1) + 0.0)
+```
+
+```txt title="Output"
+linear     R² uji 0.485
+ridge_10   R² uji 0.488
+ridge_100  R² uji 0.490
+ridge_1000 R² uji 0.356
+     linear  ridge_10  ridge_100  ridge_1000
+age     2.2       2.4        2.5         2.0
+sex   -11.5     -11.0       -7.8        -1.3
+bmi    25.1      25.1       21.0         8.6
+bp     18.2      17.6       14.5         6.2
+s1    -44.1     -13.1       -3.3         0.7
+s2     24.5       0.5       -3.9         0.1
+s3      5.5      -7.8      -10.0        -5.1
+s4     13.0       8.5        6.8         4.4
+s5     33.4      21.2       15.4         7.0
+s6      1.2       1.9        4.0         4.0
+```
+
+`+ 0.0` di baris terakhir hanya mengubah tampilan `-0.0` menjadi `0.0`. Makin besar `alpha`, koefisien secara keseluruhan makin kecil, tetapi tidak ada yang tepat 0. Lihat `s1` dan `s2`: di regresi biasa, keduanya besar dengan tanda berlawanan (−44,1 dan 24,5). Kedua fitur itu sangat berkorelasi, sehingga regresi biasa memberi bobot besar yang saling meniadakan. Ridge menekan pasangan seperti ini lebih dulu, dan sebagian bobotnya berpindah ke fitur lain, sehingga beberapa koefisien kecil (`s3`, `s6`) malah sedikit membesar. Di `alpha = 1000`, semua koefisien sudah terlalu kecil dan R² uji turun.
+
+Sekarang Lasso. Lasso dilatih dengan cara bertahap yang diulang sampai hasilnya stabil, jadi kita beri `max_iter` yang cukup besar agar selalu selesai.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import Lasso
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_diabetes()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, random_state=42
+)
+
+koefisien = {}
+for alpha in [0.1, 1, 5, 10]:
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("lasso", Lasso(alpha=alpha, max_iter=10000)),
+    ])
+    model.fit(X_latih, y_latih)
+    koef = model.named_steps["lasso"].coef_
+    koefisien[f"lasso_{alpha}"] = koef
+    print(f"alpha {alpha:4}: R² uji {model.score(X_uji, y_uji):.3f}, koefisien nol {(koef == 0).sum()}")
+
+print(pd.DataFrame(koefisien, index=data.feature_names).round(1) + 0.0)
+```
+
+```txt title="Output"
+alpha  0.1: R² uji 0.487, koefisien nol 1
+alpha    1: R² uji 0.496, koefisien nol 1
+alpha    5: R² uji 0.496, koefisien nol 5
+alpha   10: R² uji 0.478, koefisien nol 6
+     lasso_0.1  lasso_1  lasso_5  lasso_10
+age        2.2      1.2      0.0       0.0
+sex      -11.3     -9.3     -2.6       0.0
+bmi       25.3     25.7     24.9      23.5
+bp        18.1     17.0     13.2       9.3
+s1       -31.8     -8.4      0.0       0.0
+s2        15.0      0.0      0.0       0.0
+s3         0.0    -10.8     -9.9      -5.6
+s4        10.9      3.3      0.0       0.0
+s5        28.8     21.1     17.0      15.4
+s6         1.3      1.1      0.0       0.0
+```
+
+Inilah ciri khas Lasso: sebagian koefisien menjadi **tepat 0**. Di `alpha = 5`, model hanya memakai lima fitur, dan R² ujinya malah sedikit lebih baik daripada regresi biasa. Fitur yang koefisiennya 0 sama saja dengan dibuang, jadi Lasso sekaligus melakukan **seleksi fitur** (_feature selection_). Koefisien `bmi` dan `s5` tetap besar bahkan di `alpha = 10`: menurut model ini, keduanya fitur yang paling penting.
+
+| | Ridge (L2) | Lasso (L1) |
+| --- | --- | --- |
+| Denda | `alpha × Σ w²` | `alpha × Σ abs(w)` |
+| Akibat pada bobot | Semua mengecil, tidak ada yang tepat 0 | Sebagian menjadi tepat 0 |
+| Cocok saat | Semua fitur kira-kira berguna, atau fitur saling berkorelasi | Banyak fitur yang mungkin tidak berguna |
+| Kelas scikit-learn | `Ridge(alpha=...)` | `Lasso(alpha=..., max_iter=...)` |
+
+<Callout type="info" title="alpha Ridge dan alpha Lasso tidak setara">
+  Di scikit-learn, Ridge memakai jumlah kuadrat kesalahan, sedangkan Lasso memakai rata-ratanya (dibagi dua kali banyak data). Karena itu `alpha = 10` untuk Ridge dan `alpha = 10` untuk Lasso menghasilkan kekuatan denda yang berbeda; masing-masing perlu dicari sendiri.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Menilai model di data latih
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+rng = np.random.default_rng(42)
+kecepatan = np.linspace(20, 100, 30).round()
+irit = 50 - 0.012 * (kecepatan - 55) ** 2 + rng.normal(0, 2, 30)
+X = kecepatan.reshape(-1, 1)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, irit, test_size=0.3, random_state=42)
+
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("poli", PolynomialFeatures(degree=15, include_bias=False)),
+    ("linear", LinearRegression()),
+]).fit(X_latih, y_latih)
+
+print("R² latih:", round(model.score(X_latih, y_latih), 3))  # ✗ terlihat hampir sempurna
+print("R² uji  :", round(model.score(X_uji, y_uji), 3))      # ✓ kinerja yang sebenarnya
+```
+
+```txt title="Output"
+R² latih: 0.993
+R² uji  : 0.711
+```
+
+Skor di data latih mengukur seberapa baik model **mengingat**, bukan seberapa baik ia menebak data baru. Model yang overfitting justru mendapat skor latih tertinggi. Selalu laporkan metrik di data uji; skor latih hanya berguna sebagai pembanding untuk melihat selisihnya.
+
+### Membandingkan RMSE dari target yang berbeda
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+luas = rng.uniform(36, 200, 80).round()                   # m²
+harga = 8 * luas + 300 + rng.normal(0, 80, 80)            # juta rupiah
+
+for satuan, pengali in [("juta rupiah", 1), ("ribu rupiah", 1000)]:
+    y = harga * pengali
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        luas.reshape(-1, 1), y, test_size=0.25, random_state=42
+    )
+    tebakan = LinearRegression().fit(X_latih, y_latih).predict(X_uji)
+    rmse = np.sqrt(mean_squared_error(y_uji, tebakan))
+    print(f"{satuan}: RMSE {rmse:,.1f}  R² {r2_score(y_uji, tebakan):.3f}")
+```
+
+```txt title="Output"
+juta rupiah: RMSE 93.5  R² 0.950
+ribu rupiah: RMSE 93,523.2  R² 0.950
+```
+
+Model dan datanya sama persis; hanya satuan harganya yang berbeda. RMSE berubah seribu kali lipat, sedangkan R² tidak berubah. MAE, MSE, dan RMSE hanya bisa dibandingkan antarmodel yang menebak **target yang sama dengan satuan yang sama**. RMSE 1,5 km/liter di data motor dan RMSE 53 di data diabetes tidak bisa dibandingkan sama sekali. Untuk membandingkan lintas dataset, lihat seberapa jauh setiap model mengalahkan baseline-nya sendiri, misalnya lewat R².
+
+### Regularisasi tanpa scaling
+
+Rumah di bawah punya dua fitur: luas (m²) dan jarak ke pusat kota. Jarak ditulis dalam kilometer atau dalam meter, yang seharusnya tidak mengubah apa pun.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+rng = np.random.default_rng(42)
+luas = rng.uniform(36, 200, 80).round()                          # m²
+jarak_km = rng.uniform(1, 20, 80).round(1)                       # km ke pusat kota
+harga = 8 * luas - 30 * jarak_km + 300 + rng.normal(0, 80, 80)  # juta rupiah
+rumah_baru = [[100, 5]]  # 100 m², 5 km
+
+for satuan, pengali in [("km", 1), ("meter", 1000)]:
+    X = np.column_stack([luas, jarak_km * pengali])
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, harga, test_size=0.25, random_state=42)
+    baru = np.array(rumah_baru) * [1, pengali]
+
+    tanpa = Ridge(alpha=1000).fit(X_latih, y_latih)  # ✗ denda bergantung pada satuan
+    dengan = Pipeline([("skala", StandardScaler()), ("ridge", Ridge(alpha=1))])
+    dengan.fit(X_latih, y_latih)                      # ✓ semua fitur berskala sama
+
+    print(f"jarak dalam {satuan}:")
+    print(f"  tanpa scaling : koefisien jarak per km {tanpa.coef_[1] * pengali:6.1f}, tebakan {tanpa.predict(baru)[0]:.0f}")
+    print(f"  dengan scaling: tebakan {dengan.predict(baru)[0]:.0f}")
+```
+
+```txt title="Output"
+jarak dalam km:
+  tanpa scaling : koefisien jarak per km  -19.9, tebakan 897
+  dengan scaling: tebakan 953
+jarak dalam meter:
+  tanpa scaling : koefisien jarak per km  -31.7, tebakan 955
+  dengan scaling: tebakan 953
+```
+
+Tanpa scaling, Ridge menghukum koefisien jarak jauh lebih keras saat jarak ditulis dalam kilometer. Angka kilometer kecil (1 sampai 20), sehingga koefisiennya besar (sekitar −30 juta per km) dan dendanya besar. Dalam meter, koefisien yang sama hanya −0,03 per meter, hampir tidak didenda. Model berubah hanya karena satuan diganti. Dengan `StandardScaler` di dalam `Pipeline`, setiap fitur berskala sama sebelum didenda, dan tebakannya sama apa pun satuannya. Nilai `alpha` yang cocok pun berubah setelah scaling, jadi perlu dicari ulang.
+
+### Memilih derajat atau `alpha` dengan melihat skor data uji
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+
+def buat_model(alpha):
+    return Pipeline([
+        ("skala", StandardScaler()),
+        ("poli", PolynomialFeatures(degree=15, include_bias=False)),
+        ("skala_poli", StandardScaler()),
+        ("ridge", Ridge(alpha=alpha)),
+    ])
+
+
+rng = np.random.default_rng(42)
+kecepatan = np.linspace(20, 100, 30).round()
+irit = 50 - 0.012 * (kecepatan - 55) ** 2 + rng.normal(0, 2, 30)
+X = kecepatan.reshape(-1, 1)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, irit, test_size=0.3, random_state=42)
+semua_alpha = [0.0001, 0.001, 0.01, 0.1, 1, 10]
+
+# ✗ data uji dipakai untuk memilih, lalu dipakai lagi untuk melapor
+skor_uji = {a: buat_model(a).fit(X_latih, y_latih).score(X_uji, y_uji) for a in semua_alpha}
+terbaik = max(skor_uji, key=skor_uji.get)
+print("✗ alpha", terbaik, "R² uji", round(skor_uji[terbaik], 3))
+
+# ✓ sisihkan data validasi dari data latih untuk memilih
+X_latih2, X_val, y_latih2, y_val = train_test_split(X_latih, y_latih, test_size=0.3, random_state=9)
+skor_val = {a: buat_model(a).fit(X_latih2, y_latih2).score(X_val, y_val) for a in semua_alpha}
+terpilih = max(skor_val, key=skor_val.get)
+akhir = buat_model(terpilih).fit(X_latih, y_latih)  # latih ulang dengan seluruh data latih
+print("✓ alpha", terpilih, "R² uji", round(akhir.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ alpha 1 R² uji 0.96
+✓ alpha 0.1 R² uji 0.947
+```
+
+Jika `alpha` (atau derajat) dipilih karena skor ujinya paling tinggi, data uji ikut menentukan model. Skor uji yang dilaporkan menjadi terlalu optimis, karena kita memilih yang kebetulan paling cocok dengan sembilan data uji itu. Cara yang benar: sisihkan sebagian data latih sebagai **data validasi** (_validation set_), pilih `alpha` dengan skor validasi, latih ulang, lalu ukur di data uji **satu kali** di akhir. Skor uji versi ✓ lebih rendah, tetapi angka itulah yang jujur. Dengan data sesedikit ini pilihan validasi juga bisa kebetulan; cara yang lebih andal, validasi silang (_cross-validation_), dibahas di modul Model Lanjutan.
+
+## Rangkuman
+
+- **Residual** = asli − tebakan. Semua metrik regresi dibangun dari residual.
+- **MAE** adalah rata-rata residual mutlak, dalam satuan target: "rata-rata meleset sekian".
+- **MSE** adalah rata-rata residual kuadrat, satuannya ikut dikuadratkan. **RMSE** = √MSE kembali ke satuan target. Hitung dengan `np.sqrt(mean_squared_error(...))`.
+- RMSE lebih **peka terhadap kesalahan besar** daripada MAE. RMSE jauh di atas MAE berarti ada tebakan yang meleset jauh.
+- **R²** membandingkan model dengan selalu menebak rata-rata: 1 sempurna, 0 sama dengan rata-rata, **negatif** lebih buruk dari rata-rata. `model.score` menghitung R².
+- **Analisis residual**: residual yang diurutkan menurut tebakan harus bercampur acak. Pola melengkung berarti model terlalu lurus.
+- **Regresi polinomial** menambah fitur pangkat dengan `PolynomialFeatures(degree=..., include_bias=False)` di dalam `Pipeline`, lalu tetap memakai regresi linear.
+- **Underfitting**: skor latih dan uji sama-sama rendah. **Overfitting**: skor latih tinggi, skor uji jauh lebih rendah. Selisih latih–uji adalah tandanya.
+- **Regularisasi** menambah denda bobot besar ke loss, diatur oleh `alpha`. **Ridge** (L2) mengecilkan semua bobot; **Lasso** (L1) membuat sebagian bobot tepat 0.
+- Regularisasi selalu didahului `StandardScaler` di dalam `Pipeline`.
+- Nilai metrik diukur di **data uji**, dan derajat atau `alpha` dipilih dengan **data validasi**, bukan data uji.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah disediakan di setiap soal. Cukup pakai NumPy, `sklearn.metrics`, `PolynomialFeatures`, `Pipeline`, `StandardScaler`, `LinearRegression`, `Ridge`, `Lasso`, dan `train_test_split`; validasi silang belum diperlukan.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Tiga metrik dengan NumPy">
+  Sebuah model menebak nilai ujian enam mahasiswa. Hitung MAE, MSE, dan RMSE **hanya dengan NumPy** (tanpa `sklearn.metrics`), dibulatkan 2 angka di belakang koma.
+
+  ```python
+  asli = np.array([70, 85, 60, 90, 75, 55])
+  tebakan = np.array([72, 80, 65, 84, 75, 60])
+  ```
+
+  ```txt title="Output"
+  MAE 3.83, MSE 19.17, RMSE 4.38
+  ```
+
+  <Pembahasan>
+    Residualnya −2, 5, −5, 6, 0, −5. MAE adalah rata-rata nilai mutlaknya (23 / 6), MSE rata-rata kuadratnya (115 / 6), dan RMSE akar dari MSE.
+
+    ```python run="python"
+    import numpy as np
+
+    asli = np.array([70, 85, 60, 90, 75, 55])
+    tebakan = np.array([72, 80, 65, 84, 75, 60])
+
+    residual = asli - tebakan
+    mae = np.abs(residual).mean()
+    mse = (residual ** 2).mean()
+    rmse = np.sqrt(mse)
+    print(f"MAE {mae:.2f}, MSE {mse:.2f}, RMSE {rmse:.2f}")
+    ```
+
+    ```txt title="Output"
+    MAE 3.83, MSE 19.17, RMSE 4.38
+    ```
+
+    Rata-rata, tebakan meleset sekitar 3,8 poin. RMSE sedikit di atas MAE karena ada residual 6 yang paling besar.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Kolom pangkat dan include_bias">
+  Ubah `X` di bawah dengan `PolynomialFeatures(degree=2)`, sekali dengan `include_bias=True` (bawaan) dan sekali dengan `include_bias=False`. Tampilkan hasilnya dan nama kolomnya.
+
+  ```python
+  X = np.array([[1], [5], [10]])
+  ```
+
+  ```txt title="Output"
+  [[  1.   1.   1.]
+   [  1.   5.  25.]
+   [  1.  10. 100.]]
+  ['1', 'x0', 'x0^2']
+  [[  1.   1.]
+   [  5.  25.]
+   [ 10. 100.]]
+  ['x0', 'x0^2']
+  ```
+
+  <Pembahasan>
+    Dengan `include_bias=True`, kolom pertama berisi angka 1 semua. Kolom itu berfungsi sebagai bias, padahal `LinearRegression` sudah punya `intercept_` sendiri. Karena itu, di dalam Pipeline bersama `LinearRegression` kita memakai `include_bias=False`.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.preprocessing import PolynomialFeatures
+
+    X = np.array([[1], [5], [10]])
+    for bias in [True, False]:
+        poli = PolynomialFeatures(degree=2, include_bias=bias)
+        print(poli.fit_transform(X))
+        print(poli.get_feature_names_out().tolist())
+    ```
+
+    ```txt title="Output"
+    [[  1.   1.   1.]
+     [  1.   5.  25.]
+     [  1.  10. 100.]]
+    ['1', 'x0', 'x0^2']
+    [[  1.   1.]
+     [  5.  25.]
+     [ 10. 100.]]
+    ['x0', 'x0^2']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Baseline yang kalah">
+  Baseline menebak rata-rata `y_latih` untuk setiap data uji. Hitung tebakannya dan R² di data uji. Jelaskan kenapa R²-nya jauh di bawah 0.
+
+  ```python
+  y_latih = np.array([60, 75, 80, 65, 90, 70])
+  y_uji = np.array([85, 95, 88])
+  ```
+
+  ```txt title="Output"
+  Tebakan: 73.33
+  R² uji: -14.582
+  ```
+
+  <Pembahasan>
+    R² membandingkan tebakan dengan rata-rata **data uji** (sekitar 89,3), sedangkan baseline menebak rata-rata **data latih** (73,33). Ketiga nilai uji semuanya jauh di atas 73,33, dan variasinya sendiri kecil, sehingga kesalahan baseline berlipat-lipat dari kesalahan menebak rata-rata uji. Data uji yang sebarannya sangat berbeda dari data latih seperti ini adalah tanda pembagian data yang tidak acak, atau data yang berubah dari waktu ke waktu.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.metrics import r2_score
+
+    y_latih = np.array([60, 75, 80, 65, 90, 70])
+    y_uji = np.array([85, 95, 88])
+
+    tebakan = np.full(len(y_uji), y_latih.mean())
+    print("Tebakan:", round(y_latih.mean(), 2))
+    print("R² uji:", round(r2_score(y_uji, tebakan), 3))
+    ```
+
+    ```txt title="Output"
+    Tebakan: 73.33
+    R² uji: -14.582
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Siapa yang meleset jauh">
+  Dua model menebak waktu tempuh ojek daring (menit). Hitung MAE dan RMSE kedua model (1 angka di belakang koma). Model mana yang lebih baik menurut MAE? Model mana yang punya tebakan yang meleset jauh, dan bagaimana kamu mengetahuinya dari kedua metrik?
+
+  ```python
+  asli = np.array([12, 25, 18, 30, 22, 15])
+  model_p = np.array([14, 23, 20, 27, 24, 13])
+  model_q = np.array([12, 25, 18, 30, 22, 30])
+  ```
+
+  ```txt title="Output"
+  P: MAE 2.2, RMSE 2.2
+  Q: MAE 2.5, RMSE 6.1
+  ```
+
+  <Pembahasan>
+    Model P lebih baik menurut MAE (2,2 kurang dari 2,5). Model Q tepat di lima perjalanan, tetapi meleset 15 menit di perjalanan terakhir. Tanda-tandanya: RMSE Q hampir 2,5 kali MAE-nya, sedangkan RMSE dan MAE model P hampir sama karena semua kesalahannya kecil dan seragam. Jika satu keterlambatan 15 menit jauh lebih merugikan daripada banyak selisih 2 menit, model P jelas lebih baik.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+    asli = np.array([12, 25, 18, 30, 22, 15])
+    model_p = np.array([14, 23, 20, 27, 24, 13])
+    model_q = np.array([12, 25, 18, 30, 22, 30])
+
+    for nama, tebakan in [("P", model_p), ("Q", model_q)]:
+        mae = mean_absolute_error(asli, tebakan)
+        rmse = np.sqrt(mean_squared_error(asli, tebakan))
+        print(f"{nama}: MAE {mae:.1f}, RMSE {rmse:.1f}")
+    ```
+
+    ```txt title="Output"
+    P: MAE 2.2, RMSE 2.2
+    Q: MAE 2.5, RMSE 6.1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Diagnosis dari skor">
+  Empat model regresi dilatih pada data yang sama. Tentukan diagnosis setiap model (underfitting, pas, atau overfitting), lalu pilih model yang akan kamu pakai.
+
+  | Model | R² latih | R² uji |
+  | --- | --- | --- |
+  | A | 0,42 | 0,40 |
+  | B | 0,99 | 0,35 |
+  | C | 0,88 | 0,86 |
+  | D | 0,97 | −0,10 |
+
+  <Pembahasan>
+    | Model | Diagnosis | Alasan |
+    | --- | --- | --- |
+    | A | Underfitting | Skor latih dan uji sama-sama rendah; model terlalu sederhana |
+    | B | Overfitting | Selisih latih–uji sangat besar (0,64) |
+    | C | Pas | Skor tinggi dan selisihnya kecil (0,02) |
+    | D | Overfitting parah | Hampir sempurna di data latih, tetapi di data uji lebih buruk dari menebak rata-rata |
+
+    Pilih **C**. Untuk A, coba model yang lebih lentur (fitur tambahan, derajat lebih tinggi). Untuk B dan D, kurangi kerumitannya atau tambahkan regularisasi. Ingat juga bahwa memilih di antara banyak model dengan skor uji membuat skor uji itu terlalu optimis; idealnya pilihan ini dibuat dengan data validasi.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Satu fitur atau sepuluh">
+  Dengan dataset diabetes dan pembagian `train_test_split(X, y, test_size=0.25, random_state=42)`, bandingkan `LinearRegression` yang hanya memakai fitur `bmi` (kolom indeks 2) dengan yang memakai semua fitur. Tampilkan MAE, RMSE (1 angka di belakang koma), dan R² (3 angka) di data uji.
+
+  ```txt title="Output"
+  bmi saja    : MAE 49.8, RMSE 61.4, R² 0.317
+  semua fitur : MAE 41.5, RMSE 53.4, R² 0.485
+  ```
+
+  <Petunjuk>
+    `X_latih[:, [2]]` mengambil kolom indeks 2 sambil tetap berbentuk dua dimensi, seperti yang dibutuhkan `fit`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Satu fitur `bmi` saja sudah menjelaskan sekitar 32% variasi target. Sembilan fitur lainnya menambah sekitar 17 poin persen lagi dan menurunkan kesalahan rata-rata sekitar 8 poin.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.datasets import load_diabetes
+    from sklearn.linear_model import LinearRegression
+    from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+    from sklearn.model_selection import train_test_split
+
+    X, y = load_diabetes(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+    for nama, kolom in [("bmi saja", [2]), ("semua fitur", list(range(10)))]:
+        model = LinearRegression().fit(X_latih[:, kolom], y_latih)
+        tebakan = model.predict(X_uji[:, kolom])
+        mae = mean_absolute_error(y_uji, tebakan)
+        rmse = np.sqrt(mean_squared_error(y_uji, tebakan))
+        r2 = r2_score(y_uji, tebakan)
+        print(f"{nama:12}: MAE {mae:.1f}, RMSE {rmse:.1f}, R² {r2:.3f}")
+    ```
+
+    ```txt title="Output"
+    bmi saja    : MAE 49.8, RMSE 61.4, R² 0.317
+    semua fitur : MAE 41.5, RMSE 53.4, R² 0.485
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="R² tinggi, residual melengkung">
+  Harga rumah di bawah naik makin cepat untuk rumah yang makin luas. Latih regresi derajat 1 dan derajat 2 (`PolynomialFeatures` dalam `Pipeline`). Untuk setiap model, tampilkan tanda residual data latih (`+` atau `-`) yang diurutkan menurut tebakan, lalu R² uji.
+
+  ```python
+  rng = np.random.default_rng(7)
+  luas = np.linspace(30, 300, 40).round()                              # m²
+  harga = 0.02 * luas ** 2 + 2 * luas + 200 + rng.normal(0, 60, 40)   # juta rupiah
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      luas.reshape(-1, 1), harga, test_size=0.25, random_state=42
+  )
+  ```
+
+  ```txt title="Output"
+  derajat 1: ++++++---------------+-+++++++  R² uji 0.949
+  derajat 2: -+---+--++-++--+-+++++----+-+-  R² uji 0.994
+  ```
+
+  <Pembahasan>
+    Derajat 1 sudah mendapat R² 0,949, angka yang terlihat sangat bagus. Tetapi residualnya positif di kedua ujung dan negatif di tengah: garis lurus menebak terlalu mahal untuk rumah sedang dan terlalu murah untuk rumah kecil dan besar. Derajat 2 menghilangkan pola itu, dan R² ujinya naik lagi. R² yang tinggi tidak menjamin bentuk modelnya benar; residual yang menunjukkannya.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.linear_model import LinearRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import PolynomialFeatures
+
+    rng = np.random.default_rng(7)
+    luas = np.linspace(30, 300, 40).round()
+    harga = 0.02 * luas ** 2 + 2 * luas + 200 + rng.normal(0, 60, 40)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        luas.reshape(-1, 1), harga, test_size=0.25, random_state=42
+    )
+
+    for derajat in [1, 2]:
+        model = Pipeline([
+            ("poli", PolynomialFeatures(degree=derajat, include_bias=False)),
+            ("linear", LinearRegression()),
+        ]).fit(X_latih, y_latih)
+        tebakan = model.predict(X_latih)
+        residual = (y_latih - tebakan)[np.argsort(tebakan)]
+        tanda = "".join("+" if r > 0 else "-" for r in residual)
+        print(f"derajat {derajat}: {tanda}  R² uji {model.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+    derajat 1: ++++++---------------+-+++++++  R² uji 0.949
+    derajat 2: -+---+--++-++--+-+++++----+-+-  R² uji 0.994
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Memilih derajat dengan data validasi">
+  Suhu udara diukur setiap setengah jam selama sehari. Bagi data menjadi latih dan uji, lalu bagi lagi data latih menjadi latih dan validasi (`test_size=0.3, random_state=42`). Untuk derajat 1 sampai 10 (model: `StandardScaler`, `PolynomialFeatures`, `LinearRegression`), cetak R² validasi. Pilih derajat dengan R² validasi tertinggi, latih ulang dengan seluruh data latih, lalu laporkan R² uji.
+
+  ```python
+  rng = np.random.default_rng(42)
+  jam = np.arange(0, 24, 0.5)
+  suhu = 27 + 4 * np.sin((jam - 9) * np.pi / 12) + rng.normal(0, 0.8, len(jam))
+  X = jam.reshape(-1, 1)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(X, suhu, test_size=0.25, random_state=42)
+  ```
+
+  ```txt title="Output"
+  derajat  1: R² validasi 0.517
+  derajat  2: R² validasi 0.402
+  derajat  3: R² validasi 0.873
+  derajat  4: R² validasi 0.945
+  derajat  5: R² validasi 0.937
+  derajat  6: R² validasi 0.935
+  derajat  7: R² validasi 0.946
+  derajat  8: R² validasi 0.947
+  derajat  9: R² validasi 0.948
+  derajat 10: R² validasi 0.561
+  Terpilih: derajat 9, R² uji 0.965
+  ```
+
+  <Pembahasan>
+    Data uji tidak disentuh sampai baris terakhir. Derajat 1 dan 2 underfitting, karena suhu naik lalu turun lalu naik lagi dalam sehari. Derajat 10 mulai overfitting, terlihat dari R² validasinya yang anjlok. Derajat 4 sampai 9 hampir sama baiknya; selisih 0,003 di data validasi sekecil ini (11 titik) lebih mungkin kebetulan. Dalam praktik, banyak orang memilih derajat **terkecil** yang skornya hampir sama dengan yang terbaik (di sini derajat 4), karena model yang lebih sederhana biasanya lebih aman untuk data baru.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.linear_model import LinearRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+
+    def buat_model(derajat):
+        return Pipeline([
+            ("skala", StandardScaler()),
+            ("poli", PolynomialFeatures(degree=derajat, include_bias=False)),
+            ("linear", LinearRegression()),
+        ])
+
+
+    rng = np.random.default_rng(42)
+    jam = np.arange(0, 24, 0.5)
+    suhu = 27 + 4 * np.sin((jam - 9) * np.pi / 12) + rng.normal(0, 0.8, len(jam))
+    X = jam.reshape(-1, 1)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, suhu, test_size=0.25, random_state=42)
+    X_latih2, X_val, y_latih2, y_val = train_test_split(X_latih, y_latih, test_size=0.3, random_state=42)
+
+    skor_val = {}
+    for derajat in range(1, 11):
+        model = buat_model(derajat).fit(X_latih2, y_latih2)
+        skor_val[derajat] = model.score(X_val, y_val)
+        print(f"derajat {derajat:2}: R² validasi {skor_val[derajat]:.3f}")
+
+    terpilih = max(skor_val, key=skor_val.get)
+    akhir = buat_model(terpilih).fit(X_latih, y_latih)
+    print(f"Terpilih: derajat {terpilih}, R² uji {akhir.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+    derajat  1: R² validasi 0.517
+    derajat  2: R² validasi 0.402
+    derajat  3: R² validasi 0.873
+    derajat  4: R² validasi 0.945
+    derajat  5: R² validasi 0.937
+    derajat  6: R² validasi 0.935
+    derajat  7: R² validasi 0.946
+    derajat  8: R² validasi 0.947
+    derajat  9: R² validasi 0.948
+    derajat 10: R² validasi 0.561
+    Terpilih: derajat 9, R² uji 0.965
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Fitur yang dibuang Lasso">
+  Dengan dataset diabetes (`test_size=0.25, random_state=42`), latih `Lasso` di dalam `Pipeline` bersama `StandardScaler` untuk `alpha` 0,5; 2; 8; dan 30 (`max_iter=10000`). Untuk setiap `alpha`, tampilkan R² uji, banyaknya koefisien nol, dan nama fitur yang koefisiennya **tidak** nol.
+
+  ```txt title="Output"
+  alpha 0.5: R² 0.491, nol 1, sisa ['age', 'sex', 'bmi', 'bp', 's1', 's3', 's4', 's5', 's6']
+  alpha 2: R² 0.502, nol 2, sisa ['age', 'sex', 'bmi', 'bp', 's1', 's3', 's5', 's6']
+  alpha 8: R² 0.486, nol 6, sisa ['bmi', 'bp', 's3', 's5']
+  alpha 30: R² 0.248, nol 8, sisa ['bmi', 's5']
+  ```
+
+  <Petunjuk>
+    `zip(data.feature_names, koef)` memasangkan setiap nama fitur dengan koefisiennya.
+  </Petunjuk>
+
+  <Pembahasan>
+    Makin besar `alpha`, makin banyak koefisien yang dipaksa tepat 0. Sampai `alpha = 8`, R² uji hampir tidak berubah walaupun model hanya memakai 4 dari 10 fitur. Fitur yang dibuang ternyata tidak banyak menambah kemampuan menebak. Di `alpha = 30`, hanya `bmi` dan `s5` yang tersisa dan R² turun tajam: dendanya sudah terlalu berat, dan model mulai underfitting.
+
+    ```python run="python"
+    from sklearn.datasets import load_diabetes
+    from sklearn.linear_model import Lasso
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    data = load_diabetes()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, random_state=42
+    )
+
+    for alpha in [0.5, 2, 8, 30]:
+        model = Pipeline([
+            ("skala", StandardScaler()),
+            ("lasso", Lasso(alpha=alpha, max_iter=10000)),
+        ]).fit(X_latih, y_latih)
+        koef = model.named_steps["lasso"].coef_
+        sisa = [nama for nama, w in zip(data.feature_names, koef) if w != 0]
+        nol = int((koef == 0).sum())
+        print(f"alpha {alpha}: R² {model.score(X_uji, y_uji):.3f}, nol {nol}, sisa {sisa}")
+    ```
+
+    ```txt title="Output"
+    alpha 0.5: R² 0.491, nol 1, sisa ['age', 'sex', 'bmi', 'bp', 's1', 's3', 's4', 's5', 's6']
+    alpha 2: R² 0.502, nol 2, sisa ['age', 'sex', 'bmi', 'bp', 's1', 's3', 's5', 's6']
+    alpha 8: R² 0.486, nol 6, sisa ['bmi', 'bp', 's3', 's5']
+    alpha 30: R² 0.248, nol 8, sisa ['bmi', 's5']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki evaluasi Ridge">
+  Program berikut seharusnya melatih `Ridge(alpha=1)` yang didahului `StandardScaler` dalam satu `Pipeline`, lalu melaporkan RMSE dan R² di **data uji**. Program berjalan tanpa error, tetapi ada **tiga** kesalahan.
+
+  ```python run="python"
+  import numpy as np
+  from sklearn.linear_model import Ridge
+  from sklearn.metrics import mean_absolute_error, r2_score
+  from sklearn.model_selection import train_test_split
+
+  rng = np.random.default_rng(42)
+  luas = rng.uniform(36, 200, 80).round()                          # m²
+  jarak_km = rng.uniform(1, 20, 80).round(1)                       # km ke pusat kota
+  harga = 8 * luas - 30 * jarak_km + 300 + rng.normal(0, 80, 80)  # juta rupiah
+  X = np.column_stack([luas, jarak_km])
+  X_latih, X_uji, y_latih, y_uji = train_test_split(X, harga, test_size=0.25, random_state=42)
+
+  model = Ridge(alpha=1).fit(X_latih, y_latih)
+  tebakan = model.predict(X_latih)
+  rmse = np.sqrt(mean_absolute_error(y_latih, tebakan))
+  print("RMSE:", round(rmse, 1))
+  print("R²  :", round(r2_score(y_latih, tebakan), 3))
+  ```
+
+  ```txt title="Output"
+  RMSE: 8.0
+  R²  : 0.955
+  ```
+
+  Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  RMSE: 75.3
+  R²  : 0.972
+  ```
+
+  <Petunjuk>
+    Periksa tiga hal: langkah apa yang hilang sebelum `Ridge`, data mana yang ditebak dan dinilai, dan fungsi metrik apa yang diakarkan.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `Ridge` dipakai tanpa `StandardScaler`, sehingga dendanya bergantung pada satuan fitur. Bungkus keduanya dalam `Pipeline`.
+    2. Tebakan dan metrik dihitung di data latih. Ganti dengan `X_uji` dan `y_uji`.
+    3. RMSE adalah akar dari **MSE**, bukan akar dari MAE. Pakai `mean_squared_error`.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.linear_model import Ridge
+    from sklearn.metrics import mean_squared_error, r2_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(42)
+    luas = rng.uniform(36, 200, 80).round()                          # m²
+    jarak_km = rng.uniform(1, 20, 80).round(1)                       # km ke pusat kota
+    harga = 8 * luas - 30 * jarak_km + 300 + rng.normal(0, 80, 80)  # juta rupiah
+    X = np.column_stack([luas, jarak_km])
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, harga, test_size=0.25, random_state=42)
+
+    model = Pipeline([("skala", StandardScaler()), ("ridge", Ridge(alpha=1))])
+    model.fit(X_latih, y_latih)
+    tebakan = model.predict(X_uji)
+    rmse = np.sqrt(mean_squared_error(y_uji, tebakan))
+    print("RMSE:", round(rmse, 1))
+    print("R²  :", round(r2_score(y_uji, tebakan), 3))
+    ```
+
+    ```txt title="Output"
+    RMSE: 75.3
+    R²  : 0.972
+    ```
+
+    RMSE sekitar 75 juta rupiah, untuk harga rumah yang rata-ratanya sekitar 950 juta. Angka 8,0 sebelumnya adalah akar dari MAE, yang tidak punya arti apa pun: satuannya "akar juta rupiah".
+
+    R² uji di sini kebetulan lebih tinggi dari R² latih program yang salah. Dengan hanya 20 rumah di data uji, hal ini bisa terjadi. Yang penting bukan angka mana yang lebih besar, melainkan bahwa yang dilaporkan adalah kinerja di data yang belum pernah dilihat model.
+  </Pembahasan>
+</Soal>

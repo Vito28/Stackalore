@@ -37,10 +37,10 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 
 | No | Slug | Judul | Isi | Status |
 | --- | --- | --- | --- | --- |
-| 9 | `regresi-linear` | Regresi Linear | Garis lurus `y = w·x + b`, kuadrat terkecil, regresi linear berganda, `LinearRegression`, membaca koefisien | belum |
-| 10 | `penurunan-gradien` | Penurunan Gradien | Fungsi kerugian MSE, gradien, laju belajar, implementasi NumPy, konvergen/divergen. Kandidat visualisasi | belum |
-| 11 | `evaluasi-regresi` | Evaluasi Regresi | MAE, MSE, RMSE, R², residual, regresi polinomial, underfitting/overfitting, Ridge dan Lasso | belum |
-| 12 | `regresi-logistik` | Regresi Logistik | Sigmoid, probabilitas, threshold, decision boundary, `predict_proba` | belum |
+| 9 | `regresi-linear` | Regresi Linear | Garis lurus `y = w·x + b`, kuadrat terkecil, regresi linear berganda, `LinearRegression`, membaca koefisien | selesai |
+| 10 | `penurunan-gradien` | Penurunan Gradien | Fungsi kerugian MSE, gradien, laju belajar, implementasi NumPy, konvergen/divergen. Kandidat visualisasi | selesai |
+| 11 | `evaluasi-regresi` | Evaluasi Regresi | MAE, MSE, RMSE, R², residual, regresi polinomial, underfitting/overfitting, Ridge dan Lasso | selesai |
+| 12 | `regresi-logistik` | Regresi Logistik | Sigmoid, probabilitas, threshold, decision boundary, `predict_proba` | selesai |
 | 13 | `knn` | k-Nearest Neighbors | Jarak, memilih K, pentingnya scaling, voting | belum |
 | 14 | `decision-tree` | Decision Tree | Pertanyaan bercabang, Gini, kedalaman, overfitting, `export_text` | belum |
 | 15 | `evaluasi-klasifikasi` | Evaluasi Klasifikasi | Matriks kebingungan, akurasi, presisi, recall, F1, kurva ROC dan AUC, trade-off threshold | belum |
@@ -82,7 +82,7 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 
 | Komponen | Untuk halaman | Isi | Status |
 | --- | --- | --- | --- |
-| Penurunan gradien | `penurunan-gradien` | Titik bergerak di kurva loss dan garis regresi yang berubah, dengan pilihan laju belajar | belum |
+| Penurunan gradien | `penurunan-gradien` | Titik bergerak di kurva loss dan garis regresi yang berubah, dengan pilihan laju belajar | selesai (dipasang di `penurunan-gradien`) |
 | Garis regresi dan residual | `regresi-linear` | Titik data, garis, dan residual tiap titik | belum |
 | Decision boundary | `knn`, `regresi-logistik` | Bidang 2D berwarna menurut kelas | belum |
 | PCA | `pca` | Titik 2D, sumbu komponen utama, proyeksi | belum |

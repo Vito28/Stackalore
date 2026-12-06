@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -192,6 +192,31 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | penskalaan | scaling |
 | transformasi log | log transform |
 | validasi silang | cross-validation |
+| regresi linear / regresi linear berganda | linear regression / multiple linear regression |
+| rata-rata kuadrat kesalahan (MSE) / akarnya (RMSE) | mean squared error / root mean squared error |
+| kuadrat terkecil | least squares |
+| kovarians | covariance |
+| titik potong | intercept |
+| koefisien | coefficient |
+| kategori acuan | reference category |
+| ekstrapolasi | extrapolation |
+| gradien | gradient |
+| iterasi | iteration |
+| konvergen / meledak | converge / diverge |
+| penurunan gradien stokastik | stochastic gradient descent (SGD) |
+| galat (tebakan − asli, di penurunan gradien) | error |
+| koefisien determinasi (R²) | coefficient of determination |
+| regresi polinomial | polynomial regression |
+| derajat (polinomial) | degree |
+| selisih latih–uji | generalization gap |
+| peluang | probability |
+| kelas positif / kelas negatif | positive / negative class |
+| regresi logistik | logistic regression |
+| fungsi sigmoid | sigmoid function |
+| ambang | threshold |
+| batas keputusan | decision boundary |
+| terkalibrasi | calibrated |
+| klasifikasi biner / multikelas | binary / multiclass classification |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

@@ -6,6 +6,7 @@
   "pages": [
     "index",
     "(persiapan)",
-    "(dasar)"
+    "(dasar)",
+    "(supervised)"
   ]
 }
