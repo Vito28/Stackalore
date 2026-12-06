@@ -489,6 +489,9 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | jangkar (regex) | anchor |
 | pilihan (regex, tanda `\|`) | alternation |
 | karakter khusus (regex) | metacharacter |
+| tokenizer (tetap Inggris, ditulis biasa) | tokenizer |
+| grup bernama (regex) | named group |
+| hukum Herdan (hukum Heaps) | Herdan's law / Heaps' law |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
