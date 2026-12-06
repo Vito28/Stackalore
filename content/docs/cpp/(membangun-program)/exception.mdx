@@ -1265,7 +1265,7 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   <Pembahasan>
     Semua aturan format dikumpulkan di `keMenit`, dan semua kegagalan dilaporkan dengan jenis dan pesan yang sama. Bagian utama program cukup menangkap satu jenis exception.
 
-    Di C++, `stoi("3a")` menghasilkan 3 tanpa exception, jadi kedua digit diperiksa langsung dengan fungsi bantu `duaDigit`. Di Python, `int()` sudah ketat, tetapi ia menerima `" 8"` (spasi di depan). Karena itu versi Python juga memeriksa digitnya dengan `isdigit()`, yang aman di sini karena tanda minus memang tidak boleh ada.
+    Di C++, `stoi("3a")` menghasilkan 3 tanpa exception, jadi kedua digit diperiksa langsung dengan fungsi bantu `duaDigit`. Di Python, `int()` sudah ketat, tetapi ia menerima `" 8"` (spasi di depan) dan `"-5"`. Karena itu versi Python juga memeriksa kedua digitnya dengan fungsi bantu yang sama, `dua_digit`.
 
     ```cpp tab="C++" run="none" input="08:30 25:00"
     #include <iostream>
@@ -1314,12 +1314,16 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     ```
 
     ```python tab="Python"
+    def dua_digit(s):
+        return len(s) == 2 and "0" <= s[0] <= "9" and "0" <= s[1] <= "9"
+
+
     def ke_menit(teks):
         if len(teks) != 5 or teks[2] != ":":
             raise ValueError(f"format salah: {teks}")
         jam_teks = teks[0:2]
         menit_teks = teks[3:5]
-        if not (jam_teks.isdigit() and menit_teks.isdigit()):
+        if not (dua_digit(jam_teks) and dua_digit(menit_teks)):
             raise ValueError(f"format salah: {teks}")
         jam = int(jam_teks)
         menit = int(menit_teks)
@@ -1342,12 +1346,16 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     ```
 
     ```python run="python" input="08:30 25:00"
+    def dua_digit(s):
+        return len(s) == 2 and "0" <= s[0] <= "9" and "0" <= s[1] <= "9"
+
+
     def ke_menit(teks):
         if len(teks) != 5 or teks[2] != ":":
             raise ValueError(f"format salah: {teks}")
         jam_teks = teks[0:2]
         menit_teks = teks[3:5]
-        if not (jam_teks.isdigit() and menit_teks.isdigit()):
+        if not (dua_digit(jam_teks) and dua_digit(menit_teks)):
             raise ValueError(f"format salah: {teks}")
         jam = int(jam_teks)
         menit = int(menit_teks)

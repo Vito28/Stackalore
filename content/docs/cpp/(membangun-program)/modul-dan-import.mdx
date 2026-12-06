@@ -1,0 +1,1344 @@
+---
+title: Modul & Import
+description: Memakai modul dengan import dan from … import, membuat modul sendiri, memahami if __name__ == "__main__", memasang pustaka dengan pip di venv, serta memecah program C++ menjadi header dan beberapa berkas .cpp.
+sumber:
+  - ref: python-docs
+    judul: Tutorial, Modules
+    url: https://docs.python.org/3/tutorial/modules.html
+  - ref: python-docs
+    judul: "__main__, Top-level code environment"
+    url: https://docs.python.org/3/library/__main__.html
+  - ref: python-docs
+    judul: Tutorial, Virtual Environments and Packages
+    url: https://docs.python.org/3/tutorial/venv.html
+  - ref: python-docs
+    judul: "collections.Counter"
+    url: https://docs.python.org/3/library/collections.html#collections.Counter
+  - ref: cppreference
+    judul: Source file inclusion
+    url: https://en.cppreference.com/w/cpp/preprocessor/include
+  - ref: cppreference
+    judul: Definitions and ODR
+    url: https://en.cppreference.com/w/cpp/language/definition
+  - ref: gcc-docs
+    judul: Overall Options
+    url: https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html
+---
+
+## Program yang terus membesar
+
+Sejak materi pertama, setiap program kita muat di satu berkas. Itu wajar untuk latihan. Program sungguhan jauh lebih besar: ratusan fungsi, puluhan class, dan ribuan baris. Menaruh semuanya di satu berkas membuat kode sulit dicari, sulit dikerjakan bersama teman, dan sulit dipakai ulang. Jika fungsi `rataRata` yang sudah teruji ingin dipakai di program lain, satu-satunya cara adalah menyalinnya, dan setiap salinan harus diperbaiki sendiri-sendiri jika ternyata ada bug.
+
+Solusinya adalah memecah program menjadi beberapa berkas yang masing-masing berisi kode yang saling berkaitan. Di Python, setiap berkas seperti itu disebut **modul** (_module_). Kamu sebenarnya sudah memakai modul sejak lama: `import math` di [Operator Aritmatika](/docs/cpp/operator-aritmatika#pangkat-dan-akar), `from collections import deque` di [Queue](/docs/cpp/queue), dan `import csv` di [Berkas & CSV](/docs/cpp/berkas-dan-csv). Di materi ini kita lihat cara kerjanya, cara membuat modul sendiri, dan cara memasang pustaka buatan orang lain. Di bagian akhir, kita lihat padanannya di C++.
+
+## `import`: memakai modul
+
+Modul adalah berkas berisi fungsi, class, dan variabel yang siap dipakai. Python sudah membawa ratusan modul bawaan, yang disebut **pustaka standar** (_standard library_). Untuk memakai isi sebuah modul, kita mengimpornya lebih dulu. Ada tiga bentuk yang perlu kamu kenali:
+
+```python
+import math                  # 1. impor modulnya, pakai dengan awalan nama modul
+print(math.sqrt(81))         # 9.0
+
+from math import sqrt, pi    # 2. ambil nama tertentu saja, pakai tanpa awalan
+print(sqrt(81) * pi)         # 28.274333882308138
+
+import math as m             # 3. impor dengan nama lain yang lebih pendek
+print(m.floor(2.7))          # 2
+```
+
+| Bentuk | Cara memakai | Kapan cocok |
+| --- | --- | --- |
+| `import math` | `math.sqrt(81)` | Bentuk paling jelas. Saat membaca kode, terlihat bahwa `sqrt` berasal dari `math` |
+| `from math import sqrt` | `sqrt(81)` | Nama yang dipakai sangat sering, misalnya `from collections import deque` |
+| `import math as m` | `m.sqrt(81)` | Nama modul yang panjang. Kode machine learning hampir selalu menulis `import numpy as np` dan `import pandas as pd` |
+
+Saat baris `import math` dijalankan, Python mencari berkas modul bernama `math`, menjalankan isinya **sekali**, lalu membuat nama `math` yang menunjuk ke modul itu. Impor kedua atas modul yang sama tidak menjalankan isinya lagi.
+
+<Callout type="warning" title="Hindari from modul import *">
+  `from math import *` mengambil **semua** nama dari `math` sekaligus. Akibatnya sulit diketahui asal sebuah nama, dan nama milikmu bisa tertimpa tanpa peringatan, misalnya variabel `e` tertimpa konstanta `math.e`. Sebutkan nama yang kamu perlukan satu per satu.
+</Callout>
+
+### Padanannya di C++: `#include`
+
+Di C++, pustaka standar dipakai dengan `#include`. Kamu sudah menulisnya di setiap program:
+
+```cpp tab="C++" check="no-compare"
+#include <iostream>
+#include <cmath>
+using namespace std;
+
+int main() {
+    cout << sqrt(81) << endl;           // 9
+    cout << floor(2.7) << endl;         // 2
+    return 0;
+}
+```
+
+```python tab="Python"
+import math
+
+print(math.sqrt(81))                    # 9.0
+print(math.floor(2.7))                  # 2
+```
+
+| | C++ | Python |
+| --- | --- | --- |
+| Memakai pustaka standar | `#include <cmath>` | `import math` |
+| Nama yang dipakai | `std::sqrt`, atau `sqrt` setelah `using namespace std;` | `math.sqrt`, atau `sqrt` setelah `from math import sqrt` |
+| Cara kerjanya | Isi berkas header **disalin** ke programmu sebelum dikompilasi | Modul dijalankan sekali, lalu namanya dipakai lewat objek modul |
+
+Baris `using namespace std;` mirip `from std import *`: semua nama dari pustaka standar bisa dipakai tanpa awalan `std::`. Kenyamanannya sama, risikonya juga sama, seperti dibahas di [Baris "Ajaib"](/docs/cpp/pendalaman/baris-ajaib).
+
+## Modul bawaan yang sudah kamu temui
+
+Jika kamu membutuhkan sesuatu yang umum, kemungkinan besar sudah ada modulnya. Berikut modul pustaka standar Python yang muncul di seri ini, beserta padanan C++-nya:
+
+| Modul Python | Isinya | Dipakai di | Padanan C++ |
+| --- | --- | --- | --- |
+| `math` | `sqrt`, `floor`, `pi`, dan fungsi matematika lain | [Operator Aritmatika](/docs/cpp/operator-aritmatika) | `<cmath>` |
+| `collections` | `deque`, `Counter`, dan struktur data lain | [Queue](/docs/cpp/queue) | `<deque>`, `<map>` |
+| `heapq` | Operasi heap pada list | [Heap & Priority Queue](/docs/cpp/heap-dan-priority-queue) | `<queue>` (`priority_queue`) |
+| `bisect` | Pencarian biner pada list terurut | [Algoritma Pencarian](/docs/cpp/algoritma-pencarian) | `<algorithm>` (`lower_bound`) |
+| `dataclasses` | `@dataclass` | [Struct](/docs/cpp/struct) | – |
+| `functools` | `cache` untuk memoisasi | [Memoisasi](/docs/cpp/pendalaman/memoisasi) | – |
+| `csv` | Membaca dan menulis CSV | [Berkas & CSV](/docs/cpp/berkas-dan-csv) | – (dipecah sendiri) |
+| `sys` | Info tentang Python yang sedang berjalan, misalnya `sys.stderr` | [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging) | `cerr` di `<iostream>` |
+
+Sebagai contoh, `Counter` dari modul `collections` menghitung kemunculan setiap nilai, pekerjaan yang di C++ biasa dikerjakan dengan [`map`](/docs/cpp/map-dan-set):
+
+```cpp tab="C++" input="budi ani budi citra ani budi"
+#include <iostream>
+#include <string>
+#include <map>
+using namespace std;
+
+int main() {
+    map<string, int> hitung;
+    string nama;
+    while (cin >> nama) {
+        hitung[nama]++;
+    }
+    for (auto& [n, k] : hitung) {
+        cout << n << " " << k << endl;
+    }
+    return 0;
+}
+```
+
+```python tab="Python"
+from collections import Counter
+
+hitung = Counter(input().split())
+for n in sorted(hitung):
+    print(n, hitung[n])
+```
+
+```txt title="Output"
+ani 2
+budi 3
+citra 1
+```
+
+Dokumentasi lengkap pustaka standar Python ada di [docs.python.org/3/library](https://docs.python.org/3/library/). Biasakan memeriksa di sana sebelum menulis sendiri sesuatu yang umum.
+
+## Membuat modul sendiri
+
+Modul Python hanyalah **berkas `.py` biasa**. Setiap berkas `.py` yang kamu tulis bisa diimpor oleh berkas lain di folder yang sama, dengan nama berkasnya tanpa `.py`. Misalkan fungsi-fungsi pengolah nilai dari materi sebelumnya dikumpulkan di `nilai.py`:
+
+```python title="nilai.py"
+def rata_rata(data):
+    if len(data) == 0:
+        raise ValueError("data kosong")
+    return sum(data) / len(data)
+
+
+def huruf_mutu(skor):
+    if skor >= 85:
+        return "A"
+    if skor >= 70:
+        return "B"
+    if skor >= 55:
+        return "C"
+    if skor >= 40:
+        return "D"
+    return "E"
+```
+
+Program utama di `main.py`, dalam folder yang sama, tinggal mengimpornya:
+
+```python title="main.py"
+import nilai
+
+kelas = [80, 72, 91, 65]
+rata = nilai.rata_rata(kelas)
+print(f"Rata-rata {rata:.1f}, mutu {nilai.huruf_mutu(rata)}")
+```
+
+```bash title="Terminal"
+python main.py
+```
+
+```txt title="Output"
+Rata-rata 77.0, mutu B
+```
+
+Sekarang `nilai.py` bisa dipakai oleh program mana pun di folder itu, dan perbaikan bug cukup dilakukan di satu tempat. Contoh multi-berkas seperti ini tidak bisa dijalankan dengan tombol **Jalankan**, karena setiap contoh di situs ini hanya satu berkas. Coba di komputermu: buat folder baru, simpan kedua berkas di dalamnya, lalu jalankan perintah di atas dari folder itu.
+
+<Callout type="error" title="Jangan menamai berkasmu seperti modul bawaan">
+  Jika kamu menyimpan latihan dengan nama `csv.py` atau `math.py`, `import csv` akan mengimpor **berkasmu sendiri**, bukan modul bawaan Python. Hasilnya error membingungkan seperti `AttributeError: partially initialized module 'csv' has no attribute 'reader'`. Beri nama yang tidak bertabrakan, misalnya `latihan_csv.py`.
+</Callout>
+
+## `if __name__ == "__main__"`
+
+Ada satu jebakan saat membuat modul. Biasanya kita menguji fungsi dengan menambah beberapa baris di bawahnya:
+
+```python title="nilai.py"
+def rata_rata(data):
+    return sum(data) / len(data)
+
+
+print("Uji:", rata_rata([80, 90]))     # baris uji
+```
+
+Saat `main.py` menjalankan `import nilai`, Python menjalankan **seluruh** isi `nilai.py`, termasuk baris uji itu. Akibatnya `Uji: 85.0` ikut muncul di output setiap program yang mengimpor `nilai`.
+
+Python menyediakan variabel khusus `__name__` untuk membedakan dua keadaan ini. Nilainya `"__main__"` jika berkas itu **dijalankan langsung** (`python nilai.py`), dan berisi nama modulnya (`"nilai"`) jika berkas itu **diimpor**. Baris uji cukup dibungkus dengan `if`:
+
+```python title="nilai.py"
+def rata_rata(data):
+    return sum(data) / len(data)
+
+
+if __name__ == "__main__":
+    print("Uji:", rata_rata([80, 90]))  # hanya saat nilai.py dijalankan langsung
+```
+
+| Perintah | `__name__` di dalam `nilai.py` | Baris uji dijalankan? |
+| --- | --- | --- |
+| `python nilai.py` | `"__main__"` | Ya |
+| `python main.py` (yang berisi `import nilai`) | `"nilai"` | Tidak |
+
+Pola ini juga sering dipakai untuk program utama, dengan semua kode dimasukkan ke fungsi `main()`. Bentuk ini muncul di banyak kode buatan orang lain dan AI, dan sudah disinggung di [Baris "Ajaib"](/docs/cpp/pendalaman/baris-ajaib):
+
+```python
+def main():
+    kelas = [80, 72, 91, 65]
+    print(sum(kelas) / len(kelas))
+
+
+if __name__ == "__main__":
+    main()
+```
+
+## `pip`: memasang pustaka dari luar
+
+Pustaka standar sudah luas, tetapi banyak pustaka penting dibuat oleh komunitas, misalnya NumPy, pandas, dan scikit-learn untuk machine learning. Pustaka seperti itu disebut **paket** (_package_) dan dikumpulkan di [PyPI](https://pypi.org/) (_Python Package Index_). Untuk memasangnya, pakai `pip`, alat pemasang paket yang ikut terpasang bersama Python.
+
+Perintah `pip` diketik di **terminal** (Command Prompt atau PowerShell di Windows, Terminal di macOS dan Linux), bukan di dalam program Python:
+
+```bash title="Terminal"
+python -m pip install numpy           # memasang paket numpy
+python -m pip install pandas==2.2.3   # memasang versi tertentu
+python -m pip list                    # melihat paket yang terpasang
+python -m pip uninstall numpy         # menghapus paket
+```
+
+Setelah terpasang, paketnya diimpor seperti modul biasa: `import numpy as np`. Bentuk `python -m pip` memastikan paket dipasang untuk Python yang sama dengan yang dipanggil oleh perintah `python`. Di sebagian komputer, perintahnya `python3`, atau `py` di Windows.
+
+<Callout type="warning" title="Periksa nama paket sebelum memasang">
+  Siapa pun bisa mengunggah paket ke PyPI, termasuk paket jahat dengan nama yang mirip paket terkenal, misalnya `numpyy` atau `pandsa`. Ketik nama paket dengan teliti, terutama nama yang disarankan AI. AI kadang menyebut paket yang sebenarnya tidak ada, dan nama seperti itu bisa didaftarkan orang lain untuk menyebarkan kode berbahaya.
+</Callout>
+
+## Lingkungan virtual: `venv`
+
+Bayangkan dua proyek di laptopmu. Proyek tugas kuliah semester lalu butuh pandas versi 1, sedangkan proyek baru butuh pandas versi 2. Jika keduanya memakai Python yang sama, hanya satu versi yang bisa terpasang, dan salah satu proyek akan rusak.
+
+**Lingkungan virtual** (_virtual environment_) memberi setiap proyek folder paketnya sendiri. Paket yang dipasang di satu lingkungan tidak terlihat dari lingkungan lain. Python menyediakan modul `venv` untuk membuatnya:
+
+```bash title="Terminal"
+cd proyek-nilai                 # masuk ke folder proyek
+python -m venv .venv            # membuat lingkungan virtual di folder .venv
+```
+
+Sebelum dipakai, lingkungan itu harus **diaktifkan**. Perintahnya berbeda di setiap sistem operasi:
+
+<Tabs items={['Windows', 'macOS / Linux']}>
+  <Tab value="Windows">
+    ```bash title="Command Prompt atau PowerShell"
+    .venv\Scripts\activate
+    ```
+  </Tab>
+  <Tab value="macOS / Linux">
+    ```bash title="Terminal"
+    source .venv/bin/activate
+    ```
+  </Tab>
+</Tabs>
+
+Setelah aktif, nama lingkungannya muncul di awal baris terminal, misalnya `(.venv)`. Mulai saat itu, `python` dan `pip` memakai lingkungan tersebut:
+
+```bash title="Terminal"
+python -m pip install pandas    # terpasang hanya di .venv milik proyek ini
+python main.py                  # dijalankan dengan paket dari .venv
+deactivate                      # keluar dari lingkungan virtual
+```
+
+Kebiasaan yang baik untuk setiap proyek Python:
+
+1. Buat satu lingkungan virtual per proyek, di dalam folder proyek itu.
+2. Catat paket yang dibutuhkan di berkas `requirements.txt`, satu paket per baris, misalnya `pandas==2.2.3`. Orang lain cukup menjalankan `python -m pip install -r requirements.txt` untuk memasang semuanya.
+3. Jangan ikut menyalin atau mengunggah folder `.venv` saat membagikan proyek. Folder itu bisa dibuat ulang dari `requirements.txt`.
+
+Google Colab dan Jupyter yang sering dipakai di kuliah machine learning sudah menyiapkan lingkungannya sendiri. Di sana, perintah terminal ditulis di sel dengan awalan `!` atau `%`, misalnya `%pip install pandas`.
+
+## C++: header dan beberapa berkas `.cpp`
+
+C++ juga bisa memecah program ke beberapa berkas, dengan pembagian tugas yang berbeda:
+
+- **Berkas header** (`.h`) berisi **deklarasi**: daftar fungsi dan class yang tersedia, tanpa isinya. Ingat [deklarasi fungsi](/docs/cpp/fungsi#urutan-penulisan-fungsi-di-c) seperti `int kuadrat(int x);` yang mengumumkan bahwa sebuah fungsi ada.
+- **Berkas sumber** (`.cpp`) berisi **definisi**: isi fungsi yang sebenarnya.
+
+Contohnya, fungsi pengolah nilai yang tadi dibuat di Python:
+
+```cpp title="nilai.h"
+#pragma once
+#include <string>
+#include <vector>
+
+double rataRata(const std::vector<int>& data);
+std::string hurufMutu(double skor);
+```
+
+```cpp title="nilai.cpp"
+#include "nilai.h"
+using namespace std;
+
+double rataRata(const vector<int>& data) {
+    double total = 0;
+    for (int x : data) {
+        total += x;
+    }
+    return total / data.size();
+}
+
+string hurufMutu(double skor) {
+    if (skor >= 85) return "A";
+    if (skor >= 70) return "B";
+    if (skor >= 55) return "C";
+    if (skor >= 40) return "D";
+    return "E";
+}
+```
+
+```cpp title="main.cpp" run="none"
+#include <iostream>
+#include <iomanip>
+#include "nilai.h"
+using namespace std;
+
+int main() {
+    vector<int> kelas = {80, 72, 91, 65};
+    double rata = rataRata(kelas);
+    cout << fixed << setprecision(1) << "Rata-rata " << rata << ", mutu " << hurufMutu(rata) << endl;
+    return 0;
+}
+```
+
+```bash title="Terminal"
+g++ main.cpp nilai.cpp -o program
+./program
+```
+
+```txt title="Output"
+Rata-rata 77.0, mutu B
+```
+
+Beberapa hal baru di sini:
+
+- `#include "nilai.h"` memakai **tanda kutip**, bukan `< >`. Tanda kutip berarti "cari di folder proyek dulu", sedangkan `< >` untuk pustaka standar. Seperti `#include <cmath>`, baris ini menyalin isi `nilai.h` ke tempat itu sebelum dikompilasi, sehingga `main.cpp` tahu bahwa `rataRata` dan `hurufMutu` ada.
+- `#pragma once` mencegah isi header disalin dua kali jika di-include lebih dari sekali dalam satu berkas. Tulis di baris pertama setiap header.
+- Header sengaja tidak memakai `using namespace std;` dan menulis `std::vector` dan `std::string` lengkap. Header disalin ke berkas lain, jadi `using namespace std;` di header ikut memengaruhi semua berkas yang meng-include-nya.
+- **Semua** berkas `.cpp` disebutkan saat kompilasi: `g++ main.cpp nilai.cpp`. Berkas `.h` tidak disebutkan, karena isinya sudah ikut lewat `#include`.
+
+Proses dari beberapa berkas menjadi satu program berjalan dalam dua tahap. Compiler menerjemahkan setiap berkas `.cpp` secara terpisah. Lalu sebuah alat bernama **linker** menyambungkan hasil-hasilnya: panggilan `rataRata` di `main.cpp` disambungkan ke isi `rataRata` di `nilai.cpp`.
+
+<Pipeline steps={[
+  { label: 'main.cpp + nilai.cpp', note: 'kode sumber' },
+  { label: 'Compiler', tool: true },
+  { label: 'main.o + nilai.o', note: 'per berkas' },
+  { label: 'Linker', tool: true },
+  { label: 'program', note: 'siap dijalankan' },
+]} />
+
+| | C++ | Python |
+| --- | --- | --- |
+| Satu "modul" | Pasangan `nilai.h` + `nilai.cpp` | Satu berkas `nilai.py` |
+| Memakai modul | `#include "nilai.h"` | `import nilai` |
+| Memanggil fungsinya | `rataRata(kelas)` | `nilai.rata_rata(kelas)` |
+| Menyatukan program | Kompilasi semua `.cpp`: `g++ main.cpp nilai.cpp` | Otomatis saat `import` dijalankan |
+
+Untuk proyek C++ yang besar, perintah kompilasi biasanya tidak diketik manual, tetapi diatur oleh alat seperti CMake atau oleh IDE. Gagasannya tetap sama.
+
+## Kesalahan yang sering terjadi
+
+### `ModuleNotFoundError` padahal paket sudah dipasang
+
+```txt title="Output"
+ModuleNotFoundError: No module named 'pandas'
+```
+
+Penyebab paling umum: paketnya dipasang ke Python yang **berbeda** dengan yang menjalankan program. Misalnya `pip install pandas` dijalankan sebelum lingkungan virtual diaktifkan, atau `pip` dan `python` di komputermu menunjuk ke dua instalasi Python yang berbeda. Perbaikannya, aktifkan lingkungan virtual proyekmu, lalu pasang dengan `python -m pip install pandas`, sehingga `pip` pasti milik `python` yang sama.
+
+### Lupa mengompilasi berkas `.cpp` kedua
+
+```bash title="Terminal"
+g++ main.cpp -o program          # ✗ nilai.cpp tidak disebutkan
+```
+
+```txt title="Output (dipersingkat)"
+main.cpp:(.text+0x79): undefined reference to `rataRata(std::vector<int, std::allocator<int> > const&)'
+main.cpp:(.text+0x108): undefined reference to `hurufMutu[abi:cxx11](double)'
+collect2: error: ld returned 1 exit status
+```
+
+Kata `ld` menandakan bahwa error ini datang dari **linker**, bukan compiler. Berkat `nilai.h`, compiler tahu bahwa `rataRata` ada. Tetapi saat menyambungkan, linker tidak menemukan isinya, karena `nilai.cpp` tidak ikut dikompilasi. Perbaikannya, sebutkan semua berkas `.cpp`: `g++ main.cpp nilai.cpp -o program`.
+
+### Isi fungsi ditulis di header
+
+```cpp title="util.h"
+#pragma once
+
+int kuadrat(int x) {             // ✗ definisi lengkap di header
+    return x * x;
+}
+```
+
+Jika `util.h` di-include oleh dua berkas `.cpp`, misalnya `a.cpp` dan `b.cpp`, keduanya mendapat salinan definisi `kuadrat`. `#pragma once` tidak menolong, karena ia hanya mencegah penyalinan ganda **di dalam satu berkas**. Linker lalu menemukan dua fungsi dengan nama sama:
+
+```txt title="Output (dipersingkat)"
+b.cpp:(.text+0x0): multiple definition of `kuadrat(int)'; a.cpp:(.text+0x0): first defined here
+```
+
+Perbaikannya, header hanya berisi deklarasi `int kuadrat(int x);`, dan isinya dipindah ke `util.cpp`.
+
+## Rangkuman
+
+- **Modul** Python adalah berkas `.py`. Pakai dengan `import modul`, `from modul import nama`, atau `import modul as alias`. Hindari `from modul import *`.
+- **Pustaka standar** sudah menyediakan banyak modul (`math`, `collections`, `csv`, …). Periksa dokumentasinya sebelum menulis sendiri.
+- Modul sendiri cukup ditulis sebagai berkas `.py` di folder yang sama, lalu diimpor dengan nama berkasnya. Jangan memakai nama yang sama dengan modul bawaan.
+- `import` menjalankan seluruh isi modul. Bungkus kode yang hanya untuk dijalankan langsung dengan **`if __name__ == "__main__":`**.
+- Paket dari luar dipasang dengan **`pip`** (`python -m pip install nama`) di terminal, sebaiknya di dalam **lingkungan virtual** (`python -m venv .venv`) yang dibuat per proyek.
+- Di C++, **header** (`.h`) berisi deklarasi dan berkas `.cpp` berisi definisi. Header di-include dengan `#include "nama.h"` dan diawali `#pragma once`. Semua berkas `.cpp` dikompilasi bersama, lalu **linker** menyambungkannya.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan jawabanmu dengan **Pembahasan**. Soal memakai modul dan import beserta materi sebelumnya. Soal yang membutuhkan beberapa berkas tidak bisa dijalankan di situs ini, jadi pembahasannya juga menyertakan versi satu berkas yang bisa dijalankan.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Jarak dua titik">
+  Baca koordinat dua titik `x1 y1 x2 y2` (bilangan bulat). Tampilkan jarak lurus keduanya dengan dua angka di belakang koma. Pakai fungsi akar dari `<cmath>` dan modul `math`.
+
+  | Input | Output |
+  | --- | --- |
+  | `0 0 3 4` | `5.00` |
+  | `1 2 4 6` | `5.00` |
+  | `-1 -1 2 3` | `5.00` |
+  | `0 0 1 1` | `1.41` |
+
+  ```txt title="Contoh input"
+  0 0 1 1
+  ```
+
+  ```txt title="Contoh output"
+  1.41
+  ```
+
+  <Pembahasan>
+    Jarak dua titik adalah akar dari (x2 − x1)² + (y2 − y1)². Di C++, `sqrt` tersedia setelah `#include <cmath>`. Di Python, `sqrt` diambil dari modul `math`, di sini dengan bentuk `from math import sqrt` agar bisa dipanggil tanpa awalan.
+
+    ```cpp tab="C++" input="0 0 1 1"
+    #include <iostream>
+    #include <iomanip>
+    #include <cmath>
+    using namespace std;
+
+    int main() {
+        int x1, y1, x2, y2;
+        cin >> x1 >> y1 >> x2 >> y2;
+        int dx = x2 - x1;
+        int dy = y2 - y1;
+        double jarak = sqrt(dx * dx + dy * dy);
+        cout << fixed << setprecision(2) << jarak << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    from math import sqrt
+
+    x1, y1, x2, y2 = map(int, input().split())
+    dx = x2 - x1
+    dy = y2 - y1
+    jarak = sqrt(dx * dx + dy * dy)
+    print(f"{jarak:.2f}")
+    ```
+
+    Modul `math` juga punya `math.dist((x1, y1), (x2, y2))` yang langsung menghitung jarak ini. Mencari fungsi seperti itu di dokumentasi adalah kebiasaan yang baik.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Nama mana yang tersedia?">
+  Untuk setiap potongan kode Python berikut, tentukan apakah baris keduanya berjalan atau menimbulkan error, dan sebutkan jenis error-nya.
+
+  ```python
+  # A
+  import math
+  print(sqrt(16))
+
+  # B
+  from math import sqrt
+  print(math.sqrt(16))
+
+  # C
+  import math as m
+  print(m.sqrt(16))
+
+  # D
+  from math import sqrt as akar
+  print(akar(16))
+  ```
+
+  <Pembahasan>
+    Kuncinya, setiap bentuk `import` hanya membuat nama tertentu:
+
+    | Potongan | Nama yang dibuat | Hasil baris kedua |
+    | --- | --- | --- |
+    | A | `math` | `NameError: name 'sqrt' is not defined`. `sqrt` hanya bisa dipakai sebagai `math.sqrt` |
+    | B | `sqrt` | `NameError: name 'math' is not defined`. Nama `math` sendiri tidak dibuat |
+    | C | `m` | Berjalan, mencetak `4.0` |
+    | D | `akar` | Berjalan, mencetak `4.0`. `as` juga bisa dipakai untuk mengganti nama fungsi |
+
+    Di C++, `#include <cmath>` tanpa `using namespace std;` mirip potongan A: fungsinya harus ditulis lengkap sebagai `std::sqrt(16)`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Tebak output dua berkas">
+  Kedua berkas berikut berada di folder yang sama.
+
+  ```python title="sapa.py"
+  print("A: sapa dimuat")
+
+
+  def halo(nama):
+      return f"Halo, {nama}!"
+
+
+  if __name__ == "__main__":
+      print("B:", halo("Budi"))
+  ```
+
+  ```python title="main.py"
+  import sapa
+  import sapa
+
+  print("C:", sapa.halo("Ani"))
+  print("D:", __name__)
+  ```
+
+  Apa output perintah `python main.py`? Apa output perintah `python sapa.py`?
+
+  <Pembahasan>
+    Saat `python main.py` dijalankan, `import sapa` yang pertama menjalankan seluruh isi `sapa.py`. Baris `A` tercetak, tetapi baris `B` tidak, karena di dalam `sapa.py` nilai `__name__` adalah `"sapa"`. `import sapa` yang kedua tidak menjalankan apa pun, karena modulnya sudah dimuat. Di `main.py` sendiri, `__name__` bernilai `"__main__"`.
+
+    ```txt title="Output python main.py"
+    A: sapa dimuat
+    C: Halo, Ani!
+    D: __main__
+    ```
+
+    Saat `python sapa.py` dijalankan, berkas itulah yang dijalankan langsung, jadi `__name__` di dalamnya bernilai `"__main__"`, dan baris `B` ikut tercetak.
+
+    ```txt title="Output python sapa.py"
+    A: sapa dimuat
+    B: Halo, Budi!
+    ```
+
+    Baris `A` selalu tercetak setiap kali modul dimuat. Itulah sebabnya kode yang tidak boleh berjalan saat diimpor, seperti baris `A`, sebaiknya dipindah ke dalam blok `if __name__ == "__main__":`.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Median dengan modul statistics">
+  Baca `n`, lalu `n` bilangan bulat. Tampilkan rata-rata dan median dengan satu angka di belakang koma. Median adalah nilai tengah setelah data diurutkan. Jika banyak data genap, median adalah rata-rata dua nilai tengah.
+
+  Di Python, pakai fungsi `mean` dan `median` dari modul `statistics`. Di C++, tidak ada modul serupa di pustaka standar, jadi hitung sendiri dengan bantuan `sort` dari `<algorithm>`.
+
+  | Input | Output |
+  | --- | --- |
+  | `5` lalu `70 90 60 85 75` | `Rata-rata: 76.0`, `Median: 75.0` |
+  | `4` lalu `70 90 60 85` | `Rata-rata: 76.2`, `Median: 77.5` |
+
+  ```txt title="Contoh input"
+  4
+  70 90 60 85
+  ```
+
+  ```txt title="Contoh output"
+  Rata-rata: 76.2
+  Median: 77.5
+  ```
+
+  <Pembahasan>
+    Soal ini memperlihatkan nilai sebuah pustaka: dua baris Python menggantikan sebuah fungsi C++. Median di C++ dihitung dari data yang sudah diurutkan. Untuk `n` genap, dua nilai tengahnya berada di indeks `n/2 - 1` dan `n/2`.
+
+    Rata-rata contoh kedua adalah 76,25. Format satu angka di belakang koma menampilkannya sebagai `76.2` di kedua bahasa, karena 76,25 dibulatkan ke angka genap terdekat dan memang tersimpan tepat sebagai 76,25.
+
+    ```cpp tab="C++" input="4\n70 90 60 85"
+    #include <iostream>
+    #include <iomanip>
+    #include <vector>
+    #include <algorithm>
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        vector<int> data(n);
+        double total = 0;
+        for (int i = 0; i < n; i++) {
+            cin >> data[i];
+            total += data[i];
+        }
+
+        sort(data.begin(), data.end());
+        double median;
+        if (n % 2 == 1) {
+            median = data[n / 2];
+        } else {
+            median = (data[n / 2 - 1] + data[n / 2]) / 2.0;
+        }
+
+        cout << fixed << setprecision(1);
+        cout << "Rata-rata: " << total / n << endl;
+        cout << "Median: " << median << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    from statistics import mean, median
+
+    n = int(input())
+    data = [int(x) for x in input().split()]
+    print(f"Rata-rata: {mean(data):.1f}")
+    print(f"Median: {median(data):.1f}")
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Memecah program menjadi modul">
+  Program satu berkas berikut menghitung luas dan keliling beberapa persegi panjang. Pecah programnya menjadi dua bagian: modul `geometri` yang berisi fungsi `luas` dan `keliling`, dan program utama yang membaca input dan memakai modul itu. Tulis versi Python (`geometri.py` + `main.py`) dan versi C++ (`geometri.h` + `geometri.cpp` + `main.cpp`), lengkap dengan perintah untuk menjalankannya.
+
+  ```cpp tab="C++" input="2\n5 3\n4 4"
+  #include <iostream>
+  using namespace std;
+
+  int luas(int p, int l) {
+      return p * l;
+  }
+
+  int keliling(int p, int l) {
+      return 2 * (p + l);
+  }
+
+  int main() {
+      int n;
+      cin >> n;
+      for (int i = 0; i < n; i++) {
+          int p, l;
+          cin >> p >> l;
+          cout << luas(p, l) << " " << keliling(p, l) << endl;
+      }
+      return 0;
+  }
+  ```
+
+  ```python tab="Python"
+  def luas(p, l):
+      return p * l
+
+
+  def keliling(p, l):
+      return 2 * (p + l)
+
+
+  n = int(input())
+  for i in range(n):
+      p, l = map(int, input().split())
+      print(luas(p, l), keliling(p, l))
+  ```
+
+  <Petunjuk>
+    Di C++, `geometri.h` hanya berisi dua baris deklarasi. Di Python, perhatikan bahwa setelah `import geometri`, fungsi dipanggil sebagai `geometri.luas(...)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Versi Python cukup memindahkan kedua fungsi ke `geometri.py`:
+
+    ```python title="geometri.py"
+    def luas(p, l):
+        return p * l
+
+
+    def keliling(p, l):
+        return 2 * (p + l)
+    ```
+
+    ```python title="main.py"
+    import geometri
+
+    n = int(input())
+    for i in range(n):
+        p, l = map(int, input().split())
+        print(geometri.luas(p, l), geometri.keliling(p, l))
+    ```
+
+    ```bash title="Terminal"
+    python main.py
+    ```
+
+    Versi C++ memisahkan deklarasi (`geometri.h`) dari definisi (`geometri.cpp`). `main.cpp` meng-include header-nya, lalu kedua berkas `.cpp` dikompilasi bersama.
+
+    ```cpp title="geometri.h"
+    #pragma once
+
+    int luas(int p, int l);
+    int keliling(int p, int l);
+    ```
+
+    ```cpp title="geometri.cpp"
+    #include "geometri.h"
+
+    int luas(int p, int l) {
+        return p * l;
+    }
+
+    int keliling(int p, int l) {
+        return 2 * (p + l);
+    }
+    ```
+
+    ```cpp title="main.cpp" run="none"
+    #include <iostream>
+    #include "geometri.h"
+    using namespace std;
+
+    int main() {
+        int n;
+        cin >> n;
+        for (int i = 0; i < n; i++) {
+            int p, l;
+            cin >> p >> l;
+            cout << luas(p, l) << " " << keliling(p, l) << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```bash title="Terminal"
+    g++ main.cpp geometri.cpp -o program
+    ./program
+    ```
+
+    Untuk input `2`, `5 3`, `4 4`, kedua versi menghasilkan output yang sama dengan program satu berkas di soal, yaitu `15 16` dan `16 16`. Program satu berkas di soal bisa kamu jalankan untuk memeriksanya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Kata terbanyak dengan Counter">
+  Baca satu baris teks berisi kata-kata huruf kecil yang dipisah spasi. Tampilkan kata yang paling sering muncul beserta jumlahnya. Jika ada beberapa kata dengan jumlah terbanyak yang sama, pilih yang **paling awal menurut abjad**.
+
+  Di Python, hitung dengan `Counter` dari modul `collections`. Di C++, pakai `map`.
+
+  | Input | Output |
+  | --- | --- |
+  | `saya suka kopi dan saya suka teh` | `saya 2` |
+  | `a b c` | `a 1` |
+
+  ```txt title="Contoh input"
+  saya suka kopi dan saya suka teh
+  ```
+
+  ```txt title="Contoh output"
+  saya 2
+  ```
+
+  <Petunjuk>
+    `saya` dan `suka` sama-sama muncul dua kali, dan `saya` lebih awal menurut abjad. Jika kamu menelusuri kata dalam urutan abjad dan hanya mengganti jawaban saat menemukan jumlah yang **lebih besar** (bukan sama), kata yang lebih awal akan menang.
+  </Petunjuk>
+
+  <Pembahasan>
+    `Counter` menghitung semua kata dalam satu baris. Lalu kita menelusuri kata-katanya dalam urutan abjad dengan `sorted`, sama seperti `map` di C++ yang sudah terurut berdasarkan kunci. Karena pembandingnya `>`, kata yang lebih dulu ditemukan tetap dipertahankan jika jumlahnya sama.
+
+    ```cpp tab="C++" input="saya suka kopi dan saya suka teh"
+    #include <iostream>
+    #include <string>
+    #include <map>
+    using namespace std;
+
+    int main() {
+        map<string, int> hitung;
+        string kata;
+        while (cin >> kata) {
+            hitung[kata]++;
+        }
+
+        string terbanyak;
+        int jumlah = 0;
+        for (auto& [k, j] : hitung) {
+            if (j > jumlah) {
+                terbanyak = k;
+                jumlah = j;
+            }
+        }
+        cout << terbanyak << " " << jumlah << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    from collections import Counter
+
+    hitung = Counter(input().split())
+
+    terbanyak = ""
+    jumlah = 0
+    for k in sorted(hitung):
+        if hitung[k] > jumlah:
+            terbanyak = k
+            jumlah = hitung[k]
+    print(terbanyak, jumlah)
+    ```
+
+    `Counter` juga punya method `most_common()`. Namun untuk jumlah yang sama, `most_common()` mengurutkan berdasarkan urutan kemunculan pertama, bukan abjad. Membaca dokumentasi seperti ini penting sebelum memakai fungsi pustaka untuk aturan yang spesifik.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Langkah menyiapkan proyek">
+  Seorang mahasiswa menyiapkan proyek baru di folder `tugas-ml` dan mengetik perintah berikut di terminal Windows, berurutan:
+
+  ```bash title="Command Prompt"
+  cd tugas-ml
+  pip install pandas
+  python -m venv .venv
+  .venv\Scripts\activate
+  python main.py
+  ```
+
+  `main.py` diawali `import pandas as pd`, dan program berhenti dengan `ModuleNotFoundError: No module named 'pandas'`. Jelaskan penyebabnya, lalu tulis urutan perintah yang benar. Tambahkan juga langkah agar temannya bisa memasang paket yang sama dengan satu perintah.
+
+  <Pembahasan>
+    `pip install pandas` dijalankan **sebelum** lingkungan virtual dibuat dan diaktifkan. Jadi pandas terpasang ke Python utama di komputer, bukan ke `.venv`. Setelah `.venv` aktif, `python` memakai lingkungan baru yang masih kosong, sehingga pandas tidak ditemukan.
+
+    Urutan yang benar: buat lingkungan, aktifkan, baru pasang paket. Lalu catat paketnya di `requirements.txt`:
+
+    ```bash title="Command Prompt"
+    cd tugas-ml
+    python -m venv .venv
+    .venv\Scripts\activate
+    python -m pip install pandas
+    python -m pip freeze > requirements.txt
+    python main.py
+    ```
+
+    `pip freeze` mencetak semua paket di lingkungan aktif beserta versinya, dan `> requirements.txt` menyimpannya ke berkas. Temannya cukup membuat dan mengaktifkan `.venv` di komputernya sendiri, lalu menjalankan `python -m pip install -r requirements.txt`.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Modul validasi yang dipakai ulang">
+  Kamu sedang membuat dua program: satu memeriksa NIM, satu lagi memeriksa nilai ujian. Keduanya butuh fungsi yang sama, yaitu `semua_angka(s)` yang bernilai benar jika `s` tidak kosong dan semua karakternya angka. Buat modul `validasi` berisi `semua_angka`, `nim_valid(s)` (tepat 4 digit angka), dan `nilai_valid(s)` (angka 0 sampai 100). Modul itu juga berisi beberapa uji yang **hanya** berjalan saat modulnya dijalankan langsung.
+
+  Lalu tulis program utama yang membaca `q` baris berisi jenis (`nim` atau `nilai`) dan teks, lalu menampilkan `valid` atau `tidak valid`.
+
+  ```txt title="Contoh input"
+  5
+  nim 2301
+  nim 23O1
+  nilai 100
+  nilai 101
+  nilai -5
+  ```
+
+  ```txt title="Contoh output"
+  valid
+  tidak valid
+  valid
+  tidak valid
+  tidak valid
+  ```
+
+  <Petunjuk>
+    Untuk `nilai_valid`, periksa dulu dengan `semua_angka` dan batasi panjangnya paling banyak 3 karakter, baru ubah menjadi angka. Uji di dalam modul bisa berupa beberapa `print` di bawah `if __name__ == "__main__":`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Susunan berkas Python:
+
+    ```python title="validasi.py"
+    def semua_angka(s):
+        if len(s) == 0:
+            return False
+        for c in s:
+            if c < "0" or c > "9":
+                return False
+        return True
+
+
+    def nim_valid(s):
+        return len(s) == 4 and semua_angka(s)
+
+
+    def nilai_valid(s):
+        return semua_angka(s) and len(s) <= 3 and int(s) <= 100
+
+
+    if __name__ == "__main__":
+        print(nim_valid("2301"), nim_valid("230"))      # True False
+        print(nilai_valid("100"), nilai_valid("-5"))    # True False
+    ```
+
+    ```python title="main.py"
+    import validasi
+
+    q = int(input())
+    for i in range(q):
+        jenis, teks = input().split()
+        if jenis == "nim":
+            ok = validasi.nim_valid(teks)
+        else:
+            ok = validasi.nilai_valid(teks)
+        print("valid" if ok else "tidak valid")
+    ```
+
+    Pada C++, `validasi.h` berisi tiga deklarasi `bool semuaAngka(const std::string& s);` dan seterusnya, `validasi.cpp` berisi isinya, lalu kompilasinya `g++ main.cpp validasi.cpp -o program`. Uji di dalam modul tidak punya padanan langsung di C++, karena hanya boleh ada satu `main` di seluruh program. Uji C++ biasanya ditulis di berkas `main` terpisah, misalnya `uji_validasi.cpp`, yang dikompilasi bersama `validasi.cpp`.
+
+    Versi satu berkas berikut menyatukan modul dan program utama agar bisa dijalankan di sini:
+
+    ```cpp tab="C++" input="5\nnim 2301\nnim 23O1\nnilai 100\nnilai 101\nnilai -5"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    // --- isi validasi.cpp ---
+    bool semuaAngka(const string& s) {
+        if (s.empty()) {
+            return false;
+        }
+        for (char c : s) {
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool nimValid(const string& s) {
+        return s.size() == 4 && semuaAngka(s);
+    }
+
+    bool nilaiValid(const string& s) {
+        return semuaAngka(s) && s.size() <= 3 && stoi(s) <= 100;
+    }
+
+    // --- isi main.cpp ---
+    int main() {
+        int q;
+        cin >> q;
+        for (int i = 0; i < q; i++) {
+            string jenis, teks;
+            cin >> jenis >> teks;
+            bool ok;
+            if (jenis == "nim") {
+                ok = nimValid(teks);
+            } else {
+                ok = nilaiValid(teks);
+            }
+            cout << (ok ? "valid" : "tidak valid") << endl;
+        }
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    # --- isi validasi.py ---
+    def semua_angka(s):
+        if len(s) == 0:
+            return False
+        for c in s:
+            if c < "0" or c > "9":
+                return False
+        return True
+
+
+    def nim_valid(s):
+        return len(s) == 4 and semua_angka(s)
+
+
+    def nilai_valid(s):
+        return semua_angka(s) and len(s) <= 3 and int(s) <= 100
+
+
+    # --- isi main.py ---
+    q = int(input())
+    for i in range(q):
+        jenis, teks = input().split()
+        if jenis == "nim":
+            ok = nim_valid(teks)
+        else:
+            ok = nilai_valid(teks)
+        print("valid" if ok else "tidak valid")
+    ```
+
+    Urutan `semuaAngka(s) && s.size() <= 3 && stoi(s) <= 100` penting. Berkat [evaluasi malas](/docs/cpp/operator-perbandingan-dan-logika), `stoi` hanya dipanggil jika dua syarat sebelumnya benar, sehingga tidak pernah menerima teks yang bukan angka.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Program yang rusak saat dipecah">
+  Seorang mahasiswa memecah programnya menjadi tiga berkas, lalu mengompilasinya dengan `g++ main.cpp laporan.cpp -o program`. Compiler menolaknya dengan error `multiple definition of 'formatRupiah[abi:cxx11](long long)'`.
+
+  ```cpp title="uang.h"
+  #pragma once
+  #include <string>
+
+  std::string formatRupiah(long long x) {
+      std::string angka = std::to_string(x);
+      std::string hasil;
+      int hitung = 0;
+      for (int i = (int)angka.size() - 1; i >= 0; i--) {
+          hasil = angka[i] + hasil;
+          hitung++;
+          if (hitung % 3 == 0 && i > 0) {
+              hasil = "." + hasil;
+          }
+      }
+      return "Rp" + hasil;
+  }
+  ```
+
+  ```cpp title="laporan.cpp"
+  #include <iostream>
+  #include "uang.h"
+
+  void cetakTotal(long long total) {
+      std::cout << "Total: " << formatRupiah(total) << std::endl;
+  }
+  ```
+
+  ```cpp title="main.cpp" run="none"
+  #include <iostream>
+  #include "uang.h"
+
+  void cetakTotal(long long total);
+
+  int main() {
+      std::cout << "Harga: " << formatRupiah(15000) << std::endl;
+      cetakTotal(1250000);
+      return 0;
+  }
+  ```
+
+  Jelaskan kenapa `#pragma once` tidak mencegah error ini, lalu perbaiki susunan berkasnya. Ada juga satu hal di `main.cpp` yang sebaiknya dirapikan.
+
+  <Petunjuk>
+    `#pragma once` bekerja per berkas `.cpp`. Berapa kali isi `uang.h` disalin ke seluruh program? Untuk hal kedua, perhatikan dari mana `main.cpp` mengetahui bahwa `cetakTotal` ada.
+  </Petunjuk>
+
+  <Pembahasan>
+    `uang.h` berisi **definisi** lengkap `formatRupiah`. Header ini di-include oleh `main.cpp` dan `laporan.cpp`, dan setiap berkas `.cpp` dikompilasi terpisah. `#pragma once` hanya mencegah salinan ganda di dalam **satu** berkas, jadi kedua berkas tetap mendapat satu salinan masing-masing. Saat linker menyatukan keduanya, ada dua fungsi `formatRupiah`, dan linker menolaknya. Tulisan `[abi:cxx11]` di pesan error hanyalah tanda tambahan compiler untuk fungsi yang mengembalikan `std::string`.
+
+    Perbaikannya, header hanya berisi deklarasi, dan definisinya dipindah ke `uang.cpp`. Hal kedua: `main.cpp` menulis sendiri deklarasi `cetakTotal`. Itu berjalan, tetapi rapuh, karena jika parameter `cetakTotal` diubah di `laporan.cpp`, deklarasi di `main.cpp` tidak ikut berubah. Lebih rapi jika `laporan.cpp` juga punya header, `laporan.h`.
+
+    ```cpp title="uang.h"
+    #pragma once
+    #include <string>
+
+    std::string formatRupiah(long long x);
+    ```
+
+    ```cpp title="laporan.h"
+    #pragma once
+
+    void cetakTotal(long long total);
+    ```
+
+    `uang.cpp` berisi definisi `formatRupiah` yang dipindah dari header, diawali `#include "uang.h"`. `laporan.cpp` meng-include `laporan.h` dan `uang.h`. `main.cpp` meng-include keduanya dan tidak lagi menulis deklarasi sendiri. Kompilasinya menyebut ketiga berkas `.cpp`:
+
+    ```bash title="Terminal"
+    g++ main.cpp laporan.cpp uang.cpp -o program
+    ```
+
+    Versi satu berkas untuk memeriksa hasilnya:
+
+    ```cpp tab="C++"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    // --- uang.cpp ---
+    string formatRupiah(long long x) {
+        string angka = to_string(x);
+        string hasil;
+        int hitung = 0;
+        for (int i = (int)angka.size() - 1; i >= 0; i--) {
+            hasil = angka[i] + hasil;
+            hitung++;
+            if (hitung % 3 == 0 && i > 0) {
+                hasil = "." + hasil;
+            }
+        }
+        return "Rp" + hasil;
+    }
+
+    // --- laporan.cpp ---
+    void cetakTotal(long long total) {
+        cout << "Total: " << formatRupiah(total) << endl;
+    }
+
+    // --- main.cpp ---
+    int main() {
+        cout << "Harga: " << formatRupiah(15000) << endl;
+        cetakTotal(1250000);
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    # --- uang.py ---
+    def format_rupiah(x):
+        angka = str(x)
+        hasil = ""
+        hitung = 0
+        for i in range(len(angka) - 1, -1, -1):
+            hasil = angka[i] + hasil
+            hitung += 1
+            if hitung % 3 == 0 and i > 0:
+                hasil = "." + hasil
+        return "Rp" + hasil
+
+
+    # --- laporan.py ---
+    def cetak_total(total):
+        print("Total:", format_rupiah(total))
+
+
+    # --- main.py ---
+    print("Harga:", format_rupiah(15000))
+    cetak_total(1250000)
+    ```
+
+    ```txt title="Output"
+    Harga: Rp15.000
+    Total: Rp1.250.000
+    ```
+
+    Python tidak punya masalah ini: setiap modul hanya dimuat sekali, dan fungsi di dalamnya selalu dipanggil lewat modulnya, misalnya `uang.format_rupiah(...)`.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Pustaka kecil dengan class">
+  Buat modul `dompet` berisi class `Dompet` dengan method `isi(jumlah)` dan `bayar(jumlah)`. Keduanya mengembalikan `True`/`true` jika berhasil. `isi` gagal jika jumlahnya tidak positif. `bayar` gagal jika jumlahnya tidak positif atau melebihi saldo. Ada juga method `saldo()`. Modul itu dipakai oleh program kasir yang membaca `q` perintah `isi x` atau `bayar x`, lalu menampilkan `OK` atau `Gagal` untuk setiap perintah dan saldo akhir.
+
+  Tulis susunan berkasnya (Python: `dompet.py` dan `kasir.py`; C++: `dompet.h`, `dompet.cpp`, dan `kasir.cpp`), dan versi satu berkas yang bisa dijalankan.
+
+  ```txt title="Contoh input"
+  4
+  isi 50000
+  bayar 20000
+  bayar 40000
+  isi -100
+  ```
+
+  ```txt title="Contoh output"
+  OK
+  OK
+  Gagal
+  Gagal
+  Saldo: 30000
+  ```
+
+  <Petunjuk>
+    Di C++, definisi class (anggota dan deklarasi method) ditulis di header, sedangkan isi method ditulis di `.cpp` dengan awalan nama class: `bool Dompet::bayar(long long jumlah) { ... }`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Di Python, seluruh class cukup dipindah ke `dompet.py`, lalu program kasir memanggil `dompet.Dompet()`. Bisa juga `from dompet import Dompet`, sehingga cukup ditulis `Dompet()`.
+
+    ```python title="dompet.py"
+    class Dompet:
+        def __init__(self):
+            self._saldo = 0
+
+        def isi(self, jumlah):
+            if jumlah <= 0:
+                return False
+            self._saldo += jumlah
+            return True
+
+        def bayar(self, jumlah):
+            if jumlah <= 0 or jumlah > self._saldo:
+                return False
+            self._saldo -= jumlah
+            return True
+
+        def saldo(self):
+            return self._saldo
+    ```
+
+    ```python title="kasir.py"
+    from dompet import Dompet
+
+    q = int(input())
+    d = Dompet()
+    for i in range(q):
+        perintah, teks = input().split()
+        jumlah = int(teks)
+        berhasil = d.isi(jumlah) if perintah == "isi" else d.bayar(jumlah)
+        print("OK" if berhasil else "Gagal")
+    print(f"Saldo: {d.saldo()}")
+    ```
+
+    Di C++, header berisi **bentuk** class: anggota dan deklarasi method. Isi method ditulis di `dompet.cpp` dengan awalan `Dompet::`, yang menandakan bahwa fungsi itu milik class `Dompet`.
+
+    ```cpp title="dompet.h"
+    #pragma once
+
+    class Dompet {
+    private:
+        long long saldoSekarang = 0;
+
+    public:
+        bool isi(long long jumlah);
+        bool bayar(long long jumlah);
+        long long saldo() const;
+    };
+    ```
+
+    ```cpp title="dompet.cpp"
+    #include "dompet.h"
+
+    bool Dompet::isi(long long jumlah) {
+        if (jumlah <= 0) {
+            return false;
+        }
+        saldoSekarang += jumlah;
+        return true;
+    }
+
+    bool Dompet::bayar(long long jumlah) {
+        if (jumlah <= 0 || jumlah > saldoSekarang) {
+            return false;
+        }
+        saldoSekarang -= jumlah;
+        return true;
+    }
+
+    long long Dompet::saldo() const {
+        return saldoSekarang;
+    }
+    ```
+
+    `kasir.cpp` meng-include `"dompet.h"`, dan kompilasinya `g++ kasir.cpp dompet.cpp -o kasir`. Versi satu berkas:
+
+    ```cpp tab="C++" input="4\nisi 50000\nbayar 20000\nbayar 40000\nisi -100"
+    #include <iostream>
+    #include <string>
+    using namespace std;
+
+    // --- dompet.h ---
+    class Dompet {
+    private:
+        long long saldoSekarang = 0;
+
+    public:
+        bool isi(long long jumlah);
+        bool bayar(long long jumlah);
+        long long saldo() const;
+    };
+
+    // --- dompet.cpp ---
+    bool Dompet::isi(long long jumlah) {
+        if (jumlah <= 0) {
+            return false;
+        }
+        saldoSekarang += jumlah;
+        return true;
+    }
+
+    bool Dompet::bayar(long long jumlah) {
+        if (jumlah <= 0 || jumlah > saldoSekarang) {
+            return false;
+        }
+        saldoSekarang -= jumlah;
+        return true;
+    }
+
+    long long Dompet::saldo() const {
+        return saldoSekarang;
+    }
+
+    // --- kasir.cpp ---
+    int main() {
+        int q;
+        cin >> q;
+        Dompet d;
+        for (int i = 0; i < q; i++) {
+            string perintah;
+            long long jumlah;
+            cin >> perintah >> jumlah;
+            bool berhasil = (perintah == "isi") ? d.isi(jumlah) : d.bayar(jumlah);
+            cout << (berhasil ? "OK" : "Gagal") << endl;
+        }
+        cout << "Saldo: " << d.saldo() << endl;
+        return 0;
+    }
+    ```
+
+    ```python tab="Python"
+    # --- dompet.py ---
+    class Dompet:
+        def __init__(self):
+            self._saldo = 0
+
+        def isi(self, jumlah):
+            if jumlah <= 0:
+                return False
+            self._saldo += jumlah
+            return True
+
+        def bayar(self, jumlah):
+            if jumlah <= 0 or jumlah > self._saldo:
+                return False
+            self._saldo -= jumlah
+            return True
+
+        def saldo(self):
+            return self._saldo
+
+
+    # --- kasir.py ---
+    q = int(input())
+    d = Dompet()
+    for i in range(q):
+        perintah, teks = input().split()
+        jumlah = int(teks)
+        berhasil = d.isi(jumlah) if perintah == "isi" else d.bayar(jumlah)
+        print("OK" if berhasil else "Gagal")
+    print(f"Saldo: {d.saldo()}")
+    ```
+
+    Menulis isi method di luar class dengan `Dompet::` juga berlaku di satu berkas, seperti versi di atas. Header yang hanya berisi bentuk class membuat pemakai class cukup membaca `dompet.h` untuk tahu cara memakainya, tanpa harus membaca isi setiap method.
+  </Pembahasan>
+</Soal>
