@@ -1,0 +1,1322 @@
+---
+title: Menyiapkan Data
+description: Mengubah data mentah menjadi angka yang siap dipakai model, yaitu membagi data, mengisi nilai hilang, encoding kategori, scaling, rekayasa fitur, mencegah kebocoran data, dan menggabungkan semuanya dengan Pipeline.
+sumber:
+  - ref: sklearn-docs
+    judul: "8.3 Preprocessing data"
+    url: https://scikit-learn.org/stable/modules/preprocessing.html
+  - ref: sklearn-docs
+    judul: "8.4 Imputation of missing values"
+    url: https://scikit-learn.org/stable/modules/impute.html
+  - ref: sklearn-docs
+    judul: "8.1 Pipelines and composite estimators"
+    url: https://scikit-learn.org/stable/modules/compose.html
+  - ref: sklearn-docs
+    judul: "12. Common pitfalls and recommended practices"
+    url: https://scikit-learn.org/stable/common_pitfalls.html
+  - ref: google-mlcc
+    judul: "Numerical data: Normalization"
+    url: https://developers.google.com/machine-learning/crash-course/numerical-data/normalization
+  - ref: google-mlcc
+    judul: "Categorical data: Vocabulary and one-hot encoding"
+    url: https://developers.google.com/machine-learning/crash-course/categorical-data/one-hot-encoding
+  - ref: pandas-docs
+    judul: "pandas.cut"
+    url: https://pandas.pydata.org/docs/reference/api/pandas.cut.html
+---
+
+## Model hanya mengerti angka
+
+Di [Memahami Data](/docs/machine-learning/memahami-data) kita menemukan masalah di dataset: nilai hilang, kolom teks, dan kolom yang skalanya jauh berbeda. Sekarang kita memperbaikinya. Di [alur CRISP-DM](/docs/machine-learning/alur-proyek-machine-learning), tahap ini disebut **persiapan data** (_data preparation_), dan biasanya memakan waktu paling banyak dalam sebuah proyek.
+
+Kenapa perlu? Coba latih model pada data pelamar beasiswa yang masih mentah:
+
+```python run="python" check="skip"
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+pelamar = pd.DataFrame({
+    "ipk": [3.6, 2.9, None, 3.8, 3.1, 3.4],
+    "penghasilan_ortu": [3.5, 8.0, 2.5, 4.0, 12.0, 6.5],  # juta rupiah per bulan
+    "kota": ["Medan", "Binjai", "Medan", "Siantar", "Medan", "Binjai"],
+    "diterima": [1, 0, 1, 1, 0, 0],
+})
+
+X = pelamar.drop(columns="diterima")
+y = pelamar["diterima"]
+model = LogisticRegression().fit(X, y)
+# ValueError: could not convert string to float: 'Medan'
+```
+
+Model di scikit-learn menghitung dengan angka, jadi teks `"Medan"` tidak bisa diterimanya. Jika kolom `kota` dibuang, muncul error berikutnya: `Input X contains NaN`, karena IPK pelamar ketiga kosong. Bahkan setelah keduanya beres, masih ada masalah yang tidak memunculkan error: IPK bernilai 2 sampai 4, sedangkan penghasilan bernilai 2 sampai 12. Model yang menghitung jarak atau memakai penurunan gradien akan lebih "memperhatikan" kolom yang angkanya besar.
+
+Jadi data mentah harus melewati beberapa langkah sebelum sampai ke model:
+
+<Pipeline steps={[
+  { label: 'Data mentah', note: 'teks, nilai kosong' },
+  { label: 'Bagi data', note: 'latih dan uji' },
+  { label: 'Isi nilai hilang', note: 'imputasi' },
+  { label: 'Ubah kategori', note: 'encoding' },
+  { label: 'Samakan skala', note: 'scaling' },
+  { label: 'Model', tool: true },
+]} />
+
+Kita bahas satu per satu, lalu menggabungkannya menjadi satu objek `Pipeline` di akhir.
+
+## Bagi data dulu
+
+Langkah pertama justru bukan memperbaiki data, melainkan **membaginya** menjadi data latih dan data uji, seperti di [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning). Alasannya akan jelas sebentar lagi.
+
+```python run="python"
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+pelamar = pd.DataFrame({
+    "ipk": [3.6, 2.9, 3.3, 3.8, 3.1, 3.4, 2.7, 3.5, 3.9, 3.0, 2.8, 3.2],
+    "kota": ["Medan", "Binjai", "Medan", "Siantar", "Medan", "Binjai",
+             "Binjai", "Medan", "Siantar", "Medan", "Siantar", "Binjai"],
+    "diterima": [1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0],
+})
+X = pelamar.drop(columns="diterima")
+y = pelamar["diterima"]
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+print(len(X_latih), len(X_uji))
+print(round(y.mean(), 2), round(y_latih.mean(), 2), round(y_uji.mean(), 2))
+```
+
+```txt title="Output"
+9 3
+0.33 0.33 0.33
+```
+
+Dari 12 pelamar, 4 diterima (sepertiganya). Argumen `stratify=y` meminta `train_test_split` menjaga perbandingan itu di kedua bagian, sehingga data latih dan data uji sama-sama berisi sepertiga pelamar yang diterima. Cara ini disebut **pembagian berstrata** (_stratified split_).
+
+Tanpa `stratify`, pembagian acak pada data kecil bisa saja menaruh semua pelamar yang diterima di data latih, dan data uji tidak lagi mewakili kenyataan. Untuk klasifikasi, biasakan selalu menulis `stratify=y`.
+
+Data uji berperan sebagai data **masa depan**: data yang belum pernah dilihat model saat belajar. Karena itu ada satu aturan yang berlaku untuk seluruh halaman ini.
+
+<Callout title="Aturan emas">
+  Setiap langkah persiapan yang **belajar** dari data (rata-rata untuk mengisi nilai hilang, daftar kategori, nilai minimum dan maksimum) dipelajari dari **data latih saja**. Hasil belajarnya lalu diterapkan ke data latih dan data uji.
+</Callout>
+
+## Pola `fit`, `transform`, dan `fit_transform`
+
+scikit-learn menyediakan objek khusus untuk setiap langkah persiapan, yang disebut **transformer**. Semua transformer punya pola yang sama. Contohnya `SimpleImputer`, yang mengisi nilai kosong dengan rata-rata kolomnya:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.impute import SimpleImputer
+
+latih = pd.DataFrame({"ipk": [3.6, 2.9, np.nan, 3.8, 3.1]})
+uji = pd.DataFrame({"ipk": [np.nan, 3.4]})
+
+pengisi = SimpleImputer(strategy="mean")
+pengisi.fit(latih)  # belajar: hitung rata-rata IPK data latih
+print(np.round(pengisi.statistics_, 2))
+
+print(np.round(pengisi.transform(latih).ravel(), 2))
+print(np.round(pengisi.transform(uji).ravel(), 2))
+```
+
+```txt title="Output"
+[3.35]
+[3.6  2.9  3.35 3.8  3.1 ]
+[3.35 3.4 ]
+```
+
+`fit` menghitung rata-rata IPK data latih, yaitu (3,6 + 2,9 + 3,8 + 3,1) / 4 = 3,35, lalu menyimpannya di atribut `statistics_`. `transform` memakai angka yang tersimpan itu untuk mengisi nilai kosong. Perhatikan baris terakhir: nilai kosong di data uji juga diisi 3,35, bukan rata-rata yang ikut menghitung 3,4 milik data uji. `transform` selalu menghasilkan array NumPy 2D (baris × kolom); `ravel()` hanya meratakannya menjadi 1D agar ringkas ditampilkan.
+
+| Method | Yang terjadi | Dipanggil pada |
+| --- | --- | --- |
+| `fit(X)` | Belajar dari `X`, lalu menyimpan hasilnya di atribut berakhiran `_` | Data latih saja |
+| `transform(X)` | Menerapkan hasil belajar ke `X` | Data latih, data uji, dan data baru |
+| `fit_transform(X)` | `fit(X)` lalu `transform(X)` sekaligus | Data latih saja |
+
+Polanya mirip model di materi sebelumnya: model juga di-`fit` pada data latih, lalu `predict` dipakai untuk data apa pun. Bedanya, transformer menghasilkan data baru, bukan tebakan.
+
+## Mengisi nilai hilang
+
+Mengisi nilai kosong disebut **imputasi** (_imputation_). `SimpleImputer` punya empat strategi. Kita coba pada kolom penghasilan yang punya satu pencilan (40 juta) dan kolom kota.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.impute import SimpleImputer
+
+latih = pd.DataFrame({
+    "penghasilan_ortu": [3.0, 4.5, np.nan, 5.0, 4.0, 40.0],  # juta rupiah
+    "kota": ["Medan", "Binjai", "Medan", np.nan, "Medan", "Siantar"],
+})
+
+for strategi in ["mean", "median"]:
+    pengisi = SimpleImputer(strategy=strategi).fit(latih[["penghasilan_ortu"]])
+    print(strategi, np.round(pengisi.statistics_, 2))
+
+pengisi_kota = SimpleImputer(strategy="most_frequent").fit(latih[["kota"]])
+print(pengisi_kota.transform(latih[["kota"]]).ravel().tolist())
+
+pengisi_tetap = SimpleImputer(strategy="constant", fill_value="tidak diketahui")
+print(pengisi_tetap.fit_transform(latih[["kota"]]).ravel().tolist())
+```
+
+```txt title="Output"
+mean [11.3]
+median [4.5]
+['Medan', 'Binjai', 'Medan', 'Medan', 'Medan', 'Siantar']
+['Medan', 'Binjai', 'Medan', 'tidak diketahui', 'Medan', 'Siantar']
+```
+
+Rata-rata penghasilan menjadi 11,3 juta karena tertarik oleh satu keluarga berpenghasilan 40 juta, padahal empat dari lima keluarga berpenghasilan 3 sampai 5 juta. Median (4,5 juta) tidak terpengaruh pencilan itu, seperti yang kita lihat di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#rata-rata-dan-median). Kolom teks tidak punya rata-rata, jadi diisi dengan kota yang paling sering muncul (`most_frequent`) atau dengan nilai tetap (`constant`).
+
+| `strategy` | Mengisi dengan | Cocok untuk |
+| --- | --- | --- |
+| `"mean"` (bawaan) | Rata-rata kolom | Angka yang sebarannya simetris, tanpa pencilan |
+| `"median"` | Median kolom | Angka yang menceng atau punya pencilan, misalnya penghasilan dan harga |
+| `"most_frequent"` | Nilai yang paling sering muncul | Kategori, atau angka bulat seperti jumlah kamar |
+| `"constant"` | `fill_value` yang kamu tentukan | Kategori, jika "kosong" layak menjadi kategori sendiri ("tidak diketahui") |
+
+Kadang **fakta bahwa sebuah nilai kosong** itu sendiri berguna. Pelamar yang tidak mengisi penghasilan orang tua mungkin punya alasan tertentu. `SimpleImputer(add_indicator=True)` menambahkan satu kolom berisi 1 untuk baris yang tadinya kosong dan 0 untuk yang lain, sehingga model bisa memakai informasi itu.
+
+<Callout type="info" title="Membuang baris juga sebuah pilihan">
+  `dropna()` dari materi [pandas](/docs/machine-learning/pandas#nilai-hilang) masih boleh dipakai jika baris kosongnya sangat sedikit. Tetapi data baru yang datang nanti juga bisa kosong, dan model tidak bisa "membuang" pelamar yang sedang menunggu keputusan. Imputer tetap bisa memberi jawaban untuknya.
+</Callout>
+
+## Mengubah kategori menjadi angka: encoding
+
+Kolom `kota` berisi teks. Cara paling sederhana mengubahnya adalah memberi nomor: Binjai = 0, Medan = 1, Siantar = 2. Cara ini disebut **label encoding**, dan untuk kota cara ini berbahaya.
+
+| Kota | Nomor | Yang "dipahami" model |
+| --- | --- | --- |
+| Binjai | 0 | |
+| Medan | 1 | Medan berada **di antara** Binjai dan Siantar |
+| Siantar | 2 | Siantar "dua kali" Medan; jarak Binjai–Siantar dua kali jarak Binjai–Medan |
+
+Model menghitung dengan angka itu apa adanya, sehingga ia menganggap ada urutan dan jarak di antara kota, padahal urutan itu hanya berasal dari abjad. Kategori yang tidak punya urutan seperti kota, jurusan, atau warna disebut kategori **nominal**.
+
+### One-hot encoding
+
+Untuk kategori nominal, kita pakai **one-hot encoding**: setiap kategori mendapat kolomnya sendiri, berisi 1 jika baris itu termasuk kategori tersebut dan 0 jika tidak. Tidak ada kategori yang lebih besar atau lebih dekat dari yang lain.
+
+```python run="python"
+import pandas as pd
+from sklearn.preprocessing import OneHotEncoder
+
+latih = pd.DataFrame({"kota": ["Medan", "Binjai", "Medan", "Siantar", "Binjai"]})
+uji = pd.DataFrame({"kota": ["Siantar", "Padang"]})
+
+encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+encoder.fit(latih)
+nama_kolom = encoder.get_feature_names_out()
+print(nama_kolom.tolist())
+
+print(pd.DataFrame(encoder.transform(latih), columns=nama_kolom))
+print(pd.DataFrame(encoder.transform(uji), columns=nama_kolom))
+```
+
+```txt title="Output"
+['kota_Binjai', 'kota_Medan', 'kota_Siantar']
+   kota_Binjai  kota_Medan  kota_Siantar
+0          0.0         1.0           0.0
+1          1.0         0.0           0.0
+2          0.0         1.0           0.0
+3          0.0         0.0           1.0
+4          1.0         0.0           0.0
+   kota_Binjai  kota_Medan  kota_Siantar
+0          0.0         0.0           1.0
+1          0.0         0.0           0.0
+```
+
+`fit` mempelajari daftar kategori dari data latih (diurutkan menurut abjad), dan `get_feature_names_out()` memberi nama kolom hasilnya. Kedua argumen penting:
+
+- `sparse_output=False` meminta hasil berupa array biasa. Bawaannya adalah _sparse matrix_, format hemat memori untuk tabel yang hampir semuanya 0, yang tidak bisa dicetak serapi array biasa.
+- `handle_unknown="ignore"` mengatur kategori yang **tidak ada di data latih**. Padang tidak pernah muncul saat `fit`, jadi barisnya diisi 0 semua. Tanpa argumen ini, `transform` gagal dengan error.
+
+### Kategori yang berurutan: `OrdinalEncoder`
+
+Ada kategori yang memang punya urutan, misalnya tingkat prestasi pelamar: tidak ada, kabupaten, provinsi, nasional. Kategori seperti ini disebut kategori **ordinal**, dan memberinya nomor 0, 1, 2, 3 justru tepat. Syaratnya, urutannya kita tentukan sendiri.
+
+```python run="python"
+import pandas as pd
+from sklearn.preprocessing import OrdinalEncoder
+
+latih = pd.DataFrame({"prestasi": ["provinsi", "tidak ada", "nasional", "kabupaten", "tidak ada"]})
+
+tanpa_urutan = OrdinalEncoder()
+print(tanpa_urutan.fit_transform(latih).ravel())
+print(tanpa_urutan.categories_[0].tolist())
+
+tingkat = ["tidak ada", "kabupaten", "provinsi", "nasional"]
+dengan_urutan = OrdinalEncoder(categories=[tingkat])
+print(dengan_urutan.fit_transform(latih).ravel())
+```
+
+```txt title="Output"
+[2. 3. 1. 0. 3.]
+['kabupaten', 'nasional', 'provinsi', 'tidak ada']
+[2. 0. 3. 1. 0.]
+```
+
+Tanpa `categories`, `OrdinalEncoder` mengurutkan menurut abjad, sehingga "tidak ada" mendapat nomor tertinggi (3) dan "nasional" hanya 1. Dengan `categories=[tingkat]`, nomornya mengikuti urutan yang kita tulis. Argumennya berupa list di dalam list karena encoder bisa menangani beberapa kolom sekaligus, satu list urutan per kolom.
+
+| Jenis kategori | Contoh | Encoder |
+| --- | --- | --- |
+| Nominal (tanpa urutan) | Kota, jurusan, jenis kelamin | `OneHotEncoder(handle_unknown="ignore")` |
+| Ordinal (berurutan) | Tingkat prestasi, ukuran S/M/L, jenjang SMA/D3/S1 | `OrdinalEncoder(categories=[...])` |
+
+## Menyamakan skala: scaling
+
+Di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#jarak-antara-dua-data) kita melihat bahwa jarak Euclidean dikuasai oleh fitur yang angkanya besar. Mengubah setiap kolom ke skala yang sebanding disebut **penskalaan** (_scaling_). Dua caranya sudah pernah kamu hitung sendiri:
+
+- **Normalisasi min-max** (_min-max normalization_) dari soal latihan di [Python untuk ML](/docs/machine-learning/python-untuk-ml): `(x - min) / (max - min)`, hasilnya di rentang 0 sampai 1.
+- **Standardisasi** (_standardization_) dari [NumPy](/docs/machine-learning/numpy#broadcasting-menghitung-array-dengan-bentuk-berbeda): `(x - rata-rata) / simpangan baku`, hasilnya berpusat di 0 dengan simpangan baku 1.
+
+scikit-learn menyediakannya sebagai `MinMaxScaler` dan `StandardScaler`.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
+latih = pd.DataFrame({
+    "ipk": [3.6, 2.9, 3.8, 3.1, 3.4],
+    "penghasilan_ortu": [3.5, 8.0, 2.5, 12.0, 4.0],  # juta rupiah
+})
+
+minmax = MinMaxScaler().fit(latih)
+print(minmax.data_min_, minmax.data_max_)
+print(np.round(minmax.transform(latih), 2))
+
+standar = StandardScaler().fit(latih)
+print(np.round(standar.mean_, 2), np.round(standar.scale_, 2))
+print(np.round(standar.transform(latih), 2))
+```
+
+```txt title="Output"
+[2.9 2.5] [ 3.8 12. ]
+[[0.78 0.11]
+ [0.   0.58]
+ [1.   0.  ]
+ [0.22 1.  ]
+ [0.56 0.16]]
+[3.36 6.  ] [0.33 3.54]
+[[ 0.74 -0.71]
+ [-1.41  0.57]
+ [ 1.35 -0.99]
+ [-0.8   1.7 ]
+ [ 0.12 -0.57]]
+```
+
+Setelah min-max, IPK tertinggi (3,8) dan penghasilan tertinggi (12 juta) sama-sama menjadi 1. Setelah standardisasi, setiap angka berarti "berapa simpangan baku dari rata-rata": pelamar keempat berpenghasilan 1,7 simpangan baku di atas rata-rata. Yang dipelajari `fit` adalah `data_min_` dan `data_max_` untuk min-max, serta `mean_` dan `scale_` (simpangan baku) untuk standardisasi.
+
+<Callout type="info" title="StandardScaler membagi dengan n">
+  `scale_` dihitung seperti `np.std`, dengan pembagi `n`, bukan `n - 1` seperti `Series.std()` di pandas. Jika kamu memeriksa hasil `StandardScaler` dengan pandas, pakai `df.std(ddof=0)`.
+</Callout>
+
+| | `MinMaxScaler` | `StandardScaler` |
+| --- | --- | --- |
+| Rumus | `(x - min) / (max - min)` | `(x - rata-rata) / simpangan baku` |
+| Hasil di data latih | Tepat 0 sampai 1 | Rata-rata 0, simpangan baku 1, tanpa batas |
+| Pencilan | Sangat terpengaruh: satu nilai ekstrem memampatkan nilai lain ke dekat 0 | Terpengaruh juga, tetapi lebih ringan |
+| Pilihan umum untuk | Data yang batasnya jelas, misalnya nilai 0–100 atau piksel 0–255 | Kebanyakan kasus lain |
+
+### Kapan scaling perlu?
+
+Seberapa besar pengaruhnya? Dataset anggur bawaan scikit-learn punya 13 fitur dengan skala yang sangat berbeda. Kita bandingkan dua model, masing-masing tanpa dan dengan standardisasi. Anggap kedua model sebagai kotak hitam dulu; cara kerjanya dibahas di modul berikutnya.
+
+```python run="python"
+from sklearn.datasets import load_wine
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+data = load_wine()
+X, y = data.data, data.target
+print(data.feature_names[0], X[:, 0].min(), X[:, 0].max())
+print(data.feature_names[12], X[:, 12].min(), X[:, 12].max())
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+skala = StandardScaler().fit(X_latih)
+X_latih_s = skala.transform(X_latih)
+X_uji_s = skala.transform(X_uji)
+
+for nama, model in [("kNN", KNeighborsClassifier()),
+                    ("decision tree", DecisionTreeClassifier(random_state=42))]:
+    tanpa = model.fit(X_latih, y_latih).score(X_uji, y_uji)
+    dengan = model.fit(X_latih_s, y_latih).score(X_uji_s, y_uji)
+    print(nama, round(tanpa, 3), round(dengan, 3))
+```
+
+```txt title="Output"
+alcohol 11.03 14.83
+proline 278.0 1680.0
+kNN 0.778 0.933
+decision tree 0.956 0.956
+```
+
+Kadar alkohol bernilai belasan, sedangkan `proline` bernilai ratusan sampai ribuan. **k-Nearest Neighbors** (kNN) menebak kelas dari data latih yang jaraknya paling dekat, jadi tanpa scaling jaraknya hampir hanya ditentukan oleh `proline`. Setelah distandardisasi, akurasinya naik dari 0,778 ke 0,933.
+
+**Decision tree** bekerja dengan pertanyaan seperti "apakah proline lebih dari 755?" pada satu fitur sekaligus. Scaling tidak mengubah urutan nilai di dalam satu kolom, sehingga pertanyaannya tetap memisahkan data dengan cara yang sama, dan akurasinya tidak berubah.
+
+| Perlu scaling | Tidak perlu scaling |
+| --- | --- |
+| Model berbasis jarak: kNN, k-means | Model berbasis pohon: decision tree, random forest, gradient boosting |
+| Model yang dilatih dengan penurunan gradien: regresi logistik, jaringan saraf | |
+| SVM, PCA | |
+
+Jika ragu, scaling hampir tidak pernah merugikan. Karena itu banyak praktisi selalu memasangnya untuk fitur angka.
+
+## Rekayasa fitur
+
+Sejauh ini kita hanya merapikan kolom yang sudah ada. **Rekayasa fitur** (_feature engineering_) membuat kolom **baru** yang lebih mudah dipakai model. Contohnya data rumah untuk memprediksi apakah sebuah rumah laku dalam sebulan:
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+rumah = pd.DataFrame({
+    "kota": ["Medan", "Medan", "Bandung", "Bandung", "Surabaya", "Medan"],
+    "luas": [36, 72, 60, 150, 90, 45],  # m²
+    "tahun_dibangun": [2015, 2008, 2020, 1998, 2012, 2023],
+    "tahun_jual": [2024, 2024, 2025, 2024, 2025, 2025],
+    "harga": [450, 800, 1100, 4800, 1350, 520],  # juta rupiah
+})
+
+rumah["harga_per_m2"] = (rumah["harga"] / rumah["luas"]).round(1)
+rumah["umur"] = rumah["tahun_jual"] - rumah["tahun_dibangun"]
+rumah["ukuran"] = pd.cut(rumah["luas"], bins=[0, 45, 90, 1000],
+                         labels=["kecil", "sedang", "besar"])
+rumah["log_harga"] = np.log1p(rumah["harga"]).round(2)
+
+print(rumah.drop(columns=["tahun_dibangun", "tahun_jual"]))
+```
+
+```txt title="Output"
+       kota  luas  harga  harga_per_m2  umur  ukuran  log_harga
+0     Medan    36    450          12.5     9   kecil       6.11
+1     Medan    72    800          11.1    16  sedang       6.69
+2   Bandung    60   1100          18.3     5  sedang       7.00
+3   Bandung   150   4800          32.0    26   besar       8.48
+4  Surabaya    90   1350          15.0    13  sedang       7.21
+5     Medan    45    520          11.6     2   kecil       6.26
+```
+
+| Fitur baru | Cara | Kenapa membantu |
+| --- | --- | --- |
+| `harga_per_m2` | **Rasio** dua kolom | Rumah 4,8 miliar belum tentu mahal jika luasnya 150 m². Harga per m² membandingkan rumah besar dan kecil secara adil |
+| `umur` | **Selisih** dua tahun | Model tidak tahu bahwa 1998 "lebih tua" 25 tahun dari 2023 pada saat dijual; selisihnya langsung memberi tahu |
+| `ukuran` | **Binning** dengan `pd.cut` | Mengelompokkan angka ke rentang: (0, 45] kecil, (45, 90] sedang, (90, 1000] besar. Batas kanan ikut, jadi 45 m² masuk "kecil" |
+| `log_harga` | **Transformasi log** | Meredam nilai yang sangat besar pada data yang menceng |
+
+Jika datanya berupa tanggal lengkap, ubah dulu dengan `pd.to_datetime`, lalu selisih dua kolom tanggal memberi jumlah hari lewat `.dt.days`. Hasil `pd.cut` adalah kategori ordinal, jadi bisa diolah dengan `OrdinalEncoder` seperti tadi.
+
+<Callout type="warning" title="Fitur dari kolom target">
+  `harga_per_m2` boleh dipakai di sini karena yang ditebak adalah laku atau tidak. Jika yang ingin ditebak adalah **harga**, fitur ini berisi jawabannya sendiri dan model akan "menyontek". Ini salah satu bentuk kebocoran data, yang dibahas di bagian berikutnya.
+</Callout>
+
+### Transformasi log untuk data menceng
+
+Harga rumah, penghasilan, dan jumlah pengikut media sosial biasanya **menceng** (_skewed_): kebanyakan nilainya kecil, dan sedikit nilai sangat besar. Rumah 4,8 miliar di atas berjarak lebih dari 3 miliar dari rumah lain, sehingga mendominasi perhitungan apa pun. Logaritma mengubah "berapa kali lipat" menjadi "berapa langkah":
+
+```python run="python"
+import numpy as np
+
+harga = np.array([0, 9, 99, 999, 9999])
+print(np.round(np.log1p(harga), 2))
+```
+
+```txt title="Output"
+[0.   2.3  4.61 6.91 9.21]
+```
+
+Setiap kali nilai `1 + x` menjadi 10 kali lipat, hasil log hanya bertambah sekitar 2,3. Jarak antara 1 juta dan 10 juta menjadi hampir sama dengan jarak antara 100 juta dan 1 miliar. `np.log1p(x)` menghitung `log(1 + x)`, sehingga nilai 0 tetap aman (log dari 0 tidak terdefinisi).
+
+## Kebocoran data
+
+Kamu sudah bertemu **kebocoran data** (_data leakage_) di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning): model, saat belajar, memakai informasi yang tidak akan tersedia saat ia dipakai sungguhan. Hasilnya, skor di data uji terlihat bagus, lalu model mengecewakan di dunia nyata. Ada dua bentuk yang paling sering ditemui.
+
+### Persiapan sebelum data dibagi
+
+Misalkan kita menstandardisasi seluruh data dulu, baru membaginya. Kelihatannya tidak berbahaya, tetapi bandingkan apa yang dipelajari scaler:
+
+```python run="python"
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
+penghasilan = np.array([[3.0], [4.5], [5.0], [4.0], [3.5], [6.0], [40.0], [4.2]])
+latih = penghasilan[:6]  # anggap ini hasil pembagian: 6 baris latih
+uji = penghasilan[6:]    # dan 2 baris uji, salah satunya 40 juta
+
+bocor = StandardScaler().fit(penghasilan)  # ✗ belajar dari semua data
+benar = StandardScaler().fit(latih)        # ✓ belajar dari data latih saja
+
+print(np.round(bocor.mean_, 2), np.round(bocor.scale_, 2))
+print(np.round(benar.mean_, 2), np.round(benar.scale_, 2))
+print(np.round(bocor.transform(uji).ravel(), 2))
+print(np.round(benar.transform(uji).ravel(), 2))
+```
+
+```txt title="Output"
+[8.78] [11.83]
+[4.33] [0.99]
+[ 2.64 -0.39]
+[36.17 -0.14]
+```
+
+Scaler yang bocor sudah "melihat" penghasilan 40 juta dari data uji, sehingga rata-rata dan simpangan bakunya ikut membesar. Akibatnya, pelamar 40 juta itu terlihat biasa saja (2,64 simpangan baku di atas rata-rata). Scaler yang benar belum pernah melihatnya, sehingga ia muncul sebagai sesuatu yang sangat ekstrem (36,17), persis seperti yang akan terjadi pada data baru di dunia nyata.
+
+Evaluasi yang bocor tidak lagi menguji model pada data yang benar-benar baru, jadi skornya terlalu optimis. Hal yang sama berlaku untuk imputasi, encoding, dan setiap langkah lain yang memanggil `fit`.
+
+### Fitur yang mengandung jawaban
+
+Bentuk kedua lebih licik: sebuah kolom yang baru terisi **setelah** jawabannya diketahui. Contohnya kolom `dana_cair` (besar dana beasiswa yang sudah dicairkan) untuk memprediksi apakah pelamar diterima. Kolom itu hanya terisi jika pelamar diterima.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+# 5 kolom acak sebagai pengganti data pelamar, dan label diterima (0/1)
+X, y = make_classification(n_samples=300, n_features=5, n_informative=3, random_state=42)
+rng = np.random.default_rng(42)
+dana_cair = y * rng.uniform(5, 10, 300)  # 0 untuk yang ditolak
+X_bocor = np.column_stack([X, dana_cair])
+
+for nama, data in [("tanpa dana_cair", X), ("dengan dana_cair", X_bocor)]:
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data, y, test_size=0.25, stratify=y, random_state=42
+    )
+    model = LogisticRegression(max_iter=1000).fit(X_latih, y_latih)
+    print(nama, round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+tanpa dana_cair 0.853
+dengan dana_cair 1.0
+```
+
+Akurasi sempurna 1,0 seharusnya membuatmu curiga, bukan senang. Saat model dipakai untuk pelamar baru, dana belum dicairkan untuk siapa pun, jadi kolom itu selalu 0 dan model tidak berguna. Untuk setiap fitur, tanyakan: **apakah nilai ini sudah tersedia pada saat prediksi dibuat?** Jika tidak, buang fitur itu.
+
+## Menggabungkan semuanya: `ColumnTransformer` dan `Pipeline`
+
+Data nyata punya beberapa jenis kolom sekaligus, dan setiap jenis butuh langkah yang berbeda. Untuk data pelamar beasiswa:
+
+| Kolom | Jenis | Langkah |
+| --- | --- | --- |
+| `ipk`, `penghasilan_ortu` | Angka, ada yang kosong | Isi dengan median, lalu standardisasi |
+| `kota` | Kategori nominal, ada yang kosong | Isi dengan yang paling sering, lalu one-hot |
+| `prestasi` | Kategori ordinal | `OrdinalEncoder` dengan urutan tingkat |
+
+Melakukan semuanya dengan tangan berarti memanggil `fit_transform` dan `transform` berkali-kali, dan sangat mudah salah. scikit-learn punya dua alat untuk menyusunnya:
+
+- **`Pipeline`** merangkai beberapa langkah secara **berurutan**: keluaran satu langkah menjadi masukan langkah berikutnya. Langkah terakhir boleh berupa model.
+- **`ColumnTransformer`** menjalankan beberapa langkah secara **berdampingan**, masing-masing pada kolom yang berbeda, lalu menempelkan hasilnya menjadi satu tabel.
+
+<Pipeline steps={[
+  { label: 'DataFrame pelamar' },
+  { label: 'ColumnTransformer', note: 'angka · kota · prestasi', tool: true },
+  { label: 'Tabel angka' },
+  { label: 'LogisticRegression', tool: true },
+  { label: 'Diterima / tidak' },
+]} />
+
+Data berikut dibuat dengan angka acak agar cukup banyak (240 pelamar), lengkap dengan nilai kosong di `ipk` dan `kota`.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
+
+# Membuat data pelamar buatan
+TINGKAT = ["tidak ada", "kabupaten", "provinsi", "nasional"]
+rng = np.random.default_rng(42)
+n = 240
+pelamar = pd.DataFrame({
+    "ipk": rng.normal(3.2, 0.4, n).clip(2.0, 4.0).round(2),
+    "penghasilan_ortu": rng.lognormal(1.5, 0.6, n).round(1),  # juta rupiah, menceng
+    "kota": rng.choice(["Medan", "Binjai", "Siantar"], n),
+    "prestasi": rng.choice(TINGKAT, n, p=[0.5, 0.25, 0.15, 0.1]),
+})
+skor = (4 * (pelamar["ipk"] - 3.2) - 0.3 * (pelamar["penghasilan_ortu"] - 5)
+        + 0.8 * pelamar["prestasi"].map(TINGKAT.index) + rng.normal(0, 0.8, n))
+pelamar["diterima"] = (skor > 0.8).astype(int)
+pelamar.loc[rng.choice(n, 20, replace=False), "ipk"] = np.nan
+pelamar.loc[rng.choice(n, 15, replace=False), "kota"] = np.nan
+print(pelamar.head())
+
+# 1. Bagi data dulu
+X = pelamar.drop(columns="diterima")
+y = pelamar["diterima"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+# 2. Langkah untuk setiap jenis kolom
+langkah_angka = Pipeline([
+    ("isi", SimpleImputer(strategy="median")),
+    ("skala", StandardScaler()),
+])
+langkah_kota = Pipeline([
+    ("isi", SimpleImputer(strategy="most_frequent")),
+    ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+])
+praproses = ColumnTransformer([
+    ("angka", langkah_angka, ["ipk", "penghasilan_ortu"]),
+    ("kota", langkah_kota, ["kota"]),
+    ("prestasi", OrdinalEncoder(categories=[TINGKAT]), ["prestasi"]),
+])
+
+# 3. Rangkai dengan model, latih, lalu uji
+model = Pipeline([
+    ("praproses", praproses),
+    ("model", LogisticRegression(max_iter=1000)),
+])
+model.fit(X_latih, y_latih)
+print(round(model.score(X_uji, y_uji), 3))
+print(model.named_steps["praproses"].get_feature_names_out().tolist())
+```
+
+```txt title="Output"
+    ipk  penghasilan_ortu     kota   prestasi  diterima
+0  3.32               2.6  Siantar  tidak ada         1
+1  2.78               4.2   Binjai   provinsi         1
+2  3.50               1.6  Siantar  tidak ada         0
+3  3.58               1.9  Siantar   nasional         1
+4  2.42              16.1   Binjai  tidak ada         0
+0.817
+['angka__ipk', 'angka__penghasilan_ortu', 'kota__kota_Binjai', 'kota__kota_Medan', 'kota__kota_Siantar', 'prestasi__prestasi']
+```
+
+Yang terjadi di kode itu:
+
+1. `Pipeline` dibuat dari list pasangan `(nama, langkah)`. Semua langkah kecuali yang terakhir harus transformer. Namanya bebas, dan dipakai untuk mengambil langkah itu kembali, misalnya `model.named_steps["praproses"]`.
+2. `ColumnTransformer` dibuat dari list `(nama, transformer, daftar_kolom)`. Langkahnya sendiri boleh berupa `Pipeline`, seperti `langkah_angka` yang mengisi lalu menskalakan.
+3. `model.fit(X_latih, y_latih)` menjalankan **semuanya**: setiap transformer di-`fit_transform` pada data latih, lalu hasilnya dipakai melatih `LogisticRegression`.
+4. `model.score(X_uji, y_uji)` hanya memanggil `transform` pada data uji, lalu mengukur akurasi tebakan model. Hasilnya 0,817.
+
+Nama fitur hasil `get_feature_names_out()` diberi awalan nama langkahnya (`angka__ipk`, `kota__kota_Medan`), sehingga kita tahu asal setiap kolom. Kolom yang tidak disebut di `ColumnTransformer` **dibuang** secara bawaan (`remainder="drop"`); tulis `remainder="passthrough"` jika ingin meneruskannya apa adanya.
+
+<Callout title="Seluruh persiapan menjadi satu objek">
+  Setelah dibungkus, `model` diperlakukan seperti model biasa: `fit` pada data latih, lalu `predict` atau `score` pada data apa pun. Data mentah langsung masuk, termasuk teks dan nilai kosong.
+</Callout>
+
+### Pipeline mencegah kebocoran dengan sendirinya
+
+Karena `fit` hanya pernah dipanggil dengan `X_latih`, setiap angka yang dipelajari pasti berasal dari data latih. Kita bisa memeriksanya, sekaligus memakai model untuk dua pelamar baru. Kali ini modelnya diganti `KNeighborsClassifier`; langkah persiapannya tidak perlu diubah sama sekali.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
+
+TINGKAT = ["tidak ada", "kabupaten", "provinsi", "nasional"]
+rng = np.random.default_rng(42)
+n = 240
+pelamar = pd.DataFrame({
+    "ipk": rng.normal(3.2, 0.4, n).clip(2.0, 4.0).round(2),
+    "penghasilan_ortu": rng.lognormal(1.5, 0.6, n).round(1),
+    "kota": rng.choice(["Medan", "Binjai", "Siantar"], n),
+    "prestasi": rng.choice(TINGKAT, n, p=[0.5, 0.25, 0.15, 0.1]),
+})
+skor = (4 * (pelamar["ipk"] - 3.2) - 0.3 * (pelamar["penghasilan_ortu"] - 5)
+        + 0.8 * pelamar["prestasi"].map(TINGKAT.index) + rng.normal(0, 0.8, n))
+pelamar["diterima"] = (skor > 0.8).astype(int)
+pelamar.loc[rng.choice(n, 20, replace=False), "ipk"] = np.nan
+pelamar.loc[rng.choice(n, 15, replace=False), "kota"] = np.nan
+
+X = pelamar.drop(columns="diterima")
+y = pelamar["diterima"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+praproses = ColumnTransformer([
+    ("angka", Pipeline([("isi", SimpleImputer(strategy="median")),
+                        ("skala", StandardScaler())]), ["ipk", "penghasilan_ortu"]),
+    ("kota", Pipeline([("isi", SimpleImputer(strategy="most_frequent")),
+                       ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False))]), ["kota"]),
+    ("prestasi", OrdinalEncoder(categories=[TINGKAT]), ["prestasi"]),
+])
+model = Pipeline([("praproses", praproses), ("model", KNeighborsClassifier())])
+model.fit(X_latih, y_latih)
+print(round(model.score(X_uji, y_uji), 3))
+
+# Median yang dipelajari imputer = median data latih, bukan median semua data
+pengisi = model.named_steps["praproses"].named_transformers_["angka"].named_steps["isi"]
+print(np.round(pengisi.statistics_, 2))
+print(np.round(X_latih[["ipk", "penghasilan_ortu"]].median().to_numpy(), 2))
+print(np.round(X[["ipk", "penghasilan_ortu"]].median().to_numpy(), 2))
+
+# Pelamar baru: IPK kosong, dan kota yang tidak ada di data latih
+baru = pd.DataFrame({
+    "ipk": [3.85, np.nan],
+    "penghasilan_ortu": [2.5, 15.0],
+    "kota": ["Medan", "Padang"],
+    "prestasi": ["provinsi", "tidak ada"],
+})
+print(model.predict(baru).tolist())
+```
+
+```txt title="Output"
+0.8
+[3.17 4.75]
+[3.17 4.75]
+[3.16 4.7 ]
+[1, 0]
+```
+
+Median yang tersimpan di imputer sama persis dengan median `X_latih`, dan berbeda dari median seluruh data. Pelamar kedua punya IPK kosong dan berasal dari Padang, tetapi Pipeline tetap memberi jawaban: IPK diisi median data latih, dan Padang menjadi baris one-hot yang isinya 0 semua. Tebakannya: pelamar pertama diterima (1), pelamar kedua tidak (0).
+
+<Callout type="info" title="Makin penting saat validasi silang">
+  Nanti kita akan melatih dan menguji model berkali-kali pada potongan data yang berbeda, yang disebut **validasi silang** (_cross-validation_). Pipeline memastikan setiap langkah persiapan di-`fit` ulang pada data latih di setiap putaran, sesuatu yang hampir mustahil dijaga dengan tangan.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Memanggil `fit_transform` pada data uji
+
+```python run="python"
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
+latih = np.array([[3.0], [4.0], [5.0]])
+uji = np.array([[5.0], [6.0]])
+
+skala = StandardScaler()
+print(np.round(skala.fit_transform(latih).ravel(), 2))
+print(np.round(skala.fit_transform(uji).ravel(), 2))  # ✗ belajar ulang dari data uji
+
+skala = StandardScaler().fit(latih)
+print(np.round(skala.transform(uji).ravel(), 2))  # ✓ memakai rata-rata data latih
+```
+
+```txt title="Output"
+[-1.22  0.    1.22]
+[-1.  1.]
+[1.22 2.45]
+```
+
+Dengan `fit_transform` pada data uji, angka 5 menjadi 1,22 di data latih tetapi -1,0 di data uji. Nilai yang sama mendapat arti yang berbeda, sehingga model menerima masukan yang tidak sesuai dengan yang ia pelajari. `fit_transform` hanya untuk data latih; data uji dan data baru selalu `transform`.
+
+### Scaling atau imputasi sebelum data dibagi
+
+```python
+# ✗ scaler sudah melihat data uji
+X_s = StandardScaler().fit_transform(X)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X_s, y, random_state=42)
+
+# ✓ bagi dulu, lalu fit pada data latih saja (atau pakai Pipeline)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, random_state=42)
+skala = StandardScaler().fit(X_latih)
+X_latih_s, X_uji_s = skala.transform(X_latih), skala.transform(X_uji)
+```
+
+Urutannya selalu: bagi data, lalu persiapan. Lihat [Persiapan sebelum data dibagi](#persiapan-sebelum-data-dibagi) untuk melihat seberapa berbeda angka yang dipelajari.
+
+### `get_dummies` terpisah untuk data latih dan data uji
+
+pandas punya `pd.get_dummies` yang juga melakukan one-hot encoding. Masalahnya, ia tidak punya `fit`: setiap pemanggilan hanya melihat data yang sedang diberikan.
+
+```python run="python"
+import pandas as pd
+from sklearn.preprocessing import OneHotEncoder
+
+latih = pd.DataFrame({"kota": ["Medan", "Binjai", "Siantar", "Medan"]})
+uji = pd.DataFrame({"kota": ["Medan", "Binjai"]})
+
+print(pd.get_dummies(latih).columns.tolist())  # ✗
+print(pd.get_dummies(uji).columns.tolist())    # ✗ kolom Siantar hilang
+
+encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(latih)
+print(encoder.transform(latih).shape, encoder.transform(uji).shape)  # ✓ selalu 3 kolom
+```
+
+```txt title="Output"
+['kota_Binjai', 'kota_Medan', 'kota_Siantar']
+['kota_Binjai', 'kota_Medan']
+(4, 3) (2, 3)
+```
+
+Data uji tidak berisi Siantar, jadi `get_dummies` hanya membuat 2 kolom. Model yang dilatih dengan 3 kolom akan menolak data uji, atau lebih buruk lagi, membaca kolom yang salah. `OneHotEncoder` menyimpan daftar kategori dari data latih, sehingga jumlah dan urutan kolomnya selalu sama.
+
+### Lupa `handle_unknown="ignore"`
+
+```python run="python" check="skip"
+import pandas as pd
+from sklearn.preprocessing import OneHotEncoder
+
+latih = pd.DataFrame({"kota": ["Medan", "Binjai", "Siantar"]})
+baru = pd.DataFrame({"kota": ["Padang"]})
+
+encoder = OneHotEncoder(sparse_output=False).fit(latih)  # ✗
+print(encoder.transform(baru))
+# ValueError: Found unknown categories ['Padang'] in column 0 during transform
+```
+
+Secara bawaan, `OneHotEncoder` menolak kategori yang tidak dilihatnya saat `fit`. Di data uji kecil kesalahan ini mungkin tidak muncul, lalu tiba-tiba muncul saat model sudah dipakai dan ada pelamar dari kota baru. Tulis `OneHotEncoder(handle_unknown="ignore")`, sehingga kategori baru menjadi baris berisi 0 semua.
+
+## Rangkuman
+
+- **Persiapan data** mengubah data mentah menjadi angka tanpa nilai kosong dengan skala yang sebanding, karena model scikit-learn hanya menerima itu.
+- **Bagi data dulu** dengan `train_test_split(..., stratify=y)` untuk klasifikasi. Semua langkah persiapan dipelajari dari data latih saja.
+- Transformer punya pola `fit` (belajar), `transform` (menerapkan), dan `fit_transform` (keduanya, hanya untuk data latih).
+- **Imputasi** dengan `SimpleImputer`: `median` untuk angka yang menceng atau punya pencilan, `most_frequent` atau `constant` untuk kategori.
+- Kategori **nominal** memakai `OneHotEncoder(handle_unknown="ignore", sparse_output=False)`; kategori **ordinal** memakai `OrdinalEncoder(categories=[...])`. Memberi nomor pada kategori nominal menciptakan urutan palsu.
+- **Scaling** dengan `MinMaxScaler` (0 sampai 1) atau `StandardScaler` (rata-rata 0, simpangan baku 1) penting untuk kNN, regresi logistik, dan SVM, tetapi tidak untuk decision tree.
+- **Rekayasa fitur** membuat kolom baru: rasio, selisih, binning dengan `pd.cut`, dan `np.log1p` untuk data menceng.
+- **Kebocoran data** terjadi jika persiapan melihat data uji, atau jika ada fitur yang baru tersedia setelah jawabannya diketahui. Skor yang terlalu bagus patut dicurigai.
+- **`ColumnTransformer`** menerapkan langkah berbeda pada kolom berbeda; **`Pipeline`** merangkainya dengan model, sehingga `fit` dan `score` otomatis memakai data yang benar.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah tersedia di setiap soal. Pakai pandas, NumPy, dan transformer scikit-learn dari halaman ini; model cukup dipakai sebagai kotak hitam.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Mengisi luas yang kosong">
+  Isi nilai kosong kolom `luas` dengan **median** data latih memakai `SimpleImputer`. Tampilkan median yang dipelajari, lalu hasil pengisian data uji.
+
+  ```python
+  latih = pd.DataFrame({"luas": [36, np.nan, 72, 45, 120]})
+  uji = pd.DataFrame({"luas": [np.nan, 60]})
+  ```
+
+  ```txt title="Output"
+  [58.5]
+  [58.5 60. ]
+  ```
+
+  <Pembahasan>
+    Median dari 36, 45, 72, 120 adalah (45 + 72) / 2 = 58,5. `fit` hanya pada data latih, lalu `transform` pada data uji.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.impute import SimpleImputer
+
+    latih = pd.DataFrame({"luas": [36, np.nan, 72, 45, 120]})
+    uji = pd.DataFrame({"luas": [np.nan, 60]})
+
+    pengisi = SimpleImputer(strategy="median").fit(latih)
+    print(pengisi.statistics_)
+    print(pengisi.transform(uji).ravel())
+    ```
+
+    ```txt title="Output"
+    [58.5]
+    [58.5 60. ]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="One-hot untuk jurusan">
+  Pelajari kategori jurusan dari data latih dengan `OneHotEncoder`, lalu tampilkan hasil transformasi data uji sebagai DataFrame dengan nama kolom dari `get_feature_names_out()`. Jurusan Akuntansi tidak ada di data latih.
+
+  ```python
+  latih = pd.DataFrame({"jurusan": ["TI", "SI", "TI", "MI"]})
+  uji = pd.DataFrame({"jurusan": ["SI", "Akuntansi"]})
+  ```
+
+  ```txt title="Output"
+     jurusan_MI  jurusan_SI  jurusan_TI
+  0         0.0         1.0         0.0
+  1         0.0         0.0         0.0
+  ```
+
+  <Pembahasan>
+    Kategori diurutkan menurut abjad: MI, SI, TI. Dengan `handle_unknown="ignore"`, Akuntansi menjadi baris berisi 0 semua.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.preprocessing import OneHotEncoder
+
+    latih = pd.DataFrame({"jurusan": ["TI", "SI", "TI", "MI"]})
+    uji = pd.DataFrame({"jurusan": ["SI", "Akuntansi"]})
+
+    encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(latih)
+    hasil = encoder.transform(uji)
+    print(pd.DataFrame(hasil, columns=encoder.get_feature_names_out()))
+    ```
+
+    ```txt title="Output"
+       jurusan_MI  jurusan_SI  jurusan_TI
+    0         0.0         1.0         0.0
+    1         0.0         0.0         0.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Perlu scaling atau tidak?">
+  Untuk setiap situasi, tentukan apakah fitur angkanya perlu di-scaling dulu, dan alasannya.
+
+  1. kNN untuk menebak kelulusan dari IPK (2–4) dan penghasilan orang tua dalam rupiah (1.000.000–30.000.000).
+  2. Decision tree dengan fitur yang sama.
+  3. Regresi logistik dengan fitur luas rumah (m²) dan jumlah kamar.
+  4. kNN dengan fitur nilai UTS, UAS, dan tugas, semuanya 0–100.
+
+  <Pembahasan>
+    | No | Perlu? | Alasan |
+    | --- | --- | --- |
+    | 1 | Ya | kNN menghitung jarak. Selisih penghasilan jutaan rupiah akan menenggelamkan selisih IPK yang hanya 0 sampai 2 |
+    | 2 | Tidak | Decision tree bertanya pada satu fitur sekaligus ("penghasilan lebih dari X?"). Scaling tidak mengubah urutan nilai, jadi pertanyaannya tetap sama |
+    | 3 | Ya | Regresi logistik dilatih dengan penurunan gradien, yang bekerja lebih baik jika fitur berskala sebanding |
+    | 4 | Biasanya tidak wajib | Ketiganya sudah berada di skala yang sama (0–100). Scaling tetap boleh dan tidak merugikan |
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Min-max yang keluar dari 0–1">
+  Pelajari `MinMaxScaler` dari nilai ujian data latih, lalu terapkan ke data uji. Tampilkan hasilnya (2 angka di belakang koma) dan jelaskan kenapa ada yang di bawah 0 dan di atas 1.
+
+  ```python
+  latih = np.array([[50], [60], [80], [90]])
+  uji = np.array([[45], [70], [100]])
+  ```
+
+  ```txt title="Output"
+  [-0.12  0.5   1.25]
+  ```
+
+  <Pembahasan>
+    Scaler mempelajari min = 50 dan max = 90 dari data latih. Untuk 45: (45 − 50) / 40 = −0,125; untuk 100: (100 − 50) / 40 = 1,25. Rentang 0–1 hanya dijamin untuk data latih. Data uji boleh berada di luar rentang itu, dan **memang harus** dibiarkan begitu: memakai min dan max data uji berarti kebocoran data. Jika model butuh batas tegas, `MinMaxScaler(clip=True)` memotong hasilnya ke 0–1.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.preprocessing import MinMaxScaler
+
+    latih = np.array([[50], [60], [80], [90]])
+    uji = np.array([[45], [70], [100]])
+
+    skala = MinMaxScaler().fit(latih)
+    print(np.round(skala.transform(uji).ravel(), 2))
+    ```
+
+    ```txt title="Output"
+    [-0.12  0.5   1.25]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Urutan jenjang pendidikan">
+  Ubah kolom `pendidikan` menjadi angka dengan urutan dari rendah ke tinggi: SMA, D3, S1, S2. Tampilkan juga hasilnya jika `categories` tidak ditulis, untuk melihat bedanya.
+
+  ```python
+  df = pd.DataFrame({"pendidikan": ["S1", "SMA", "S2", "D3", "S1"]})
+  ```
+
+  ```txt title="Output"
+  [2. 0. 3. 1. 2.]
+  [1. 3. 2. 0. 1.]
+  ```
+
+  <Pembahasan>
+    Dengan `categories=[["SMA", "D3", "S1", "S2"]]`, SMA = 0 sampai S2 = 3. Tanpa itu, urutannya abjad: D3, S1, S2, SMA, sehingga SMA justru mendapat nomor tertinggi.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.preprocessing import OrdinalEncoder
+
+    df = pd.DataFrame({"pendidikan": ["S1", "SMA", "S2", "D3", "S1"]})
+
+    benar = OrdinalEncoder(categories=[["SMA", "D3", "S1", "S2"]])
+    print(benar.fit_transform(df).ravel())
+
+    abjad = OrdinalEncoder()
+    print(abjad.fit_transform(df).ravel())
+    ```
+
+    ```txt title="Output"
+    [2. 0. 3. 1. 2.]
+    [1. 3. 2. 0. 1.]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Fitur baru untuk data kos">
+  Dari data kamar kos berikut, buat tiga kolom baru:
+
+  - `harga_per_m2`: harga sewa dibagi luas, dibulatkan ke ribuan rupiah terdekat (bilangan bulat).
+  - `umur`: 2025 dikurangi tahun dibangun.
+  - `jarak_kampus`: `"dekat"` untuk jarak sampai 1 km, `"sedang"` untuk lebih dari 1 sampai 3 km, `"jauh"` untuk lebih dari 3 km, memakai `pd.cut`.
+
+  ```python
+  kos = pd.DataFrame({
+      "luas": [9, 12, 16, 20],                       # m²
+      "harga": [800000, 1100000, 1500000, 1600000],  # rupiah per bulan
+      "tahun_dibangun": [2010, 2018, 2022, 2015],
+      "jarak_km": [0.5, 1.0, 2.5, 4.0],
+  })
+  ```
+
+  ```txt title="Output"
+     harga_per_m2  umur jarak_kampus
+  0         89000    15        dekat
+  1         92000     7        dekat
+  2         94000     3       sedang
+  3         80000    10         jauh
+  ```
+
+  <Pembahasan>
+    `round(-3)` membulatkan ke ribuan. Batas `pd.cut` adalah `[0, 1, 3, 100]`: batas kanan ikut, jadi 1,0 km masuk "dekat".
+
+    ```python run="python"
+    import pandas as pd
+
+    kos = pd.DataFrame({
+        "luas": [9, 12, 16, 20],                       # m²
+        "harga": [800000, 1100000, 1500000, 1600000],  # rupiah per bulan
+        "tahun_dibangun": [2010, 2018, 2022, 2015],
+        "jarak_km": [0.5, 1.0, 2.5, 4.0],
+    })
+
+    kos["harga_per_m2"] = (kos["harga"] / kos["luas"]).round(-3).astype(int)
+    kos["umur"] = 2025 - kos["tahun_dibangun"]
+    kos["jarak_kampus"] = pd.cut(kos["jarak_km"], bins=[0, 1, 3, 100],
+                                 labels=["dekat", "sedang", "jauh"])
+    print(kos[["harga_per_m2", "umur", "jarak_kampus"]])
+    ```
+
+    ```txt title="Output"
+       harga_per_m2  umur jarak_kampus
+    0         89000    15        dekat
+    1         92000     7        dekat
+    2         94000     3       sedang
+    3         80000    10         jauh
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Perbaiki: skala yang dipelajari ulang">
+  Sebuah toko menerima kiriman 5 botol anggur dari satu kebun, lalu memakai kNN untuk menebak jenisnya. Model dilatih pada data yang sudah distandardisasi, tetapi hanya 2 dari 5 botol yang ditebak benar. Temukan kesalahannya.
+
+  ```python run="python"
+  from sklearn.datasets import load_wine
+  from sklearn.model_selection import train_test_split
+  from sklearn.neighbors import KNeighborsClassifier
+  from sklearn.preprocessing import StandardScaler
+
+  X, y = load_wine(return_X_y=True)
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      X, y, test_size=0.25, stratify=y, random_state=42
+  )
+  kiriman = X_uji[y_uji == 0][:5]  # 5 botol, semuanya jenis 0
+  y_kiriman = y_uji[y_uji == 0][:5]
+
+  skala = StandardScaler()
+  X_latih_s = skala.fit_transform(X_latih)
+  kiriman_s = skala.fit_transform(kiriman)
+
+  model = KNeighborsClassifier().fit(X_latih_s, y_latih)
+  print(model.predict(kiriman_s).tolist())
+  print(model.score(kiriman_s, y_kiriman))
+  ```
+
+  ```txt title="Output"
+  [1, 2, 1, 0, 0]
+  0.4
+  ```
+
+  Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  [0, 0, 0, 0, 0]
+  1.0
+  ```
+
+  <Petunjuk>
+    Apa yang dipelajari `skala` pada baris `fit_transform` kedua? Kelima botol berasal dari jenis yang sama.
+  </Petunjuk>
+
+  <Pembahasan>
+    `skala.fit_transform(kiriman)` mempelajari ulang rata-rata dan simpangan baku dari 5 botol itu saja. Karena semuanya sejenis, rata-ratanya digeser ke 0, sehingga botol-botol itu tampak seperti anggur "rata-rata" dari seluruh data dan tetangga terdekatnya berasal dari jenis lain. Data latih dan data kiriman akhirnya diskalakan dengan ukuran yang berbeda. Ganti dengan `skala.transform(kiriman)`, agar kiriman diukur dengan rata-rata dan simpangan baku data latih.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.preprocessing import StandardScaler
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    kiriman = X_uji[y_uji == 0][:5]  # 5 botol, semuanya jenis 0
+    y_kiriman = y_uji[y_uji == 0][:5]
+
+    skala = StandardScaler()
+    X_latih_s = skala.fit_transform(X_latih)
+    kiriman_s = skala.transform(kiriman)
+
+    model = KNeighborsClassifier().fit(X_latih_s, y_latih)
+    print(model.predict(kiriman_s).tolist())
+    print(model.score(kiriman_s, y_kiriman))
+    ```
+
+    ```txt title="Output"
+    [0, 0, 0, 0, 0]
+    1.0
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Mencari fitur yang bocor">
+  Sebuah bank ingin memprediksi apakah peminjam akan **gagal bayar**. Datanya punya empat fitur. Hitung korelasi setiap fitur dengan `gagal_bayar` (2 angka di belakang koma), lalu bandingkan akurasi regresi logistik dengan dan tanpa fitur yang paling mencurigakan. Fitur mana yang bocor, dan kenapa?
+
+  ```python
+  rng = np.random.default_rng(7)
+  n = 400
+  pinjaman = pd.DataFrame({
+      "penghasilan": rng.normal(6, 2, n).round(1),      # juta rupiah per bulan
+      "cicilan": rng.normal(2, 0.7, n).round(1),        # juta rupiah per bulan
+      "lama_kerja": rng.integers(0, 15, n),             # tahun
+  })
+  risiko = pinjaman["cicilan"] / pinjaman["penghasilan"] - 0.02 * pinjaman["lama_kerja"]
+  pinjaman["gagal_bayar"] = (risiko + rng.normal(0, 0.1, n) > 0.3).astype(int)
+  # denda keterlambatan yang sudah ditagih (juta rupiah)
+  pinjaman["denda"] = (pinjaman["gagal_bayar"] * rng.uniform(0.5, 3, n)).round(2)
+  ```
+
+  Bagi data dengan `test_size=0.25`, `stratify`, dan `random_state=42`, lalu pakai `Pipeline` berisi `StandardScaler` dan `LogisticRegression(max_iter=1000)`.
+
+  ```txt title="Output"
+  penghasilan   -0.49
+  cicilan        0.37
+  lama_kerja    -0.28
+  denda          0.88
+  Name: gagal_bayar, dtype: float64
+  4 fitur: 0.99
+  3 fitur: 0.84
+  ```
+
+  <Petunjuk>
+    `pinjaman.corr()["gagal_bayar"]` memberi korelasi setiap kolom dengan label. Lalu tanyakan untuk setiap fitur: apakah nilainya sudah ada **saat pinjaman diajukan**?
+  </Petunjuk>
+
+  <Pembahasan>
+    Korelasi `denda` dengan `gagal_bayar` jauh lebih tinggi dari fitur lain, dan dengan `denda` akurasinya hampir sempurna (0,99). Itu tanda bahaya. Denda keterlambatan baru ada **setelah** peminjam terlambat membayar, padahal model dipakai saat pinjaman diajukan, ketika denda setiap peminjam masih 0. Fitur itu harus dibuang. Akurasi tanpa `denda` lebih rendah, tetapi itulah gambaran jujur kemampuan model.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.default_rng(7)
+    n = 400
+    pinjaman = pd.DataFrame({
+        "penghasilan": rng.normal(6, 2, n).round(1),      # juta rupiah per bulan
+        "cicilan": rng.normal(2, 0.7, n).round(1),        # juta rupiah per bulan
+        "lama_kerja": rng.integers(0, 15, n),             # tahun
+    })
+    risiko = pinjaman["cicilan"] / pinjaman["penghasilan"] - 0.02 * pinjaman["lama_kerja"]
+    pinjaman["gagal_bayar"] = (risiko + rng.normal(0, 0.1, n) > 0.3).astype(int)
+    # denda keterlambatan yang sudah ditagih (juta rupiah)
+    pinjaman["denda"] = (pinjaman["gagal_bayar"] * rng.uniform(0.5, 3, n)).round(2)
+
+    korelasi = pinjaman.corr()["gagal_bayar"].drop("gagal_bayar")
+    print(korelasi.round(2))
+
+    y = pinjaman["gagal_bayar"]
+    for fitur in [["penghasilan", "cicilan", "lama_kerja", "denda"],
+                  ["penghasilan", "cicilan", "lama_kerja"]]:
+        X_latih, X_uji, y_latih, y_uji = train_test_split(
+            pinjaman[fitur], y, test_size=0.25, stratify=y, random_state=42
+        )
+        model = Pipeline([("skala", StandardScaler()),
+                          ("model", LogisticRegression(max_iter=1000))])
+        model.fit(X_latih, y_latih)
+        print(len(fitur), "fitur:", round(model.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    penghasilan   -0.49
+    cicilan        0.37
+    lama_kerja    -0.28
+    denda          0.88
+    Name: gagal_bayar, dtype: float64
+    4 fitur: 0.99
+    3 fitur: 0.84
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="ColumnTransformer untuk data rumah">
+  Susun `ColumnTransformer` untuk data rumah berikut:
+
+  - `luas` dan `kamar`: isi nilai kosong dengan median, lalu `StandardScaler`.
+  - `kota`: one-hot, abaikan kota yang tidak dikenal.
+  - `kondisi`: ordinal dengan urutan dari terburuk ke terbaik: `"perlu renovasi"`, `"baik"`, `"baru"`.
+
+  `fit` pada `latih`, lalu tampilkan hasil `transform` pada `uji` sebagai DataFrame (2 angka di belakang koma) dengan nama kolom dari `get_feature_names_out()`. Tulis `verbose_feature_names_out=False` di `ColumnTransformer` agar nama kolomnya tanpa awalan nama langkah.
+
+  ```python
+  latih = pd.DataFrame({
+      "luas": [36, 72, np.nan, 120, 54, 90],
+      "kamar": [2, 3, 3, 4, np.nan, 3],
+      "kota": ["Medan", "Medan", "Bandung", "Surabaya", "Bandung", "Medan"],
+      "kondisi": ["baik", "baru", "perlu renovasi", "baik", "baru", "baik"],
+  })
+  uji = pd.DataFrame({
+      "luas": [np.nan, 100],
+      "kamar": [2, 4],
+      "kota": ["Bandung", "Makassar"],
+      "kondisi": ["baru", "perlu renovasi"],
+  })
+  ```
+
+  ```txt title="Output"
+     luas  kamar  kota_Bandung  kota_Medan  kota_Surabaya  kondisi
+  0 -0.08  -1.73           1.0         0.0            0.0      2.0
+  1  0.98   1.73           0.0         0.0            0.0      0.0
+  ```
+
+  <Pembahasan>
+    Kolom angka memakai `Pipeline` kecil (isi, lalu skala). Median luas data latih adalah 72, sehingga luas kosong di data uji menjadi 72 sebelum diskalakan. Makassar tidak ada di data latih, jadi ketiga kolom kotanya 0. `verbose_feature_names_out=False` membuang awalan nama langkah (`angka__luas` menjadi `luas`) agar tabelnya cukup sempit untuk ditampilkan.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.compose import ColumnTransformer
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
+
+    latih = pd.DataFrame({
+        "luas": [36, 72, np.nan, 120, 54, 90],
+        "kamar": [2, 3, 3, 4, np.nan, 3],
+        "kota": ["Medan", "Medan", "Bandung", "Surabaya", "Bandung", "Medan"],
+        "kondisi": ["baik", "baru", "perlu renovasi", "baik", "baru", "baik"],
+    })
+    uji = pd.DataFrame({
+        "luas": [np.nan, 100],
+        "kamar": [2, 4],
+        "kota": ["Bandung", "Makassar"],
+        "kondisi": ["baru", "perlu renovasi"],
+    })
+
+    praproses = ColumnTransformer([
+        ("angka", Pipeline([("isi", SimpleImputer(strategy="median")),
+                            ("skala", StandardScaler())]), ["luas", "kamar"]),
+        ("kota", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["kota"]),
+        ("kondisi", OrdinalEncoder(categories=[["perlu renovasi", "baik", "baru"]]), ["kondisi"]),
+    ], verbose_feature_names_out=False)
+    praproses.fit(latih)
+
+    hasil = praproses.transform(uji)
+    print(pd.DataFrame(np.round(hasil, 2), columns=praproses.get_feature_names_out()))
+    ```
+
+    ```txt title="Output"
+       luas  kamar  kota_Bandung  kota_Medan  kota_Surabaya  kondisi
+    0 -0.08  -1.73           1.0         0.0            0.0      2.0
+    1  0.98   1.73           0.0         0.0            0.0      0.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Pipeline dari data mentah sampai tebakan">
+  Data nilai mahasiswa berikut punya nilai kosong dan kolom teks. Buat `Pipeline` lengkap dengan `KNeighborsClassifier(n_neighbors=3)` untuk menebak `lulus`, latih pada data latih, lalu tampilkan akurasi di data uji dan tebakan untuk dua mahasiswa baru.
+
+  ```python
+  rng = np.random.default_rng(1)
+  n = 150
+  mhs = pd.DataFrame({
+      "kehadiran": rng.integers(50, 101, n).astype(float),   # persen
+      "nilai_tugas": rng.normal(72, 12, n).clip(0, 100).round(),
+      "jurusan": rng.choice(["TI", "SI", "MI"], n),
+  })
+  peluang = 0.05 * (mhs["kehadiran"] - 75) + 0.08 * (mhs["nilai_tugas"] - 70)
+  mhs["lulus"] = (peluang + rng.normal(0, 1, n) > 0).astype(int)
+  mhs.loc[rng.choice(n, 10, replace=False), "kehadiran"] = np.nan
+
+  baru = pd.DataFrame({
+      "kehadiran": [95.0, np.nan],
+      "nilai_tugas": [85.0, 55.0],
+      "jurusan": ["TI", "Akuntansi"],
+  })
+  ```
+
+  Bagi data dengan `test_size=0.2`, `stratify`, dan `random_state=42`. Isi kehadiran kosong dengan median, standardisasi kolom angka, dan one-hot kolom jurusan.
+
+  ```txt title="Output"
+  0.833
+  [1, 0]
+  ```
+
+  <Pembahasan>
+    Semua langkah dimasukkan ke satu `Pipeline`, sehingga data mentah (termasuk `NaN` dan jurusan Akuntansi yang tidak dikenal) langsung bisa dipakai untuk `fit`, `score`, dan `predict`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.compose import ColumnTransformer
+    from sklearn.impute import SimpleImputer
+    from sklearn.model_selection import train_test_split
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+    rng = np.random.default_rng(1)
+    n = 150
+    mhs = pd.DataFrame({
+        "kehadiran": rng.integers(50, 101, n).astype(float),   # persen
+        "nilai_tugas": rng.normal(72, 12, n).clip(0, 100).round(),
+        "jurusan": rng.choice(["TI", "SI", "MI"], n),
+    })
+    peluang = 0.05 * (mhs["kehadiran"] - 75) + 0.08 * (mhs["nilai_tugas"] - 70)
+    mhs["lulus"] = (peluang + rng.normal(0, 1, n) > 0).astype(int)
+    mhs.loc[rng.choice(n, 10, replace=False), "kehadiran"] = np.nan
+
+    baru = pd.DataFrame({
+        "kehadiran": [95.0, np.nan],
+        "nilai_tugas": [85.0, 55.0],
+        "jurusan": ["TI", "Akuntansi"],
+    })
+
+    X = mhs.drop(columns="lulus")
+    y = mhs["lulus"]
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.2, stratify=y, random_state=42
+    )
+
+    praproses = ColumnTransformer([
+        ("angka", Pipeline([("isi", SimpleImputer(strategy="median")),
+                            ("skala", StandardScaler())]), ["kehadiran", "nilai_tugas"]),
+        ("jurusan", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["jurusan"]),
+    ])
+    model = Pipeline([("praproses", praproses),
+                      ("model", KNeighborsClassifier(n_neighbors=3))])
+    model.fit(X_latih, y_latih)
+
+    print(round(model.score(X_uji, y_uji), 3))
+    print(model.predict(baru).tolist())
+    ```
+
+    ```txt title="Output"
+    0.833
+    [1, 0]
+    ```
+  </Pembahasan>
+</Soal>

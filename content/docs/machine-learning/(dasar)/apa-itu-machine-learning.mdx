@@ -1,0 +1,1060 @@
+---
+title: Apa Itu Machine Learning
+description: Perbedaan aturan yang ditulis manusia dengan aturan yang ditemukan dari data, jenis-jenis machine learning, fitur dan label, model pertama dengan scikit-learn, serta data latih dan data uji.
+sumber:
+  - ref: sklearn-docs
+    judul: Getting Started
+    url: https://scikit-learn.org/stable/getting_started.html
+  - ref: sklearn-docs
+    judul: "sklearn.model_selection.train_test_split"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.train_test_split.html
+  - ref: google-mlcc
+    judul: "Datasets: Dividing the original dataset"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/dividing-datasets
+  - ref: google-mlcc
+    judul: Overfitting
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/overfitting
+  - ref: islp
+    judul: "Chapter 2, Statistical Learning"
+    url: https://www.statlearning.com/
+---
+
+## Aturan yang ditulis manusia
+
+Di modul Persiapan kamu sudah mengolah data dengan NumPy dan pandas, dan di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml) kamu menebak harga rumah dari bobot yang sudah diberikan. Pertanyaannya sekarang: dari mana bobot itu datang? Siapa yang menentukan aturannya?
+
+Sejauh ini, jawabannya selalu **kita**. Misalkan kamu diminta membuat penyaring SMS penipuan. Cara yang paling wajar adalah menulis aturan: jika pesan mengandung kata yang mencurigakan, tandai sebagai penipuan.
+
+```python run="python"
+kata_curiga = ["hadiah", "menang", "pulsa", "transfer"]
+
+def cek_pesan(pesan):
+    pesan = pesan.lower()
+    for kata in kata_curiga:
+        if kata in pesan:
+            return "penipuan"
+    return "aman"
+
+pesan_masuk = [
+    "Selamat! Nomor Anda MENANG undian 100 juta. Hubungi kami segera.",
+    "Bu, rapat RT jadi nanti malam jam 8 ya.",
+    "Selamat! Nomor Anda terpilih dapat h4diah mobil. Klik tautan ini.",
+    "Pak, uang kos bulan ini sudah saya transfer ya.",
+]
+
+for pesan in pesan_masuk:
+    print(f"{cek_pesan(pesan):8} | {pesan}")
+```
+
+```txt title="Output"
+penipuan | Selamat! Nomor Anda MENANG undian 100 juta. Hubungi kami segera.
+aman     | Bu, rapat RT jadi nanti malam jam 8 ya.
+aman     | Selamat! Nomor Anda terpilih dapat h4diah mobil. Klik tautan ini.
+penipuan | Pak, uang kos bulan ini sudah saya transfer ya.
+```
+
+Dua pesan pertama ditebak dengan benar. Dua berikutnya menunjukkan masalahnya:
+
+- Penipu cukup menulis `h4diah` dan pesannya lolos. Kita menambah aturan, lalu mereka mengganti kata lagi. Daftar aturan terus bertambah dan tidak pernah selesai.
+- Anak kos yang benar-benar membayar uang kos ditandai penipuan, karena kata `transfer` juga dipakai di pesan biasa.
+
+Masalah seperti ini punya ciri yang sama: aturannya terlalu banyak dan rumit untuk ditulis tangan, polanya terus berubah, tetapi **contohnya** melimpah. Kita punya ribuan SMS yang sudah ditandai pengguna sebagai penipuan atau aman.
+
+## Belajar dari contoh
+
+**Machine learning** (ML) membalik caranya. Kita tidak menulis aturan. Kita memberi komputer banyak contoh beserta jawabannya, lalu sebuah algoritma mencari aturan yang paling cocok dengan contoh-contoh itu. Hasil pencarian itu disebut **model**.
+
+Pemrograman biasa: manusia menulis aturan, program menghasilkan jawaban.
+
+<Pipeline
+  steps={[
+    { label: 'Aturan + data', note: 'Aturan ditulis programmer' },
+    { label: 'Program', tool: true },
+    { label: 'Jawaban' },
+  ]}
+/>
+
+Machine learning, tahap belajar: contoh dan jawabannya menghasilkan model.
+
+<Pipeline
+  steps={[
+    { label: 'Data + jawaban', note: 'Contoh dari masa lalu' },
+    { label: 'Algoritma belajar', tool: true },
+    { label: 'Model', note: 'Aturan hasil temuan' },
+  ]}
+/>
+
+Machine learning, tahap memakai: model menebak jawaban untuk data yang belum pernah dilihatnya.
+
+<Pipeline
+  steps={[
+    { label: 'Data baru', note: 'SMS yang baru masuk' },
+    { label: 'Model', tool: true },
+    { label: 'Tebakan', note: 'Penipuan atau aman' },
+  ]}
+/>
+
+| | Pemrograman biasa | Machine learning |
+| --- | --- | --- |
+| Siapa yang membuat aturan | Programmer | Algoritma, dari contoh data |
+| Saat pola penipuan berubah | Programmer menulis aturan baru | Kumpulkan contoh baru, latih ulang model |
+| Cocok untuk | Aturan jelas dan sedikit: menghitung pajak, memvalidasi NIK | Aturan rumit atau berubah-ubah: menyaring spam, menebak harga rumah |
+| Hasil | Pasti benar jika aturannya benar | Tebakan, kadang salah |
+
+Baris terakhir penting. Model selalu **menebak**, dan tebakannya bisa salah. Karena itu sebagian besar seri ini membahas cara mengukur seberapa sering model benar.
+
+<Callout title="Aturan praktis">
+  Jika masalahnya bisa diselesaikan dengan beberapa `if` yang jelas, tulis saja `if`-nya. Machine learning layak dipakai jika aturannya terlalu rumit atau berubah-ubah, dan ada cukup banyak contoh data untuk belajar.
+</Callout>
+
+## Definisi: Samuel dan Mitchell
+
+Istilah _machine learning_ dipopulerkan oleh **Arthur Samuel** dari IBM, yang pada 1959 menulis tentang program permainan dam (_checkers_) yang makin pandai bermain karena terus berlatih melawan dirinya sendiri. Gagasannya sering diringkas begini: machine learning adalah bidang yang membuat komputer mampu belajar **tanpa diprogram secara eksplisit** untuk setiap kasus. Kalimat itu adalah ringkasan gagasannya, bukan kutipan persis dari makalahnya.
+
+Definisi Samuel enak diingat, tetapi kurang jelas untuk dipakai. Kapan sebuah program bisa disebut "belajar"? **Tom Mitchell** (1997) memberi definisi yang lebih bisa diperiksa. Sebuah program dikatakan belajar jika ada tiga hal:
+
+- **T**, tugas (_task_): pekerjaan yang ingin dilakukan.
+- **P**, ukuran kinerja (_performance measure_): angka yang menunjukkan seberapa baik tugas itu dikerjakan.
+- **E**, pengalaman (_experience_): data yang dipakai untuk belajar.
+
+Program itu belajar jika kinerjanya pada tugas T, diukur dengan P, **makin baik** setelah mendapat pengalaman E.
+
+| | Penyaring SMS penipuan | Penebak harga rumah |
+| --- | --- | --- |
+| T (tugas) | Menandai setiap SMS sebagai penipuan atau aman | Menebak harga rumah dari luas, kamar, dan lokasinya |
+| E (pengalaman) | Ribuan SMS yang sudah ditandai pengguna | Data rumah yang sudah terjual beserta harganya |
+| P (ukuran kinerja) | Persentase SMS yang ditandai dengan benar | Rata-rata selisih tebakan dengan harga sebenarnya, dalam juta rupiah |
+
+Definisi ini memaksa kita menjawab tiga pertanyaan sebelum menulis kode. Jika kamu tidak bisa menyebut T, E, dan P untuk sebuah masalah, masalahnya belum cukup jelas untuk diselesaikan dengan machine learning.
+
+## AI, machine learning, dan deep learning
+
+Tiga istilah ini sering dipakai bergantian di berita, padahal cakupannya bertingkat. Yang satu berada di dalam yang lain.
+
+```txt
+┌─ Kecerdasan buatan (AI) ──────────────────────────────────┐
+│  Semua cara membuat komputer melakukan hal yang tampak    │
+│  cerdas, termasuk aturan if-else dan algoritma pencarian  │
+│                                                           │
+│   ┌─ Machine learning ─────────────────────────────────┐  │
+│   │  Kemampuan didapat dengan belajar dari data        │  │
+│   │                                                    │  │
+│   │   ┌─ Deep learning ─────────────────────────────┐  │  │
+│   │   │  Machine learning dengan jaringan saraf     │  │  │
+│   │   │  berlapis-lapis                             │  │  │
+│   │   └─────────────────────────────────────────────┘  │  │
+│   └────────────────────────────────────────────────────┘  │
+└───────────────────────────────────────────────────────────┘
+```
+
+| Istilah | Contoh |
+| --- | --- |
+| **Kecerdasan buatan** (_artificial intelligence_, AI) | Lawan main catur yang mencoba semua langkah, penyaring SMS berbasis daftar kata di atas |
+| **Machine learning** | Penyaring SMS yang belajar dari contoh, penebak harga rumah, rekomendasi produk di toko online |
+| **Deep learning** | Pengenal wajah di kamera HP, penerjemah otomatis, chatbot seperti ChatGPT |
+
+Seri ini membahas machine learning "klasik": model yang bekerja baik pada data berbentuk tabel dan bisa dilatih dalam hitungan detik. Deep learning memakai banyak gagasan yang sama (data latih, fungsi kerugian, evaluasi), sehingga seri ini juga menjadi bekal untuk mempelajarinya.
+
+## Data: sampel, fitur, dan label
+
+Sebelum membuat model, kita perlu istilah untuk menyebut bagian-bagian data. Ambil contoh data sepuluh mahasiswa: berapa jam belajar per minggu, berapa persen kehadirannya, dan apakah ia lulus mata kuliah.
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko", "kiki", "lina"],
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85],
+    "lulus": ["tidak", "lulus", "lulus", "tidak", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak"],
+})
+
+X = df[["jam_belajar", "kehadiran"]]  # fitur: yang diketahui
+y = df["lulus"]                       # label: yang ingin ditebak
+
+print(df)
+print(X.shape)
+print(y.shape)
+```
+
+```txt title="Output"
+    nama  jam_belajar  kehadiran  lulus
+0   budi            2         60  tidak
+1   dina            8         95  lulus
+2    eko            5         80  lulus
+3  fajar            1         50  tidak
+4   gita            6         75  lulus
+5   hana            3         90  lulus
+6  indra            7         85  lulus
+7   joko            4         55  tidak
+8   kiki            9         45  tidak
+9   lina            2         85  tidak
+(10, 2)
+(10,)
+```
+
+| Istilah | Artinya | Di tabel ini |
+| --- | --- | --- |
+| **Sampel** (_sample_) | Satu contoh data, satu baris | Satu mahasiswa |
+| **Fitur** (_feature_) | Ciri yang diketahui dan dipakai untuk menebak, satu kolom | `jam_belajar`, `kehadiran` |
+| **Label** atau **target** | Jawaban yang ingin ditebak | `lulus` |
+
+Kolom `nama` bukan fitur. Nama hanya penanda siapa orangnya dan tidak memberi tahu apa pun tentang kelulusan. Jika dipakai, model bisa "belajar" hal konyol seperti "nama berawalan huruf d pasti lulus".
+
+Di scikit-learn, fitur ditulis `X` (huruf besar) dan label `y` (huruf kecil). Huruf besar menandai tabel dua dimensi, huruf kecil menandai vektor satu dimensi, mengikuti kebiasaan penulisan matematika:
+
+- `X` berbentuk `(n_sampel, n_fitur)`, di sini `(10, 2)`: satu baris per mahasiswa, satu kolom per fitur.
+- `y` berbentuk `(n_sampel,)`, di sini `(10,)`: satu jawaban per mahasiswa.
+
+Banyaknya baris `X` harus sama dengan panjang `y`, karena baris ke-`i` di `X` adalah soal untuk jawaban ke-`i` di `y`.
+
+## Jenis-jenis machine learning
+
+Jenis machine learning dibedakan dari **petunjuk** yang tersedia saat belajar: apakah data punya label, dan labelnya berbentuk apa.
+
+### Pembelajaran terawasi
+
+Pada **pembelajaran terawasi** (_supervised learning_), setiap contoh punya label, seperti data mahasiswa di atas. Model seperti murid yang belajar dari soal latihan beserta kunci jawabannya. Ada dua macam, tergantung bentuk labelnya.
+
+| | **Regresi** (_regression_) | **Klasifikasi** (_classification_) |
+| --- | --- | --- |
+| Label berupa | Angka, bisa berapa saja dalam suatu rentang | Kategori dari daftar pilihan yang tetap |
+| Contoh | Harga rumah (juta rupiah), nilai ujian, lama perjalanan ojek (menit) | Lulus/tidak, SMS penipuan/aman, angka tulisan tangan 0–9 |
+| Pertanyaannya | "Berapa?" | "Yang mana?" |
+
+Cara cepat membedakannya: tanyakan apakah rata-rata dua label masuk akal. Rata-rata harga 500 juta dan 700 juta adalah 600 juta, dan itu harga yang masuk akal, jadi regresi. Rata-rata "lulus" dan "tidak" tidak ada artinya, jadi klasifikasi.
+
+<Callout type="warning" title="Label angka belum tentu regresi">
+  Kelas yang ditulis dengan angka, seperti `1` untuk penipuan dan `0` untuk aman, atau angka tulisan tangan `0` sampai `9`, tetap klasifikasi. Angka itu hanya nama kelas; tebakan `0.5` atau `4.5` tidak ada artinya.
+</Callout>
+
+### Pembelajaran tak terawasi
+
+Pada **pembelajaran tak terawasi** (_unsupervised learning_), data **tidak** punya label. Model tidak diberi tahu jawaban yang benar, tetapi mencari struktur di dalam data itu sendiri. Dua tugas yang paling sering:
+
+- **Klasterisasi** (_clustering_): mengelompokkan data yang mirip. Contoh: toko online punya data belanja ribuan pelanggan tanpa tahu jenis-jenis pelanggannya. Klasterisasi bisa menemukan kelompok seperti "belanja sering tetapi kecil" dan "jarang tetapi besar". Manusia yang kemudian menamai dan menafsirkan kelompok itu.
+- **Reduksi dimensi** (_dimensionality reduction_): meringkas banyak fitur menjadi sedikit fitur baru tanpa membuang terlalu banyak informasi. Contoh: data dengan 50 kolom diringkas menjadi 2 kolom agar bisa digambar sebagai titik-titik di bidang datar.
+
+### Reinforcement learning
+
+Pada _reinforcement learning_, sebuah **agen** belajar dengan mencoba-coba di suatu lingkungan. Setiap tindakan diberi **hadiah** (_reward_) jika baik dan hukuman jika buruk, dan agen belajar memilih tindakan yang mengumpulkan hadiah sebanyak-banyaknya. Contohnya program permainan Go AlphaGo dan robot yang belajar berjalan. Seri ini tidak membahasnya lebih jauh.
+
+### Ringkasan jenis
+
+| Jenis | Data latihnya | Tugas | Contoh |
+| --- | --- | --- | --- |
+| Terawasi | Fitur + label | Regresi (label angka) | Menebak harga rumah |
+| | | Klasifikasi (label kategori) | Menebak lulus atau tidak |
+| Tak terawasi | Fitur saja | Klasterisasi | Mengelompokkan pelanggan |
+| | | Reduksi dimensi | Meringkas 50 kolom menjadi 2 |
+| Reinforcement | Hadiah dari lingkungan | Memilih tindakan | Robot belajar berjalan |
+
+## Model pertama dengan scikit-learn
+
+**scikit-learn** adalah pustaka Python untuk machine learning klasik. Semua modelnya dipakai dengan pola yang sama, sehingga setelah mengenal satu model, kamu bisa memakai puluhan model lain dengan cara serupa.
+
+Kita pakai data sepuluh mahasiswa tadi, lalu meminta model menebak dua mahasiswa baru.
+
+```python run="python"
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85],
+    "lulus": ["tidak", "lulus", "lulus", "tidak", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak"],
+})
+X = df[["jam_belajar", "kehadiran"]]
+y = df["lulus"]
+
+# 1. Buat model
+model = DecisionTreeClassifier(random_state=42)
+
+# 2. Latih: cari aturan yang cocok dengan contoh
+model.fit(X, y)
+
+# 3. Tebak data baru, dengan kolom yang sama seperti saat latihan
+baru = pd.DataFrame({
+    "jam_belajar": [6, 2],
+    "kehadiran": [90, 65],
+})
+print(model.predict(baru).tolist())
+```
+
+```txt title="Output"
+['lulus', 'tidak']
+```
+
+Tiga langkah itu akan kamu temui di hampir setiap halaman seri ini:
+
+| Langkah | Kode | Yang terjadi |
+| --- | --- | --- |
+| Buat model | `model = DecisionTreeClassifier(random_state=42)` | Model masih kosong, belum tahu apa-apa |
+| Latih | `model.fit(X, y)` | Model mempelajari pola dari fitur `X` dan label `y`. Proses ini disebut **training** |
+| Tebak | `model.predict(X_baru)` | Model memberi satu tebakan untuk setiap baris `X_baru` |
+
+`DecisionTreeClassifier` adalah model **decision tree** untuk klasifikasi. Untuk sekarang, anggap saja ia kotak hitam; cara kerjanya dibahas di modul Supervised Learning. `random_state=42` membuat hasilnya selalu sama setiap kali dijalankan, seperti seed di `default_rng(42)`.
+
+`X_baru` harus berbentuk dua dimensi dengan kolom yang sama seperti `X` saat latihan, walaupun isinya hanya satu mahasiswa: `(1, 2)`, bukan `(2,)`. `predict` mengembalikan array NumPy, dan `.tolist()` mengubahnya menjadi list biasa.
+
+### Mengintip aturan yang ditemukan
+
+Decision tree punya kelebihan: aturan yang ditemukannya bisa dicetak. Mari kita lihat apa yang dipelajari model dari sepuluh contoh itu.
+
+```python run="python"
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+df = pd.DataFrame({
+    "jam_belajar": [2, 8, 5, 1, 6, 3, 7, 4, 9, 2],
+    "kehadiran": [60, 95, 80, 50, 75, 90, 85, 55, 45, 85],
+    "lulus": ["tidak", "lulus", "lulus", "tidak", "lulus", "lulus", "lulus", "tidak", "tidak", "tidak"],
+})
+X = df[["jam_belajar", "kehadiran"]]
+y = df["lulus"]
+
+model = DecisionTreeClassifier(random_state=42)
+model.fit(X, y)
+print(export_text(model, feature_names=["jam_belajar", "kehadiran"]))
+```
+
+```txt title="Output"
+|--- kehadiran <= 67.50
+|   |--- class: tidak
+|--- kehadiran >  67.50
+|   |--- jam_belajar <= 2.50
+|   |   |--- class: tidak
+|   |--- jam_belajar >  2.50
+|   |   |--- class: lulus
+```
+
+Ini adalah `if`-`else` bersarang, persis seperti yang biasa kita tulis sendiri. Bedanya, tidak ada yang menulis angka `67.50` dan `2.50`. Algoritma menemukannya sendiri dari data: semua mahasiswa dengan kehadiran 67,5% ke bawah tidak lulus, dan dari sisanya, yang belajar 2,5 jam ke bawah juga tidak lulus. Inilah arti "aturan ditemukan dari data".
+
+### Pola yang sama untuk regresi
+
+Untuk label berupa angka, kita ganti modelnya dengan model regresi. Langkahnya tetap buat, `fit`, `predict`. Contoh ini memakai `LinearRegression`, yang mencari **bobot** dan **bias** seperti di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#hasil-kali-titik), tetapi kali ini dari data, bukan kita yang menentukan.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LinearRegression
+
+rumah = pd.DataFrame({
+    "luas": [36, 45, 60, 72, 90, 120],
+    "kamar": [2, 2, 3, 3, 4, 4],
+    "harga": [450, 540, 710, 800, 1000, 1240],  # juta rupiah
+})
+X = rumah[["luas", "kamar"]]
+y = rumah["harga"]
+
+model = LinearRegression()
+model.fit(X, y)
+
+baru = pd.DataFrame({"luas": [54, 100], "kamar": [2, 4]})
+print(np.round(model.predict(baru), 1).tolist())
+print(np.round(model.coef_, 2).tolist(), round(float(model.intercept_), 2))
+```
+
+```txt title="Output"
+[604.3, 1080.4]
+[8.05, 52.87] 63.83
+```
+
+`coef_` berisi bobot yang ditemukan untuk setiap fitur, dan `intercept_` berisi biasnya. Menurut model ini, setiap tambahan 1 m² menaikkan harga sekitar 8 juta rupiah, dan setiap tambahan satu kamar sekitar 53 juta rupiah. Atribut yang diakhiri garis bawah `_` adalah hasil belajar, sehingga baru ada setelah `fit`.
+
+## Data latih dan data uji
+
+Model sudah bisa menebak. Tetapi seberapa bagus tebakannya? Cara yang terpikir pertama adalah menyuruh model menebak data yang tadi dipakai untuk belajar, lalu menghitung berapa yang benar. Cara ini menyesatkan.
+
+Bayangkan dosen memberi 20 soal latihan, lalu ujiannya memakai 20 soal yang **sama persis**. Mahasiswa yang menghafal kunci jawaban akan mendapat 100, padahal belum tentu paham. Ujian yang jujur memakai soal yang belum pernah dilihat. Untuk model juga begitu: kita ingin tahu kinerjanya pada data **baru**, karena itulah tugasnya nanti.
+
+Karena itu data dibagi dua sebelum model dilatih:
+
+- **Data latih** (_training set_): dipakai `fit`. Model boleh melihatnya sepuasnya.
+- **Data uji** (_test set_): disimpan dan tidak dipakai saat belajar. Hanya dipakai di akhir, untuk mengukur kinerja.
+
+Untuk mencobanya kita butuh data yang lebih banyak. Contoh berikut membuat data tiruan 200 mahasiswa. Kelulusan ditentukan oleh rumus "rahasia" ditambah unsur acak (kesehatan, suasana hati saat ujian). Model tidak tahu rumus itu; ia hanya melihat contoh-contohnya.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(42)
+n = 200
+jam = rng.uniform(0, 10, n).round(1)  # desimal acak dari 0 sampai 10
+hadir = rng.integers(40, 101, n)      # 40 sampai 100 persen
+skor = 6 * jam + 0.5 * hadir + rng.normal(0, 8, n)  # rumus rahasia + unsur acak
+
+df = pd.DataFrame({
+    "jam_belajar": jam,
+    "kehadiran": hadir,
+    "lulus": np.where(skor >= 75, "lulus", "tidak"),
+})
+X = df[["jam_belajar", "kehadiran"]]
+y = df["lulus"]
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+print(df.head(3))
+print(X_latih.shape, y_latih.shape)
+print(X_uji.shape, y_uji.shape)
+```
+
+```txt title="Output"
+   jam_belajar  kehadiran  lulus
+0          7.7        100  lulus
+1          4.4         87  tidak
+2          8.6         59  lulus
+(150, 2) (150,)
+(50, 2) (50,)
+```
+
+`train_test_split` mengacak urutan baris, lalu memotongnya menjadi empat bagian. Urutan hasilnya selalu: fitur latih, fitur uji, label latih, label uji.
+
+| Parameter | Arti |
+| --- | --- |
+| `test_size=0.25` | 25% data menjadi data uji (50 dari 200). Bilangan bulat, misalnya `test_size=40`, berarti banyaknya baris. Jika tidak diisi, bawaannya 0,25 |
+| `random_state=42` | Pengacakan yang bisa diulang. Tanpa ini, isi data latih dan data uji berbeda setiap kali program dijalankan |
+
+<Callout type="warning" title="Selalu isi random_state">
+  Tanpa `random_state`, pembagian data berubah setiap kali program dijalankan, sehingga akurasinya juga naik turun dan hasilmu tidak bisa diulang orang lain. Isi dengan angka tetap, misalnya `random_state=42`.
+</Callout>
+
+### Mengukur akurasi
+
+Sekarang latih model hanya dengan data latih, lalu ukur kinerjanya di kedua bagian. `model.score(X, y)` menebak setiap baris `X`, lalu menghitung **akurasi** (_accuracy_): proporsi tebakan yang benar.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+n = 200
+jam = rng.uniform(0, 10, n).round(1)
+hadir = rng.integers(40, 101, n)
+skor = 6 * jam + 0.5 * hadir + rng.normal(0, 8, n)
+df = pd.DataFrame({
+    "jam_belajar": jam,
+    "kehadiran": hadir,
+    "lulus": np.where(skor >= 75, "lulus", "tidak"),
+})
+X = df[["jam_belajar", "kehadiran"]]
+y = df["lulus"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+model = DecisionTreeClassifier(random_state=42)
+model.fit(X_latih, y_latih)  # hanya data latih
+
+print("Akurasi data latih:", round(model.score(X_latih, y_latih), 3))
+print("Akurasi data uji  :", round(model.score(X_uji, y_uji), 3))
+
+# score sama dengan menghitung sendiri: tebakan benar dibagi banyaknya data
+tebakan = model.predict(X_uji)
+benar = (tebakan == y_uji.to_numpy()).sum()
+print(f"Benar {benar} dari {len(y_uji)} = {benar / len(y_uji):.3f}")
+```
+
+```txt title="Output"
+Akurasi data latih: 1.0
+Akurasi data uji  : 0.82
+Benar 41 dari 50 = 0.820
+```
+
+Di data latih, model benar 100%. Di data uji, yang belum pernah dilihatnya, hanya 82%. Angka yang kita laporkan adalah yang **82%**, karena itulah perkiraan kinerjanya pada mahasiswa baru.
+
+### Generalisasi dan overfitting
+
+Kemampuan model menebak dengan baik data yang belum pernah dilihatnya disebut **generalisasi** (_generalization_). Inilah tujuan sebenarnya dari machine learning. Kinerja di data latih hanya menunjukkan seberapa baik model mengingat.
+
+Akurasi 100% di data latih adalah tanda bahaya. Data kita mengandung unsur acak, jadi tidak ada aturan yang bisa benar 100% untuk mahasiswa baru. Model mencapai 100% karena ia **menghafal** setiap mahasiswa di data latih, termasuk yang lulus atau gagal karena kebetulan. Gejala ini disebut **overfitting**: sangat bagus di data latih, jauh lebih buruk di data baru.
+
+Decision tree tanpa batas akan terus bercabang sampai setiap contoh latihan tertebak benar. Kita bisa membatasinya dengan `max_depth`, yaitu banyaknya pertanyaan bertingkat yang boleh diajukan.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+n = 200
+jam = rng.uniform(0, 10, n).round(1)
+hadir = rng.integers(40, 101, n)
+skor = 6 * jam + 0.5 * hadir + rng.normal(0, 8, n)
+df = pd.DataFrame({
+    "jam_belajar": jam,
+    "kehadiran": hadir,
+    "lulus": np.where(skor >= 75, "lulus", "tidak"),
+})
+X = df[["jam_belajar", "kehadiran"]]
+y = df["lulus"]
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+for kedalaman in [None, 3]:
+    model = DecisionTreeClassifier(max_depth=kedalaman, random_state=42)
+    model.fit(X_latih, y_latih)
+    latih = model.score(X_latih, y_latih)
+    uji = model.score(X_uji, y_uji)
+    print(f"max_depth={kedalaman}: latih {latih:.3f}, uji {uji:.3f}")
+```
+
+```txt title="Output"
+max_depth=None: latih 1.000, uji 0.820
+max_depth=3: latih 0.900, uji 0.840
+```
+
+Model yang dibatasi lebih buruk di data latih, tetapi **lebih baik** di data uji. Ia tidak sempat menghafal kebetulan-kebetulan kecil, sehingga yang dipelajarinya hanya pola umum: makin rajin belajar dan hadir, makin besar peluang lulus. Cara memilih batas yang tepat dan cara mengatasi overfitting dibahas di modul-modul berikutnya.
+
+<Callout title="Data uji hanya untuk ujian akhir">
+  Data uji dipakai untuk mengukur, bukan untuk belajar. Jika kamu mencoba banyak pengaturan model lalu memilih yang skor ujinya paling tinggi, data uji diam-diam ikut "mengajari" pilihanmu. Cara yang lebih aman, yaitu data validasi dan validasi silang, dibahas di materi validasi silang.
+</Callout>
+
+Sebelum sampai ke model, proyek nyata butuh beberapa langkah lagi: merumuskan masalah dengan jelas di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning), memeriksa isi data di [Memahami Data](/docs/machine-learning/memahami-data), lalu merapikannya di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data).
+
+## Kesalahan yang sering terjadi
+
+### Menguji model di data latihnya sendiri
+
+```python run="python"
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+X = rng.integers(0, 100, size=(200, 3))
+y = rng.integers(0, 2, size=200)  # label acak: tidak ada pola sama sekali
+
+model = DecisionTreeClassifier(random_state=42)
+model.fit(X, y)
+print(round(model.score(X, y), 3))  # ✗ diuji dengan data yang sama
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+model = DecisionTreeClassifier(random_state=42)
+model.fit(X_latih, y_latih)
+print(round(model.score(X_uji, y_uji), 3))  # ✓ diuji dengan data baru
+```
+
+```txt title="Output"
+1.0
+0.5
+```
+
+Label di contoh ini dibuat acak, jadi tidak ada pola yang bisa dipelajari. Tebakan yang paling baik pun hanya benar sekitar separuhnya. Tetapi jika diuji di data latihnya sendiri, model tampak sempurna karena ia menghafal. Akurasi data latih tidak membuktikan apa-apa; selalu laporkan akurasi data uji.
+
+### Fitur hanya satu kolom, tetapi ditulis satu dimensi
+
+```python run="python" check="skip"
+import numpy as np
+from sklearn.tree import DecisionTreeClassifier
+
+jam = np.array([2, 8, 5, 1, 6, 3])
+lulus = np.array(["tidak", "lulus", "lulus", "tidak", "lulus", "tidak"])
+
+model = DecisionTreeClassifier(random_state=42)
+model.fit(jam, lulus)  # ✗ ValueError: Expected 2D array, got 1D array instead
+```
+
+scikit-learn selalu meminta `X` berbentuk `(n_sampel, n_fitur)`, walaupun fiturnya hanya satu. Array `jam` berbentuk `(6,)`, jadi scikit-learn tidak tahu apakah itu 6 sampel dengan 1 fitur atau 1 sampel dengan 6 fitur. Ubah menjadi satu kolom dengan `reshape(-1, 1)`, atau pada DataFrame pilih kolomnya dengan dua kurung siku.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier
+
+jam = np.array([2, 8, 5, 1, 6, 3])
+lulus = np.array(["tidak", "lulus", "lulus", "tidak", "lulus", "tidak"])
+
+X = jam.reshape(-1, 1)  # ✓ bentuk (6, 1): 6 sampel, 1 fitur
+print(X.shape)
+model = DecisionTreeClassifier(random_state=42)
+model.fit(X, lulus)
+print(model.predict(np.array([[7], [2]])).tolist())
+
+df = pd.DataFrame({"jam_belajar": jam, "lulus": lulus})
+X_df = df[["jam_belajar"]]  # ✓ dua kurung siku: DataFrame satu kolom
+print(X_df.shape)
+```
+
+```txt title="Output"
+(6, 1)
+['lulus', 'tidak']
+(6, 1)
+```
+
+Pada DataFrame, `df["jam_belajar"]` (satu kurung siku) menghasilkan Series satu dimensi dan menimbulkan error serupa: `Expected a 2-dimensional container`. Tulis `df[["jam_belajar"]]`.
+
+### Urutan kolom berbeda saat menebak
+
+```python run="python"
+import numpy as np
+from sklearn.tree import DecisionTreeClassifier
+
+# kolom: jam_belajar, kehadiran
+X = np.array([[2, 60], [8, 95], [5, 80], [1, 50], [6, 75],
+              [3, 90], [7, 85], [4, 55], [9, 45], [2, 85]])
+y = np.array(["tidak", "lulus", "lulus", "tidak", "lulus",
+              "lulus", "lulus", "tidak", "tidak", "tidak"])
+
+model = DecisionTreeClassifier(random_state=42)
+model.fit(X, y)
+
+print(model.predict(np.array([[90, 6]])).tolist())  # ✗ kehadiran ditulis duluan
+print(model.predict(np.array([[6, 90]])).tolist())  # ✓ urutan sama dengan X
+```
+
+```txt title="Output"
+['tidak']
+['lulus']
+```
+
+Array NumPy tidak punya nama kolom. Model hanya tahu "kolom pertama" dan "kolom kedua", sehingga `[90, 6]` dibaca sebagai belajar 90 jam dengan kehadiran 6%. Tidak ada error, tebakannya salah diam-diam. Jika `X` adalah DataFrame, scikit-learn mencatat nama kolom saat `fit` dan menolak data baru yang urutan kolomnya berbeda dengan `ValueError: The feature names should match those that were passed during fit`. Karena itu, sebaiknya latih dan tebak dengan DataFrame berkolom sama.
+
+## Rangkuman
+
+- Pemrograman biasa: manusia menulis aturan. **Machine learning**: algoritma menemukan aturan dari contoh data, dan hasilnya disebut **model**.
+- Menurut Mitchell, program belajar jika kinerjanya pada tugas **T**, diukur dengan **P**, makin baik dengan pengalaman **E**.
+- AI ⊃ machine learning ⊃ deep learning.
+- Satu baris data adalah **sampel**; kolom yang diketahui adalah **fitur** (`X`, bentuk `(n_sampel, n_fitur)`); jawaban yang ditebak adalah **label** (`y`, bentuk `(n_sampel,)`).
+- **Pembelajaran terawasi** memakai label: **regresi** jika labelnya angka, **klasifikasi** jika labelnya kategori. **Pembelajaran tak terawasi** tanpa label: **klasterisasi** dan **reduksi dimensi**. Reinforcement learning belajar dari hadiah.
+- Pola scikit-learn: `model = ...`, `model.fit(X, y)`, `model.predict(X_baru)`. `X_baru` harus dua dimensi dengan kolom yang sama seperti saat latihan.
+- Bagi data dengan `train_test_split(X, y, test_size=..., random_state=42)` menjadi **data latih** dan **data uji**. Latih hanya dengan data latih, laporkan skor data uji.
+- `model.score` pada klasifikasi memberi **akurasi**: proporsi tebakan yang benar.
+- **Generalisasi** adalah kemampuan menebak data baru. **Overfitting** adalah menghafal data latih: skor latih jauh lebih tinggi daripada skor uji.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data setiap soal sudah tertulis di dalam kode. Cukup pakai konsep dari halaman ini dan modul Persiapan: pandas, NumPy, `DecisionTreeClassifier`, `LinearRegression`, `fit`, `predict`, `score`, dan `train_test_split`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Regresi, klasifikasi, atau klasterisasi?">
+  Tentukan jenis tugas machine learning setiap masalah berikut: regresi, klasifikasi, klasterisasi, atau reinforcement learning.
+
+  | No | Masalah |
+  | --- | --- |
+  | a | Menebak harga cabai di pasar minggu depan (rupiah per kg) |
+  | b | Menandai transaksi kartu kredit sebagai penipuan atau sah |
+  | c | Membagi ribuan pelanggan toko online ke dalam beberapa kelompok, tanpa tahu sebelumnya kelompok apa saja yang ada |
+  | d | Menebak lama perjalanan ojek online dalam menit |
+  | e | Mengenali angka 0 sampai 9 dari foto tulisan tangan |
+  | f | Program yang belajar bermain game balap dari skor yang didapatnya setiap putaran |
+
+  <Petunjuk>
+    Tanyakan dua hal: apakah ada label? Jika ada, apakah rata-rata dua label masuk akal?
+  </Petunjuk>
+
+  <Pembahasan>
+    | No | Jenis | Alasan |
+    | --- | --- | --- |
+    | a | Regresi | Label berupa angka; rata-rata dua harga tetap sebuah harga |
+    | b | Klasifikasi | Label berupa dua kategori |
+    | c | Klasterisasi | Tidak ada label; kelompoknya dicari dari kemiripan data |
+    | d | Regresi | Label berupa angka (menit) |
+    | e | Klasifikasi | Ada 10 kategori. Walaupun ditulis dengan angka, rata-rata "angka 3" dan "angka 5" bukan "angka 4" |
+    | f | Reinforcement learning | Tidak ada jawaban benar per langkah, hanya skor (hadiah) dari lingkungan |
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Menunjuk fitur dan label">
+  Data berikut akan dipakai untuk menebak harga rumah. Sebutkan apa sampelnya, kolom mana yang menjadi fitur, kolom mana labelnya, dan kolom mana yang **tidak** layak menjadi fitur. Lalu buat `X` dan `y`, dan tampilkan bentuk keduanya.
+
+  ```python
+  rumah = pd.DataFrame({
+      "id_rumah": ["R01", "R02", "R03", "R04", "R05"],
+      "kota": ["Medan", "Bandung", "Medan", "Binjai", "Bandung"],
+      "luas": [36, 60, 72, 45, 90],
+      "kamar": [2, 3, 3, 2, 4],
+      "harga": [450, 1100, 800, 380, 1450],
+  })
+  ```
+
+  ```txt title="Output"
+  (5, 3)
+  (5,)
+  ```
+
+  <Pembahasan>
+    - Sampel: satu rumah (satu baris), jadi ada 5 sampel.
+    - Label: `harga`, karena itulah yang ingin ditebak. Labelnya angka, jadi ini tugas regresi.
+    - Fitur: `kota`, `luas`, dan `kamar`.
+    - `id_rumah` bukan fitur: kode itu hanya penanda dan tidak berhubungan dengan harga.
+
+    Kolom `kota` berisi teks. Model di scikit-learn hanya menerima angka, jadi kolom seperti ini perlu diubah dulu menjadi angka; caranya dibahas di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data).
+
+    ```python run="python"
+    import pandas as pd
+
+    rumah = pd.DataFrame({
+        "id_rumah": ["R01", "R02", "R03", "R04", "R05"],
+        "kota": ["Medan", "Bandung", "Medan", "Binjai", "Bandung"],
+        "luas": [36, 60, 72, 45, 90],
+        "kamar": [2, 3, 3, 2, 4],
+        "harga": [450, 1100, 800, 380, 1450],
+    })
+
+    X = rumah[["kota", "luas", "kamar"]]
+    y = rumah["harga"]
+    print(X.shape)
+    print(y.shape)
+    ```
+
+    ```txt title="Output"
+    (5, 3)
+    (5,)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="T, E, dan P untuk keyboard HP">
+  Keyboard di HP menampilkan tebakan kata berikutnya saat kamu mengetik. Jika tebakannya benar, kamu tinggal mengetuknya. Tentukan T, E, dan P menurut definisi Mitchell untuk fitur ini. Termasuk regresi atau klasifikasi?
+
+  <Pembahasan>
+    | | Isi |
+    | --- | --- |
+    | T (tugas) | Menebak kata yang akan diketik berikutnya dari kata-kata sebelumnya |
+    | E (pengalaman) | Kumpulan kalimat yang pernah diketik, sehingga diketahui kata apa yang benar-benar muncul setelahnya |
+    | P (ukuran kinerja) | Persentase tebakan yang sama dengan kata yang benar-benar diketik (atau yang diketuk pengguna) |
+
+    Ini klasifikasi: labelnya satu kata dari daftar kosakata yang tetap. Daftarnya sangat panjang, tetapi tetap kategori, bukan angka.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Penyaring SMS dari contoh">
+  Setiap SMS sudah diringkas menjadi tiga fitur angka: banyaknya tautan, banyaknya kata seperti "hadiah" atau "menang", dan banyaknya angka nomor telepon di dalam pesan. Latih `DecisionTreeClassifier(random_state=42)` dengan data berikut, lalu tebak dua SMS baru.
+
+  ```python
+  sms = pd.DataFrame({
+      "tautan": [1, 0, 2, 0, 1, 0, 0, 1, 0, 2],
+      "kata_hadiah": [2, 0, 1, 0, 3, 1, 0, 0, 0, 2],
+      "nomor_telepon": [1, 0, 1, 1, 1, 0, 0, 0, 1, 1],
+      "label": ["penipuan", "aman", "penipuan", "aman", "penipuan",
+                "aman", "aman", "aman", "aman", "penipuan"],
+  })
+  baru = pd.DataFrame({"tautan": [1, 0], "kata_hadiah": [2, 0], "nomor_telepon": [1, 1]})
+  ```
+
+  ```txt title="Output"
+  ['penipuan', 'aman']
+  ```
+
+  <Pembahasan>
+    Fiturnya tiga kolom pertama, labelnya kolom `label`. `baru` sudah punya kolom yang sama dengan urutan yang sama, jadi bisa langsung ditebak.
+
+    ```python run="python"
+    import pandas as pd
+    from sklearn.tree import DecisionTreeClassifier
+
+    sms = pd.DataFrame({
+        "tautan": [1, 0, 2, 0, 1, 0, 0, 1, 0, 2],
+        "kata_hadiah": [2, 0, 1, 0, 3, 1, 0, 0, 0, 2],
+        "nomor_telepon": [1, 0, 1, 1, 1, 0, 0, 0, 1, 1],
+        "label": ["penipuan", "aman", "penipuan", "aman", "penipuan",
+                  "aman", "aman", "aman", "aman", "penipuan"],
+    })
+    baru = pd.DataFrame({"tautan": [1, 0], "kata_hadiah": [2, 0], "nomor_telepon": [1, 1]})
+
+    X = sms[["tautan", "kata_hadiah", "nomor_telepon"]]
+    y = sms["label"]
+
+    model = DecisionTreeClassifier(random_state=42)
+    model.fit(X, y)
+    print(model.predict(baru).tolist())
+    ```
+
+    ```txt title="Output"
+    ['penipuan', 'aman']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Berapa banyak yang diuji?">
+  Ada 40 sampel dengan 2 fitur. Tampilkan bentuk `X_latih`, `X_uji`, `y_latih`, dan `y_uji` untuk `test_size=0.2`, lalu ulangi untuk `test_size=10`. Pakai `random_state=42`.
+
+  ```python
+  X = np.arange(80).reshape(40, 2)
+  y = np.arange(40) % 2
+  ```
+
+  ```txt title="Output"
+  (32, 2) (8, 2) (32,) (8,)
+  (30, 2) (10, 2) (30,) (10,)
+  ```
+
+  <Pembahasan>
+    Bilangan desimal berarti proporsi: 20% dari 40 adalah 8 sampel uji. Bilangan bulat berarti banyaknya sampel: tepat 10 sampel uji. Banyaknya kolom `X` tidak berubah, dan `y` tetap satu dimensi.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.model_selection import train_test_split
+
+    X = np.arange(80).reshape(40, 2)
+    y = np.arange(40) % 2
+
+    for ukuran in [0.2, 10]:
+        X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=ukuran, random_state=42)
+        print(X_latih.shape, X_uji.shape, y_latih.shape, y_uji.shape)
+    ```
+
+    ```txt title="Output"
+    (32, 2) (8, 2) (32,) (8,)
+    (30, 2) (10, 2) (30,) (10,)
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Perbaiki: rumah besar atau kecil">
+  Program berikut ingin menebak apakah sebuah rumah termasuk `"besar"` atau `"kecil"` dari luasnya, lalu menebak rumah dengan luas 50 m² dan 100 m². Program berhenti dengan `ValueError: Expected 2D array, got 1D array instead`. Perbaiki programnya.
+
+  ```python run="python" check="skip"
+  import numpy as np
+  from sklearn.tree import DecisionTreeClassifier
+
+  luas = np.array([30, 36, 45, 60, 72, 90, 120, 150])
+  ukuran = np.array(["kecil", "kecil", "kecil", "kecil", "besar", "besar", "besar", "besar"])
+
+  model = DecisionTreeClassifier(random_state=42)
+  model.fit(luas, ukuran)
+  print(model.predict([50, 100]).tolist())
+  ```
+
+  ```txt title="Output yang diharapkan"
+  ['kecil', 'besar']
+  ```
+
+  <Petunjuk>
+    Ada dua tempat yang butuh data dua dimensi, bukan hanya `fit`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `luas` berbentuk `(8,)`, padahal `fit` butuh `(8, 1)`: 8 sampel, 1 fitur. Data yang ditebak juga harus dua dimensi: dua rumah dengan satu fitur adalah `[[50], [100]]`, bentuk `(2, 1)`. Jika hanya `fit` yang diperbaiki, `predict([50, 100])` akan membaca list itu sebagai **satu** rumah dengan dua fitur dan berhenti dengan error.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.tree import DecisionTreeClassifier
+
+    luas = np.array([30, 36, 45, 60, 72, 90, 120, 150])
+    ukuran = np.array(["kecil", "kecil", "kecil", "kecil", "besar", "besar", "besar", "besar"])
+
+    model = DecisionTreeClassifier(random_state=42)
+    model.fit(luas.reshape(-1, 1), ukuran)
+    print(model.predict(np.array([[50], [100]])).tolist())
+    ```
+
+    ```txt title="Output"
+    ['kecil', 'besar']
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Menghitung akurasi sendiri">
+  Sebuah model menebak 10 mahasiswa di data uji. Tanpa `score`, hitung akurasinya (3 angka di belakang koma), lalu tampilkan posisi (mulai 0) tebakan yang salah.
+
+  ```python
+  y_uji = ["lulus", "tidak", "lulus", "lulus", "tidak", "lulus", "tidak", "lulus", "lulus", "tidak"]
+  tebakan = ["lulus", "lulus", "lulus", "tidak", "tidak", "lulus", "tidak", "lulus", "lulus", "lulus"]
+  ```
+
+  ```txt title="Output"
+  Akurasi: 0.700
+  [1, 3, 9]
+  ```
+
+  <Petunjuk>
+    Bandingkan kedua array dengan `==` untuk mendapat boolean mask. `np.where(mask)` memberi posisi yang `True`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Akurasi adalah banyaknya tebakan benar dibagi banyaknya data. Rata-rata dari array `True`/`False` sama dengan proporsi `True`, karena `True` dihitung 1 dan `False` 0.
+
+    ```python run="python"
+    import numpy as np
+
+    y_uji = np.array(["lulus", "tidak", "lulus", "lulus", "tidak", "lulus", "tidak", "lulus", "lulus", "tidak"])
+    tebakan = np.array(["lulus", "lulus", "lulus", "tidak", "tidak", "lulus", "tidak", "lulus", "lulus", "lulus"])
+
+    benar = tebakan == y_uji
+    print(f"Akurasi: {benar.mean():.3f}")
+    print(np.where(~benar)[0].tolist())
+    ```
+
+    ```txt title="Output"
+    Akurasi: 0.700
+    [1, 3, 9]
+    ```
+
+    `~benar` membalik mask, sehingga yang `True` adalah tebakan yang salah.
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Mana yang menghafal?">
+  Data berikut dibuat dengan `make_moons`, dataset tiruan bawaan scikit-learn berisi 2 fitur dan 2 kelas (`0` dan `1`) dengan sedikit unsur acak. Bagi datanya (`test_size=0.3`, `random_state=42`), lalu bandingkan dua decision tree: tanpa batas dan `max_depth=3`. Tampilkan akurasi latih dan uji keduanya (3 angka di belakang koma). Model mana yang overfitting, dan model mana yang sebaiknya dipakai?
+
+  ```python
+  from sklearn.datasets import make_moons
+  X, y = make_moons(n_samples=300, noise=0.4, random_state=42)
+  ```
+
+  ```txt title="Output"
+  max_depth=None: latih 1.000, uji 0.767
+  max_depth=3: latih 0.862, uji 0.856
+  ```
+
+  <Pembahasan>
+    Pola yang sama dengan contoh di materi: tree tanpa batas menghafal data latih. Selisih skor latih dan uji yang besar adalah gejala overfitting. Tree dengan `max_depth=3` lebih rendah di data latih, tetapi lebih tinggi di data uji, jadi itulah yang dipilih. Keputusan diambil dari skor **uji**, bukan skor latih.
+
+    ```python run="python"
+    from sklearn.datasets import make_moons
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = make_moons(n_samples=300, noise=0.4, random_state=42)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.3, random_state=42)
+
+    for kedalaman in [None, 3]:
+        model = DecisionTreeClassifier(max_depth=kedalaman, random_state=42)
+        model.fit(X_latih, y_latih)
+        latih = model.score(X_latih, y_latih)
+        uji = model.score(X_uji, y_uji)
+        print(f"max_depth={kedalaman}: latih {latih:.3f}, uji {uji:.3f}")
+    ```
+
+    ```txt title="Output"
+    max_depth=None: latih 1.000, uji 0.767
+    max_depth=3: latih 0.862, uji 0.856
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Menebak harga rumah di Medan">
+  Latih `LinearRegression` untuk menebak harga rumah (juta rupiah) dari luas dan banyaknya kamar. Tebak harga dua rumah baru, bulatkan ke 1 angka di belakang koma. Lalu tampilkan berapa juta rupiah tambahan harga untuk setiap 1 m² luas menurut model (bobot fitur `luas`, 2 angka di belakang koma).
+
+  ```python
+  rumah = pd.DataFrame({
+      "luas": [36, 45, 54, 60, 72, 90, 100, 120],
+      "kamar": [2, 2, 3, 3, 3, 4, 4, 5],
+      "harga": [380, 450, 560, 600, 700, 880, 950, 1150],
+  })
+  baru = pd.DataFrame({"luas": [50, 110], "kamar": [2, 4]})
+  ```
+
+  ```txt title="Output"
+  [487.5, 1031.1]
+  7.71
+  ```
+
+  <Pembahasan>
+    Labelnya angka, jadi ini regresi. Polanya sama seperti klasifikasi: buat, `fit`, `predict`. Bobot setiap fitur ada di `coef_` dengan urutan yang sama seperti kolom `X`, jadi bobot `luas` adalah `coef_[0]`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LinearRegression
+
+    rumah = pd.DataFrame({
+        "luas": [36, 45, 54, 60, 72, 90, 100, 120],
+        "kamar": [2, 2, 3, 3, 3, 4, 4, 5],
+        "harga": [380, 450, 560, 600, 700, 880, 950, 1150],
+    })
+    baru = pd.DataFrame({"luas": [50, 110], "kamar": [2, 4]})
+
+    X = rumah[["luas", "kamar"]]
+    y = rumah["harga"]
+
+    model = LinearRegression()
+    model.fit(X, y)
+    print(np.round(model.predict(baru), 1).tolist())
+    print(round(float(model.coef_[0]), 2))
+    ```
+
+    ```txt title="Output"
+    [487.5, 1031.1]
+    7.71
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki: akurasi yang terlalu bagus">
+  Program berikut melatih model kelulusan, melaporkan akurasinya, lalu menebak seorang mahasiswa baru yang belajar 3 jam dengan kehadiran 95%. Program berjalan tanpa error, tetapi akurasinya menyesatkan dan tebakannya salah.
+
+  ```python run="python"
+  import numpy as np
+  import pandas as pd
+  from sklearn.model_selection import train_test_split
+  from sklearn.tree import DecisionTreeClassifier
+
+  rng = np.random.default_rng(7)
+  jam = rng.uniform(0, 10, 200).round(1)
+  hadir = rng.integers(40, 101, 200)
+  skor = 6 * jam + 0.5 * hadir + rng.normal(0, 8, 200)
+  df = pd.DataFrame({
+      "jam_belajar": jam,
+      "kehadiran": hadir,
+      "lulus": np.where(skor >= 75, "lulus", "tidak"),
+  })
+  X = df[["jam_belajar", "kehadiran"]].to_numpy()
+  y = df["lulus"].to_numpy()
+
+  model = DecisionTreeClassifier(max_depth=3, random_state=42)
+  model.fit(X, y)
+  print("Akurasi:", round(model.score(X, y), 3))
+  print(model.predict(np.array([[95, 3]])).tolist())
+  ```
+
+  ```txt title="Output"
+  Akurasi: 0.89
+  ['lulus']
+  ```
+
+  Ada **dua** kesalahan. Bagi data dengan `test_size=0.25` dan `random_state=42`. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  Akurasi: 0.86
+  ['tidak']
+  ```
+
+  <Petunjuk>
+    Akurasi itu diukur di data apa? Lalu baca lagi urutan kolom `X`.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. Model diuji dengan data yang dipakai untuk melatihnya, sehingga akurasinya terlalu optimistis. Bagi dulu dengan `train_test_split`, latih dengan data latih, dan ukur dengan data uji.
+    2. Kolom `X` berurutan `jam_belajar`, `kehadiran`, tetapi mahasiswa baru ditulis `[95, 3]`. Karena `X` berupa array NumPy, tidak ada error; model membacanya sebagai belajar 95 jam dengan kehadiran 3%. Tulis `[3, 95]`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    rng = np.random.default_rng(7)
+    jam = rng.uniform(0, 10, 200).round(1)
+    hadir = rng.integers(40, 101, 200)
+    skor = 6 * jam + 0.5 * hadir + rng.normal(0, 8, 200)
+    df = pd.DataFrame({
+        "jam_belajar": jam,
+        "kehadiran": hadir,
+        "lulus": np.where(skor >= 75, "lulus", "tidak"),
+    })
+    X = df[["jam_belajar", "kehadiran"]].to_numpy()
+    y = df["lulus"].to_numpy()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+    model = DecisionTreeClassifier(max_depth=3, random_state=42)
+    model.fit(X_latih, y_latih)
+    print("Akurasi:", round(model.score(X_uji, y_uji), 3))
+    print(model.predict(np.array([[3, 95]])).tolist())
+    ```
+
+    ```txt title="Output"
+    Akurasi: 0.86
+    ['tidak']
+    ```
+  </Pembahasan>
+</Soal>

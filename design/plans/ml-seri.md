@@ -28,10 +28,10 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 
 | No | Slug | Judul | Isi | Status |
 | --- | --- | --- | --- | --- |
-| 5 | `apa-itu-machine-learning` | Apa Itu Machine Learning | Aturan vs belajar dari data, definisi E/T/P, AI–ML–DL, supervised/unsupervised/reinforcement, fitur dan label, model pertama dengan scikit-learn (`fit`, `predict`), data latih dan data uji | belum |
-| 6 | `alur-proyek-machine-learning` | Alur Proyek ML | CRISP-DM, business understanding, problem framing (jenis tugas, metrik, batasan), baseline, etika dan bias data | belum |
-| 7 | `memahami-data` | Memahami Data (EDA) | Tipe data, analisis univariat/bivariat/multivariat, `describe`, distribusi, korelasi, pemeriksaan kualitas data (hilang, duplikat, outlier) | belum |
-| 8 | `menyiapkan-data` | Menyiapkan Data | Mengisi nilai hilang, encoding kategori (one-hot, ordinal), scaling (min-max, standardisasi), `train_test_split`, kebocoran data, `Pipeline` dan `ColumnTransformer` | belum |
+| 5 | `apa-itu-machine-learning` | Apa Itu Machine Learning | Aturan vs belajar dari data, definisi E/T/P, AI–ML–DL, supervised/unsupervised/reinforcement, fitur dan label, model pertama dengan scikit-learn (`fit`, `predict`), data latih dan data uji | selesai |
+| 6 | `alur-proyek-machine-learning` | Alur Proyek ML | CRISP-DM, business understanding, problem framing (jenis tugas, metrik, batasan), baseline, etika dan bias data | selesai |
+| 7 | `memahami-data` | Memahami Data (EDA) | Tipe data, analisis univariat/bivariat/multivariat, `describe`, distribusi, korelasi, pemeriksaan kualitas data (hilang, duplikat, outlier) | selesai |
+| 8 | `menyiapkan-data` | Menyiapkan Data | Mengisi nilai hilang, encoding kategori (one-hot, ordinal), scaling (min-max, standardisasi), `train_test_split`, kebocoran data, `Pipeline` dan `ColumnTransformer` | selesai |
 
 ### Modul 3: Supervised Learning `(supervised)`
 

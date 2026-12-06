@@ -1,0 +1,1606 @@
+---
+title: Memahami Data (EDA)
+description: Mengenali isi dataset sebelum membuat model, yaitu tipe kolom, sebaran, hubungan antarkolom, dan masalah kualitas data seperti nilai hilang, duplikat, pencilan, dan nilai tidak valid.
+sumber:
+  - ref: google-mlcc
+    judul: "Numerical data: First steps"
+    url: https://developers.google.com/machine-learning/crash-course/numerical-data/first-steps
+  - ref: google-mlcc
+    judul: "Working with categorical data"
+    url: https://developers.google.com/machine-learning/crash-course/categorical-data
+  - ref: google-mlcc
+    judul: "Datasets: Data characteristics"
+    url: https://developers.google.com/machine-learning/crash-course/overfitting/data-characteristics
+  - ref: pandas-docs
+    judul: "pandas.DataFrame.describe, pandas.Series.value_counts, pandas.Series.quantile, pandas.DataFrame.duplicated"
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.describe.html
+  - ref: pandas-docs
+    judul: "Reshaping and pivot tables"
+    url: https://pandas.pydata.org/docs/user_guide/reshaping.html
+  - ref: sklearn-docs
+    judul: "sklearn.datasets.load_diabetes"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html
+---
+
+## Kenali dulu datanya
+
+Di [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning), kita melihat bahwa model belajar dari **fitur** dan **label**. Di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning), kita belajar merumuskan masalah bisnis menjadi tugas ML. Misalkan sebuah toko online ingin menebak pelanggan mana yang tidak akan berbelanja lagi. Sebelum memanggil `fit`, ada pertanyaan yang lebih dasar: isi datanya seperti apa?
+
+Data nyata hampir tidak pernah rapi. Ada kolom yang kosong, baris yang tercatat dua kali, umur yang negatif, dan nama kota yang ditulis tiga cara. Model tidak tahu bahwa semua itu salah; ia akan belajar dari kesalahan itu dengan sama rajinnya. Karena itu tahap kedua CRISP-DM, **pemahaman data** (_data understanding_), datang sebelum pemodelan.
+
+<Pipeline steps={[
+  { label: 'Kumpulkan', note: 'dari mana datanya' },
+  { label: 'Deskripsikan', note: 'ukuran, kolom, tipe' },
+  { label: 'Eksplorasi', note: 'sebaran dan hubungan', tool: true },
+  { label: 'Periksa kualitas', note: 'hilang, dobel, aneh', tool: true },
+]} />
+
+Bagian eksplorasi biasa disebut **analisis data eksploratif** (_exploratory data analysis_, EDA): melihat data dari berbagai sisi dengan ringkasan angka, tabel, dan grafik, tanpa membuat model dulu. Tujuannya ada tiga: memahami struktur data, menemukan pola dan hubungan, dan menemukan keanehan.
+
+Sepanjang halaman ini kita memakai satu dataset kecil pelanggan toko online. Datanya sengaja dibuat "kotor" seperti data sungguhan.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(df.shape)
+print(df.head())
+```
+
+```txt title="Output"
+(15, 8)
+    id  umur     kota  member  transaksi  belanja  kepuasan beli_lagi
+0  P01  25.0    Medan  Silver         12     1450      80.0        ya
+1  P02  34.0   Binjai    Gold         30     4200      90.0        ya
+2  P03  19.0   medan   Bronze          3      310      65.0     tidak
+3  P04   NaN    Medan  Bronze          2      180      55.0     tidak
+4  P05  41.0  Bandung    Gold         26     3900      85.0        ya
+```
+
+| Kolom | Isi |
+| --- | --- |
+| `id` | Kode pelanggan |
+| `umur` | Umur pelanggan (tahun) |
+| `kota` | Kota pengiriman |
+| `member` | Tingkat keanggotaan: Bronze, Silver, atau Gold |
+| `transaksi` | Banyaknya transaksi dalam setahun |
+| `belanja` | Total belanja setahun, dalam ribu rupiah (`1450` = Rp1.450.000) |
+| `kepuasan` | Skor survei kepuasan, 0 sampai 100 |
+| `beli_lagi` | Apakah pelanggan berbelanja lagi bulan berikutnya. Ini **label** yang kelak ingin ditebak model |
+
+Coba perhatikan baris-baris di atas. Kamu mungkin sudah melihat beberapa keanehan, tetapi pada data ribuan baris, mata saja tidak cukup. Kita butuh cara yang sistematis.
+
+## Tipe data: numerik dan kategorikal
+
+Pertanyaan pertama untuk setiap kolom: isinya angka yang bisa dihitung, atau label kelompok? Jawabannya menentukan ringkasan apa yang cocok, grafik apa yang dipakai, dan bagaimana kolom itu disiapkan untuk model nanti.
+
+| Tipe | Jenis | Ciri | Contoh di data toko |
+| --- | --- | --- | --- |
+| **Numerik** (_numerical_) | **Kontinu** (_continuous_) | Hasil mengukur; bisa bernilai pecahan di antara dua angka | `belanja`, `umur` |
+| | **Diskrit** (_discrete_) | Hasil menghitung; hanya bilangan bulat | `transaksi` |
+| **Kategorikal** (_categorical_) | **Nominal** | Nama kelompok tanpa urutan | `kota`, `beli_lagi` |
+| | **Ordinal** | Kelompok yang punya urutan | `member` (Bronze, lalu Silver, lalu Gold) |
+
+Pada kolom numerik, operasi hitung bermakna: rata-rata belanja, selisih umur. Pada kolom kategorikal, yang bermakna adalah **menghitung kemunculan**: berapa pelanggan dari Medan, berapa persen yang Gold. Rata-rata "kota" tidak ada artinya.
+
+`nunique()` membantu menebak tipe sebuah kolom: kolom kategorikal biasanya punya sedikit nilai berbeda.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(df.nunique())
+print(df.select_dtypes(include="number").columns.tolist())
+print(df.select_dtypes(exclude="number").columns.tolist())
+```
+
+```txt title="Output"
+id           14
+umur         13
+kota          6
+member        3
+transaksi    14
+belanja      14
+kepuasan     13
+beli_lagi     2
+dtype: int64
+['umur', 'transaksi', 'belanja', 'kepuasan']
+['id', 'kota', 'member', 'beli_lagi']
+```
+
+`select_dtypes(include="number")` memilih kolom yang **disimpan** sebagai angka oleh pandas. Hasilnya cocok dengan tabel di atas, tetapi tidak selalu begitu. `kota` punya 6 nilai berbeda, padahal kita tahu toko ini hanya mengirim ke tiga kota. Ini petunjuk pertama ada yang tidak beres; kita bongkar di bagian kualitas data.
+
+<Callout type="warning" title="Angka belum tentu numerik">
+  Kode pos, nomor kelas, atau jenis kelamin yang dikodekan `1` dan `2` tersimpan sebagai angka, tetapi sebenarnya kategorikal. Rata-rata kode pos tidak bermakna, dan model akan salah mengira kode `20112` "lebih besar" dari `20111`. Tentukan tipe dari arti kolomnya, bukan dari tipe yang ditebak pandas.
+</Callout>
+
+Kolom `id` juga kategorikal, tetapi isinya unik untuk setiap pelanggan. Kolom seperti ini berguna untuk menemukan duplikat, bukan sebagai fitur.
+
+## Analisis univariat: satu kolom
+
+**Analisis univariat** (_univariate analysis_) melihat satu kolom saja: nilai-nilainya berkisar di mana, seberapa menyebar, dan nilai mana yang paling sering muncul.
+
+### Kolom numerik: `describe`
+
+Di [pandas](/docs/machine-learning/pandas#ringkasan-statistik-describe) kamu sudah mengenal `describe()`. Sekarang kita membacanya dengan mata detektif.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(df.describe().round(1))
+```
+
+```txt title="Output"
+       umur  transaksi  belanja  kepuasan
+count  14.0       15.0     15.0      14.0
+mean   31.1       13.5   2064.0      77.0
+std    14.5       11.4   2501.6      26.4
+min    -3.0        1.0     90.0      40.0
+25%    23.5        4.5    490.0      61.2
+50%    30.0       11.0   1300.0      75.0
+75%    40.0       18.5   2450.0      87.2
+max    52.0       40.0   9800.0     150.0
+```
+
+Bacalah baris demi baris, dan tanyakan "masuk akal tidak?":
+
+| Baris | Yang terlihat | Temuan |
+| --- | --- | --- |
+| `count` | `umur` dan `kepuasan` hanya 14 dari 15 | Ada nilai hilang |
+| `min` | Umur terkecil `-3.0` | Nilai tidak mungkin |
+| `max` | Kepuasan terbesar `150.0`, padahal skalanya 0–100 | Nilai tidak mungkin |
+| `mean` vs `50%` | Rata-rata belanja 2064, mediannya hanya 1300 | Ada belanja yang sangat besar |
+| `75%` vs `max` | 75% pelanggan berbelanja paling banyak 2450, tetapi maksimumnya 9800 | Kemungkinan pencilan |
+
+Dalam satu perintah, kita sudah menemukan beberapa hal yang perlu diperiksa. Inilah alasan `describe()` selalu dijalankan di awal.
+
+### Bentuk sebaran
+
+`describe()` memberi angka ringkasan, tetapi tidak memperlihatkan **sebaran** (_distribution_) datanya: di rentang mana nilai-nilai berkumpul. Untuk melihatnya, bagi angka ke dalam beberapa rentang dengan `pd.cut`, hitung isi setiap rentang, lalu gambar dengan karakter `#`. Hasilnya adalah histogram sederhana.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+
+rentang = pd.cut(
+    df["belanja"],
+    bins=[0, 2000, 4000, 6000, 8000, 10000],
+    labels=["0-2 jt", "2-4 jt", "4-6 jt", "6-8 jt", "8-10 jt"],
+)
+hitung = rentang.value_counts(sort=False)
+
+for label, n in hitung.items():
+    print(f"{label:>7} | {'#' * n} {n}")
+
+print("rata-rata:", round(df["belanja"].mean()))
+print("median   :", int(df["belanja"].median()))
+print("skew     :", round(df["belanja"].skew(), 2))
+```
+
+```txt title="Output"
+ 0-2 jt | ########### 11
+ 2-4 jt | ## 2
+ 4-6 jt | # 1
+ 6-8 jt |  0
+8-10 jt | # 1
+rata-rata: 2064
+median   : 1300
+skew     : 2.37
+```
+
+`pd.cut` memasukkan setiap nilai ke rentangnya. Rentang `0-2 jt` berarti lebih dari 0 sampai **dengan** 2000. `value_counts(sort=False)` menghitung isi setiap rentang dengan urutan rentang tetap, bukan dari yang terbanyak.
+
+Gambarnya jelas: sebagian besar pelanggan berbelanja di bawah 2 juta, lalu ada "ekor" panjang ke kanan sampai 9,8 juta. Sebaran seperti ini disebut **menceng ke kanan**. Ukuran seberapa miring sebuah sebaran disebut **kemencengan** (_skewness_).
+
+Cara cepat menilai kemencengan tanpa grafik adalah membandingkan rata-rata dan median. Di materi [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#rata-rata-dan-median) kita melihat bahwa rata-rata terseret nilai ekstrem, sedangkan median tidak.
+
+| Perbandingan | Bentuk sebaran | Contoh umum |
+| --- | --- | --- |
+| Rata-rata jauh **di atas** median | Menceng ke kanan (ekor di nilai besar) | Gaji, harga rumah, total belanja |
+| Rata-rata ≈ median | Kurang lebih simetris | Tinggi badan, nilai ujian yang wajar |
+| Rata-rata jauh **di bawah** median | Menceng ke kiri (ekor di nilai kecil) | Nilai ujian yang terlalu mudah |
+
+`skew()` dari pandas menghitung kemencengan sebagai satu angka: positif berarti menceng ke kanan, negatif ke kiri, dan sekitar 0 berarti simetris. Nilai 2,37 di atas menandakan kemencengan yang kuat.
+
+### Kolom kategorikal: `value_counts`
+
+Untuk kolom kategorikal, ringkasan utamanya adalah **frekuensi**: berapa kali setiap kategori muncul. `normalize=True` mengubahnya menjadi proporsi (pecahan dari seluruh baris).
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(df["beli_lagi"].value_counts(normalize=True).round(2))
+print(df["kota"].value_counts())
+```
+
+```txt title="Output"
+beli_lagi
+ya       0.67
+tidak    0.33
+Name: proportion, dtype: float64
+kota
+Medan      5
+Bandung    4
+Binjai     3
+medan      1
+MEDAN      1
+-          1
+Name: count, dtype: int64
+```
+
+Dua temuan:
+
+- Dua pertiga pelanggan (`0.67`) berbelanja lagi. Proporsi label seperti ini penting dicatat sejak awal. Model yang selalu menebak "ya" sudah benar 67% kali, jadi model kita kelak harus lebih baik dari itu. Inilah baseline yang dibahas di [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning#baseline-tebakan-paling-sederhana).
+- Kolom `kota` punya `Medan`, `medan`, dan `MEDAN` sebagai kategori terpisah, plus satu kategori `-`. Ini masalah penulisan, bukan kota yang berbeda.
+
+## Analisis bivariat: dua kolom
+
+**Analisis bivariat** (_bivariate analysis_) melihat hubungan antara dua kolom. Pertanyaannya: jika kolom A berubah, apakah kolom B cenderung ikut berubah? Alatnya bergantung pada tipe kedua kolom.
+
+| Kolom pertama | Kolom kedua | Alat di pandas | Grafik yang biasa dipakai |
+| --- | --- | --- | --- |
+| Numerik | Numerik | Korelasi: `df["a"].corr(df["b"])` | Scatter plot |
+| Kategorikal | Numerik | `groupby(kategori)[angka].agg(...)` | Box plot per kategori |
+| Kategorikal | Kategorikal | `pd.crosstab(a, b)` | Diagram batang bertumpuk, heatmap |
+
+### Numerik dan numerik: korelasi
+
+Apakah pelanggan yang lebih sering bertransaksi juga berbelanja lebih banyak? **Korelasi** dari [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#korelasi-apakah-dua-kolom-bergerak-bersama) menjawabnya dengan satu angka antara -1 dan 1.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(round(df["transaksi"].corr(df["belanja"]), 2))
+print(round(df["umur"].corr(df["belanja"]), 2))
+```
+
+```txt title="Output"
+0.94
+0.29
+```
+
+Transaksi dan belanja berkorelasi sangat kuat (0,94): makin sering bertransaksi, makin besar total belanja. Umur dan belanja hanya berkorelasi lemah (0,29). `corr` otomatis melewati baris yang salah satu nilainya hilang, jadi umur P04 yang kosong tidak membuat error.
+
+Pada scatter plot, setiap pelanggan menjadi satu titik dengan transaksi di sumbu mendatar dan belanja di sumbu tegak. Korelasi 0,94 akan tampak sebagai titik-titik yang berjajar hampir membentuk garis naik.
+
+### Kategorikal dan numerik: `groupby`
+
+Apakah member Gold benar-benar berbelanja lebih banyak? Bandingkan ringkasan angka di setiap kategori.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+ringkas = df.groupby("member")["belanja"].agg(["count", "mean", "median"])
+ringkas = ringkas.reindex(["Bronze", "Silver", "Gold"])  # urutan tingkat, bukan abjad
+print(ringkas.round(0))
+```
+
+```txt title="Output"
+        count    mean  median
+member
+Bronze      5   312.0   310.0
+Silver      6  1400.0  1375.0
+Gold        4  5250.0  4050.0
+```
+
+Belanja naik jelas dari Bronze ke Silver ke Gold. Perhatikan dua hal:
+
+- `groupby` mengurutkan kelompok menurut abjad (Bronze, Gold, Silver). Karena `member` adalah kategori **ordinal**, kita menyusunnya ulang dengan `reindex` agar urutannya bermakna.
+- Di kelompok Gold, rata-rata (5250) jauh di atas median (4050). Satu pelanggan Gold berbelanja jauh lebih banyak daripada yang lain. Saat membandingkan kelompok, median sering lebih jujur.
+
+### Kategorikal dan kategorikal: `crosstab`
+
+Apakah tingkat member berhubungan dengan berbelanja lagi? Untuk dua kolom kategorikal, buat **tabel silang** (_cross-tabulation_): baris untuk satu kolom, kolom untuk kolom lain, dan isinya banyaknya pelanggan di setiap pasangan.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(pd.crosstab(df["member"], df["beli_lagi"]))
+print(pd.crosstab(df["member"], df["beli_lagi"], normalize="index").round(2))
+```
+
+```txt title="Output"
+beli_lagi  tidak  ya
+member
+Bronze         4   1
+Gold           0   4
+Silver         1   5
+beli_lagi  tidak    ya
+member
+Bronze      0.80  0.20
+Gold        0.00  1.00
+Silver      0.17  0.83
+```
+
+Tabel pertama berisi jumlah. Jumlah sulit dibandingkan karena ukuran kelompoknya berbeda: Bronze 5 orang, Gold 4 orang. `normalize="index"` mengubah setiap **baris** menjadi proporsi yang berjumlah 1, sehingga tabel kedua bisa dibaca "dari semua member Bronze, 80% tidak berbelanja lagi".
+
+| `normalize=` | Setiap … berjumlah 1 | Menjawab |
+| --- | --- | --- |
+| `"index"` | Baris | Di setiap tingkat member, berapa persen yang berbelanja lagi? |
+| `"columns"` | Kolom | Dari yang berbelanja lagi, berapa persen yang Gold? |
+| `True` | Seluruh tabel | Berapa persen dari semua pelanggan yang Silver dan berbelanja lagi? |
+
+Hasilnya: hanya 20% member Bronze yang berbelanja lagi, dibanding 83% Silver dan 100% Gold. `member` tampaknya fitur yang kuat untuk menebak `beli_lagi`. Tetapi ingat, ini baru 15 baris; dengan data sesedikit ini, satu pelanggan Bronze saja sudah menggeser persentase kelompoknya sebesar 20 poin.
+
+## Analisis multivariat: banyak kolom sekaligus
+
+**Analisis multivariat** (_multivariate analysis_) melihat tiga kolom atau lebih bersamaan. Pola tertentu baru terlihat jika beberapa kolom dilihat sekaligus. Dua alat paling sederhana adalah matriks korelasi dan tabel pivot.
+
+**Matriks korelasi** (_correlation matrix_) menghitung korelasi setiap pasangan kolom numerik dalam satu tabel. **Tabel pivot** (_pivot table_) meringkas satu kolom angka menurut dua kolom kategorikal: satu menjadi baris, yang lain menjadi kolom.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(df.corr(numeric_only=True).round(2))
+
+pivot = df.pivot_table(index="member", columns="beli_lagi", values="belanja", aggfunc="median")
+print(pivot.reindex(["Bronze", "Silver", "Gold"]))
+```
+
+```txt title="Output"
+           umur  transaksi  belanja  kepuasan
+umur       1.00       0.38     0.29      0.19
+transaksi  0.38       1.00     0.94      0.34
+belanja    0.29       0.94     1.00      0.31
+kepuasan   0.19       0.34     0.31      1.00
+beli_lagi  tidak      ya
+member
+Bronze     245.0   560.0
+Silver     950.0  1450.0
+Gold         NaN  4050.0
+```
+
+Cara membaca matriks korelasi: cari angka yang jauh dari 0 di luar diagonal. Diagonalnya selalu 1, karena setiap kolom berkorelasi sempurna dengan dirinya sendiri, dan tabelnya simetris. Satu-satunya hubungan kuat di sini adalah transaksi–belanja (0,94). Jika dua fitur berkorelasi sekuat ini, keduanya membawa informasi yang mirip; hal ini akan penting saat memilih fitur nanti.
+
+Tabel pivot memperlihatkan median belanja untuk setiap pasangan member dan `beli_lagi`. Di setiap tingkat member, yang berbelanja lagi punya median belanja lebih tinggi. Sel Gold–tidak bernilai `NaN` karena tidak ada member Gold yang tidak berbelanja lagi. `NaN` di tabel pivot berarti "tidak ada data untuk pasangan ini", bukan nilai hilang di data asli.
+
+<Callout type="warning" title="corr butuh numeric_only=True jika ada kolom teks">
+  Sejak pandas 2.0, `df.corr()` pada DataFrame yang punya kolom teks menghasilkan `ValueError`, karena korelasi tidak bisa dihitung dari teks. Tulis `df.corr(numeric_only=True)`, atau pilih kolom angkanya dulu: `df[["umur", "belanja"]].corr()`.
+</Callout>
+
+`pivot_table` setara dengan `groupby` dengan dua kunci. `df.groupby(["member", "beli_lagi"])["belanja"].median()` menghasilkan angka yang sama dalam bentuk satu kolom panjang; `pivot_table` menatanya menjadi tabel dua arah yang lebih mudah dibaca.
+
+### Pada data yang lebih besar
+
+Teknik yang sama berlaku untuk data ratusan atau ribuan baris. Dataset diabetes bawaan scikit-learn berisi 442 pasien, 10 fitur (umur, jenis kelamin, indeks massa tubuh, tekanan darah, dan enam hasil tes darah `s1` sampai `s6`), dan target berupa angka perkembangan penyakit setahun kemudian.
+
+```python run="python"
+from sklearn.datasets import load_diabetes
+
+df = load_diabetes(as_frame=True, scaled=False).frame
+
+print(df.shape)
+print(df.isna().sum().sum())
+print(sorted(df["sex"].unique().tolist()))
+
+korelasi = df.corr()["target"].drop("target").sort_values(ascending=False)
+print(korelasi.round(2))
+```
+
+```txt title="Output"
+(442, 11)
+0
+[1.0, 2.0]
+bmi    0.59
+s5     0.57
+bp     0.44
+s4     0.43
+s6     0.38
+s1     0.21
+age    0.19
+s2     0.17
+sex    0.04
+s3    -0.39
+Name: target, dtype: float64
+```
+
+- `as_frame=True` membuat datanya DataFrame, dan `scaled=False` meminta nilai aslinya (tanpa itu, semua fitur sudah diubah skalanya sehingga sulit dibaca).
+- `isna().sum().sum()` menjumlahkan nilai hilang di semua kolom: 0, datanya lengkap.
+- Kolom `sex` hanya berisi `1.0` dan `2.0`. Ia tersimpan sebagai angka, tetapi sebenarnya kategorikal nominal.
+- Mengambil satu kolom dari matriks korelasi, `corr()["target"]`, lalu mengurutkannya adalah cara cepat melihat fitur mana yang paling berhubungan dengan target. Di sini `bmi` (indeks massa tubuh) dan `s5` paling kuat, sedangkan `s3` berkorelasi negatif.
+
+## Grafik yang biasa dipakai
+
+Halaman ini memakai tabel dan angka, karena contoh kodenya dijalankan tanpa pustaka grafik. Dalam proyek nyata, EDA hampir selalu disertai grafik, karena mata lebih cepat menangkap bentuk daripada deretan angka.
+
+| Grafik | Untuk | Yang dicari |
+| --- | --- | --- |
+| Histogram | Satu kolom numerik | Di mana data berkumpul, kemencengan, puncak lebih dari satu |
+| Diagram batang (_bar chart_) | Satu kolom kategorikal | Kategori dominan, kategori langka, ejaan ganda |
+| Box plot | Satu kolom numerik, atau per kategori | Median, kuartil, dan pencilan (titik di luar "kumis" kotaknya) |
+| Scatter plot | Dua kolom numerik | Arah hubungan, bentuknya lurus atau melengkung, kelompok, titik yang menyendiri |
+| Heatmap | Matriks korelasi atau tabel silang | Pasangan dengan angka terbesar, ditandai warna paling pekat |
+
+Histogram buatan kita dengan `#` tadi adalah versi teks dari histogram sungguhan. Box plot menggambar persis angka yang akan kita hitung di bagian pencilan berikut.
+
+## Memeriksa kualitas data
+
+Eksplorasi tadi sudah memunculkan banyak keanehan. Sekarang kita memeriksanya satu per satu secara sistematis. **Kualitas data** (_data quality_) biasanya dinilai dari lima sisi:
+
+| Dimensi | Pertanyaan | Contoh di data toko |
+| --- | --- | --- |
+| **Akurat** (_accuracy_) | Apakah nilainya sesuai kenyataan? | Umur `-3`, kepuasan `150` |
+| **Lengkap** (_completeness_) | Apakah ada yang kosong? | Umur P04 dan kepuasan P12 kosong |
+| **Andal** (_reliability_) | Apakah data bisa dipercaya dan konsisten? | P08 tercatat dua kali, kota ditulis tiga cara |
+| **Relevan** (_relevance_) | Apakah kolomnya berhubungan dengan masalah? | `id` tidak membantu menebak `beli_lagi` |
+| **Tepat waktu** (_timeliness_) | Apakah datanya cukup baru? | Data belanja 2019 kurang cocok untuk menebak perilaku pelanggan tahun ini |
+
+Dua dimensi terakhir dinilai dengan memahami masalah bisnisnya. Tiga yang pertama bisa diperiksa dengan kode.
+
+### Nilai hilang
+
+Hitung banyak dan persentase nilai hilang di setiap kolom. Persentase lebih berguna daripada jumlah: 5 nilai hilang dari 15 baris jauh lebih serius daripada 5 dari 10.000.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+laporan = pd.DataFrame({
+    "hilang": df.isna().sum(),
+    "persen": (df.isna().mean() * 100).round(1),
+})
+print(laporan)
+
+df_na = pd.read_csv(io.StringIO(isi_csv), na_values=["-"])
+print(df_na["kota"].isna().sum())
+```
+
+```txt title="Output"
+           hilang  persen
+id              0     0.0
+umur            1     6.7
+kota            0     0.0
+member          0     0.0
+transaksi       0     0.0
+belanja         0     0.0
+kepuasan        1     6.7
+beli_lagi       0     0.0
+1
+```
+
+`isna().mean()` menghitung proporsi `True` di setiap kolom, karena `True` dihitung 1 dan `False` 0. Dikali 100, hasilnya persen.
+
+Menurut laporan itu, kolom `kota` lengkap. Padahal P09 berkota `-`, yang jelas berarti "tidak diisi". pandas hanya mengenali sel kosong dan beberapa penanda baku seperti `NA` atau `NaN` sebagai nilai hilang. `na_values=["-"]` memberi tahu `read_csv` bahwa `-` juga berarti kosong, dan sekarang `kota` punya 1 nilai hilang.
+
+<Callout title="Nilai hilang bisa menyamar">
+  Selain sel kosong, cari penanda seperti `-`, `?`, `NA`, `"tidak ada"`, `0`, `-1`, atau `999`. Cara menemukannya: lihat `value_counts()` kolom kategorikal dan `min`/`max` kolom numerik, lalu tanyakan apakah nilai itu masuk akal.
+</Callout>
+
+Apa yang dilakukan terhadap nilai hilang (dibuang, atau diisi dengan median, dan sebagainya) dibahas di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#mengisi-nilai-hilang). Di tahap ini, tugas kita hanya menemukan dan mencatatnya.
+
+### Duplikat
+
+Baris yang tercatat dua kali, misalnya karena data diunggah ulang, membuat pelanggan itu berbobot dua kali saat model belajar. `duplicated()` menandai baris yang **persis sama** dengan baris sebelumnya.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+print(df.duplicated().sum())
+print(df[df.duplicated(keep=False)][["id", "umur", "belanja"]])
+print(df["id"].duplicated().sum())
+
+tanpa_duplikat = df.drop_duplicates()
+print(tanpa_duplikat.shape)
+```
+
+```txt title="Output"
+1
+     id  umur  belanja
+7   P08  52.0     1800
+14  P08  52.0     1800
+1
+(14, 8)
+```
+
+| Perintah | Arti |
+| --- | --- |
+| `df.duplicated()` | `True` untuk baris yang sama persis dengan baris **sebelumnya**; kemunculan pertama tidak ditandai |
+| `df.duplicated(keep=False)` | Tandai **semua** salinan, termasuk yang pertama, agar bisa dilihat berdampingan |
+| `df["id"].duplicated()` | Cari `id` yang muncul lebih dari sekali, walaupun isi kolom lainnya berbeda |
+| `df.drop_duplicates()` | Buang duplikat, sisakan kemunculan pertama |
+
+Memeriksa kolom pengenal seperti `id` penting. Jika P08 muncul dua kali dengan belanja yang **berbeda**, `duplicated()` biasa tidak menangkapnya, padahal salah satunya pasti keliru.
+
+### Pencilan: aturan IQR
+
+**Pencilan** (_outlier_) adalah nilai yang jauh dari sebagian besar data. Agar "jauh" tidak sekadar perasaan, kita pakai aturan **rentang antarkuartil** (_interquartile range_, IQR).
+
+Ingat kuartil dari `describe()`: Q1 (baris `25%`) dan Q3 (baris `75%`). Separuh data di tengah berada di antara keduanya, dan lebar rentang itu disebut IQR. Nilai yang lebih dari 1,5 × IQR di bawah Q1 atau di atas Q3 dianggap pencilan.
+
+```txt
+IQR         = Q3 - Q1
+batas bawah = Q1 - 1,5 × IQR
+batas atas  = Q3 + 1,5 × IQR
+```
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+
+q1 = df["belanja"].quantile(0.25)
+q3 = df["belanja"].quantile(0.75)
+iqr = q3 - q1
+batas_bawah = q1 - 1.5 * iqr
+batas_atas = q3 + 1.5 * iqr
+print(q1, q3, iqr)
+print(batas_bawah, batas_atas)
+
+pencilan = df[(df["belanja"] < batas_bawah) | (df["belanja"] > batas_atas)]
+print(pencilan[["id", "member", "transaksi", "belanja"]])
+```
+
+```txt title="Output"
+490.0 2450.0 1960.0
+-2450.0 5390.0
+    id member  transaksi  belanja
+9  P10   Gold         40     9800
+```
+
+| Langkah | Kolom `belanja` |
+| --- | --- |
+| Q1, Q3 | 490 dan 2450 |
+| IQR | 2450 - 490 = 1960 |
+| Batas bawah | 490 - 1,5 × 1960 = -2450 |
+| Batas atas | 2450 + 1,5 × 1960 = 5390 |
+| Di luar batas | P10, belanja 9800 |
+
+Batas bawahnya negatif, jadi tidak ada belanja yang terlalu kecil. Pada sebaran yang menceng ke kanan, pencilan memang biasanya hanya ada di sisi atas. Box plot menggambar persis angka-angka ini: kotak dari Q1 sampai Q3, garis median di dalamnya, "kumis" sampai data terjauh yang masih di dalam batas, dan titik untuk setiap pencilan.
+
+Aturan ini bisa dijalankan untuk semua kolom numerik sekaligus:
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+
+def cari_pencilan(kolom):
+    q1, q3 = kolom.quantile([0.25, 0.75])
+    iqr = q3 - q1
+    return (kolom < q1 - 1.5 * iqr) | (kolom > q3 + 1.5 * iqr)
+
+for nama in ["umur", "transaksi", "belanja", "kepuasan"]:
+    print(nama, df.loc[cari_pencilan(df[nama]), "id"].tolist())
+```
+
+```txt title="Output"
+umur ['P06']
+transaksi ['P10']
+belanja ['P10']
+kepuasan ['P07']
+```
+
+Empat kolom, empat temuan, dan sifatnya berbeda-beda:
+
+| Kolom | Pencilan | Benar atau salah? |
+| --- | --- | --- |
+| `umur` | P06, umur `-3` | Salah: umur tidak mungkin negatif |
+| `kepuasan` | P07, skor `150` | Salah: skalanya hanya sampai 100 |
+| `transaksi`, `belanja` | P10, 40 transaksi dan 9,8 juta | Masuk akal: member Gold yang sangat aktif, dan kedua kolomnya konsisten |
+
+Aturan IQR hanya **menandai** nilai yang tidak biasa. Ia tidak tahu apakah nilai itu salah ketik atau pelanggan terbaik toko. Keputusan itu butuh pengetahuan tentang datanya, dan pencilan yang sah biasanya dipertahankan.
+
+<Callout type="info" title="Kuartil versi pandas bisa beda dengan hitungan tangan">
+  Ada beberapa cara menghitung kuartil. pandas memakai interpolasi di antara dua nilai terdekat, sehingga Q1 di sini 490, yaitu titik tengah antara 420 dan 560. Buku statistik kadang memakai cara lain dengan hasil sedikit berbeda; untuk menandai pencilan, bedanya jarang berpengaruh.
+</Callout>
+
+### Nilai tidak valid
+
+Umur `-3` dan skor `150` ditemukan oleh aturan IQR, tetapi itu kebetulan. Jika umur tertulis `130`, ia bisa saja lolos dari IQR pada data yang umurnya menyebar lebar. **Nilai tidak valid** (_invalid value_) ditentukan oleh aturan dunia nyata, bukan oleh statistik: umur antara 0 dan 100, skor antara 0 dan 100, jumlah transaksi tidak negatif.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv))
+
+aturan = {
+    "umur": (0, 100),
+    "transaksi": (0, 1000),
+    "kepuasan": (0, 100),
+}
+
+for kolom, (bawah, atas) in aturan.items():
+    salah = df[(df[kolom] < bawah) | (df[kolom] > atas)]
+    print(kolom, salah["id"].tolist(), salah[kolom].tolist())
+```
+
+```txt title="Output"
+umur ['P06'] [-3.0]
+transaksi [] []
+kepuasan ['P07'] [150.0]
+```
+
+Aturan ditulis sekali dalam dict, lalu diperiksa untuk setiap kolom. Nilai `NaN` tidak ikut tertangkap, karena perbandingan apa pun dengan `NaN` menghasilkan `False`. Itu memang yang kita inginkan: nilai hilang sudah dihitung terpisah.
+
+Nilai tidak valid yang ditemukan sebaiknya ditanyakan ke pemilik data dulu. Mungkin `-3` adalah salah ketik dari `33`. Jika tidak bisa dipastikan, nilai itu biasanya dianggap hilang.
+
+### Penulisan kategori yang tidak konsisten
+
+`value_counts()` tadi menunjukkan `Medan`, `medan `, dan `MEDAN` sebagai tiga kota. Bagi komputer, tiga string itu memang berbeda: hurufnya berbeda besar-kecilnya, dan `"medan "` punya spasi di ujungnya.
+
+```python run="python"
+import io
+import pandas as pd
+
+isi_csv = """id,umur,kota,member,transaksi,belanja,kepuasan,beli_lagi
+P01,25,Medan,Silver,12,1450,80,ya
+P02,34,Binjai,Gold,30,4200,90,ya
+P03,19,medan ,Bronze,3,310,65,tidak
+P04,,Medan,Bronze,2,180,55,tidak
+P05,41,Bandung,Gold,26,3900,85,ya
+P06,-3,MEDAN,Silver,9,1100,70,ya
+P07,29,Binjai,Bronze,4,420,150,tidak
+P08,52,Bandung,Silver,15,1800,75,ya
+P09,23,-,Bronze,1,90,40,tidak
+P10,37,Medan,Gold,40,9800,95,ya
+P11,31,Binjai,Silver,8,950,60,tidak
+P12,45,Medan,Silver,11,1300,,ya
+P13,22,Bandung,Bronze,5,560,50,ya
+P14,28,Medan,Gold,22,3100,88,ya
+P08,52,Bandung,Silver,15,1800,75,ya
+"""
+
+df = pd.read_csv(io.StringIO(isi_csv), na_values=["-"])
+print(sorted(df["kota"].dropna().unique().tolist()))
+
+kota_rapi = df["kota"].str.strip().str.title()
+print(kota_rapi.value_counts(dropna=False))
+```
+
+```txt title="Output"
+['Bandung', 'Binjai', 'MEDAN', 'Medan', 'medan ']
+kota
+Medan      7
+Bandung    4
+Binjai     3
+NaN        1
+Name: count, dtype: int64
+```
+
+`print` pada list menampilkan setiap string dalam tanda kutip, sehingga spasi di `'medan '` terlihat. `str.strip()` membuang spasi di awal dan akhir, lalu `str.title()` membuat huruf pertama setiap kata kapital dan sisanya kecil. Setelah itu tinggal tiga kota, ditambah satu nilai hilang yang ikut dihitung berkat `dropna=False`.
+
+Masalah serupa sering muncul dalam bentuk lain: singkatan (`Mdn`), salah ketik (`Meda`), atau nama lama dan baru. Yang seperti itu tidak bisa dirapikan dengan `strip` dan `title`. Kita butuh kamus pemetaan, misalnya `df["kota"].replace({"Mdn": "Medan", "Meda": "Medan"})`, dan daftar isinya hanya bisa dibuat setelah melihat `value_counts()`.
+
+## Mencatat temuan
+
+Hasil EDA bukan data yang sudah bersih, melainkan **daftar temuan** yang akan dikerjakan di tahap persiapan data. Untuk data toko kita, daftarnya seperti ini:
+
+| Temuan | Kolom / baris | Rencana tindakan |
+| --- | --- | --- |
+| Nilai hilang | `umur` P04, `kepuasan` P12 | [Isi (imputasi)](/docs/machine-learning/menyiapkan-data#mengisi-nilai-hilang) atau buang |
+| Nilai hilang tersamar `-` | `kota` P09 | Baca dengan `na_values=["-"]` |
+| Duplikat | P08 dua kali | `drop_duplicates()` |
+| Nilai tidak valid | `umur` P06 (`-3`), `kepuasan` P07 (`150`) | Tanyakan ke sumber; jika tidak bisa, jadikan nilai hilang |
+| Penulisan tidak konsisten | `kota` | `str.strip().str.title()` |
+| Pencilan yang sah | `transaksi` dan `belanja` P10 | Pertahankan |
+| Sebaran menceng ke kanan | `belanja` | Pertimbangkan [transformasi log](/docs/machine-learning/menyiapkan-data#transformasi-log-untuk-data-menceng) |
+| Fitur yang tampak kuat | `member`, `transaksi`, `belanja` | Prioritaskan saat membuat model |
+| Dua fitur berkorelasi 0,94 | `transaksi` dan `belanja` | Ingat saat memilih fitur |
+| Bukan fitur | `id` | Jangan dipakai sebagai fitur |
+
+Daftar ini menjadi jembatan ke materi berikutnya, [Menyiapkan Data](/docs/machine-learning/menyiapkan-data).
+
+## Kesalahan yang sering terjadi
+
+### Membuang semua pencilan
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "id": ["P01", "P02", "P03", "P04", "P05", "P06", "P07"],
+    "member": ["Silver", "Gold", "Bronze", "Bronze", "Silver", "Gold", "Bronze"],
+    "belanja": [1450, 4200, 310, 180, 1100, 9800, 420],
+})
+
+q1, q3 = df["belanja"].quantile([0.25, 0.75])
+iqr = q3 - q1
+pencilan = (df["belanja"] < q1 - 1.5 * iqr) | (df["belanja"] > q3 + 1.5 * iqr)
+
+dibuang = df[~pencilan]  # ✗ langsung dibuang tanpa dilihat
+print(len(df), df["belanja"].sum())
+print(len(dibuang), dibuang["belanja"].sum())
+
+print(df[pencilan])  # ✓ lihat dulu, lalu putuskan per baris
+```
+
+```txt title="Output"
+7 17460
+6 7660
+    id member  belanja
+5  P06   Gold     9800
+```
+
+Satu-satunya pencilan adalah P06, member Gold yang berbelanja 9,8 juta. Membuangnya berarti kehilangan pelanggan terbaik dan lebih dari separuh total belanja (17.460 menjadi 7.660). Model yang dilatih tanpa pelanggan seperti ini tidak akan bisa mengenali pelanggan bernilai tinggi. Buang pencilan hanya jika terbukti salah; yang sah dipertahankan.
+
+### Mengira `describe()` meringkas semua kolom
+
+```python run="python"
+import pandas as pd
+
+df = pd.DataFrame({
+    "kota": ["Medan", "Binjai", "Medan", "Medan"],
+    "member": ["Gold", "Silver", "Silver", "Bronze"],
+    "belanja": [4200, 1450, 1100, 310],
+})
+
+print(df.describe().round(1))  # ✗ hanya kolom angka
+
+print(df.describe(exclude="number"))  # ✓ ringkasan kolom kategorikal
+```
+
+```txt title="Output"
+       belanja
+count      4.0
+mean    1765.0
+std     1691.9
+min      310.0
+25%      902.5
+50%     1275.0
+75%     2137.5
+max     4200.0
+         kota  member
+count       4       4
+unique      2       3
+top     Medan  Silver
+freq        3       2
+```
+
+Pada DataFrame campuran, `describe()` diam-diam hanya meringkas kolom numerik. Kolom `kota` dan `member` tidak muncul, dan masalah di dalamnya tidak terlihat. `describe(exclude="number")` meringkas kolom lainnya: `count`, banyaknya nilai berbeda (`unique`), nilai yang paling sering (`top`), dan frekuensinya (`freq`).
+
+### `value_counts()` menyembunyikan nilai hilang
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+metode = pd.Series(["transfer", "COD", np.nan, "transfer", np.nan, "e-wallet", np.nan])
+
+print(metode.value_counts(normalize=True).round(2))  # ✗ seolah-olah lengkap
+
+print(metode.value_counts(normalize=True, dropna=False).round(2))  # ✓ NaN ikut dihitung
+```
+
+```txt title="Output"
+transfer    0.50
+COD         0.25
+e-wallet    0.25
+Name: proportion, dtype: float64
+NaN         0.43
+transfer    0.29
+COD         0.14
+e-wallet    0.14
+Name: proportion, dtype: float64
+```
+
+Bawaannya, `value_counts()` membuang `NaN` sebelum menghitung. Hasil pertama terlihat seolah "transfer" dipakai separuh pelanggan, padahal 3 dari 7 pelanggan tidak tercatat metode pembayarannya. Untuk EDA, selalu tambahkan `dropna=False`.
+
+### Menganggap nilai hilang selalu `NaN`
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame({
+    "nama": ["budi", "dina", "eko", "fajar", "gita"],
+    "tinggi": [168, 0, 172, 0, 160],  # 0 = tidak diukur
+})
+
+print(df["tinggi"].isna().sum(), round(df["tinggi"].mean(), 1))  # ✗ tampak lengkap
+
+tinggi = df["tinggi"].replace(0, np.nan)  # ✓ 0 di kolom ini berarti kosong
+print(tinggi.isna().sum(), round(tinggi.mean(), 1))
+```
+
+```txt title="Output"
+0 100.0
+2 166.7
+```
+
+`isna()` hanya mengenali `NaN`. Tinggi badan 0 cm tidak mungkin, jadi di kolom ini `0` adalah penanda "tidak diukur". Tanpa diubah, rata-ratanya turun drastis karena dua angka 0 ikut dihitung. Periksa `min`, `max`, dan `value_counts()` untuk menemukan penanda seperti ini, lalu ubah menjadi `NaN` sebelum menghitung apa pun.
+
+## Rangkuman
+
+- **Pemahaman data** adalah tahap kedua CRISP-DM: kumpulkan, deskripsikan, eksplorasi, dan periksa kualitas data sebelum membuat model.
+- **EDA** melihat data dengan ringkasan angka, tabel, dan grafik untuk menemukan struktur, pola, dan keanehan.
+- Kolom **numerik** (kontinu atau diskrit) diringkas dengan `describe()`; kolom **kategorikal** (nominal atau ordinal) dengan `value_counts()`. Angka belum tentu numerik, misalnya kode pos.
+- **Analisis univariat**: `describe()`, `value_counts(normalize=True)`, dan sebaran lewat `pd.cut`. Rata-rata jauh di atas median berarti sebaran **menceng ke kanan**.
+- **Analisis bivariat**: korelasi untuk numerik–numerik, `groupby` untuk kategorikal–numerik, `pd.crosstab` (dengan `normalize`) untuk kategorikal–kategorikal.
+- **Analisis multivariat**: matriks korelasi `df.corr(numeric_only=True)` dan `pivot_table` dengan dua kolom kategorikal.
+- Lima dimensi **kualitas data**: akurat, lengkap, andal, relevan, tepat waktu.
+- Periksa **nilai hilang** (`isna().mean() * 100`, termasuk yang menyamar), **duplikat** (`duplicated()`), **pencilan** (aturan IQR: di luar Q1 - 1,5 × IQR atau Q3 + 1,5 × IQR), **nilai tidak valid** (aturan dunia nyata), dan **penulisan kategori** (`str.strip().str.title()`).
+- Pencilan belum tentu salah. Aturan IQR hanya menandai; keputusan membuang atau mempertahankan butuh pengetahuan tentang datanya.
+- Hasil EDA adalah daftar temuan yang dikerjakan di tahap menyiapkan data.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah disediakan di setiap soal. Cukup pakai pandas dan NumPy dengan cara-cara di halaman ini; memperbaiki data secara mendalam (mengisi nilai hilang, encoding) belum diperlukan.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Tentukan tipe kolom">
+  Data pendaftaran kursus berisi kolom berikut. Tentukan tipe setiap kolom: numerik kontinu, numerik diskrit, kategorikal nominal, atau kategorikal ordinal.
+
+  | Kolom | Contoh isi |
+  | --- | --- |
+  | `tinggi_badan` | `165.5` |
+  | `jumlah_saudara` | `2` |
+  | `kode_pos` | `20112` |
+  | `ukuran_kaos` | `S`, `M`, `L`, `XL` |
+  | `agama` | `Islam`, `Kristen`, `Buddha` |
+  | `tingkat_pendidikan` | `SMA`, `D3`, `S1`, `S2` |
+
+  <Pembahasan>
+    | Kolom | Tipe | Alasan |
+    | --- | --- | --- |
+    | `tinggi_badan` | Numerik kontinu | Hasil mengukur; bisa bernilai pecahan |
+    | `jumlah_saudara` | Numerik diskrit | Hasil menghitung; selalu bilangan bulat |
+    | `kode_pos` | Kategorikal nominal | Angka yang hanya nama wilayah; rata-ratanya tidak bermakna |
+    | `ukuran_kaos` | Kategorikal ordinal | S lebih kecil dari M, dan seterusnya |
+    | `agama` | Kategorikal nominal | Tidak ada urutan |
+    | `tingkat_pendidikan` | Kategorikal ordinal | Ada urutan jenjang |
+
+    Yang paling sering terkecoh adalah `kode_pos`: tersimpan sebagai angka, tetapi kategorikal.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Proporsi metode pengiriman">
+  Tampilkan proporsi setiap metode pengiriman, **termasuk** yang tidak tercatat, dibulatkan 2 angka di belakang koma.
+
+  ```python
+  kirim = pd.Series(["JNE", "J&T", "JNE", np.nan, "SiCepat", "JNE", "J&T", np.nan])
+  ```
+
+  ```txt title="Output"
+  JNE        0.38
+  J&T        0.25
+  NaN        0.25
+  SiCepat    0.12
+  Name: proportion, dtype: float64
+  ```
+
+  <Pembahasan>
+    `normalize=True` mengubah jumlah menjadi proporsi, dan `dropna=False` membuat `NaN` ikut dihitung sebagai satu kategori. Tanpa `dropna=False`, JNE akan tampak dipakai separuh pelanggan.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+    kirim = pd.Series(["JNE", "J&T", "JNE", np.nan, "SiCepat", "JNE", "J&T", np.nan])
+    print(kirim.value_counts(normalize=True, dropna=False).round(2))
+    ```
+
+    ```txt title="Output"
+    JNE        0.38
+    J&T        0.25
+    NaN        0.25
+    SiCepat    0.12
+    Name: proportion, dtype: float64
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Persentase nilai hilang">
+  Tampilkan persentase nilai hilang di setiap kolom (1 angka di belakang koma), lalu nama kolom yang nilai hilangnya **lebih dari 20%**.
+
+  ```python
+  df = pd.DataFrame({
+      "umur": [21, None, 19, 22, None, 20, 23, 25],
+      "ipk": [3.2, 3.5, None, 3.1, 3.8, 2.9, 3.4, 3.0],
+      "kota": ["Medan", "Binjai", "Medan", None, None, None, "Medan", "Binjai"],
+  })
+  ```
+
+  ```txt title="Output"
+  umur    25.0
+  ipk     12.5
+  kota    37.5
+  dtype: float64
+  ['umur', 'kota']
+  ```
+
+  <Pembahasan>
+    `isna().mean()` memberi proporsi nilai hilang per kolom; dikali 100 menjadi persen. Hasilnya Series, jadi bisa disaring dengan boolean mask seperti biasa.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "umur": [21, None, 19, 22, None, 20, 23, 25],
+        "ipk": [3.2, 3.5, None, 3.1, 3.8, 2.9, 3.4, 3.0],
+        "kota": ["Medan", "Binjai", "Medan", None, None, None, "Medan", "Binjai"],
+    })
+
+    persen = (df.isna().mean() * 100).round(1)
+    print(persen)
+    print(persen[persen > 20].index.tolist())
+    ```
+
+    ```txt title="Output"
+    umur    25.0
+    ipk     12.5
+    kota    37.5
+    dtype: float64
+    ['umur', 'kota']
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Sebaran harga rumah">
+  Buat histogram teks harga rumah (juta rupiah) dengan rentang 0–500, 500–1000, 1000–1500, 1500–2000, dan 2000–5000. Lalu cetak rata-rata, median, dan arah kemencengannya (`"kanan"`, `"kiri"`, atau `"simetris"`, cukup dengan membandingkan rata-rata dan median).
+
+  ```python
+  harga = pd.Series([350, 420, 480, 520, 610, 650, 700, 820, 950, 1200, 1350, 4800])
+  ```
+
+  ```txt title="Output"
+      0-500 | ### 3
+   500-1000 | ###### 6
+  1000-1500 | ## 2
+  1500-2000 |  0
+  2000-5000 | # 1
+  1071 675 kanan
+  ```
+
+  <Petunjuk>
+    `pd.cut(harga, bins=[0, 500, 1000, 1500, 2000, 5000], labels=[...])`, lalu `value_counts(sort=False)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Sebagian besar rumah berharga di bawah 1 miliar, dan satu rumah 4,8 miliar membentuk ekor panjang di kanan. Rata-ratanya (1071) jauh di atas median (675), sehingga sebarannya menceng ke kanan. Rentang 1500–2000 kosong, dan histogram memperlihatkan "lubang" itu dengan jelas.
+
+    ```python run="python"
+    import pandas as pd
+
+    harga = pd.Series([350, 420, 480, 520, 610, 650, 700, 820, 950, 1200, 1350, 4800])
+
+    rentang = pd.cut(
+        harga,
+        bins=[0, 500, 1000, 1500, 2000, 5000],
+        labels=["0-500", "500-1000", "1000-1500", "1500-2000", "2000-5000"],
+    )
+    for label, n in rentang.value_counts(sort=False).items():
+        print(f"{label:>9} | {'#' * n} {n}")
+
+    rata = harga.mean()
+    median = harga.median()
+    if rata > median * 1.1:
+        arah = "kanan"
+    elif rata < median * 0.9:
+        arah = "kiri"
+    else:
+        arah = "simetris"
+    print(round(rata), round(median), arah)
+    ```
+
+    ```txt title="Output"
+        0-500 | ### 3
+     500-1000 | ###### 6
+    1000-1500 | ## 2
+    1500-2000 |  0
+    2000-5000 | # 1
+    1071 675 kanan
+    ```
+
+    Batas 10% (`* 1.1` dan `* 0.9`) dipakai agar selisih kecil tidak langsung dianggap menceng. Pilihan batas ini bebas, asal disebutkan.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Fitur yang paling berhubungan dengan harga">
+  Dari data rumah berikut, tampilkan korelasi setiap kolom numerik dengan `harga` (2 angka di belakang koma), terurut dari yang paling kuat **tanpa memandang tanda**. Kolom `harga` sendiri tidak ikut ditampilkan.
+
+  ```python
+  rumah = pd.DataFrame({
+      "kota": ["Medan", "Medan", "Binjai", "Medan", "Binjai", "Medan", "Binjai", "Medan"],
+      "luas": [36, 45, 60, 72, 90, 100, 120, 150],
+      "kamar": [2, 2, 3, 3, 3, 4, 4, 5],
+      "jarak_pusat_kota": [12, 10, 15, 6, 9, 4, 8, 3],
+      "umur_bangunan": [5, 12, 3, 20, 8, 1, 15, 10],
+      "harga": [450, 500, 620, 900, 980, 1400, 1250, 2100],
+  })
+  ```
+
+  ```txt title="Output"
+  luas                0.96
+  kamar               0.96
+  jarak_pusat_kota   -0.82
+  umur_bangunan       0.05
+  Name: harga, dtype: float64
+  ```
+
+  <Petunjuk>
+    `corr(numeric_only=True)["harga"]` memberi satu kolom korelasi. Urutkan dengan `key=abs` di `sort_values`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `kota` berisi teks, jadi `numeric_only=True` diperlukan. Korelasi `-0.82` sama kuatnya dengan `0.82`, hanya arahnya terbalik: makin jauh dari pusat kota, makin murah. Karena itu pengurutan memakai nilai mutlak (`key=abs`), tetapi tanda aslinya tetap ditampilkan.
+
+    ```python run="python"
+    import pandas as pd
+
+    rumah = pd.DataFrame({
+        "kota": ["Medan", "Medan", "Binjai", "Medan", "Binjai", "Medan", "Binjai", "Medan"],
+        "luas": [36, 45, 60, 72, 90, 100, 120, 150],
+        "kamar": [2, 2, 3, 3, 3, 4, 4, 5],
+        "jarak_pusat_kota": [12, 10, 15, 6, 9, 4, 8, 3],
+        "umur_bangunan": [5, 12, 3, 20, 8, 1, 15, 10],
+        "harga": [450, 500, 620, 900, 980, 1400, 1250, 2100],
+    })
+
+    korelasi = rumah.corr(numeric_only=True)["harga"].drop("harga")
+    print(korelasi.sort_values(key=abs, ascending=False).round(2))
+    ```
+
+    ```txt title="Output"
+    luas                0.96
+    kamar               0.96
+    jarak_pusat_kota   -0.82
+    umur_bangunan       0.05
+    Name: harga, dtype: float64
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Kelulusan per program studi">
+  Buat tabel silang program studi × status kelulusan dalam bentuk **proporsi per program studi** (2 angka di belakang koma). Program studi mana yang tingkat kelulusannya paling rendah?
+
+  ```python
+  mhs = pd.DataFrame({
+      "prodi": ["TI", "TI", "SI", "TI", "SI", "MI", "MI", "TI", "SI", "MI", "TI", "SI"],
+      "status": ["lulus", "lulus", "lulus", "tidak", "lulus", "tidak",
+                 "tidak", "lulus", "tidak", "lulus", "lulus", "lulus"],
+  })
+  ```
+
+  ```txt title="Output"
+  status  lulus  tidak
+  prodi
+  MI       0.33   0.67
+  SI       0.75   0.25
+  TI       0.80   0.20
+  MI
+  ```
+
+  <Pembahasan>
+    Yang ditanyakan adalah persentase **di dalam** setiap prodi, jadi setiap baris harus berjumlah 1: `normalize="index"`. Jumlah mentah menyesatkan karena TI punya 5 mahasiswa, sedangkan MI hanya 3. MI paling rendah: hanya 33% yang lulus.
+
+    ```python run="python"
+    import pandas as pd
+
+    mhs = pd.DataFrame({
+        "prodi": ["TI", "TI", "SI", "TI", "SI", "MI", "MI", "TI", "SI", "MI", "TI", "SI"],
+        "status": ["lulus", "lulus", "lulus", "tidak", "lulus", "tidak",
+                   "tidak", "lulus", "tidak", "lulus", "lulus", "lulus"],
+    })
+
+    tabel = pd.crosstab(mhs["prodi"], mhs["status"], normalize="index").round(2)
+    print(tabel)
+    print(tabel["lulus"].idxmin())
+    ```
+
+    ```txt title="Output"
+    status  lulus  tidak
+    prodi
+    MI       0.33   0.67
+    SI       0.75   0.25
+    TI       0.80   0.20
+    MI
+    ```
+
+    `idxmin()` mengembalikan label indeks dengan nilai terkecil, di sini nama prodinya.
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Pesanan dobel">
+  Data pesanan berikut diunggah dua kali sebagian. Tampilkan: (1) banyaknya baris yang sama persis dengan baris sebelumnya, (2) `no_pesanan` yang muncul lebih dari sekali, dan (3) banyaknya baris setelah duplikat persis dibuang. Apa yang aneh dari hasil (2)?
+
+  ```python
+  pesanan = pd.DataFrame({
+      "no_pesanan": ["A01", "A02", "A03", "A02", "A04", "A05", "A03", "A05"],
+      "produk": ["teh", "kopi", "gula", "kopi", "susu", "roti", "gula", "roti"],
+      "jumlah": [2, 1, 3, 1, 2, 4, 3, 5],
+  })
+  ```
+
+  ```txt title="Output"
+  2
+  ['A02', 'A03', 'A05']
+  6
+  ```
+
+  <Pembahasan>
+    A02 dan A03 tercatat dua kali dengan isi yang sama, jadi `duplicated()` menemukan 2 baris. A05 juga muncul dua kali, tetapi jumlahnya berbeda (4 dan 5), sehingga `duplicated()` tidak menganggapnya duplikat. Itulah yang aneh: satu nomor pesanan seharusnya hanya punya satu isi, jadi salah satu baris A05 keliru dan perlu ditanyakan ke pemilik data. `drop_duplicates()` menyisakan 6 baris, dan kedua baris A05 masih ada.
+
+    ```python run="python"
+    import pandas as pd
+
+    pesanan = pd.DataFrame({
+        "no_pesanan": ["A01", "A02", "A03", "A02", "A04", "A05", "A03", "A05"],
+        "produk": ["teh", "kopi", "gula", "kopi", "susu", "roti", "gula", "roti"],
+        "jumlah": [2, 1, 3, 1, 2, 4, 3, 5],
+    })
+
+    print(pesanan.duplicated().sum())
+
+    nomor = pesanan["no_pesanan"]
+    print(sorted(nomor[nomor.duplicated()].unique().tolist()))
+
+    print(len(pesanan.drop_duplicates()))
+    ```
+
+    ```txt title="Output"
+    2
+    ['A02', 'A03', 'A05']
+    6
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Pencilan per kelompok">
+  Tandai pencilan gaji (juta rupiah) dengan aturan IQR, tetapi hitung batasnya **per kota**, karena gaji di Jakarta wajar lebih tinggi daripada di Medan. Tampilkan baris yang menjadi pencilan. Lalu bandingkan dengan aturan IQR yang dihitung dari **seluruh** data sekaligus: nama siapa saja yang ditandai?
+
+  ```python
+  df = pd.DataFrame({
+      "nama": ["ani", "budi", "cici", "dodi", "euis", "fani", "gani", "hadi", "ina", "joko"],
+      "kota": ["Medan"] * 5 + ["Jakarta"] * 5,
+      "gaji": [4.5, 5.0, 4.8, 5.2, 9.5, 10.0, 11.0, 10.5, 12.0, 11.5],
+  })
+  ```
+
+  ```txt title="Output"
+     nama   kota  gaji
+  4  euis  Medan   9.5
+  []
+  ```
+
+  <Petunjuk>
+    Tulis fungsi yang menerima satu Series dan mengembalikan Series `True`/`False`, lalu pakai `df.groupby("kota")["gaji"].transform(fungsi)`.
+  </Petunjuk>
+
+  <Pembahasan>
+    `transform` menjalankan fungsi pada setiap kelompok kota dan mengembalikan hasilnya ke posisi baris aslinya, sehingga bisa dipakai sebagai boolean mask.
+
+    - **Per kota**: gaji euis 9,5 juta jauh di atas teman-temannya di Medan (4,5–5,2 juta), jadi ia pencilan di kelompoknya.
+    - **Seluruh data**: sebarannya lebar karena berisi dua kota, sehingga batasnya ikut lebar dan tidak ada yang ditandai. Gaji 9,5 juta tampak biasa jika dicampur dengan gaji Jakarta.
+
+    Pelajarannya: jika data terdiri dari kelompok yang berbeda, periksa pencilan di dalam setiap kelompok.
+
+    ```python run="python"
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "nama": ["ani", "budi", "cici", "dodi", "euis", "fani", "gani", "hadi", "ina", "joko"],
+        "kota": ["Medan"] * 5 + ["Jakarta"] * 5,
+        "gaji": [4.5, 5.0, 4.8, 5.2, 9.5, 10.0, 11.0, 10.5, 12.0, 11.5],
+    })
+
+    def cari_pencilan(kolom):
+        q1, q3 = kolom.quantile([0.25, 0.75])
+        iqr = q3 - q1
+        return (kolom < q1 - 1.5 * iqr) | (kolom > q3 + 1.5 * iqr)
+
+    per_kota = df.groupby("kota")["gaji"].transform(cari_pencilan)
+    print(df[per_kota])
+
+    seluruhnya = cari_pencilan(df["gaji"])
+    print(df.loc[seluruhnya, "nama"].tolist())
+    ```
+
+    ```txt title="Output"
+       nama   kota  gaji
+    4  euis  Medan   9.5
+    []
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Laporan kualitas data">
+  Buat fungsi `laporan_kualitas(df)` yang mengembalikan DataFrame berisi satu baris per kolom dengan tiga isi: `hilang` (banyaknya nilai hilang), `persen_hilang` (1 angka di belakang koma), dan `unik` (banyaknya nilai berbeda, tidak termasuk `NaN`). Sebelum dilaporkan, anggap `"-"` dan `"?"` sebagai nilai hilang, dan rapikan penulisan kolom `kota` dengan `strip` dan `title`. Terakhir, cetak juga banyaknya baris duplikat **setelah** kota dirapikan.
+
+  ```python
+  isi_csv = """nama,kota,umur
+  budi,Medan,21
+  dina, medan,?
+  eko,Binjai,19
+  fajar,-,22
+  gita,BINJAI,20
+  dina,Medan,?
+  hana,Medan,-
+  """
+  ```
+
+  ```txt title="Output"
+        hilang  persen_hilang  unik
+  nama       0            0.0     6
+  kota       1           14.3     2
+  umur       3           42.9     4
+  1
+  ```
+
+  <Pembahasan>
+    Urutan langkahnya penting. `na_values` membuat `"-"` dan `"?"` terbaca sebagai `NaN`, sehingga kolom `umur` menjadi angka. Kota dirapikan sebelum menghitung `unik` dan duplikat: tanpa dirapikan, kota terhitung 4 nilai berbeda (`Medan`, ` medan`, `Binjai`, `BINJAI`), dan baris `dina` tidak terdeteksi sebagai duplikat karena `" medan"` berbeda dengan `"Medan"`.
+
+    ```python run="python"
+    import io
+    import pandas as pd
+
+    isi_csv = """nama,kota,umur
+    budi,Medan,21
+    dina, medan,?
+    eko,Binjai,19
+    fajar,-,22
+    gita,BINJAI,20
+    dina,Medan,?
+    hana,Medan,-
+    """
+
+    def laporan_kualitas(df):
+        return pd.DataFrame({
+            "hilang": df.isna().sum(),
+            "persen_hilang": (df.isna().mean() * 100).round(1),
+            "unik": df.nunique(),
+        })
+
+    df = pd.read_csv(io.StringIO(isi_csv), na_values=["-", "?"])
+    df["kota"] = df["kota"].str.strip().str.title()
+
+    print(laporan_kualitas(df))
+    print(df.duplicated().sum())
+    ```
+
+    ```txt title="Output"
+          hilang  persen_hilang  unik
+    nama       0            0.0     6
+    kota       1           14.3     2
+    umur       3           42.9     4
+    1
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Perbaiki ringkasan nilai ujian">
+  Di data berikut, nilai `-1` berarti mahasiswa tidak ikut ujian. Program di bawah seharusnya mencetak banyaknya mahasiswa yang tidak ikut ujian dan rata-rata nilai per kelas dari mahasiswa yang ikut. Program berjalan tanpa error, tetapi hasilnya salah.
+
+  ```python run="python"
+  import pandas as pd
+
+  df = pd.DataFrame({
+      "nama": ["ani", "budi", "cici", "dodi", "euis", "fani", "gani", "fani"],
+      "kelas": ["A", "A", "A", "B", "B", "B", "B", "B"],
+      "nilai": [80, -1, 90, 70, -1, 60, 85, 60],
+  })
+
+  print(df["nilai"].isna().sum())
+  print(df.groupby("kelas")["nilai"].mean().round(1))
+  ```
+
+  ```txt title="Output"
+  0
+  kelas
+  A    56.3
+  B    54.8
+  Name: nilai, dtype: float64
+  ```
+
+  Ada **dua** masalah kualitas data yang belum ditangani. Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  2
+  kelas
+  A    85.0
+  B    71.7
+  Name: nilai, dtype: float64
+  ```
+
+  <Petunjuk>
+    Satu masalah ada di kolom `nilai`. Masalah lainnya terlihat jika kamu memperhatikan kolom `nama` dengan teliti.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. **Nilai hilang yang menyamar.** `-1` bukan nilai ujian, tetapi `isna()` tidak mengenalinya dan `mean()` ikut menghitungnya, sehingga rata-rata kelas turun. Ubah dulu menjadi `NaN` dengan `replace(-1, np.nan)`; `mean()` otomatis melewati `NaN`.
+    2. **Duplikat.** Baris fani tercatat dua kali, sehingga nilainya berbobot ganda di kelas B. Buang dengan `drop_duplicates()`.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+
+    df = pd.DataFrame({
+        "nama": ["ani", "budi", "cici", "dodi", "euis", "fani", "gani", "fani"],
+        "kelas": ["A", "A", "A", "B", "B", "B", "B", "B"],
+        "nilai": [80, -1, 90, 70, -1, 60, 85, 60],
+    })
+
+    df = df.drop_duplicates()
+    df["nilai"] = df["nilai"].replace(-1, np.nan)
+
+    print(df["nilai"].isna().sum())
+    print(df.groupby("kelas")["nilai"].mean().round(1))
+    ```
+
+    ```txt title="Output"
+    2
+    kelas
+    A    85.0
+    B    71.7
+    Name: nilai, dtype: float64
+    ```
+  </Pembahasan>
+</Soal>

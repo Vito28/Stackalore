@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-validation, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -163,6 +163,35 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-vali
 | jarak Euclidean | Euclidean distance |
 | kemiringan / turunan | slope / derivative |
 | korelasi | correlation |
+| sampel | sample |
+| model | model |
+| generalisasi | generalization |
+| kecerdasan buatan | artificial intelligence (AI) |
+| hadiah (reinforcement learning) | reward |
+| pemahaman bisnis / pemahaman data | business / data understanding |
+| persiapan data | data preparation |
+| pemodelan / evaluasi / penerapan | modeling / evaluation / deployment |
+| pemangku kepentingan | stakeholder |
+| kriteria sukses | success criteria |
+| pembingkaian masalah | problem framing |
+| metrik evaluasi | evaluation metric |
+| kebocoran data | data leakage |
+| bias historis / bias label / bias pengambilan sampel / bias pengukuran | historical / label / sampling / measurement bias |
+| analisis univariat / bivariat / multivariat | univariate / bivariate / multivariate analysis |
+| numerik / kategorikal | numerical / categorical |
+| kontinu / diskrit | continuous / discrete |
+| kategori nominal / ordinal | nominal / ordinal category |
+| sebaran | distribution |
+| kemencengan, menceng | skewness, skewed |
+| tabel silang | cross-tabulation |
+| matriks korelasi | correlation matrix |
+| tabel pivot | pivot table |
+| kualitas data | data quality |
+| nilai tidak valid | invalid value |
+| pembagian berstrata | stratified split |
+| penskalaan | scaling |
+| transformasi log | log transform |
+| validasi silang | cross-validation |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

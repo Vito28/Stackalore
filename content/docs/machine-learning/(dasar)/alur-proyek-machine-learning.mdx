@@ -1,0 +1,962 @@
+---
+title: Alur Proyek ML
+description: Menjalankan proyek machine learning dari pertanyaan bisnis sampai model dipakai, dengan CRISP-DM, pembingkaian masalah, baseline, dan pemeriksaan bias data.
+sumber:
+  - ref: google-mlcc
+    judul: "Classification: Accuracy, recall, precision, and related metrics"
+    url: https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall
+  - ref: google-mlcc
+    judul: "Fairness: Types of bias"
+    url: https://developers.google.com/machine-learning/crash-course/fairness/types-of-bias
+  - ref: sklearn-docs
+    judul: "Dummy estimators"
+    url: https://scikit-learn.org/stable/modules/model_evaluation.html#dummy-estimators
+  - ref: sklearn-docs
+    judul: "sklearn.dummy.DummyClassifier"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.dummy.DummyClassifier.html
+---
+
+## Model bagus, proyek gagal
+
+Di materi [Apa Itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning), kamu sudah melatih model dengan `fit`, menebak dengan `predict`, lalu mengukur akurasinya di data uji. Dalam latihan, datanya sudah tersedia dan pertanyaannya sudah jelas. Di dunia nyata, dua hal itu justru bagian tersulit.
+
+Bayangkan tiga proyek berikut. Ketiganya punya model dengan akurasi di atas 90%, dan ketiganya gagal:
+
+- Sebuah koperasi membuat model yang menebak **berapa** anggota akan menunggak bulan depan, padahal pengurus butuh tahu **siapa** yang perlu dihubungi. Pertanyaannya salah.
+- Sebuah kampus melatih model dari data mahasiswa yang sudah lulus, lalu memakainya untuk mahasiswa baru. Salah satu fiturnya ternyata IPK semester 8, yang belum ada untuk mahasiswa baru. Datanya tidak cocok.
+- Sebuah toko membuat prediksi penjualan yang akurat, tetapi hasilnya berupa berkas yang tidak pernah dibuka bagian gudang. Hasilnya tidak dipakai.
+
+Tidak satu pun dari kegagalan itu bisa diperbaiki dengan model yang lebih canggih. Yang dibutuhkan adalah **alur kerja**: urutan pertanyaan yang dijawab sebelum, selama, dan sesudah melatih model. Materi ini membahas alur yang paling banyak dipakai, lalu dua langkah pertamanya secara rinci.
+
+## CRISP-DM: enam tahap yang berputar
+
+**CRISP-DM** (_Cross-Industry Standard Process for Data Mining_) adalah alur kerja proyek data yang disusun akhir 1990-an oleh beberapa perusahaan dan sampai sekarang masih menjadi acuan umum. Alur ini membagi proyek menjadi enam tahap:
+
+<Pipeline steps={[
+  { label: 'Pemahaman bisnis', note: 'business understanding' },
+  { label: 'Pemahaman data', note: 'data understanding' },
+  { label: 'Persiapan data', note: 'data preparation' },
+  { label: 'Pemodelan', note: 'modeling', tool: true },
+  { label: 'Evaluasi', note: 'evaluation' },
+  { label: 'Penerapan', note: 'deployment' },
+]} />
+
+| Tahap | Pertanyaan utama | Hasil tahap ini |
+| --- | --- | --- |
+| **Pemahaman bisnis** (_business understanding_) | Masalah apa yang ingin diselesaikan, untuk siapa, dan kapan dianggap berhasil? | Tujuan, kriteria sukses, batasan, rumusan tugas ML |
+| **Pemahaman data** (_data understanding_) | Data apa yang ada, seberapa lengkap, dan apakah cocok dengan pertanyaannya? | Ringkasan data dan daftar masalah kualitasnya |
+| **Persiapan data** (_data preparation_) | Bagaimana mengubah data mentah menjadi tabel yang siap dipelajari model? | Tabel fitur dan target yang bersih |
+| **Pemodelan** (_modeling_) | Model apa yang dicoba, dan dengan pengaturan apa? | Beberapa model terlatih |
+| **Evaluasi** (_evaluation_) | Apakah model memenuhi kriteria sukses **bisnis**, bukan hanya skor teknis? | Keputusan: pakai, perbaiki, atau hentikan |
+| **Penerapan** (_deployment_) | Bagaimana hasil model sampai ke orang yang mengambil keputusan, dan bagaimana kinerjanya dipantau? | Sistem atau laporan yang dipakai sehari-hari |
+
+Tahap pemahaman data dibahas di [Memahami Data](/docs/machine-learning/memahami-data), dan persiapan data di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data). Pemodelan dan evaluasi mengisi sebagian besar seri ini. Perhatikan bahwa pemodelan, yang paling sering dibayangkan orang saat mendengar "machine learning", hanya satu dari enam tahap.
+
+### Bukan garis lurus
+
+Panah di diagram di atas menyesatkan jika dibaca sebagai urutan sekali jalan. Dalam praktik, proyek sering mundur ke tahap sebelumnya:
+
+- Saat memahami data, kamu menemukan bahwa data yang dibutuhkan tidak pernah dicatat. Kembali ke pemahaman bisnis untuk mengubah pertanyaan.
+- Saat pemodelan, model gagal karena satu kolom ternyata berisi teks bercampur angka. Kembali ke persiapan data.
+- Saat evaluasi, model tidak lebih baik dari tebakan sederhana. Kembali ke pemahaman data, atau bahkan ke pemahaman bisnis.
+
+<Flowchart
+  caption="Gerbang di tahap evaluasi: model hanya diterapkan jika memenuhi kriteria sukses bisnis"
+  nodes={[
+    { type: 'terminal', label: 'Masalah bisnis' },
+    { type: 'process', label: 'Pemahaman bisnis dan data' },
+    { type: 'process', label: 'Persiapan data dan pemodelan' },
+    { type: 'decision', label: 'Memenuhi kriteria\nsukses bisnis?', yes: [{ type: 'process', label: 'Penerapan\ndan pemantauan' }], no: [{ type: 'process', label: 'Kembali ke tahap\nyang bermasalah' }] },
+    { type: 'terminal', label: 'Ulangi saat data berubah' },
+  ]}
+/>
+
+Setelah diterapkan pun, siklusnya belum selesai. Data dunia nyata berubah: harga naik, kebijakan berganti, perilaku orang bergeser. Model yang bagus tahun lalu bisa memburuk tahun ini, sehingga kinerjanya perlu dipantau dan model dilatih ulang secara berkala.
+
+<Callout type="info" title="KDD: alur lain dengan langkah serupa">
+  Selain CRISP-DM, kamu mungkin bertemu **KDD** (_Knowledge Discovery in Databases_): pilih data, bersihkan, ubah bentuknya, cari pola (data mining), lalu tafsirkan polanya. KDD lebih banyak dipakai di penelitian dan tidak punya tahap bisnis maupun penerapan yang eksplisit; inti langkahnya sama dengan tahap 2 sampai 5 CRISP-DM.
+</Callout>
+
+## Pemahaman bisnis: mulai dari keputusan
+
+Sepanjang materi ini kita memakai satu studi kasus. **Koperasi Simpan Pinjam Sejahtera** di Medan punya sekitar 2.000 anggota. Tahun lalu, 12% pinjaman yang dicairkan macet, dan kerugiannya membuat sisa hasil usaha (SHU) yang dibagikan ke anggota turun. Ketua koperasi bertanya: "Bisakah komputer membantu kita?"
+
+Pertanyaan itu belum bisa dijawab dengan kode. Pemahaman bisnis mengubahnya menjadi empat hal yang konkret:
+
+| Unsur | Isi untuk koperasi |
+| --- | --- |
+| **Tujuan bisnis** | Menurunkan kerugian akibat pinjaman macet, tanpa menolak anggota yang sebenarnya mampu membayar |
+| **Pemangku kepentingan** (_stakeholder_) | Ketua dan pengurus (pemakai hasil), petugas kredit (yang menilai pengajuan), anggota peminjam (yang terkena keputusan), bagian pembukuan (pemilik data) |
+| **Kriteria sukses** (_success criteria_) | Dalam satu tahun, kerugian pinjaman macet turun minimal 25%, dan pengajuan yang ditolak tidak naik lebih dari 5 poin persen |
+| **Batasan** | Data tercatat 3 tahun terakhir (sekitar 4.500 pinjaman, sebagian masih di buku tulis), waktu 3 bulan, satu laptop, dan petugas harus bisa menjelaskan alasan penolakan kepada anggota |
+
+Kriteria sukses ditulis dalam bahasa **bisnis**: rupiah kerugian dan persentase penolakan, bukan "akurasi 95%". Skor teknis baru dipilih nanti, dan harus mendukung kriteria ini. Batasan juga menentukan banyak hal: kewajiban menjelaskan alasan penolakan berarti model yang terlalu rumit untuk dijelaskan tidak bisa dipakai, seberapa pun akuratnya.
+
+<Callout title="Mulai dari keputusan, bukan dari model">
+  Tanyakan dulu keputusan apa yang akan berubah jika prediksinya ada. Di koperasi ini keputusannya jelas: menyetujui, menolak, atau meminta jaminan tambahan untuk satu pengajuan pinjaman. Jika tidak ada keputusan yang berubah, model tidak dibutuhkan.
+</Callout>
+
+Pemahaman bisnis juga menanyakan apakah ML memang diperlukan. Jika aturan sederhana seperti "angsuran tidak boleh lebih dari sepertiga penghasilan" sudah menurunkan kerugian sesuai target, aturan itu lebih murah, lebih mudah dijelaskan, dan tidak perlu dilatih ulang. ML layak dicoba jika polanya terlalu rumit untuk ditulis sebagai aturan dan ada cukup data lama yang sudah berlabel.
+
+## Membingkai masalah menjadi tugas ML
+
+**Pembingkaian masalah** (_problem framing_) menerjemahkan tujuan bisnis menjadi tugas yang bisa dikerjakan model. Ada lima hal yang harus diputuskan:
+
+| Keputusan | Untuk koperasi |
+| --- | --- |
+| Jenis tugas | Klasifikasi: setiap pengajuan diberi label macet (1) atau lancar (0) |
+| Target | `macet = 1` jika anggota pernah menunggak lebih dari 90 hari dalam 12 bulan pertama setelah pencairan |
+| Fitur | Semua informasi yang **sudah tersedia saat pengajuan diputuskan**: penghasilan, jumlah pinjaman, lama menjadi anggota, riwayat pinjaman sebelumnya |
+| Metrik | Ukuran yang mencerminkan kerugian rupiah, terutama seberapa banyak pinjaman macet yang berhasil tertangkap |
+| Baseline | Tebakan paling sederhana yang harus dikalahkan model (dibahas di bagian berikutnya) |
+
+### Target harus didefinisikan persis
+
+"Pinjaman macet" terdengar jelas, tetapi tidak bisa dihitung sebelum didefinisikan. Telat 3 hari? Telat sebulan? Tidak lunas sama sekali? Definisi di tabel di atas memilih batas 90 hari dalam 12 bulan pertama, sehingga setiap pinjaman lama bisa diberi label dari catatan pembukuan.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+
+pinjaman = pd.DataFrame({
+    "anggota": ["budi", "dina", "eko", "fajar", "gita", "hana", "indra", "joko"],
+    "penghasilan": [4.5, 6.0, 3.2, 8.5, 2.8, 5.0, 3.5, 7.0],   # juta rupiah per bulan
+    "jumlah_pinjaman": [10, 15, 12, 20, 9, 8, 14, 10],          # juta rupiah
+    "tunggakan_terlama": [0, 15, 120, 0, 95, 30, 0, 0],         # hari, diketahui 12 bulan kemudian
+})
+
+# Target dibuat dari catatan sesudah pencairan
+pinjaman["macet"] = np.where(pinjaman["tunggakan_terlama"] > 90, 1, 0)
+print(pinjaman[["anggota", "tunggakan_terlama", "macet"]])
+
+# Fitur hanya kolom yang sudah ada saat pengajuan
+X = pinjaman[["penghasilan", "jumlah_pinjaman"]]
+y = pinjaman["macet"]
+print(X.columns.tolist())
+```
+
+```txt title="Output"
+  anggota  tunggakan_terlama  macet
+0    budi                  0      0
+1    dina                 15      0
+2     eko                120      1
+3   fajar                  0      0
+4    gita                 95      1
+5    hana                 30      0
+6   indra                  0      0
+7    joko                  0      0
+['penghasilan', 'jumlah_pinjaman']
+```
+
+Perhatikan kolom `tunggakan_terlama`. Kolom itu dipakai untuk **membuat target**, tetapi tidak boleh menjadi fitur. Saat petugas memutuskan pengajuan baru, anggota itu belum pernah menunggak sehari pun, karena uangnya belum dicairkan.
+
+### Fitur yang sah: tersedia saat keputusan diambil
+
+Ini aturan terpenting dalam pembingkaian masalah. Sebelum memasukkan sebuah kolom sebagai fitur, tanyakan: "Apakah nilai kolom ini sudah diketahui **pada saat** model dipakai?"
+
+| Kolom di data koperasi | Kapan diketahui | Boleh jadi fitur? |
+| --- | --- | --- |
+| `penghasilan`, `jumlah_pinjaman`, `tenor_bulan` | Saat pengajuan | Ya |
+| `lama_anggota_tahun`, `jumlah_tanggungan` | Saat pengajuan | Ya |
+| `pernah_telat_sebelumnya` (dari pinjaman lama) | Saat pengajuan | Ya |
+| `jumlah_surat_teguran` | Setelah anggota menunggak | Tidak |
+| `sisa_pokok_bulan_6` | Enam bulan setelah pencairan | Tidak |
+| `direstrukturisasi` | Setelah pinjaman bermasalah | Tidak |
+
+Kolom-kolom "Tidak" itu sangat menggoda, karena hubungannya dengan target sangat kuat. Model yang memakainya akan tampak hampir sempurna saat diuji, lalu tidak bisa dipakai sama sekali, karena nilainya belum ada untuk pengajuan baru. Masalah ini disebut **kebocoran data** (_data leakage_): informasi yang seharusnya belum diketahui ikut masuk ke model. Bentuk-bentuk kebocoran lain dibahas di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data).
+
+### Metrik yang sesuai tujuan
+
+**Metrik evaluasi** (_evaluation metric_) adalah angka yang dipakai untuk menilai model. Memilihnya berarti menjawab: kesalahan mana yang lebih mahal?
+
+| Kesalahan model | Akibatnya bagi koperasi |
+| --- | --- |
+| Menebak lancar, ternyata macet | Pokok pinjaman hilang, misalnya Rp 10 juta |
+| Menebak macet, ternyata lancar | Bunga yang tidak jadi diterima, misalnya Rp 1,5 juta, dan anggota yang kecewa |
+
+Karena kesalahan pertama jauh lebih mahal, koperasi ingin model yang **menangkap sebanyak mungkin pinjaman macet**, dan masih rela menolak sebagian anggota yang sebenarnya lancar. Akurasi tidak membedakan kedua jenis kesalahan itu. Metrik yang bisa membedakannya, seperti presisi dan recall, dibahas di modul Supervised Learning.
+
+## Baseline: tebakan paling sederhana
+
+Misalkan modelmu mendapat akurasi 85%. Bagus atau tidak? Angka itu tidak berarti apa-apa sebelum dibandingkan dengan **baseline**: tebakan paling sederhana yang bisa dibuat **tanpa** belajar dari fitur sama sekali.
+
+| Jenis tugas | Baseline yang umum |
+| --- | --- |
+| Klasifikasi | Selalu menebak kelas yang paling banyak |
+| Regresi | Selalu menebak rata-rata (atau median) target di data latih |
+
+Model yang tidak mengalahkan baseline belum belajar apa pun yang berguna. Mari hitung baseline untuk 20 pinjaman lama koperasi.
+
+```python run="python"
+import pandas as pd
+
+macet = pd.Series([0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])
+
+print(macet.value_counts())
+print(macet.value_counts(normalize=True))
+
+# Baseline: selalu menebak kelas terbanyak
+kelas_terbanyak = macet.value_counts().idxmax()
+tebakan = pd.Series([kelas_terbanyak] * len(macet))
+print("Akurasi baseline:", (tebakan == macet).mean())
+```
+
+```txt title="Output"
+0    17
+1     3
+Name: count, dtype: int64
+0    0.85
+1    0.15
+Name: proportion, dtype: float64
+Akurasi baseline: 0.85
+```
+
+`value_counts(normalize=True)` memberi **proporsi** setiap kelas, bukan jumlahnya. 85% pinjaman lancar, jadi tebakan "semua lancar" langsung mendapat akurasi 85%. Model dengan akurasi 85% di data ini sama sekali tidak lebih baik dari tebakan tanpa berpikir.
+
+Untuk regresi, baseline-nya adalah rata-rata. Misalkan koperasi ingin menebak besar simpanan sukarela anggota (juta rupiah). Kita hitung rata-rata dari data latih, memakainya sebagai tebakan untuk data uji, lalu mengukur rata-rata kesalahan mutlaknya (MAE), seperti di latihan [Python untuk ML](/docs/machine-learning/python-untuk-ml).
+
+```python run="python"
+import numpy as np
+
+simpanan_latih = np.array([2.0, 3.5, 1.0, 4.0, 2.5, 3.0, 1.5, 6.5])
+simpanan_uji = np.array([2.5, 5.0, 1.0, 3.0])
+
+tebakan = simpanan_latih.mean()
+mae = np.abs(simpanan_uji - tebakan).mean()
+
+print("Tebakan untuk semua anggota:", round(tebakan, 2))
+print("MAE baseline:", round(mae, 2))
+```
+
+```txt title="Output"
+Tebakan untuk semua anggota: 3.0
+MAE baseline: 1.12
+```
+
+Rata-rata dihitung dari data **latih** saja, karena saat model dipakai kita tidak tahu jawaban data uji. Model regresi apa pun yang nanti kita latih harus punya MAE di bawah angka ini.
+
+### Baseline dengan scikit-learn
+
+scikit-learn menyediakan baseline siap pakai: `DummyClassifier` dan `DummyRegressor`. Keduanya punya `fit` dan `predict` seperti model lain, tetapi **mengabaikan fitur sepenuhnya**. Dengan begitu, baseline bisa diuji dengan cara yang sama persis dengan model sungguhan.
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+# Data buatan: 500 pinjaman, sekitar 15% macet
+X, y = make_classification(n_samples=500, n_features=5, weights=[0.85], random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+baseline = DummyClassifier(strategy="most_frequent")
+baseline.fit(X_latih, y_latih)
+
+model = DecisionTreeClassifier(max_depth=3, random_state=42)
+model.fit(X_latih, y_latih)
+
+print("Akurasi baseline:", round(baseline.score(X_uji, y_uji), 3))
+print("Akurasi model   :", round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+Akurasi baseline: 0.816
+Akurasi model   : 0.952
+```
+
+`make_classification` membuat data klasifikasi acak; `weights=[0.85]` berarti sekitar 85% data masuk kelas 0. `DecisionTreeClassifier` adalah model yang sama dengan di materi sebelumnya; `max_depth=3` membatasi berapa banyak pertanyaan bertingkat yang boleh diajukannya. `score` menghitung akurasi di data uji. Selisih antara kedua baris itulah yang benar-benar dipelajari model dari fitur.
+
+| Kelas | `strategy` | Tebakannya |
+| --- | --- | --- |
+| `DummyClassifier` | `"most_frequent"` | Selalu kelas terbanyak di data latih |
+| `DummyClassifier` | `"stratified"` | Acak, mengikuti proporsi kelas di data latih (perlu `random_state`) |
+| `DummyClassifier` | `"constant"` | Selalu satu kelas yang kamu pilih lewat `constant=` |
+| `DummyRegressor` | `"mean"` (bawaan) | Selalu rata-rata target di data latih |
+| `DummyRegressor` | `"median"` | Selalu median target di data latih |
+
+`DummyRegressor` dipakai dengan cara yang sama:
+
+```python run="python"
+from sklearn.datasets import make_regression
+from sklearn.dummy import DummyRegressor
+from sklearn.metrics import mean_absolute_error
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeRegressor
+
+X, y = make_regression(n_samples=300, n_features=4, noise=20, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+baseline = DummyRegressor(strategy="mean").fit(X_latih, y_latih)
+model = DecisionTreeRegressor(max_depth=4, random_state=42).fit(X_latih, y_latih)
+
+print("MAE baseline:", round(mean_absolute_error(y_uji, baseline.predict(X_uji)), 1))
+print("MAE model   :", round(mean_absolute_error(y_uji, model.predict(X_uji)), 1))
+```
+
+```txt title="Output"
+MAE baseline: 106.3
+MAE model   : 57.1
+```
+
+`fit` mengembalikan modelnya sendiri, sehingga bisa langsung disambung seperti `DummyRegressor(...).fit(...)`. `mean_absolute_error(asli, tebakan)` menghitung MAE yang sama dengan rumus NumPy di atas. Untuk MAE, makin kecil makin baik.
+
+## Saat akurasi menipu
+
+Kembali ke koperasi. Bayangkan data 1.000 pinjaman dengan 50 yang macet. Baseline "semua lancar" mendapat akurasi 95%, angka yang terdengar luar biasa. Berapa pinjaman macet yang ditangkapnya?
+
+```python run="python"
+import numpy as np
+
+y_asli = np.zeros(1000, dtype=int)
+y_asli[:50] = 1                      # 50 pinjaman macet
+
+tebakan = np.zeros(1000, dtype=int)  # baseline: semua lancar
+
+akurasi = (tebakan == y_asli).mean()
+tertangkap = ((tebakan == 1) & (y_asli == 1)).sum()
+
+print("Akurasi:", akurasi)
+print("Macet yang tertangkap:", tertangkap, "dari", (y_asli == 1).sum())
+```
+
+```txt title="Output"
+Akurasi: 0.95
+Macet yang tertangkap: 0 dari 50
+```
+
+Akurasi 95%, tetapi tidak satu pun pinjaman macet tertangkap, padahal justru itu tujuan proyeknya. Saat satu kelas jauh lebih sedikit dari yang lain, yaitu **data tidak seimbang** (_imbalanced data_), akurasi didominasi oleh kelas terbanyak. Model yang "malas" bisa terlihat hebat.
+
+<Callout type="warning" title="Cek proporsi kelas sebelum membaca akurasi">
+  Akurasi 95% tidak berarti apa-apa jika 95% datanya memang satu kelas. Selalu hitung `value_counts(normalize=True)` pada target lebih dulu, lalu bandingkan akurasi model dengan baseline kelas terbanyak.
+</Callout>
+
+## Etika dan bias data
+
+Model koperasi akan ikut menentukan siapa yang mendapat pinjaman. Keputusan seperti ini menyentuh hidup orang, sehingga pertanyaan etika harus diajukan sejak pemahaman bisnis, bukan setelah model jadi.
+
+### Jenis-jenis bias data
+
+Model belajar dari data lama. Jika data lama itu timpang, model akan meniru, bahkan memperkuat, ketimpangannya. **Bias data** muncul dalam beberapa bentuk:
+
+| Jenis | Artinya | Contoh di koperasi |
+| --- | --- | --- |
+| **Bias pengambilan sampel** (_sampling bias_) | Data tidak mewakili orang yang nanti akan dinilai model | Label macet/lancar hanya ada untuk pengajuan yang dulu **disetujui**. Pemohon yang dulu ditolak tidak pernah terlihat, padahal sebagian mungkin akan lancar |
+| **Bias label** (_label bias_) | Label dicatat dengan tidak konsisten atau tidak adil | Satu petugas mencatat "macet" setelah 60 hari, petugas lain setelah 120 hari |
+| **Bias pengukuran** (_measurement bias_) | Cara mengukur fitur berbeda antarkelompok | Penghasilan pegawai diambil dari slip gaji, penghasilan pedagang pasar hanya perkiraan lisan |
+| **Bias historis** (_historical bias_) | Data akurat, tetapi mencerminkan ketidakadilan di masa lalu | Dulu pinjaman untuk anggota dari desa dibatasi kecil, sehingga data mereka sedikit dan polanya berbeda |
+
+Bias tidak selalu terlihat dari angka akurasi keseluruhan. Cara paling sederhana untuk menemukannya adalah memecah hasil **per kelompok** dengan `groupby`, seperti di materi [pandas](/docs/machine-learning/pandas#meringkas-per-kelompok).
+
+```python run="python"
+import pandas as pd
+
+hasil = pd.DataFrame({
+    "wilayah": ["kota"] * 8 + ["desa"] * 4,
+    "macet":    [0, 0, 1, 0, 0, 1, 0, 0,   0, 0, 1, 0],
+    "prediksi": [0, 0, 1, 0, 0, 1, 0, 0,   1, 0, 1, 1],
+})
+hasil["benar"] = hasil["macet"] == hasil["prediksi"]
+
+print("Akurasi keseluruhan:", round(hasil["benar"].mean(), 2))
+
+per_wilayah = hasil.groupby("wilayah").agg(
+    jumlah=("macet", "count"),
+    tingkat_macet=("macet", "mean"),
+    ditebak_macet=("prediksi", "mean"),
+    akurasi=("benar", "mean"),
+)
+print(per_wilayah.round(2))
+```
+
+```txt title="Output"
+Akurasi keseluruhan: 0.83
+         jumlah  tingkat_macet  ditebak_macet  akurasi
+wilayah
+desa          4           0.25           0.75      0.5
+kota          8           0.25           0.25      1.0
+```
+
+Akurasi keseluruhan 83% menyembunyikan dua hal. Model sempurna untuk anggota kota, tetapi hanya separuh benar untuk anggota desa. Model juga menebak 75% anggota desa akan macet, padahal tingkat macet mereka sebenarnya 25%, sama dengan di kota. Jika model ini dipakai, anggota desa akan jauh lebih sering ditolak. Penyebabnya bisa jadi data desa yang terlalu sedikit (hanya 4 dari 12 baris), salah satu bentuk bias pengambilan sampel.
+
+### Privasi dan transparansi
+
+Selain bias, dua prinsip lain perlu dijaga sejak awal:
+
+- **Privasi.** Data anggota (NIK, alamat, nomor HP, penghasilan) adalah data pribadi, yang di Indonesia dilindungi Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi. Pakai hanya kolom yang dibutuhkan, jangan jadikan nomor identitas sebagai fitur, dan batasi siapa yang bisa membuka datanya.
+- **Transparansi.** Anggota yang ditolak berhak tahu alasannya, dan pengurus harus bisa memeriksa apakah alasan itu masuk akal. Karena itu batasan "petugas harus bisa menjelaskan alasan penolakan" ditulis sejak pemahaman bisnis. Model sebaiknya membantu petugas mengambil keputusan, bukan menggantikannya sepenuhnya.
+
+<Callout title="Kolom sensitif tidak cukup dibuang">
+  Menghapus kolom seperti jenis kelamin atau agama dari fitur tidak menjamin model adil. Kolom lain, misalnya alamat atau jenis pekerjaan, bisa berhubungan erat dengan kolom sensitif itu. Cara yang lebih andal adalah tetap memeriksa hasil model per kelompok, seperti contoh `groupby` di atas.
+</Callout>
+
+## Kesalahan yang sering terjadi
+
+### Memakai fitur yang baru diketahui setelah kejadian
+
+Data di bawah dibuat dengan NumPy agar polanya terkendali. Kolom `surat_teguran` hanya terisi untuk anggota yang macet, karena surat teguran dikirim **setelah** anggota menunggak.
+
+```python run="python"
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(42)
+n = 400
+penghasilan = rng.uniform(2, 10, n).round(1)   # juta rupiah per bulan
+angsuran = rng.uniform(0.5, 4, n).round(1)     # juta rupiah per bulan
+macet = (angsuran / penghasilan + rng.normal(0, 0.15, n) > 0.6).astype(int)
+surat_teguran = macet * rng.integers(1, 4, n)  # dikirim SETELAH menunggak
+
+data = pd.DataFrame({
+    "penghasilan": penghasilan,
+    "angsuran": angsuran,
+    "surat_teguran": surat_teguran,
+    "macet": macet,
+})
+
+
+def akurasi_uji(fitur):
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data[fitur], data["macet"], test_size=0.25, random_state=42
+    )
+    model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+    return round(model.score(X_uji, y_uji), 3)
+
+
+print(akurasi_uji(["penghasilan", "angsuran", "surat_teguran"]))  # ✗ fitur dari masa depan
+print(akurasi_uji(["penghasilan", "angsuran"]))                   # ✓ hanya yang ada saat pengajuan
+```
+
+```txt title="Output"
+1.0
+0.82
+```
+
+Akurasi sempurna seharusnya membuatmu curiga, bukan senang. Model pertama hanya belajar "ada surat teguran berarti macet", aturan yang tidak berguna karena pengajuan baru belum pernah menerima surat teguran. Periksa setiap fitur dengan pertanyaan "sudah diketahui saat keputusan diambil?", dan buang yang jawabannya tidak.
+
+### Tidak membandingkan dengan baseline
+
+```python run="python"
+from sklearn.datasets import make_classification
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_classification(n_samples=400, n_features=4, n_informative=2, n_redundant=0,
+                           weights=[0.9], flip_y=0.15, class_sep=0.3, random_state=0)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+print("Akurasi model   :", round(model.score(X_uji, y_uji), 3))     # ✗ berhenti di sini: "bagus!"
+
+baseline = DummyClassifier(strategy="most_frequent").fit(X_latih, y_latih)
+print("Akurasi baseline:", round(baseline.score(X_uji, y_uji), 3))  # ✓ bandingkan dulu
+```
+
+```txt title="Output"
+Akurasi model   : 0.83
+Akurasi baseline: 0.86
+```
+
+Tanpa dua baris terakhir, akurasi 83% terlihat memuaskan. Dengan dua baris itu, terlihat bahwa model justru kalah dari tebakan "selalu kelas terbanyak": fiturnya hampir tidak membawa informasi tentang target. Selalu latih `DummyClassifier` atau `DummyRegressor` di data yang sama dan laporkan skornya di samping skor model.
+
+### Memilih model dengan metrik yang tidak sesuai tujuan bisnis
+
+Dua model diuji pada 20 pengajuan, 4 di antaranya macet. Kerugian satu pinjaman macet yang lolos Rp 10 juta; kerugian menolak satu anggota lancar Rp 1,5 juta.
+
+```python run="python"
+import numpy as np
+
+y_asli  = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0])
+model_a = np.array([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+model_b = np.array([0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0])
+
+
+def ringkas(nama, tebakan):
+    akurasi = (tebakan == y_asli).mean()
+    macet_lolos = ((tebakan == 0) & (y_asli == 1)).sum()
+    lancar_ditolak = ((tebakan == 1) & (y_asli == 0)).sum()
+    kerugian = macet_lolos * 10 + lancar_ditolak * 1.5   # juta rupiah
+    print(f"{nama}: akurasi {akurasi:.2f}, kerugian Rp {kerugian:.1f} juta")
+
+
+ringkas("Model A", model_a)  # ✗ dipilih karena akurasinya tertinggi
+ringkas("Model B", model_b)  # ✓ dipilih karena kerugiannya terkecil
+```
+
+```txt title="Output"
+Model A: akurasi 0.85, kerugian Rp 30.0 juta
+Model B: akurasi 0.80, kerugian Rp 6.0 juta
+```
+
+Model A unggul akurasi, tetapi meloloskan 3 dari 4 pinjaman macet. Model B lebih sering menolak anggota lancar, dan justru karena itu kerugian koperasi jauh lebih kecil. Pilih metrik yang mengukur hal yang ditulis di kriteria sukses, di sini rupiah kerugian, bukan metrik yang paling mudah dihitung.
+
+## Rangkuman
+
+- Proyek ML lebih sering gagal karena **pertanyaan yang salah, data yang tidak cocok, atau hasil yang tidak dipakai** daripada karena modelnya.
+- **CRISP-DM** membagi proyek menjadi enam tahap: **pemahaman bisnis**, **pemahaman data**, **persiapan data**, **pemodelan**, **evaluasi**, dan **penerapan**. Alurnya bersiklus: proyek sering mundur ke tahap sebelumnya, dan model yang sudah diterapkan tetap dipantau.
+- **Pemahaman bisnis** menghasilkan tujuan, **pemangku kepentingan**, **kriteria sukses** dalam bahasa bisnis, dan batasan. Mulailah dari keputusan yang akan dibantu model.
+- **Pembingkaian masalah** menentukan jenis tugas, definisi target yang persis, fitur, metrik, dan baseline.
+- Fitur yang sah hanya yang **sudah diketahui saat keputusan diambil**. Kolom dari masa depan menimbulkan **kebocoran data**.
+- **Baseline** adalah tebakan tanpa belajar: kelas terbanyak untuk klasifikasi, rata-rata untuk regresi. Di scikit-learn: `DummyClassifier` dan `DummyRegressor`. Model yang tidak mengalahkannya belum berguna.
+- Pada **data tidak seimbang**, akurasi bisa tinggi walaupun model tidak menangkap satu pun kasus penting. Cek `value_counts(normalize=True)` lebih dulu.
+- **Bias data** (pengambilan sampel, label, pengukuran, historis) membuat model timpang. Temukan dengan membandingkan hasil per kelompok memakai `groupby`, dan jaga privasi serta transparansi sejak awal.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal konsep cukup dijawab dengan tabel atau beberapa kalimat. Soal kode memakai pandas, NumPy, dan `DummyClassifier`/`DummyRegressor`; model "sungguhan" yang dipakai hanya `DecisionTreeClassifier` seperti di materi ini.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Kegiatan ini tahap apa">
+  Tim data sebuah kampus mengerjakan enam kegiatan berikut, tetapi catatannya teracak. Tentukan tahap CRISP-DM untuk setiap kegiatan, lalu urutkan.
+
+  | Kegiatan |
+  | --- |
+  | a. Membandingkan tiga model dengan kriteria "minimal 70% mahasiswa berisiko terdeteksi" |
+  | b. Mengisi IPK yang kosong dan mengubah nama jurusan menjadi angka |
+  | c. Mewawancarai bagian akademik tentang keputusan apa yang akan dibantu |
+  | d. Memasang daftar mahasiswa berisiko di dasbor dosen wali dan memantaunya tiap semester |
+  | e. Menghitung berapa persen data kehadiran yang hilang di setiap angkatan |
+  | f. Melatih decision tree dengan beberapa nilai `max_depth` |
+
+  <Pembahasan>
+    | Urutan | Kegiatan | Tahap |
+    | --- | --- | --- |
+    | 1 | c | Pemahaman bisnis |
+    | 2 | e | Pemahaman data |
+    | 3 | b | Persiapan data |
+    | 4 | f | Pemodelan |
+    | 5 | a | Evaluasi |
+    | 6 | d | Penerapan |
+
+    Kegiatan e dan b mudah tertukar. Menghitung berapa yang hilang adalah **memahami** kondisi data; mengisi yang hilang adalah **menyiapkan** data. Kegiatan a termasuk evaluasi karena memakai kriteria sukses bisnis, bukan sekadar skor.
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Proporsi kelas dan akurasi baseline">
+  Kolom `terlambat` berisi 1 jika mahasiswa lulus lebih dari 8 semester. Tampilkan proporsi setiap kelas, lalu akurasi baseline "selalu menebak kelas terbanyak".
+
+  ```python
+  terlambat = pd.Series([0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0])
+  ```
+
+  ```txt title="Output"
+  0    0.7
+  1    0.3
+  Name: proportion, dtype: float64
+  Akurasi baseline: 0.7
+  ```
+
+  <Pembahasan>
+    `value_counts(normalize=True)` memberi proporsi. Akurasi baseline sama dengan proporsi kelas terbanyak, karena tebakannya benar tepat untuk semua anggota kelas itu.
+
+    ```python run="python"
+    import pandas as pd
+
+    terlambat = pd.Series([0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0])
+
+    print(terlambat.value_counts(normalize=True))
+
+    tebakan = pd.Series([terlambat.value_counts().idxmax()] * len(terlambat))
+    print("Akurasi baseline:", (tebakan == terlambat).mean())
+    ```
+
+    ```txt title="Output"
+    0    0.7
+    1    0.3
+    Name: proportion, dtype: float64
+    Akurasi baseline: 0.7
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Baseline rata-rata atau median">
+  Hitung MAE di data uji untuk dua baseline harga rumah di Medan (juta rupiah): selalu menebak **rata-rata** data latih, dan selalu menebak **median** data latih. Bulatkan ke 2 angka di belakang koma.
+
+  ```python
+  harga_latih = np.array([450, 800, 520, 610, 700, 2100])
+  harga_uji = np.array([480, 900, 650])
+  ```
+
+  ```txt title="Output"
+  rata-rata: tebakan 863.33, MAE 211.11
+  median: tebakan 655.00, MAE 141.67
+  ```
+
+  <Petunjuk>
+    MAE adalah rata-rata dari `np.abs(asli - tebakan)`. Perhatikan rumah seharga 2.100 di data latih.
+  </Petunjuk>
+
+  <Pembahasan>
+    Satu rumah mahal (2.100) menarik rata-rata jauh ke atas, sedangkan median tidak terpengaruh. Akibatnya baseline median lebih dekat ke harga rumah pada umumnya, dan MAE-nya jauh lebih kecil. Inilah sebabnya `DummyRegressor` juga menyediakan `strategy="median"`.
+
+    ```python run="python"
+    import numpy as np
+
+    harga_latih = np.array([450, 800, 520, 610, 700, 2100])
+    harga_uji = np.array([480, 900, 650])
+
+    for nama, tebakan in [("rata-rata", harga_latih.mean()), ("median", np.median(harga_latih))]:
+        mae = np.abs(harga_uji - tebakan).mean()
+        print(f"{nama}: tebakan {tebakan:.2f}, MAE {mae:.2f}")
+    ```
+
+    ```txt title="Output"
+    rata-rata: tebakan 863.33, MAE 211.11
+    median: tebakan 655.00, MAE 141.67
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Fitur yang sah untuk mahasiswa berisiko">
+  Bagian akademik ingin menemukan mahasiswa yang berisiko tidak lulus tepat waktu **di akhir semester 2**, supaya dosen wali sempat mendampingi. Dari kolom berikut, mana yang boleh menjadi fitur? Jelaskan singkat.
+
+  | Kolom |
+  | --- |
+  | `ipk_semester_2` |
+  | `sks_lulus_semester_1_2` |
+  | `persen_kehadiran_semester_2` |
+  | `jalur_masuk` (SNBP, SNBT, mandiri) |
+  | `ipk_akhir` |
+  | `jumlah_cuti` (selama kuliah) |
+  | `judul_skripsi` |
+  | `nama_lengkap` |
+
+  <Pembahasan>
+    Pertanyaannya: apakah nilainya sudah diketahui di akhir semester 2?
+
+    | Kolom | Fitur? | Alasan |
+    | --- | --- | --- |
+    | `ipk_semester_2` | Ya | Ada di akhir semester 2 |
+    | `sks_lulus_semester_1_2` | Ya | Ada di akhir semester 2 |
+    | `persen_kehadiran_semester_2` | Ya | Ada di akhir semester 2 |
+    | `jalur_masuk` | Ya, dengan pemeriksaan bias | Diketahui sejak masuk; periksa hasil per jalur agar satu jalur tidak dirugikan |
+    | `ipk_akhir` | Tidak | Baru ada saat lulus |
+    | `jumlah_cuti` | Tidak | Dihitung sepanjang masa kuliah; cuti setelah semester 2 belum terjadi |
+    | `judul_skripsi` | Tidak | Baru ada di semester akhir |
+    | `nama_lengkap` | Tidak | Tersedia, tetapi bukan pola yang bisa dipelajari dan menyentuh privasi |
+
+    `jumlah_cuti` paling licin. Versi yang sah adalah "jumlah cuti **sampai** semester 2", yang harus dihitung ulang dari catatan per semester.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Membingkai masalah toko bangunan">
+  UD Sinar Jaya, toko bangunan di Pematangsiantar, sering kehabisan semen di minggu-minggu ramai, padahal di minggu lain stoknya menumpuk. Pemilik memesan semen ke distributor setiap Sabtu untuk minggu berikutnya. Tuliskan: tujuan bisnis, keputusan yang dibantu, jenis tugas, target, tiga fitur yang sah, metrik, kriteria sukses bisnis, dan baseline.
+
+  <Pembahasan>
+    | Unsur | Jawaban |
+    | --- | --- |
+    | Tujuan bisnis | Mengurangi minggu kehabisan semen tanpa membuat stok menumpuk |
+    | Keputusan | Berapa sak semen yang dipesan setiap Sabtu |
+    | Jenis tugas | Regresi, karena targetnya berupa jumlah |
+    | Target | Banyaknya sak semen yang terjual minggu depan |
+    | Fitur sah | Penjualan minggu ini dan beberapa minggu sebelumnya, bulan dalam setahun (musim hujan atau kemarau), apakah minggu depan ada hari libur panjang |
+    | Metrik | MAE dalam sak semen |
+    | Kriteria sukses | Minggu kehabisan stok turun dari sekitar 1 per bulan menjadi paling banyak 1 per tiga bulan |
+    | Baseline | "Minggu depan sama dengan minggu ini", atau rata-rata 4 minggu terakhir |
+
+    "Penjualan minggu depan" adalah target, jadi tidak boleh menjadi fitur. Untuk data yang berurutan menurut waktu seperti ini, baseline "sama dengan minggu lalu" sering sulit dikalahkan, sehingga sangat layak dicoba lebih dulu.
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Model melawan baseline">
+  Dengan dataset `load_breast_cancer` dari scikit-learn, bagi data dengan `test_size=0.25` dan `random_state=42`. Tampilkan akurasi `DummyClassifier(strategy="most_frequent")` dan `DecisionTreeClassifier(max_depth=3, random_state=42)` di data uji (3 angka di belakang koma), lalu selisihnya.
+
+  ```txt title="Output"
+  Baseline: 0.622
+  Model   : 0.958
+  Selisih : 0.336
+  ```
+
+  <Pembahasan>
+    Baseline sudah mendapat akurasi lebih dari 60% hanya dengan menebak kelas terbanyak. Yang perlu dilaporkan adalah selisihnya: itulah yang dipelajari model dari fitur.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.dummy import DummyClassifier
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = load_breast_cancer(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+
+    baseline = DummyClassifier(strategy="most_frequent").fit(X_latih, y_latih)
+    model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+
+    akurasi_baseline = baseline.score(X_uji, y_uji)
+    akurasi_model = model.score(X_uji, y_uji)
+    print(f"Baseline: {akurasi_baseline:.3f}")
+    print(f"Model   : {akurasi_model:.3f}")
+    print(f"Selisih : {akurasi_model - akurasi_baseline:.3f}")
+    ```
+
+    ```txt title="Output"
+    Baseline: 0.622
+    Model   : 0.958
+    Selisih : 0.336
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Model kampus per jalur masuk">
+  Tabel berikut berisi hasil model kampus: `berisiko` adalah kenyataan (1 = tidak lulus tepat waktu), `prediksi` adalah tebakan model. Tampilkan per jalur masuk: jumlah mahasiswa, tingkat berisiko sebenarnya, persentase yang ditebak berisiko, dan akurasi (2 angka di belakang koma). Jalur mana yang paling dirugikan?
+
+  ```python
+  hasil = pd.DataFrame({
+      "jalur": ["SNBP"] * 5 + ["SNBT"] * 5 + ["mandiri"] * 5,
+      "berisiko": [0, 0, 1, 0, 0,  0, 1, 0, 0, 0,  0, 1, 0, 0, 0],
+      "prediksi": [0, 0, 1, 0, 0,  0, 1, 0, 0, 0,  1, 1, 1, 0, 1],
+  })
+  ```
+
+  ```txt title="Output"
+           jumlah  tingkat_berisiko  ditebak_berisiko  akurasi
+  jalur
+  SNBP          5               0.2               0.2      1.0
+  SNBT          5               0.2               0.2      1.0
+  mandiri       5               0.2               0.8      0.4
+  ```
+
+  <Pembahasan>
+    Tambahkan kolom `benar`, lalu `groupby("jalur").agg(...)`. Tingkat berisiko sebenarnya sama di ketiga jalur (20%), tetapi model menebak 80% mahasiswa jalur mandiri berisiko, dan akurasinya untuk jalur itu paling rendah. Mahasiswa mandiri yang sebenarnya baik-baik saja akan dicap berisiko. Langkah selanjutnya adalah memeriksa data jalur mandiri: apakah jumlahnya sedikit, atau ada fitur yang diukur berbeda untuk mereka.
+
+    ```python run="python"
+    import pandas as pd
+
+    hasil = pd.DataFrame({
+        "jalur": ["SNBP"] * 5 + ["SNBT"] * 5 + ["mandiri"] * 5,
+        "berisiko": [0, 0, 1, 0, 0,  0, 1, 0, 0, 0,  0, 1, 0, 0, 0],
+        "prediksi": [0, 0, 1, 0, 0,  0, 1, 0, 0, 0,  1, 1, 1, 0, 1],
+    })
+    hasil["benar"] = hasil["berisiko"] == hasil["prediksi"]
+
+    ringkas = hasil.groupby("jalur").agg(
+        jumlah=("berisiko", "count"),
+        tingkat_berisiko=("berisiko", "mean"),
+        ditebak_berisiko=("prediksi", "mean"),
+        akurasi=("benar", "mean"),
+    )
+    print(ringkas.round(2))
+    ```
+
+    ```txt title="Output"
+             jumlah  tingkat_berisiko  ditebak_berisiko  akurasi
+    jalur
+    SNBP          5               0.2               0.2      1.0
+    SNBT          5               0.2               0.2      1.0
+    mandiri       5               0.2               0.8      0.4
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Model mana yang dipakai koperasi">
+  Tiga pilihan diuji pada 20 pengajuan pinjaman. Kerugian satu pinjaman macet yang disetujui Rp 8 juta; kerugian menolak satu anggota lancar Rp 1 juta. Hitung akurasi dan total kerugian setiap pilihan, lalu tentukan mana yang dipakai.
+
+  ```python
+  y_asli   = np.array([0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0])
+  baseline = np.zeros(20, dtype=int)
+  model_a  = np.array([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  model_b  = np.array([0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0])
+  ```
+
+  ```txt title="Output"
+  Baseline: akurasi 0.80, kerugian Rp 32 juta
+  Model A: akurasi 0.85, kerugian Rp 24 juta
+  Model B: akurasi 0.80, kerugian Rp 4 juta
+  ```
+
+  <Pembahasan>
+    Akurasi tidak membedakan jenis kesalahan, sedangkan kerugian rupiah membedakannya. Model A paling akurat, tetapi meloloskan 3 pinjaman macet (Rp 24 juta). Model B salah menolak 4 anggota lancar (Rp 4 juta) dan tidak meloloskan satu pun yang macet. Koperasi memakai **model B**, karena kriteria suksesnya adalah menurunkan kerugian. Tetap periksa juga kriteria kedua, yaitu jumlah penolakan: model B menolak 8 dari 20 pengajuan, dan pengurus harus memutuskan apakah itu masih dapat diterima.
+
+    ```python run="python"
+    import numpy as np
+
+    y_asli   = np.array([0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0])
+    baseline = np.zeros(20, dtype=int)
+    model_a  = np.array([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    model_b  = np.array([0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0])
+
+    for nama, tebakan in [("Baseline", baseline), ("Model A", model_a), ("Model B", model_b)]:
+        akurasi = (tebakan == y_asli).mean()
+        macet_lolos = ((tebakan == 0) & (y_asli == 1)).sum()
+        lancar_ditolak = ((tebakan == 1) & (y_asli == 0)).sum()
+        kerugian = macet_lolos * 8 + lancar_ditolak * 1
+        print(f"{nama}: akurasi {akurasi:.2f}, kerugian Rp {kerugian} juta")
+    ```
+
+    ```txt title="Output"
+    Baseline: akurasi 0.80, kerugian Rp 32 juta
+    Model A: akurasi 0.85, kerugian Rp 24 juta
+    Model B: akurasi 0.80, kerugian Rp 4 juta
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Perbaiki model mahasiswa berisiko">
+  Program berikut melatih model untuk menebak mahasiswa yang terlambat lulus di akhir semester 2. Program berjalan tanpa error, tetapi ada **dua** masalah: satu fitur tidak sah, dan hasilnya tidak dibandingkan dengan apa pun.
+
+  ```python run="python"
+  import numpy as np
+  import pandas as pd
+  from sklearn.model_selection import train_test_split
+  from sklearn.tree import DecisionTreeClassifier
+
+  rng = np.random.default_rng(42)
+  n = 300
+  ipk_sem2 = rng.uniform(2.0, 4.0, n).round(2)
+  sks_sem2 = rng.integers(24, 45, n)
+  sebab_lain = rng.random(n) < 0.15  # sakit, bekerja, masalah keluarga
+terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
+  semester_lulus = np.where(terlambat == 1, rng.integers(9, 15, n), rng.integers(7, 9, n))
+
+  mhs = pd.DataFrame({
+      "ipk_sem2": ipk_sem2,
+      "sks_sem2": sks_sem2,
+      "semester_lulus": semester_lulus,
+      "terlambat": terlambat,
+  })
+
+  fitur = ["ipk_sem2", "sks_sem2", "semester_lulus"]
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      mhs[fitur], mhs["terlambat"], test_size=0.25, random_state=42
+  )
+  model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+  print("Akurasi model:", round(model.score(X_uji, y_uji), 3))
+  ```
+
+  ```txt title="Output"
+  Akurasi model: 1.0
+  ```
+
+  Setelah diperbaiki, output-nya harus seperti ini:
+
+  ```txt title="Output yang diharapkan"
+  Akurasi model   : 0.933
+  Akurasi baseline: 0.653
+  ```
+
+  <Petunjuk>
+    Kapan `semester_lulus` diketahui? Untuk masalah kedua, pakai `DummyClassifier` dengan data latih dan data uji yang sama.
+  </Petunjuk>
+
+  <Pembahasan>
+    1. `semester_lulus` baru diketahui saat mahasiswa lulus, jauh setelah semester 2. Kolom ini bahkan menentukan target secara langsung (lebih dari 8 semester berarti terlambat), sehingga model cukup membacanya. Buang dari `fitur`.
+    2. Akurasi tanpa pembanding tidak bisa dinilai. Tambahkan `DummyClassifier(strategy="most_frequent")` yang dilatih dan diuji di data yang sama.
+
+    ```python run="python"
+    import numpy as np
+    import pandas as pd
+    from sklearn.dummy import DummyClassifier
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+
+    rng = np.random.default_rng(42)
+    n = 300
+    ipk_sem2 = rng.uniform(2.0, 4.0, n).round(2)
+    sks_sem2 = rng.integers(24, 45, n)
+    sebab_lain = rng.random(n) < 0.15  # sakit, bekerja, masalah keluarga
+terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
+    semester_lulus = np.where(terlambat == 1, rng.integers(9, 15, n), rng.integers(7, 9, n))
+
+    mhs = pd.DataFrame({
+        "ipk_sem2": ipk_sem2,
+        "sks_sem2": sks_sem2,
+        "semester_lulus": semester_lulus,
+        "terlambat": terlambat,
+    })
+
+    fitur = ["ipk_sem2", "sks_sem2"]  # hanya yang ada di akhir semester 2
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        mhs[fitur], mhs["terlambat"], test_size=0.25, random_state=42
+    )
+    model = DecisionTreeClassifier(max_depth=3, random_state=42).fit(X_latih, y_latih)
+    baseline = DummyClassifier(strategy="most_frequent").fit(X_latih, y_latih)
+    print("Akurasi model   :", round(model.score(X_uji, y_uji), 3))
+    print("Akurasi baseline:", round(baseline.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    Akurasi model   : 0.933
+    Akurasi baseline: 0.653
+    ```
+
+    Akurasi turun dari 1,0, dan itu wajar. Sebagian mahasiswa terlambat karena sebab yang tidak tercatat di IPK maupun SKS, sehingga tidak ada model yang bisa menebaknya dari data semester 2. Angka yang lebih rendah ini adalah gambaran jujur tentang kinerja model saat dipakai, dan masih jauh di atas baseline.
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Audit data koperasi per wilayah">
+  Menurut buku anggota, 40% anggota koperasi tinggal di kota, 35% di pinggiran, dan 25% di desa. Dari data hasil model berikut, tampilkan:
+
+  1. Proporsi setiap wilayah **di data** dibandingkan proporsinya **di antara anggota**, beserta rasionya (data dibagi anggota).
+  2. Akurasi model per wilayah.
+
+  Bulatkan ke 2 angka di belakang koma. Wilayah mana yang kurang terwakili, dan apakah itu berhubungan dengan akurasinya?
+
+  ```python
+  hasil = pd.DataFrame({
+      "wilayah":  ["kota"] * 10 + ["pinggiran"] * 7 + ["desa"] * 3,
+      "macet":    [0, 0, 1, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 0, 0, 0, 0,  1, 0, 0],
+      "prediksi": [0, 0, 1, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 1, 0, 0, 0,  0, 1, 0],
+  })
+  anggota = pd.Series({"kota": 0.40, "pinggiran": 0.35, "desa": 0.25})
+  ```
+
+  ```txt title="Output"
+             di_data  di_anggota  rasio
+  kota          0.50        0.40   1.25
+  pinggiran     0.35        0.35   1.00
+  desa          0.15        0.25   0.60
+  wilayah
+  desa         0.33
+  kota         1.00
+  pinggiran    0.86
+  Name: benar, dtype: float64
+  ```
+
+  <Petunjuk>
+    `value_counts(normalize=True)` memberi proporsi di data. Gabungkan dengan Series `anggota` ke dalam satu DataFrame; pandas mencocokkan baris menurut indeks (nama wilayah).
+  </Petunjuk>
+
+  <Pembahasan>
+    Desa hanya 15% dari data, padahal 25% dari anggota (rasio 0,6). Akurasi model untuk desa juga paling rendah, karena model melihat terlalu sedikit contoh dari desa untuk mempelajari polanya. Ini bias pengambilan sampel. Perbaikannya ada di data, bukan di model: kumpulkan lebih banyak catatan pinjaman anggota desa, lalu periksa ulang akurasi per wilayah.
+
+    ```python run="python"
+    import pandas as pd
+
+    hasil = pd.DataFrame({
+        "wilayah":  ["kota"] * 10 + ["pinggiran"] * 7 + ["desa"] * 3,
+        "macet":    [0, 0, 1, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 0, 0, 0, 0,  1, 0, 0],
+        "prediksi": [0, 0, 1, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 1, 0, 0, 0,  0, 1, 0],
+    })
+    anggota = pd.Series({"kota": 0.40, "pinggiran": 0.35, "desa": 0.25})
+
+    wakil = pd.DataFrame({
+        "di_data": hasil["wilayah"].value_counts(normalize=True),
+        "di_anggota": anggota,
+    })
+    wakil["rasio"] = wakil["di_data"] / wakil["di_anggota"]
+    print(wakil.round(2))
+
+    hasil["benar"] = hasil["macet"] == hasil["prediksi"]
+    print(hasil.groupby("wilayah")["benar"].mean().round(2))
+    ```
+
+    ```txt title="Output"
+               di_data  di_anggota  rasio
+    kota          0.50        0.40   1.25
+    pinggiran     0.35        0.35   1.00
+    desa          0.15        0.25   0.60
+    wilayah
+    desa         0.33
+    kota         1.00
+    pinggiran    0.86
+    Name: benar, dtype: float64
+    ```
+  </Pembahasan>
+</Soal>

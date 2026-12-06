@@ -1,0 +1,10 @@
+{
+  "title": "Dasar Machine Learning",
+  "icon": "Lightbulb",
+  "pages": [
+    "apa-itu-machine-learning",
+    "alur-proyek-machine-learning",
+    "memahami-data",
+    "menyiapkan-data"
+  ]
+}
