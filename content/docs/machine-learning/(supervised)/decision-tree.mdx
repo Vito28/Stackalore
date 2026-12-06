@@ -424,7 +424,7 @@ Polanya sama dengan derajat polinomial di Evaluasi Regresi:
 Kedua hiperparameter bekerja dengan cara berbeda. `max_depth` memotong semua cabang di kedalaman yang sama. `min_samples_leaf` membiarkan cabang yang datanya banyak tumbuh lebih dalam, tetapi melarang daun yang hanya berisi satu atau dua pasien. Daun kecil seperti itulah yang paling sering berisi hafalan.
 
 <Callout type="warning" title="Jangan memilih hiperparameter dari skor uji">
-  Tabel ini memakai data uji agar mudah dibandingkan, sama seperti di Evaluasi Regresi. Dalam proyek sungguhan, memilih `max_depth` karena skor ujinya paling tinggi membuat skor uji itu terlalu optimis. Pilih dengan data validasi (dicoba di Soal 10) atau validasi silang, yang dibahas di modul Model Lanjutan.
+  Tabel ini memakai data uji agar mudah dibandingkan, sama seperti di Evaluasi Regresi. Dalam proyek sungguhan, memilih `max_depth` karena skor ujinya paling tinggi membuat skor uji itu terlalu optimis. Pilih dengan data validasi (dicoba di Soal 10) atau [validasi silang](/docs/machine-learning/validasi-silang).
 </Callout>
 
 ### Pemangkasan
@@ -546,7 +546,7 @@ korelasi radius-perimeter: 0.993
 `worst radius` menyumbang 76% penurunan Gini, karena ia dipakai di root, tempat data paling banyak. Sebanyak 24 fitur lain mendapat 0, termasuk `worst perimeter` (keliling sel terbesar). Apakah keliling sel tidak berguna? Sama sekali tidak. Keliling dan jari-jari berkorelasi 0,993, sehingga keduanya membawa informasi yang hampir sama. Di root, `worst perimeter <= 112.80` memisahkan pasien latih **persis** sama dengan `worst radius <= 16.80`, dengan Gini yang sama. Pohon hanya perlu satu, dan yang lain mendapat 0.
 
 <Callout type="warning" title="Kepentingan fitur hanya menggambarkan pohon ini">
-  `feature_importances_` menjawab "fitur mana yang paling banyak dipakai pohon ini", bukan "fitur mana yang paling berpengaruh di dunia nyata". Fitur yang berkorelasi saling berebut kepentingan, dan dokumentasi scikit-learn juga memperingatkan bahwa ukuran ini cenderung melebih-lebihkan fitur yang nilai uniknya sangat banyak. Cara memeriksa kepentingan yang lebih andal (misalnya _permutation importance_) dibahas di modul Diagnosis Model.
+  `feature_importances_` menjawab "fitur mana yang paling banyak dipakai pohon ini", bukan "fitur mana yang paling berpengaruh di dunia nyata". Fitur yang berkorelasi saling berebut kepentingan, dan dokumentasi scikit-learn juga memperingatkan bahwa ukuran ini cenderung melebih-lebihkan fitur yang nilai uniknya sangat banyak. Cara memeriksa kepentingan yang lebih andal (misalnya _permutation importance_) dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
 </Callout>
 
 ## Sifat-sifat decision tree
@@ -679,7 +679,7 @@ pembagian 4: worst perimeter <= 105.95, uji 0.937
 
 `model.tree_` menyimpan isi pohon sebagai array: `tree_.feature[0]` adalah nomor fitur yang ditanyakan di node 0 (root), dan `tree_.threshold[0]` ambangnya. Dari lima pembagian, pertanyaan root berganti-ganti di antara tiga fitur. Karena setiap node di bawahnya bergantung pada root, seluruh pohonnya ikut berubah, dan aturan yang tadinya kita jelaskan ke anggota koperasi bisa berganti hanya karena beberapa baris data berbeda.
 
-Sifat ini disebut **tidak stabil** (_unstable_): perubahan kecil pada data bisa menghasilkan pohon yang sangat berbeda. Pohon tunggal juga mudah overfitting jika tidak dibatasi. Kedua kelemahan ini menjadi alasan lahirnya **random forest**: latih ratusan pohon, masing-masing pada versi data yang sedikit berbeda, lalu gabungkan suara mereka. Pohon-pohon yang masing-masing tidak stabil, jika dirata-rata, menghasilkan tebakan yang jauh lebih stabil dan akurat. Itulah topik modul Model Lanjutan, setelah kita belajar mengukur model klasifikasi dengan lebih teliti di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi).
+Sifat ini disebut **tidak stabil** (_unstable_): perubahan kecil pada data bisa menghasilkan pohon yang sangat berbeda. Pohon tunggal juga mudah overfitting jika tidak dibatasi. Kedua kelemahan ini menjadi alasan lahirnya **random forest**: latih ratusan pohon, masing-masing pada versi data yang sedikit berbeda, lalu gabungkan suara mereka. Pohon-pohon yang masing-masing tidak stabil, jika dirata-rata, menghasilkan tebakan yang jauh lebih stabil dan akurat. Itulah topik [Ensemble](/docs/machine-learning/ensemble), setelah kita belajar mengukur model klasifikasi dengan lebih teliti di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi).
 
 ## Kesalahan yang sering terjadi
 
@@ -828,7 +828,7 @@ Pola sebenarnya adalah "Medan lancar, kota lain macet". Dengan nomor ordinal, Me
 - Pohon **tidak perlu scaling**, menangkap **interaksi fitur** dengan sendirinya, dan punya batas keputusan **sejajar sumbu** (kotak-kotak), sehingga lemah untuk batas miring.
 - `feature_importances_` menunjukkan fitur yang paling banyak dipakai pohon, bukan penyebab. Fitur yang berkorelasi saling berebut kepentingan.
 - `DecisionTreeRegressor` menebak **rata-rata target di daun** dengan kriteria MSE, sehingga tebakannya berbentuk tangga dan tidak pernah keluar dari rentang data latih.
-- Pohon tunggal **tidak stabil**: data sedikit berubah, pohonnya bisa berubah total. Random forest di modul Model Lanjutan mengatasinya dengan menggabungkan banyak pohon.
+- Pohon tunggal **tidak stabil**: data sedikit berubah, pohonnya bisa berubah total. Random forest di [Ensemble](/docs/machine-learning/ensemble) mengatasinya dengan menggabungkan banyak pohon.
 
 ## Latihan
 
@@ -1321,7 +1321,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   </Petunjuk>
 
   <Pembahasan>
-    Data uji tidak disentuh sama sekali selama memilih, sehingga akurasi uji 0,951 di akhir adalah perkiraan yang jujur untuk data baru. `min_samples_leaf=5` dan `10` seri di validasi; aturan seri memilih 10, karena daun yang lebih besar berarti pohon lebih sederhana dan lebih kecil kemungkinannya menghafal. Membagi data seperti ini menyisakan data latih yang lebih sedikit; validasi silang di modul Model Lanjutan mengatasinya dengan memakai setiap bagian data bergantian sebagai validasi.
+    Data uji tidak disentuh sama sekali selama memilih, sehingga akurasi uji 0,951 di akhir adalah perkiraan yang jujur untuk data baru. `min_samples_leaf=5` dan `10` seri di validasi; aturan seri memilih 10, karena daun yang lebih besar berarti pohon lebih sederhana dan lebih kecil kemungkinannya menghafal. Membagi data seperti ini menyisakan data latih yang lebih sedikit; [validasi silang](/docs/machine-learning/validasi-silang) mengatasinya dengan memakai setiap bagian data bergantian sebagai validasi.
 
     ```python run="python"
     from sklearn.datasets import load_breast_cancer

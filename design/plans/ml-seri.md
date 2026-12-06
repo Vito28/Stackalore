@@ -67,10 +67,10 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 
 | No | Slug | Judul | Isi | Status |
 | --- | --- | --- | --- | --- |
-| 24 | `seleksi-fitur` | Seleksi Fitur | Filter (variance threshold, korelasi, ANOVA F, mutual information), RFE, importance berbasis model, permutation importance | belum |
-| 25 | `bias-dan-variance` | Bias dan Variance | Baseline `Dummy*`, learning curve, validation curve, resep memperbaiki underfitting/overfitting | belum |
-| 26 | `analisis-error` | Analisis Error | Error slicing per subgrup, residual, memeriksa kebocoran, laporan error | belum |
-| 27 | `interpretasi-model` | Interpretasi Model | Koefisien, permutation importance, partial dependence, kalibrasi, threshold berbasis biaya, penjelasan per individu | belum |
+| 24 | `seleksi-fitur` | Seleksi Fitur | Filter (variance threshold, korelasi, ANOVA F, mutual information), RFE, importance berbasis model, permutation importance | selesai |
+| 25 | `bias-dan-variance` | Bias dan Varians | Baseline `Dummy*`, learning curve, validation curve, resep memperbaiki underfitting/overfitting | selesai |
+| 26 | `analisis-error` | Analisis Error | Error slicing per subgrup, residual, memeriksa kebocoran, laporan error | selesai |
+| 27 | `interpretasi-model` | Interpretasi Model | Koefisien, permutation importance, partial dependence, kalibrasi, threshold berbasis biaya, penjelasan per individu | selesai |
 
 ## Halaman pendukung (opsional)
 

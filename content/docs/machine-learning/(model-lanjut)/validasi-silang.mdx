@@ -515,7 +515,7 @@ Jika lupa, `fit` berhenti dengan `ValueError: Invalid parameter 'n_neighbors' fo
 
 ### Kebocoran yang jauh lebih parah
 
-Kebocoran dari scaler biasanya kecil. Langkah persiapan yang **melihat label** jauh lebih berbahaya. Contohnya `SelectKBest(k=10)`, yang memilih 10 kolom yang nilainya paling berbeda antara kelas 0 dan kelas 1. Seleksi fitur akan dibahas lengkap di modul Diagnosis Model; di sini cukup tahu bahwa ia memakai `y` saat `fit`.
+Kebocoran dari scaler biasanya kecil. Langkah persiapan yang **melihat label** jauh lebih berbahaya. Contohnya `SelectKBest(k=10)`, yang memilih 10 kolom yang nilainya paling berbeda antara kelas 0 dan kelas 1. Seleksi fitur akan dibahas lengkap di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur); di sini cukup tahu bahwa ia memakai `y` saat `fit`.
 
 Data berikut sengaja dibuat **tanpa pola sama sekali**: 1000 kolom angka acak dan label acak. Model yang jujur seharusnya mendapat akurasi sekitar 0,5, seperti menebak dengan melempar koin.
 

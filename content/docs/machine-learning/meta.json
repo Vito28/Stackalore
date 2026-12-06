@@ -9,6 +9,7 @@
     "(dasar)",
     "(supervised)",
     "(model-lanjut)",
-    "(unsupervised)"
+    "(unsupervised)",
+    "(diagnosis)"
   ]
 }

@@ -742,7 +742,7 @@ Pelajarannya: ensemble pohon adalah pilihan awal yang kuat untuk data tabel, ter
 | Data berisik | Cukup tahan | Mudah ikut menghafal deraunya |
 | Kapan dipilih | Baseline kuat yang hampir tanpa penyetelan | Mengejar akurasi tertinggi, dengan waktu untuk menyetel |
 
-**Bias** di sini berarti kesalahan karena model terlalu sederhana, seperti garis lurus untuk pola melengkung (underfitting). Varians berarti kesalahan karena model terlalu mengikuti data latih (overfitting). Bagging menurunkan varians pohon dalam; boosting menurunkan bias stump. Kedua istilah ini dibahas lebih dalam di modul Diagnosis Model.
+**Bias** di sini berarti kesalahan karena model terlalu sederhana, seperti garis lurus untuk pola melengkung (underfitting). Varians berarti kesalahan karena model terlalu mengikuti data latih (overfitting). Bagging menurunkan varians pohon dalam; boosting menurunkan bias stump. Kedua istilah ini dibahas lebih dalam di [Bias dan Varians](/docs/machine-learning/bias-dan-variance).
 
 ## Kesalahan yang sering terjadi
 
@@ -886,7 +886,7 @@ print(dict(zip(X.columns, np.round(hutan.feature_importances_, 3).tolist())))
 
 `nim` mendapat kepentingan 0,418, padahal ia hanya nomor acak. Setiap mahasiswa punya NIM yang berbeda, sehingga pohon tanpa batas bisa memakainya untuk memisahkan satu per satu mahasiswa yang "tidak sesuai pola", seperti lulus walaupun jarang belajar. Kepentingan fitur dihitung dari data latih, sehingga hafalan seperti itu ikut terhitung. Dokumentasi scikit-learn juga memperingatkan bahwa kepentingan berbasis impuritas ini condong ke fitur yang nilai uniknya sangat banyak.
 
-Jadi `feature_importances_` hanya menjawab "fitur mana yang banyak dipakai hutan ini untuk memisahkan data latih", bukan "fitur mana yang menyebabkan hasilnya", seperti di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab). Cara yang lebih andal, _permutation importance_ pada data uji, dibahas di modul Diagnosis Model.
+Jadi `feature_importances_` hanya menjawab "fitur mana yang banyak dipakai hutan ini untuk memisahkan data latih", bukan "fitur mana yang menyebabkan hasilnya", seperti di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab). Cara yang lebih andal, _permutation importance_ pada data uji, dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
 
 ## Rangkuman
 

@@ -485,7 +485,7 @@ Ketiga baris itu mewakili tiga keadaan:
 
 Ukuran yang paling berguna adalah **selisih latih–uji** (_generalization gap_). Untuk derajat 2, R² latih dan uji hampir sama. Untuk derajat 15, selisihnya sekitar 0,28. Selisih yang besar adalah tanda overfitting paling jelas; skor latih dan uji yang sama-sama rendah adalah tanda underfitting.
 
-Dua istilah sering dipakai untuk kedua masalah ini. Model underfitting punya **bias** tinggi: ia terlalu yakin pada bentuk sederhana (garis lurus), sehingga salah secara konsisten. Bias di sini adalah sifat model, bukan bias `b` di rumus garis. Model overfitting punya **varians** (_variance_) tinggi: sedikit saja data latihnya diganti, kurvanya berubah drastis. Menambah derajat menurunkan bias tetapi menaikkan varians, dan model terbaik ada di tengahnya. Cara mendiagnosis keduanya secara sistematis dibahas di modul Diagnosis Model.
+Dua istilah sering dipakai untuk kedua masalah ini. Model underfitting punya **bias** tinggi: ia terlalu yakin pada bentuk sederhana (garis lurus), sehingga salah secara konsisten. Bias di sini adalah sifat model, bukan bias `b` di rumus garis. Model overfitting punya **varians** (_variance_) tinggi: sedikit saja data latihnya diganti, kurvanya berubah drastis. Menambah derajat menurunkan bias tetapi menaikkan varians, dan model terbaik ada di tengahnya. Cara mendiagnosis keduanya secara sistematis dibahas di [Bias dan Varians](/docs/machine-learning/bias-dan-variance).
 
 <Callout title="Aturan praktis">
   Skor latih dan uji sama-sama rendah: tambah kerumitan model (fitur baru, derajat lebih tinggi). Skor latih tinggi tetapi uji jauh lebih rendah: kurangi kerumitan, tambah data, atau pakai regularisasi.
@@ -815,7 +815,7 @@ print("✓ alpha", terpilih, "R² uji", round(akhir.score(X_uji, y_uji), 3))
 ✓ alpha 0.1 R² uji 0.947
 ```
 
-Jika `alpha` (atau derajat) dipilih karena skor ujinya paling tinggi, data uji ikut menentukan model. Skor uji yang dilaporkan menjadi terlalu optimis, karena kita memilih yang kebetulan paling cocok dengan sembilan data uji itu. Cara yang benar: sisihkan sebagian data latih sebagai **data validasi** (_validation set_), pilih `alpha` dengan skor validasi, latih ulang, lalu ukur di data uji **satu kali** di akhir. Skor uji versi ✓ lebih rendah, tetapi angka itulah yang jujur. Dengan data sesedikit ini pilihan validasi juga bisa kebetulan; cara yang lebih andal, validasi silang (_cross-validation_), dibahas di modul Model Lanjutan.
+Jika `alpha` (atau derajat) dipilih karena skor ujinya paling tinggi, data uji ikut menentukan model. Skor uji yang dilaporkan menjadi terlalu optimis, karena kita memilih yang kebetulan paling cocok dengan sembilan data uji itu. Cara yang benar: sisihkan sebagian data latih sebagai **data validasi** (_validation set_), pilih `alpha` dengan skor validasi, latih ulang, lalu ukur di data uji **satu kali** di akhir. Skor uji versi ✓ lebih rendah, tetapi angka itulah yang jujur. Dengan data sesedikit ini pilihan validasi juga bisa kebetulan; cara yang lebih andal, validasi silang (_cross-validation_), dibahas di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang).
 
 ## Rangkuman
 

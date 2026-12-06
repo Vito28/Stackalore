@@ -289,7 +289,7 @@ Arah K terbalik dengan arah derajat polinomial. Derajat yang **besar** membuat m
   Mulailah dari nilai bawaan, 5, lalu coba beberapa nilai di sekitarnya. Untuk dua kelas, pilih K **ganjil** agar suara tidak bisa seri. Bandingkan nilai-nilai K dengan data validasi, bukan dengan data uji.
 </Callout>
 
-Tabel di atas memakai data uji hanya untuk memperlihatkan polanya. Jika K **dipilih** dengan melihat skor uji, skor uji itu tidak lagi jujur (lihat [Kesalahan yang sering terjadi](#memilih-k-dengan-melihat-skor-data-uji)). Cara yang benar adalah memilih dengan data validasi, seperti yang kamu lakukan untuk `alpha` di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#kesalahan-yang-sering-terjadi). Cara yang lebih andal, validasi silang (_cross-validation_), dibahas di modul Model Lanjutan.
+Tabel di atas memakai data uji hanya untuk memperlihatkan polanya. Jika K **dipilih** dengan melihat skor uji, skor uji itu tidak lagi jujur (lihat [Kesalahan yang sering terjadi](#memilih-k-dengan-melihat-skor-data-uji)). Cara yang benar adalah memilih dengan data validasi, seperti yang kamu lakukan untuk `alpha` di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi#kesalahan-yang-sering-terjadi). Cara yang lebih andal, validasi silang (_cross-validation_), dibahas di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang).
 
 ## Scaling itu wajib
 
@@ -568,7 +568,7 @@ for d in [1, 2, 10, 100, 1000]:
  1000    12.241   13.633  0.898
 ```
 
-Dengan 1 atau 2 dimensi, tetangga terdekat puluhan sampai ratusan kali lebih dekat daripada titik terjauh (rasio mendekati 0). Dengan 1000 dimensi, titik terdekat pun hampir sejauh titik terjauh (rasio 0,898). Semua titik menjadi "sama jauhnya", sehingga tetangga terdekat tidak lagi istimewa. Gejala ini disebut **kutukan dimensi** (_curse of dimensionality_): ruang yang berdimensi banyak begitu luas sehingga data apa pun terasa jarang di dalamnya. Cara mengurangi banyaknya dimensi dibahas di modul Unsupervised Learning.
+Dengan 1 atau 2 dimensi, tetangga terdekat puluhan sampai ratusan kali lebih dekat daripada titik terjauh (rasio mendekati 0). Dengan 1000 dimensi, titik terdekat pun hampir sejauh titik terjauh (rasio 0,898). Semua titik menjadi "sama jauhnya", sehingga tetangga terdekat tidak lagi istimewa. Gejala ini disebut **kutukan dimensi** (_curse of dimensionality_): ruang yang berdimensi banyak begitu luas sehingga data apa pun terasa jarang di dalamnya. Cara mengurangi banyaknya dimensi dibahas di [Reduksi Dimensi dengan PCA](/docs/machine-learning/pca).
 
 ### Fitur yang tidak relevan ikut dihitung
 

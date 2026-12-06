@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes, resampling, oversampling, undersampling, SMOTE, PR-AUC, SVM, SVC, SVR, margin, hard margin, soft margin, support vector, hinge loss, kernel, kernel trick, gamma (hiperparameter), RBF, bagging, boosting, stacking, bootstrap, out-of-bag (OOB), hard voting, soft voting, stump, AdaBoost, gradient boosting, XGBoost, LightGBM, PCA, loading, t-SNE, UMAP, K-Means, centroid, inertia, k-means++, silhouette, adjusted Rand index (ARI), dendrogram, linkage, single linkage, complete linkage, average linkage, ward, DBSCAN, noise (DBSCAN), eps, min_samples
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes, resampling, oversampling, undersampling, SMOTE, PR-AUC, SVM, SVC, SVR, margin, hard margin, soft margin, support vector, hinge loss, kernel, kernel trick, gamma (hiperparameter), RBF, bagging, boosting, stacking, bootstrap, out-of-bag (OOB), hard voting, soft voting, stump, AdaBoost, gradient boosting, XGBoost, LightGBM, PCA, loading, t-SNE, UMAP, K-Means, centroid, inertia, k-means++, silhouette, adjusted Rand index (ARI), dendrogram, linkage, single linkage, complete linkage, average linkage, ward, DBSCAN, noise (DBSCAN), eps, min_samples, ICE (individual conditional expectation), PDP, SHAP, LIME, what-if, filter, wrapper, embedded (keluarga metode seleksi fitur), RFECV, ANOVA, p-value, noise
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -297,6 +297,27 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | keadilan (model) | fairness |
 | keyakinan (model) | confidence |
 | kategori kesalahan | error category |
+| interpretasi model / interpretasi global / interpretasi lokal | model / global / local interpretation |
+| model yang bisa dibaca langsung | interpretable model |
+| penjelasan post-hoc | post-hoc explanation |
+| rasio odds | odds ratio |
+| kepentingan permutasi | permutation importance |
+| metode filter / wrapper / embedded | filter / wrapper / embedded method |
+| skor F (uji ANOVA) | ANOVA F-test / F-score |
+| informasi bersama | mutual information (MI) |
+| eliminasi fitur rekursif | recursive feature elimination (RFE) |
+| seleksi berurutan / seleksi maju / eliminasi mundur | sequential feature selection / forward selection / backward elimination |
+| fitur redundan (sehari-hari: fitur kembar) | redundant feature |
+| kurva validasi / kurva belajar | validation curve / learning curve |
+| dekomposisi galat | bias–variance decomposition |
+| galat tak tereduksi | irreducible error |
+| tarik-ulur bias–varians | bias–variance trade-off |
+| ketergantungan parsial (PDP) | partial dependence (plot) |
+| kontribusi fitur | feature contribution |
+| penjelasan kontrafaktual | counterfactual explanation |
+| skor Brier | Brier score |
+| kurva kalibrasi | calibration curve |
+| fitur pengganti | proxy feature |
 | analisis diskriminan linear (ditulis lengkap; singkatan LDA di seri NLP berarti latent Dirichlet allocation) | linear discriminant analysis |
 
 ## Deep Learning (usulan, belum dipakai di materi)
