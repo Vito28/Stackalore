@@ -52,6 +52,7 @@ Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh di
 | `islp` | An Introduction to Statistical Learning with Applications in Python | James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023 | https://www.statlearning.com/ | Hak cipta ("All Rights Reserved" di situs buku; PDF bisa diunduh) | tidak | terdaftar | Regresi, klasifikasi, validasi, dasar statistik |
 | `mml` | Mathematics for Machine Learning | Deisenroth, Faisal, Ong / Cambridge University Press, 2020 | https://mml-book.github.io/ | Hak cipta penulis, diterbitkan Cambridge University Press (PDF gratis) | tidak | terdaftar | Aljabar linear, kalkulus, probabilitas untuk ML |
 | `molnar-iml` | Interpretable Machine Learning, 3rd Edition | Christoph Molnar | https://christophm.github.io/interpretable-ml-book/ | CC BY-NC-SA 4.0 (dinyatakan di halaman depan buku) | tidak | terdaftar | Interpretasi model klasifikasi |
+| `imbalanced-learn` | imbalanced-learn User Guide | Pengembang imbalanced-learn (scikit-learn-contrib) | https://imbalanced-learn.org/stable/ | MIT (dicek di https://github.com/scikit-learn-contrib/imbalanced-learn/blob/master/LICENSE) | ya | kandidat | SMOTE dan resampling; hanya disebut di teks Data Tidak Seimbang, tidak diimpor karena tidak tersedia di Playground |
 | `jurafsky-slp` | Speech and Language Processing, 3rd Edition (draft) | Dan Jurafsky & James H. Martin | https://web.stanford.edu/~jurafsky/slp3/ | Hak cipta penulis | tidak | kandidat | Text mining dan NLP konvensional |
 
 ## Deep Learning

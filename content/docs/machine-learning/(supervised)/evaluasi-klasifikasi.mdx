@@ -390,7 +390,7 @@ Polanya selalu sama:
 
 Inilah **trade-off presisi–recall**: dengan model yang sama, menaikkan yang satu biasanya menurunkan yang lain. Satu-satunya cara menaikkan keduanya sekaligus adalah model yang lebih baik.
 
-Ambang mana yang dipilih bergantung pada **biaya** setiap kesalahan, bukan pada metriknya sendiri. Kolom `biaya` di atas memisalkan satu pasien ganas yang terlewat 20 kali lebih mahal daripada satu pemeriksaan lanjutan yang sia-sia. Dengan anggapan itu, ambang 0,1 (biaya 11) lebih murah daripada ambang bawaan 0,5 (biaya 21). Cara memilih ambang berbasis biaya secara lebih teliti dibahas di modul Diagnosis Model.
+Ambang mana yang dipilih bergantung pada **biaya** setiap kesalahan, bukan pada metriknya sendiri. Kolom `biaya` di atas memisalkan satu pasien ganas yang terlewat 20 kali lebih mahal daripada satu pemeriksaan lanjutan yang sia-sia. Dengan anggapan itu, ambang 0,1 (biaya 11) lebih murah daripada ambang bawaan 0,5 (biaya 21). Cara memilih ambang berbasis biaya secara lebih teliti, dengan data validasi, dibahas di [Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang#cara-3-menggeser-ambang).
 
 <Callout type="warning" title="Jangan memilih ambang dengan data uji">
   Di contoh ini kita mencoba ambang langsung di data uji agar mudah dilihat. Dalam proyek sungguhan, ambang adalah keputusan seperti hiperparameter: pilih memakai data validasi, lalu data uji dipakai sekali saja untuk melaporkan hasil akhirnya.
@@ -557,7 +557,7 @@ Average precision: 0.751
 
 ROC AUC 0,901 terdengar sangat baik. AP 0,751 memberi gambaran yang lebih hati-hati: di sebagian ambang, alarm palsunya masih cukup banyak dibandingkan kasus positif yang tertangkap. Sebagai pembanding, tebakan acak hanya mendapat AP sekitar 0,034, jadi model ini tetap jauh lebih baik dari acak.
 
-Masalah data tidak seimbang dan cara menanganinya dibahas tersendiri di modul Model Lanjutan. Untuk sekarang, ingat aturan praktisnya: jika kelas positif hanya sebagian kecil data dan kamu peduli menemukannya, laporkan AP di samping ROC AUC.
+Masalah data tidak seimbang dan cara menanganinya dibahas tersendiri di [Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang). Untuk sekarang, ingat aturan praktisnya: jika kelas positif hanya sebagian kecil data dan kamu peduli menemukannya, laporkan AP di samping ROC AUC.
 
 ## Membandingkan beberapa model
 

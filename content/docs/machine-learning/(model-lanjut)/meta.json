@@ -2,7 +2,10 @@
   "title": "Model Lanjutan",
   "icon": "Layers",
   "pages": [
+    "ensemble",
     "validasi-silang",
-    "naive-bayes"
+    "data-tidak-seimbang",
+    "naive-bayes",
+    "svm"
   ]
 }

@@ -49,11 +49,11 @@ Status: `selesai` (lolos `check:contoh`, `types:check`, `lint`), `belum`.
 
 | No | Slug | Judul | Isi | Status |
 | --- | --- | --- | --- | --- |
-| 16 | `ensemble` | Ensemble | Voting, bagging, random forest, boosting (AdaBoost, gradient boosting), stacking | belum |
+| 16 | `ensemble` | Ensemble | Voting, bagging, random forest, boosting (AdaBoost, gradient boosting), stacking | selesai |
 | 17 | `validasi-silang` | Validasi Silang dan Tuning | k-fold, stratified, `cross_val_score`, `GridSearchCV`, kebocoran saat tuning, rata-rata ± simpangan baku | selesai |
-| 18 | `data-tidak-seimbang` | Data Tidak Seimbang | Jebakan akurasi, PR-AUC, `class_weight`, oversampling/undersampling, threshold berbasis biaya | belum |
+| 18 | `data-tidak-seimbang` | Data Tidak Seimbang | Jebakan akurasi, PR-AUC, `class_weight`, oversampling/undersampling, threshold berbasis biaya | selesai |
 | 19 | `naive-bayes` | Naive Bayes | Teorema Bayes, asumsi independen, Gaussian/Multinomial, smoothing, kalibrasi probabilitas | selesai |
-| 20 | `svm` | Support Vector Machine | Margin, support vector, soft margin dan `C`, hinge loss, kernel trick, `gamma`, scaling | belum |
+| 20 | `svm` | Support Vector Machine | Margin, support vector, soft margin dan `C`, hinge loss, kernel trick, `gamma`, scaling | selesai |
 
 ### Modul 5: Unsupervised Learning `(unsupervised)`
 

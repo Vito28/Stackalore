@@ -1,0 +1,1357 @@
+---
+title: Support Vector Machine
+description: Mencari garis pemisah yang paling aman, yaitu margin, support vector, soft margin dan parameter C, hinge loss, kernel trick dengan gamma, scaling, tuning, dan SVC di scikit-learn.
+sumber:
+  - ref: sklearn-docs
+    judul: "1.4 Support Vector Machines"
+    url: https://scikit-learn.org/stable/modules/svm.html
+  - ref: sklearn-docs
+    judul: "sklearn.svm.SVC"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.svm.SVC.html
+  - ref: islp
+    judul: "Chapter 9.1–9.3, Maximal Margin Classifier, Support Vector Classifiers, Support Vector Machines"
+    url: https://www.statlearning.com/
+  - ref: islp
+    judul: "Chapter 9.5, Relationship to Logistic Regression"
+    url: https://www.statlearning.com/
+---
+
+## Garis mana yang paling aman?
+
+Di [Regresi Logistik](/docs/machine-learning/regresi-logistik#dua-fitur-sebuah-garis), batas keputusan untuk dua fitur adalah sebuah garis `w1 × x1 + w2 × x2 + b = 0`. Model memilih garis itu dengan membuat log loss sekecil mungkin. Sekarang kita lihat cara lain memilih garis, yang melahirkan salah satu model klasik paling kuat: **Support Vector Machine** (SVM).
+
+Berikut nilai rata-rata kuis dan nilai rata-rata tugas (skala 0 sampai 10) sepuluh mahasiswa, beserta apakah mereka lulus. Pada gambar di bawah, `x` adalah mahasiswa yang tidak lulus dan `o` yang lulus. Ada dua garis yang sama-sama memisahkan kedua kelompok dengan sempurna:
+
+- **Garis A**: `2 × kuis + tugas = 11` (titik-titik `A`);
+- **Garis B**: `kuis + tugas = 9` (titik-titik `B`; `*` adalah tempat kedua garis berpotongan).
+
+```txt
+tugas
+10 | .  .  .  .  .  .  .  .  .  .  .
+ 9 | B  A  .  .  .  o  .  .  .  .  .
+ 8 | .  B  .  .  .  .  .  o  .  .  .
+ 7 | .  .  *  .  .  .  .  .  .  o  .
+ 6 | .  .  .  B  .  .  o  .  .  .  .
+ 5 | .  .  .  A  B  .  .  .  o  .  .
+ 4 | .  x  x  .  .  B  .  .  .  .  .
+ 3 | .  .  .  .  A  .  B  .  .  .  .
+ 2 | .  x  .  .  x  .  .  B  .  .  .
+ 1 | .  .  .  x  .  A  .  .  B  .  .
+ 0 | .  .  .  .  .  .  .  .  .  B  .
+   +---------------------------------
+     0  1  2  3  4  5  6  7  8  9 10   kuis
+```
+
+Kedua garis benar 100% di data latih. Tetapi lihat mahasiswa dengan kuis 4 dan tugas 2: garis A lewat persis di atasnya. Jika ada mahasiswa baru dengan nilai sedikit lebih tinggi, misalnya kuis 4,5 dan tugas 2,5, garis A sudah menebaknya lulus, padahal ia jauh lebih mirip kelompok yang tidak lulus. Garis B lewat di tengah-tengah celah antara kedua kelompok, sehingga lebih tahan terhadap data baru yang sedikit bergeser.
+
+Intuisi ini yang menjadi dasar SVM: **dari semua garis pemisah, pilih yang paling jauh dari titik terdekat di kedua sisi.**
+
+## Jarak titik ke garis
+
+Untuk membandingkan garis secara adil, kita butuh angka: seberapa jauh setiap titik dari sebuah garis. Tulis garisnya dalam bentuk `w · x + b = 0`, seperti di regresi logistik. Garis A adalah `w = (2, 1)` dan `b = −11`; garis B adalah `w = (1, 1)` dan `b = −9`. Jarak sebuah titik `x` ke garis itu adalah:
+
+```txt
+jarak = |w · x + b| / ‖w‖
+
+‖w‖ = panjang vektor w = √(w1² + w2²)
+```
+
+Contoh untuk titik (4, 2) dan garis B:
+
+```txt
+w · x + b = 1×4 + 1×2 − 9 = −3
+‖w‖       = √(1² + 1²)    = 1,414
+jarak     = |−3| / 1,414  = 2,12
+```
+
+Tanda `w · x + b` menunjukkan sisi garis: negatif di sisi tidak lulus, positif di sisi lulus. Nilai mutlaknya, dibagi panjang `w`, adalah jaraknya. Pembagian dengan `‖w‖` perlu karena garis yang sama bisa ditulis dengan banyak `w`: `kuis + tugas = 9` dan `2 × kuis + 2 × tugas = 18` adalah garis yang sama, dan rumus di atas memberi jarak yang sama untuk keduanya.
+
+Sekarang hitung jarak setiap mahasiswa ke kedua garis dengan NumPy. `np.linalg.norm(w)` menghitung panjang vektor, seperti di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#jarak-antara-dua-data).
+
+```python run="python"
+import numpy as np
+
+# kolom: kuis, tugas
+X = np.array([[1, 2], [2, 4], [4, 2], [1, 4], [3, 1],
+              [6, 6], [8, 5], [7, 8], [5, 9], [9, 7]])
+y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])  # 1 = lulus
+
+def jarak_ke_garis(X, w, b):
+    return np.abs(X @ w + b) / np.linalg.norm(w)
+
+garis = {
+    "A": (np.array([2, 1]), -11),
+    "B": (np.array([1, 1]), -9),
+}
+for nama, (w, b) in garis.items():
+    skor = X @ w + b
+    terpisah = np.all((skor > 0) == (y == 1))
+    jarak = jarak_ke_garis(X, w, b)
+    print(f"Garis {nama}: memisahkan sempurna = {terpisah}")
+    print("  jarak   :", np.round(jarak, 2))
+    print("  terdekat:", round(jarak.min(), 2), "dari titik", X[jarak.argmin()].tolist())
+
+# Cek dengan jarak Euclidean biasa: titik terdekat di garis B dari (4, 2) adalah (5.5, 3.5)
+print(round(np.linalg.norm(np.array([4, 2]) - np.array([5.5, 3.5])), 2))
+```
+
+```txt title="Output"
+Garis A: memisahkan sempurna = True
+  jarak   : [3.13 1.34 0.45 2.24 1.79 3.13 4.47 4.92 3.58 6.26]
+  terdekat: 0.45 dari titik [4, 2]
+Garis B: memisahkan sempurna = True
+  jarak   : [4.24 2.12 2.12 2.83 3.54 2.12 2.83 4.24 3.54 4.95]
+  terdekat: 2.12 dari titik [2, 4]
+2.12
+```
+
+Kedua garis memisahkan data dengan sempurna, tetapi titik terdekat ke garis A hanya berjarak 0,45, sedangkan ke garis B 2,12. Untuk garis B, tiga titik sama-sama berjarak 2,12: (2, 4), (4, 2), dan (6, 6); `argmin` hanya menyebut yang pertama. Baris terakhir memastikan rumusnya: jarak Euclidean dari (4, 2) ke titik terdekatnya di garis B memang 2,12.
+
+## Margin dan support vector
+
+Bayangkan sebuah "jalan" yang dibentangkan sepanjang garis pemisah, lalu dilebarkan ke kedua sisi sampai menyentuh titik data. Jalan kosong itu disebut **margin**. Garis pemisah adalah marka tengah jalan, dan **lebar margin** adalah lebar seluruh jalan, yaitu dua kali jarak garis ke titik terdekatnya. SVM mencari garis dengan **jalan paling lebar** yang tidak berisi satu titik pun.
+
+Titik-titik yang menyentuh tepi jalan disebut **support vector**. Namanya berasal dari peran mereka: merekalah yang "menyangga" jalan itu.
+
+### `SVC` dengan kernel linear
+
+scikit-learn menyediakan SVM untuk klasifikasi sebagai `SVC` (_Support Vector Classifier_) di modul `sklearn.svm`. Untuk garis lurus, pakai `kernel="linear"`; arti kernel dibahas nanti. Untuk sementara kita juga memberi `C` yang sangat besar, artinya "jangan biarkan satu titik pun masuk ke jalan". Parameter `C` dibahas di bagian berikutnya.
+
+```python run="python"
+import numpy as np
+from sklearn.svm import SVC
+
+X = np.array([[1, 2], [2, 4], [4, 2], [1, 4], [3, 1],
+              [6, 6], [8, 5], [7, 8], [5, 9], [9, 7]])
+y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+
+model = SVC(kernel="linear", C=1000)
+model.fit(X, y)
+
+print("support vector:")
+print(model.support_vectors_)
+print("posisi:", model.support_.tolist(), "banyak per kelas:", model.n_support_.tolist())
+
+w = model.coef_[0]
+b = model.intercept_[0]
+print("w =", np.round(w, 2), " b =", round(b, 2))
+print("lebar margin =", round(2 / np.linalg.norm(w), 2))
+print("skor:", np.round(model.decision_function(X), 2))
+```
+
+```txt title="Output"
+support vector:
+[[2. 4.]
+ [4. 2.]
+ [6. 6.]]
+posisi: [1, 2, 5] banyak per kelas: [2, 1]
+w = [0.33 0.33]  b = -3.0
+lebar margin = 4.24
+skor: [-2.   -1.   -1.   -1.33 -1.67  1.    1.33  2.    1.67  2.33]
+```
+
+Yang kita dapat dari model:
+
+| Atribut | Isi |
+| --- | --- |
+| `support_vectors_` | Koordinat support vector: (2, 4) dan (4, 2) dari kelas tidak lulus, (6, 6) dari kelas lulus |
+| `support_` | Posisi baris support vector di `X` |
+| `n_support_` | Banyak support vector per kelas: 2 dan 1 |
+| `coef_`, `intercept_` | Bobot `w` dan bias `b` garis pemisah. Hanya tersedia untuk `kernel="linear"` |
+| `decision_function(X)` | Nilai `w · x + b` untuk setiap titik, yang kita sebut **skor** |
+
+Garisnya adalah `0,33 × kuis + 0,33 × tugas − 3 = 0`. Kalikan kedua ruas dengan 3, dan hasilnya `kuis + tugas = 9`: **garis B** yang tadi kita tebak. (Angka aslinya 0,3332 dan −2,9987, bukan tepat 1/3 dan −3, karena algoritmanya berhenti saat hasilnya sudah cukup dekat.)
+
+Perhatikan skornya. Ketiga support vector mendapat skor tepat −1 atau +1, dan semua titik lain lebih jauh dari itu. Ini bukan kebetulan: SVM memilih panjang `w` sedemikian rupa sehingga kedua tepi jalan adalah garis `w · x + b = −1` dan `w · x + b = +1`. Karena itu lebar jalannya selalu:
+
+```txt
+lebar margin = 2 / ‖w‖
+             = 2 / √(0,333² + 0,333²) = 2 / 0,471 = 4,24
+```
+
+Hasilnya cocok dengan perhitungan kita sebelumnya: jarak dari garis B ke titik terdekat 2,12, dan jalannya selebar dua kali itu, 4,24. Dari rumus ini terlihat bahwa **memperlebar margin sama dengan memperkecil `‖w‖`**. Itulah yang dikerjakan SVM saat `fit`.
+
+<Callout type="info" title="Label −1 dan +1">
+  Buku dan rumus SVM biasanya menulis kedua kelas sebagai −1 dan +1, bukan 0 dan 1, karena tanda skor langsung menunjukkan kelasnya. scikit-learn menerima label apa pun (0/1, `"lulus"`/`"tidak"`) dan menerjemahkannya sendiri. Kelas kedua di `classes_` adalah kelas yang skornya positif.
+</Callout>
+
+### Hanya support vector yang penting
+
+Jika garis hanya ditentukan oleh titik-titik di tepi jalan, apa yang terjadi bila semua titik lain dibuang? Kita latih ulang SVM hanya dengan tiga support vector, lalu bandingkan dengan regresi logistik yang dilatih dengan data yang sama.
+
+```python run="python"
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+
+X = np.array([[1, 2], [2, 4], [4, 2], [1, 4], [3, 1],
+              [6, 6], [8, 5], [7, 8], [5, 9], [9, 7]])
+y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+hanya_sv = [1, 2, 5]  # posisi support vector dari model sebelumnya
+
+for nama, baris in [("10 titik ", list(range(10))), ("3 titik SV", hanya_sv)]:
+    svm = SVC(kernel="linear", C=1000).fit(X[baris], y[baris])
+    logreg = LogisticRegression().fit(X[baris], y[baris])
+    print(f"{nama}: SVM w = {np.round(svm.coef_[0], 2)}, b = {svm.intercept_[0]:.2f}"
+          f" | logistik w = {np.round(logreg.coef_[0], 2)}, b = {logreg.intercept_[0]:.2f}")
+```
+
+```txt title="Output"
+10 titik : SVM w = [0.33 0.33], b = -3.00 | logistik w = [0.8  0.73], b = -7.09
+3 titik SV: SVM w = [0.33 0.33], b = -3.00 | logistik w = [0.6 0.6], b = -5.79
+```
+
+Garis SVM tidak berubah sedikit pun setelah tujuh titik dibuang. Garis regresi logistik berubah, karena log loss setiap titik selalu lebih dari 0, sehingga setiap titik ikut menarik garisnya. Kamu bisa menggeser mahasiswa yang nilainya jauh dari batas, misalnya (9, 7) menjadi (10, 10), dan garis SVM tetap sama.
+
+Sifat ini punya dua sisi. Sisi baiknya, model akhir hanya perlu mengingat support vector, dan titik yang jauh dari batas tidak mengganggu. Sisi buruknya, garis sangat bergantung pada sedikit titik di dekat batas. Jika salah satunya adalah data yang aneh, seluruh garis ikut bergeser. Itu masalah yang kita bahas berikutnya.
+
+## Soft margin dan parameter `C`
+
+Satu mahasiswa ditambahkan: rina, dengan kuis 4 dan tugas 4. Nilainya pas-pasan, tetapi ia lulus (mungkin karena nilai ujian akhirnya bagus, yang tidak ada di data kita). Rina adalah sebuah **pencilan**: ia berada di dekat kelompok yang tidak lulus.
+
+Jika SVM tetap memaksa jalan yang bersih tanpa satu titik pun di dalamnya, jalannya harus menyempit agar rina berada di sisi lulus. Pilihan lainnya: biarkan rina masuk ke jalan, bahkan tertebak salah, dengan imbalan jalan yang tetap lebar untuk sembilan mahasiswa lainnya. SVM yang mengizinkan beberapa titik melanggar disebut **soft margin**, sedangkan versi yang tidak mengizinkan pelanggaran sama sekali disebut **hard margin**.
+
+Seberapa mahal sebuah pelanggaran diatur oleh parameter `C`. Yang dicari SVM sebenarnya adalah:
+
+```txt
+perkecil   ½ × ‖w‖²  +  C × (jumlah pelanggaran semua titik)
+           ─────────     ──────────────────────────────────
+           margin lebar  titik di dalam jalan atau di sisi yang salah
+```
+
+`C` kecil berarti pelanggaran murah, sehingga SVM lebih mementingkan jalan yang lebar. `C` besar berarti pelanggaran mahal, sehingga SVM rela menyempitkan jalan demi tidak melanggar.
+
+```python run="python"
+import numpy as np
+from sklearn.svm import SVC
+
+X = np.array([[1, 2], [2, 4], [4, 2], [1, 4], [3, 1],
+              [6, 6], [8, 5], [7, 8], [5, 9], [9, 7],
+              [4, 4]])  # baris terakhir: rina
+y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1])
+
+print("     C    w1    w2      b  lebar  SV  skor rina")
+for C in [0.1, 1, 1000]:
+    model = SVC(kernel="linear", C=C).fit(X, y)
+    w = model.coef_[0]
+    b = model.intercept_[0]
+    lebar = 2 / np.linalg.norm(w)
+    skor_rina = model.decision_function([[4, 4]])[0]
+    print(f"{C:6}  {w[0]:.2f}  {w[1]:.2f}  {b:5.2f}  {lebar:5.2f}  {len(model.support_):2}  {skor_rina:9.2f}")
+```
+
+```txt title="Output"
+     C    w1    w2      b  lebar  SV  skor rina
+   0.1  0.33  0.33  -3.00   4.24   4      -0.33
+     1  1.00  1.00  -7.00   1.41   3       1.00
+  1000  1.00  1.00  -7.00   1.41   3       1.00
+```
+
+Bacalah barisnya satu per satu:
+
+- **`C = 0.1`**: garisnya tetap `kuis + tugas = 9`, dan jalannya tetap selebar 4,24. Rina berskor −0,33, jadi ia ditebak **tidak lulus**: SVM "mengorbankan" satu titik demi jalan yang lebar. Ia ikut menjadi support vector, sehingga ada 4.
+- **`C = 1` dan `C = 1000`**: SVM tidak mau ada yang salah. Garisnya bergeser menjadi `kuis + tugas = 7` (bobot 1 dan bias −7), dan jalannya menyempit menjadi 1,41, sepertiga lebar semula. Sekarang (2, 4) dan (4, 2) hanya berjarak 0,71 dari garis.
+
+Mana yang lebih baik? Jika rina memang kasus langka, garis dengan `C = 0.1` lebih masuk akal untuk mahasiswa berikutnya. Tidak ada jawaban pasti dari data latih saja, sehingga `C` adalah **hiperparameter** yang dipilih dengan validasi silang, seperti `C` di regresi logistik.
+
+<Callout title="C di SVM dan C di regresi logistik">
+  Keduanya bekerja ke arah yang sama: `C` kecil berarti **regularisasi kuat** (model sederhana, berisiko underfitting), `C` besar berarti regularisasi lemah (model mengikuti data latih, berisiko overfitting). Bawaannya juga sama, `C=1.0`.
+</Callout>
+
+### `C` pada data nyata
+
+Pola yang sama terlihat di dataset kanker payudara dari [Regresi Logistik](/docs/machine-learning/regresi-logistik#data-yang-lebih-besar-kanker-payudara) (kelas `1` = jinak), dengan pembagian data yang sama seperti di [Evaluasi Klasifikasi](/docs/machine-learning/evaluasi-klasifikasi). Fitur distandardisasi di dalam `Pipeline`; alasannya dibahas di [Scaling itu wajib](#scaling-itu-wajib).
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+print("      C   SV  latih    uji")
+for C in [0.001, 0.01, 0.1, 1, 10, 100]:
+    model = Pipeline([
+        ("skala", StandardScaler()),
+        ("model", SVC(kernel="linear", C=C)),
+    ]).fit(X_latih, y_latih)
+    banyak_sv = len(model.named_steps["model"].support_)
+    print(f"{C:7}  {banyak_sv:3}  {model.score(X_latih, y_latih):.3f}  {model.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+      C   SV  latih    uji
+  0.001  205  0.939  0.944
+   0.01   97  0.981  0.958
+    0.1   47  0.984  0.986
+      1   34  0.991  0.986
+     10   26  0.995  0.965
+    100   26  1.000  0.937
+```
+
+| `C` | Support vector | Diagnosis |
+| --- | --- | --- |
+| 0,001 | 205 dari 426 | Jalan sangat lebar, hampir setengah data berada di dalamnya. Underfitting |
+| 0,1–1 | 47 dan 34 | Pas: akurasi uji tertinggi, 0,986 |
+| 100 | 26 | Akurasi latih sempurna, akurasi uji turun ke 0,937. Overfitting |
+
+Makin besar `C`, makin sedikit titik yang boleh berada di dalam jalan, sehingga support vector-nya makin sedikit. Bandingkan dengan tabel `C` di [Regresi Logistik](/docs/machine-learning/regresi-logistik#regularisasi-parameter-c): bentuknya hampir sama.
+
+## Hinge loss
+
+Di regresi logistik, setiap titik menyumbang log loss. SVM juga bisa dilihat dengan cara yang sama: ia meminimalkan sebuah loss ditambah hukuman untuk `‖w‖` yang besar. Loss-nya disebut **hinge loss**. Dengan label `y` bernilai −1 atau +1 dan skor `f = w · x + b`:
+
+```txt
+hinge loss = max(0, 1 − y × f)
+log loss   = log(1 + e^(−y × f))
+```
+
+Rumus log loss ini sama dengan `−log(p)` di regresi logistik, hanya ditulis dari skor, bukan dari peluang. Mari bandingkan keduanya untuk mahasiswa yang sebenarnya lulus (`y = +1`) dengan berbagai skor:
+
+```python run="python"
+import numpy as np
+
+skor = np.array([-2, -1, 0, 0.5, 1, 2, 3])
+hinge = np.maximum(0, 1 - skor)
+log_loss = np.log(1 + np.exp(-skor))
+
+print(" skor  hinge  log loss")
+for s, h, l in zip(skor, hinge, log_loss):
+    print(f"{s:5.1f}  {h:5.2f}  {l:8.3f}")
+```
+
+```txt title="Output"
+ skor  hinge  log loss
+ -2.0   3.00     2.127
+ -1.0   2.00     1.313
+  0.0   1.00     0.693
+  0.5   0.50     0.474
+  1.0   0.00     0.313
+  2.0   0.00     0.127
+  3.0   0.00     0.049
+```
+
+| Skor | Arti | Hinge loss | Log loss |
+| --- | --- | --- | --- |
+| Negatif | Tebakan salah | Besar, naik lurus | Besar, naik hampir lurus |
+| 0 sampai 1 | Benar, tetapi di dalam jalan | Masih ada, mengecil sampai 0 | Masih ada |
+| 1 ke atas | Benar dan di luar jalan | **Tepat 0** | Kecil, tetapi tidak pernah 0 |
+
+Perbedaan di baris terakhir adalah kuncinya. Titik yang sudah benar dan berada di luar jalan tidak menyumbang hinge loss sama sekali, sehingga tidak ikut menarik garis. Hanya titik dengan skor kurang dari 1, yaitu support vector, yang berpengaruh. Itulah sebabnya garis SVM tidak berubah saat tujuh titik dibuang, sedangkan garis regresi logistik berubah: log loss tidak pernah 0, jadi setiap titik ikut berpengaruh walau sedikit.
+
+Nama _hinge_ (engsel) berasal dari bentuk grafiknya: garis miring yang tiba-tiba patah menjadi datar di skor 1, seperti engsel pintu.
+
+## Data yang tidak bisa dipisah garis
+
+Semua yang kita bahas sejauh ini menghasilkan garis lurus. Bagaimana jika datanya seperti ini: kelas 1 berkumpul di tengah, kelas 0 melingkarinya. `make_circles` membuat data semacam itu.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_circles
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
+
+X, y = make_circles(n_samples=200, noise=0.1, factor=0.4, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+# Jarak setiap titik ke pusat (0, 0)
+jarak_pusat = np.linalg.norm(X, axis=1)
+for kelas in [0, 1]:
+    r = jarak_pusat[y == kelas]
+    print(f"kelas {kelas}: jarak ke pusat {r.min():.2f} sampai {r.max():.2f}")
+
+linear = SVC(kernel="linear").fit(X_latih, y_latih)
+print("akurasi uji kernel linear:", round(linear.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+kelas 0: jarak ke pusat 0.74 sampai 1.22
+kelas 1: jarak ke pusat 0.14 sampai 0.66
+akurasi uji kernel linear: 0.55
+```
+
+Kelas 1 berada di dalam lingkaran kecil (jarak ke pusat sekitar 0,4), dan kelas 0 di lingkaran besar (sekitar 1). Tidak ada garis lurus yang bisa memisahkan lingkaran dalam dari lingkaran luar, sehingga akurasi SVM linear hanya 0,55, hampir sama dengan menebak asal. Regresi logistik akan gagal dengan cara yang sama.
+
+### Pemetaan fitur: tambah satu kolom
+
+Lihat lagi output di atas: yang membedakan kedua kelas adalah **jarak ke pusat**. Jadi kita buat fitur baru `x1² + x2²` (kuadrat jarak ke pusat), lalu memberikan tiga kolom ke SVM linear yang sama.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_circles
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
+
+X, y = make_circles(n_samples=200, noise=0.1, factor=0.4, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+def tambah_kuadrat_jarak(A):
+    # kolom baru: x1² + x2²
+    return np.column_stack([A, (A ** 2).sum(axis=1)])
+
+model = SVC(kernel="linear").fit(tambah_kuadrat_jarak(X_latih), y_latih)
+print("akurasi uji:", round(model.score(tambah_kuadrat_jarak(X_uji), y_uji), 3))
+print("w =", np.round(model.coef_[0], 2), " b =", round(model.intercept_[0], 2))
+```
+
+```txt title="Output"
+akurasi uji: 1.0
+w = [ 0.05  0.15 -3.77]  b = 2.02
+```
+
+Akurasinya melonjak dari 0,55 menjadi 1,0, dengan model yang **tetap linear**. Bobot `x1` dan `x2` hampir 0, sedangkan bobot kolom baru −3,77. Jadi batasnya kira-kira `−3,77 × (x1² + x2²) + 2,02 = 0`, yaitu `x1² + x2² = 0,54`: sebuah **lingkaran** dengan jari-jari √0,54 ≈ 0,73, tepat di antara kedua cincin.
+
+Inilah idenya. Data yang tidak terpisah garis di ruang aslinya bisa terpisah setelah kita menambah dimensi baru. Di ruang tiga dimensi (x1, x2, x1² + x2²), titik-titik lingkaran dalam berada di "lantai bawah" dan lingkaran luar di "lantai atas", sehingga sebuah bidang datar bisa memisahkannya. Mengubah fitur asli menjadi fitur baru seperti ini disebut **pemetaan fitur** (_feature mapping_). Kamu sudah pernah melakukannya di [regresi polinomial](/docs/machine-learning/evaluasi-regresi#regresi-polinomial) dengan `PolynomialFeatures`.
+
+### Kernel trick
+
+Masalahnya, untuk data nyata kita jarang tahu fitur baru apa yang dibutuhkan. Menambahkan semua kemungkinan (semua kuadrat, semua perkalian dua fitur, pangkat tiga, ...) membuat banyak sekali kolom. Data kanker payudara dengan 30 fitur akan punya 465 kolom hanya untuk kuadrat dan perkalian dua fitur.
+
+SVM punya jalan pintas. Ternyata, saat dilatih dan saat menebak, SVM tidak perlu fitur hasil pemetaan itu sendiri. Ia hanya perlu **hasil kali titik** antara dua titik setelah dipetakan. Dan untuk banyak pemetaan, hasil kali titik itu bisa dihitung langsung dari fitur asli, tanpa membuat kolom barunya. Fungsi yang menghitungnya disebut **kernel**, dan jalan pintas ini disebut **kernel trick**.
+
+Contoh dengan angka. Pemetaan `φ(x) = (x1², √2 × x1 × x2, x2²)` mengubah titik dua dimensi menjadi tiga dimensi. Hasil kali titik dua titik setelah dipetakan ternyata sama dengan kuadrat hasil kali titik aslinya:
+
+```python run="python"
+import numpy as np
+
+def phi(x):
+    # pemetaan ke 3 dimensi
+    return np.array([x[0] ** 2, np.sqrt(2) * x[0] * x[1], x[1] ** 2])
+
+a = np.array([1, 2])
+b = np.array([3, 1])
+
+cara_panjang = phi(a) @ phi(b)   # petakan dulu, lalu hasil kali titik
+cara_pintas = (a @ b) ** 2       # kernel: langsung dari fitur asli
+print(np.round(phi(a), 3), np.round(phi(b), 3))
+print(round(cara_panjang, 6), cara_pintas)
+```
+
+```txt title="Output"
+[1.    2.828 4.   ] [9.    4.243 1.   ]
+25.0 25
+```
+
+Cara panjang membuat dua vektor tiga dimensi lalu mengalikannya. Cara pintas hanya menghitung `a · b = 1×3 + 2×1 = 5`, lalu mengkuadratkannya: 25. Hasilnya sama. Untuk data dengan ratusan fitur dan pangkat lebih tinggi, selisih kerjanya sangat besar. Kernel populer di `SVC`:
+
+| `kernel` | Rumus `K(a, b)` | Batas keputusan | Hiperparameter |
+| --- | --- | --- | --- |
+| `"linear"` | `a · b` | Garis lurus | `C` |
+| `"poly"` | `(gamma × a · b + coef0)^degree` | Lengkungan polinomial | `degree` (bawaan 3), `coef0` (bawaan 0), `gamma`, `C` |
+| `"rbf"` (bawaan) | `exp(−gamma × ‖a − b‖²)` | Bentuk apa pun, bergantung `gamma` | `gamma`, `C` |
+
+Kernel `poly` dengan `degree=2` dan `coef0=0` adalah persis contoh angka di atas (dengan `gamma` sebagai pengali).
+
+### Kernel RBF: kemiripan berdasarkan jarak
+
+Kernel **RBF** (_radial basis function_) adalah kernel bawaan `SVC`. Rumusnya `exp(−gamma × jarak²)`: hasilnya 1 jika dua titik berimpit, dan mendekati 0 jika keduanya berjauhan. Jadi RBF bisa dibaca sebagai **ukuran kemiripan**, mirip semangat [kNN](/docs/machine-learning/knn). Parameter **`gamma`** mengatur seberapa cepat kemiripan itu turun saat jarak bertambah.
+
+```python run="python"
+import numpy as np
+
+jarak = np.array([0, 0.5, 1, 2, 3])
+print("jarak     ", jarak)
+for gamma in [0.1, 1, 10]:
+    kemiripan = np.exp(-gamma * jarak ** 2)
+    print(f"gamma {gamma:<4}", np.round(kemiripan, 3))
+```
+
+```txt title="Output"
+jarak      [0.  0.5 1.  2.  3. ]
+gamma 0.1  [1.    0.975 0.905 0.67  0.407]
+gamma 1    [1.    0.779 0.368 0.018 0.   ]
+gamma 10   [1.    0.082 0.    0.    0.   ]
+```
+
+Dengan `gamma = 0.1`, titik yang berjarak 2 masih dianggap cukup mirip (0,67). Dengan `gamma = 10`, titik yang berjarak 0,5 pun sudah dianggap asing (0,082). Artinya, `gamma` kecil membuat setiap support vector berpengaruh **luas**, dan `gamma` besar membuat pengaruhnya **sempit**, hanya di sekitar dirinya sendiri.
+
+RBF dan `poly` sama-sama menyelesaikan data lingkaran tanpa kita membuat kolom apa pun:
+
+```python run="python"
+from sklearn.datasets import make_circles
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
+
+X, y = make_circles(n_samples=200, noise=0.1, factor=0.4, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+for nama, model in [
+    ("linear     ", SVC(kernel="linear")),
+    ("poly (d=2) ", SVC(kernel="poly", degree=2)),
+    ("rbf        ", SVC(kernel="rbf")),
+]:
+    model.fit(X_latih, y_latih)
+    print(nama, "akurasi uji", round(model.score(X_uji, y_uji), 3), " SV", len(model.support_))
+```
+
+```txt title="Output"
+linear      akurasi uji 0.55  SV 140
+poly (d=2)  akurasi uji 1.0  SV 20
+rbf         akurasi uji 1.0  SV 32
+```
+
+Nilai bawaan `gamma` adalah `"scale"`, yaitu `1 / (banyak fitur × varians seluruh X)`. Untuk data yang sudah distandardisasi (varians 1), nilainya `1 / banyak fitur`.
+
+### `gamma`: dari underfitting ke overfitting
+
+Sekarang data yang lebih sulit: dua "bulan sabit" yang saling mengait dan tumpang tindih (`make_moons` dengan `noise=0.3`). Kita ukur SVM RBF dengan beberapa `gamma`.
+
+```python run="python"
+from sklearn.datasets import make_moons
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
+
+X, y = make_moons(n_samples=200, noise=0.3, random_state=42)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+print(" gamma   SV  latih    uji")
+for gamma in [0.01, 0.1, 1, 10, 100]:
+    model = SVC(kernel="rbf", gamma=gamma).fit(X_latih, y_latih)
+    print(f"{gamma:6}  {len(model.support_):3}  {model.score(X_latih, y_latih):.3f}  {model.score(X_uji, y_uji):.3f}")
+```
+
+```txt title="Output"
+ gamma   SV  latih    uji
+  0.01  114  0.779  0.883
+   0.1   78  0.807  0.883
+     1   59  0.921  0.917
+    10   81  0.929  0.867
+   100  134  1.000  0.800
+```
+
+| `gamma` | Pengaruh setiap titik | Diagnosis |
+| --- | --- | --- |
+| 0,01–0,1 | Sangat luas, batasnya hampir lurus | Underfitting: akurasi latih pun rendah (sekitar 0,8) |
+| 1 | Sedang | Pas: akurasi latih dan uji sama-sama sekitar 0,92 |
+| 100 | Sangat sempit, setiap titik membuat "pulau" sendiri | Overfitting: latih sempurna, uji turun ke 0,8, dan 134 dari 140 titik latih menjadi support vector |
+
+Akurasi uji 0,883 di baris `gamma` kecil, yang lebih tinggi daripada akurasi latihnya, adalah kebetulan dari data uji yang hanya 60 titik. Selisih satu titik saja sudah bernilai 0,017. Itulah sebabnya pilihan akhir dibuat dengan validasi silang, bukan dari satu tabel seperti ini.
+
+Kita bisa melihat bentuk batasnya dengan cara yang sama seperti peta di materi [kNN](/docs/machine-learning/knn#memilih-k): tebak setiap titik di sebuah grid, lalu cetak `o` untuk kelas 1 dan `.` untuk kelas 0.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import make_moons
+from sklearn.svm import SVC
+
+X, y = make_moons(n_samples=200, noise=0.3, random_state=42)
+kolom_x1 = np.arange(-1.5, 2.6, 0.25)
+
+for gamma in [0.1, 1, 100]:
+    model = SVC(kernel="rbf", gamma=gamma).fit(X, y)
+    print(f"gamma = {gamma}")
+    for x2 in np.arange(1.5, -0.8, -0.25):
+        grid = np.column_stack([kolom_x1, np.full(len(kolom_x1), x2)])
+        tanda = ["o" if t == 1 else "." for t in model.predict(grid)]
+        print(f"{x2:5.2f}  " + " ".join(tanda))
+```
+
+```txt title="Output"
+gamma = 0.1
+ 1.50  . . . . . . . . . . . . . . . . .
+ 1.25  . . . . . . . . . . . . . . . . .
+ 1.00  . . . . . . . . . . . . . . . o o
+ 0.75  . . . . . . . . . . . . . o o o o
+ 0.50  . . . . . . . . . . o o o o o o o
+ 0.25  . . . . . . . . o o o o o o o o o
+ 0.00  . . . . . . o o o o o o o o o o o
+-0.25  . . . . o o o o o o o o o o o o o
+-0.50  . . . o o o o o o o o o o o o o o
+-0.75  . . o o o o o o o o o o o o o o o
+gamma = 1
+ 1.50  . . . . . . . . . . . . o o o o o
+ 1.25  . . . . . . . . . . . . o o o o o
+ 1.00  . . . . . . . . . . . . o o o o o
+ 0.75  . . . . . . . . . . . . o o o o o
+ 0.50  . . . . . . o o . . . . o o o o o
+ 0.25  . . . . . o o o o o . o o o o o o
+ 0.00  . . . . . o o o o o o o o o o o o
+-0.25  . . . . o o o o o o o o o o o o o
+-0.50  . . . . o o o o o o o o o o o o o
+-0.75  . . . . o o o o o o o o o o o o o
+gamma = 100
+ 1.50  . . . . . . . . . . . . . . . . .
+ 1.25  . . . . . . o . . . . . . . . . .
+ 1.00  . . . . . . . . . . . . . o o o .
+ 0.75  . . . . . . . . . . . . o o . . .
+ 0.50  . . . . . . o o o . . . . . . . .
+ 0.25  . . . . . o o o o . . . o o o o o
+ 0.00  . . . o . o o o o . . o o o o o .
+-0.25  . . . . o o o o o o . o . o o o o
+-0.50  . . . . . . o o o o o o o o o o o
+-0.75  . . . . . . o o o o o o . o o . .
+```
+
+Dengan `gamma = 0.1`, batasnya hampir berupa garis miring. Dengan `gamma = 1`, batasnya melengkung mengikuti bentuk bulan sabit. Dengan `gamma = 100`, muncul pulau-pulau kecil kelas 1 di tengah daerah kelas 0: model menghafal titik-titik derau.
+
+<Callout title="Arah C dan gamma">
+  Untuk kedua hiperparameter, nilai **besar** membuat model lebih rumit dan lebih mudah overfitting. `C` besar menghukum pelanggaran dengan keras; `gamma` besar membuat batas berkelok di sekitar setiap titik. Keduanya saling berpengaruh, jadi dicari **bersamaan** dengan grid logaritmik (0,01, 0,1, 1, 10, ...).
+</Callout>
+
+## Scaling itu wajib
+
+Margin dihitung dari jarak, dan kernel RBF juga dari jarak. Seperti di [kNN](/docs/machine-learning/knn#scaling-itu-wajib), fitur yang angkanya besar akan mendominasi semuanya. Dataset kanker payudara punya fitur yang skalanya sangat berbeda:
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+for i in [3, 4]:  # mean area dan mean smoothness
+    kolom = data.data[:, i]
+    print(f"{data.feature_names[i]:16} {kolom.min():8.3f} sampai {kolom.max():8.3f}")
+
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+tanpa = SVC().fit(X_latih, y_latih)
+dengan = Pipeline([("skala", StandardScaler()), ("model", SVC())]).fit(X_latih, y_latih)
+print("tanpa scaling :", round(tanpa.score(X_uji, y_uji), 3))
+print("dengan scaling:", round(dengan.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+mean area         143.500 sampai 2501.000
+mean smoothness     0.053 sampai    0.163
+tanpa scaling : 0.923
+dengan scaling: 0.979
+```
+
+Luas sel (`mean area`) bernilai ratusan sampai ribuan, sedangkan kehalusannya (`mean smoothness`) di bawah 1. Tanpa scaling, jarak antar pasien hampir seluruhnya ditentukan oleh fitur-fitur luas yang angkanya besar, dan fitur kecil seperti kehalusan nyaris diabaikan. Dengan `StandardScaler` di dalam `Pipeline`, akurasi uji naik dari 0,923 ke 0,979, dengan model dan hiperparameter yang sama.
+
+Scaling juga memengaruhi **waktu** latih. SVM linear pada data kanker payudara yang belum diskalakan butuh waktu berkali-kali lipat lebih lama untuk mencapai jawabannya, karena algoritmanya kesulitan dengan angka yang skalanya sangat berbeda.
+
+## Memilih `C` dan `gamma` dengan `GridSearchCV`
+
+Karena `C` dan `gamma` saling berpengaruh, kita mencarinya bersama dengan [`GridSearchCV`](/docs/machine-learning/validasi-silang#gridsearchcv). Scaler ada di dalam `Pipeline`, sehingga ia di-`fit` ulang di setiap lipatan tanpa kebocoran, dan nama hiperparameter ditulis `model__C` dan `model__gamma`.
+
+```python run="python"
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+
+pipa = Pipeline([("skala", StandardScaler()), ("model", SVC())])
+grid = {
+    "model__C": [0.1, 1, 10, 100],
+    "model__gamma": [0.001, 0.01, 0.1, 1],
+}
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+cari = GridSearchCV(pipa, grid, cv=cv)
+cari.fit(X_latih, y_latih)  # 4 × 4 = 16 kombinasi, masing-masing 5 putaran
+
+hasil = pd.DataFrame(cari.cv_results_)
+tabel = hasil.pivot_table(index="param_model__C", columns="param_model__gamma",
+                          values="mean_test_score")
+tabel.index.name = "C"
+tabel.columns.name = "gamma"
+print(tabel.round(3))
+print("terpilih:", cari.best_params_, "akurasi CV", round(cari.best_score_, 3))
+print("akurasi uji:", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+gamma  0.001  0.010  0.100  1.000
+C
+0.1    0.706  0.948  0.944  0.627
+1.0    0.946  0.965  0.960  0.631
+10.0   0.974  0.972  0.946  0.631
+100.0  0.970  0.963  0.946  0.631
+terpilih: {'model__C': 10, 'model__gamma': 0.001} akurasi CV 0.974
+akurasi uji: 0.979
+```
+
+`pivot_table` menyusun rata-rata skor validasi menjadi tabel: baris `C`, kolom `gamma`. Polanya:
+
+- **`gamma = 1`** terlalu besar untuk 30 fitur. Skornya 0,63 untuk semua `C`, sama dengan menebak kelas terbanyak: setiap titik hanya "mirip" dengan dirinya sendiri.
+- **`C = 0.1` dengan `gamma = 0.001`** terlalu sederhana (0,706): regularisasi kuat dan pengaruh yang terlalu luas.
+- Daerah terbaik membentang secara diagonal: `gamma` kecil butuh `C` besar, dan sebaliknya. Yang terpilih `C = 10`, `gamma = 0.001`, dengan akurasi validasi silang 0,974. Akurasi ujinya, diukur sekali di akhir, 0,979.
+
+## Skor, bukan peluang: `decision_function`
+
+`SVC` tidak menghitung peluang. Yang ia punya adalah skor `decision_function`: positif berarti kelas `1`, negatif berarti kelas `0`, dan makin jauh dari 0 makin jauh titik itu dari batas. Untuk [AUC](/docs/machine-learning/evaluasi-klasifikasi#auc-satu-angka-untuk-semua-ambang), skor ini sudah cukup, karena AUC hanya butuh **urutan** pasien dari yang paling mungkin jinak sampai yang paling tidak.
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", SVC(C=10, gamma=0.001)),
+]).fit(X_latih, y_latih)
+
+skor = model.decision_function(X_uji)
+print("skor   :", np.round(skor[:5], 2))
+print("predict:", model.predict(X_uji[:5]).tolist())
+print("skor terkecil dan terbesar:", round(skor.min(), 2), round(skor.max(), 2))
+print("AUC:", round(roc_auc_score(y_uji, skor), 3))
+```
+
+```txt title="Output"
+skor   : [ 1.04 -2.06  0.19  0.79  0.05]
+predict: [1, 0, 1, 1, 1]
+skor terkecil dan terbesar: -8.33 4.0
+AUC: 0.996
+```
+
+Skor pasien kelima 0,05, sedikit di atas 0, sehingga ia ditebak jinak, tetapi sangat dekat dengan batas. Skor berkisar dari −8,33 sampai 4,0, jadi jelas bukan peluang. AUC 0,996 berarti hampir setiap pasien jinak mendapat skor lebih tinggi daripada pasien ganas.
+
+Jika peluang benar-benar dibutuhkan, `SVC(probability=True)` menambahkan `predict_proba`. Caranya: saat `fit`, SVM dilatih berulang dengan validasi silang 5-fold di dalam data latih, lalu sebuah regresi logistik kecil dipasang untuk mengubah skor menjadi peluang. Akibatnya `fit` jauh lebih lambat, dan peluangnya bisa **tidak sejalan** dengan `predict`:
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", SVC(C=10, gamma=0.001, probability=True, random_state=42)),
+]).fit(X_latih, y_latih)
+
+pasien = X_uji[4:5]  # pasien kelima
+print("skor     :", np.round(model.decision_function(pasien), 2))
+print("predict  :", model.predict(pasien).tolist())
+print("P(jinak) :", np.round(model.predict_proba(pasien)[:, 1], 3))
+```
+
+```txt title="Output"
+skor     : [0.05]
+predict  : [1]
+P(jinak) : [0.416]
+```
+
+`predict` menebak jinak (skor positif), tetapi `predict_proba` memberi peluang jinak hanya 0,416, di bawah 0,5. Keduanya dihitung dengan cara berbeda: `predict` dari tanda skor, `predict_proba` dari model tambahan hasil validasi silang. Dokumentasi scikit-learn memperingatkan hal ini, dan peluangnya juga tidak bermakna untuk data yang sangat kecil.
+
+<Callout type="info" title="probability=True akan dihapus">
+  Mulai scikit-learn 1.9, `probability=True` ditandai _deprecated_. Penggantinya adalah membungkus model dengan `CalibratedClassifierCV`, seperti di [Naive Bayes](/docs/machine-learning/naive-bayes#peluang-yang-terlalu-yakin). Jika kamu hanya butuh peringkat atau AUC, pakai `decision_function` saja.
+</Callout>
+
+## SVM untuk regresi dan data besar
+
+Dua kerabat `SVC` yang perlu kamu kenal namanya:
+
+- **`SVR`** (_Support Vector Regression_) memakai ide jalan untuk regresi. Kali ini jalannya selebar `epsilon` di sekitar garis tebakan, dan titik yang berada **di dalam** jalan dianggap sudah cukup benar (loss-nya 0). Hiperparameternya sama: `kernel`, `C`, `gamma`, ditambah `epsilon`.
+- **`LinearSVC`** hanya untuk batas lurus, tetapi memakai algoritma lain yang jauh lebih cepat untuk data besar. `SVC` biasa makin lambat dengan cepat saat data bertambah: dokumentasi scikit-learn menyebut waktunya naik paling sedikit sebanding kuadrat banyaknya sampel, sehingga tidak praktis di atas puluhan ribu sampel.
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer, load_diabetes
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVR, LinearSVC
+
+# LinearSVC untuk klasifikasi
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", LinearSVC(C=0.1, dual="auto")),
+]).fit(X_latih, y_latih)
+print("LinearSVC akurasi uji:", round(model.score(X_uji, y_uji), 3))
+
+# SVR untuk regresi: perkembangan penyakit diabetes
+X, y = load_diabetes(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(X, y, test_size=0.25, random_state=42)
+model = Pipeline([
+    ("skala", StandardScaler()),
+    ("model", SVR(kernel="rbf", C=10, epsilon=10)),
+]).fit(X_latih, y_latih)
+print("SVR R² uji:", round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+LinearSVC akurasi uji: 0.986
+SVR R² uji: 0.509
+```
+
+`LinearSVC` mencapai akurasi yang sama dengan `SVC(kernel="linear")` terbaik di tabel `C` tadi. `dual="auto"` membiarkan scikit-learn memilih bentuk perhitungan yang sesuai dengan ukuran data. Untuk `SVR`, `score` adalah R² seperti di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi), dan `epsilon` diukur dalam satuan target (di sini, skor perkembangan penyakit yang bernilai puluhan sampai ratusan).
+
+## Kelebihan dan kelemahan
+
+| Kelebihan | Kelemahan |
+| --- | --- |
+| Kuat untuk data dengan banyak fitur, bahkan jika fitur lebih banyak daripada sampel | Lambat untuk data sangat besar (puluhan ribu sampel ke atas) |
+| Dengan kernel, bisa membuat batas melengkung | **Sensitif skala**: wajib scaling |
+| Model hanya bergantung pada support vector | Sensitif pada `C` dan `gamma`, yang harus dicari bersama |
+| Margin lebar membuatnya cenderung bergeneralisasi baik | Tidak memberi peluang secara langsung |
+| | Sulit ditafsirkan untuk kernel non-linear: tidak ada `coef_` yang bisa dibaca seperti bobot regresi logistik |
+
+Dibanding model sebelumnya: regresi logistik lebih cepat dan memberi peluang yang terkalibrasi, tetapi batasnya selalu lurus. [Decision tree](/docs/machine-learning/decision-tree) mudah ditafsirkan tetapi batasnya berbentuk kotak sejajar sumbu. kNN dan SVM RBF sama-sama memakai kemiripan berdasarkan jarak, tetapi SVM hanya mengingat support vector, sedangkan kNN mengingat semua data latih. Untuk data tabel yang besar, model [ensemble](/docs/machine-learning/ensemble) sering lebih praktis.
+
+## Kesalahan yang sering terjadi
+
+### Lupa scaling
+
+Dataset anggur (`load_wine`) punya fitur `proline` yang bernilai ratusan sampai lebih dari seribu, sedangkan fitur lain bernilai satuan.
+
+```python run="python"
+from sklearn.datasets import load_wine
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+X, y = load_wine(return_X_y=True)
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+# ✗ SVM langsung pada data mentah
+model = SVC().fit(X_latih, y_latih)
+print("✗", round(model.score(X_uji, y_uji), 3))
+
+# ✓ StandardScaler di dalam Pipeline
+model = Pipeline([("skala", StandardScaler()), ("model", SVC())]).fit(X_latih, y_latih)
+print("✓", round(model.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ 0.711
+✓ 0.978
+```
+
+Tanpa scaling, jarak RBF hampir hanya ditentukan oleh `proline`. Selalu letakkan `StandardScaler` di dalam `Pipeline` bersama `SVC`, termasuk saat memakai `GridSearchCV`.
+
+### Memilih `C` dan `gamma` dengan data uji
+
+```python run="python"
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+semua_C = [0.1, 1, 10, 100]
+semua_gamma = [0.001, 0.01, 0.1, 1]
+
+# ✗ coba semua kombinasi, lalu ambil yang skor ujinya tertinggi
+terbaik = 0
+for C in semua_C:
+    for gamma in semua_gamma:
+        model = Pipeline([("skala", StandardScaler()), ("model", SVC(C=C, gamma=gamma))])
+        skor_uji = model.fit(X_latih, y_latih).score(X_uji, y_uji)
+        if skor_uji > terbaik:
+            terbaik, pilihan = skor_uji, (C, gamma)
+print("✗ pilihan", pilihan, "akurasi 'uji'", round(terbaik, 3))
+
+# ✓ pilih dengan validasi silang di data latih, ukur data uji sekali
+pipa = Pipeline([("skala", StandardScaler()), ("model", SVC())])
+cari = GridSearchCV(pipa, {"model__C": semua_C, "model__gamma": semua_gamma},
+                    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42))
+cari.fit(X_latih, y_latih)
+print("✓ pilihan", cari.best_params_, "akurasi uji", round(cari.score(X_uji, y_uji), 3))
+```
+
+```txt title="Output"
+✗ pilihan (100, 0.001) akurasi 'uji' 0.986
+✓ pilihan {'model__C': 10, 'model__gamma': 0.001} akurasi uji 0.979
+```
+
+Versi ✗ memilih kombinasi yang kebetulan paling cocok dengan 143 pasien uji, lalu melaporkan skor itu juga. Skornya terlihat lebih tinggi, tetapi data uji sudah ikut memilih, sehingga angkanya tidak lagi jujur untuk pasien baru. Pilih dengan validasi silang di data latih, seperti di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang#memakai-data-uji-di-grid-search).
+
+### Memanggil `predict_proba` tanpa `probability=True`
+
+```python run="python" check="skip"
+from sklearn.datasets import load_breast_cancer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+X, y = load_breast_cancer(return_X_y=True)
+model = Pipeline([("skala", StandardScaler()), ("model", SVC())]).fit(X, y)
+print(model.predict_proba(X[:3]))  # ✗ AttributeError
+```
+
+Program ini berhenti dengan `AttributeError: This 'Pipeline' has no attribute 'predict_proba'`, dan di atasnya tertulis penyebabnya: `predict_proba is not available when probability=False`. Kode yang menganggap semua model punya `predict_proba`, misalnya saat menghitung AUC untuk beberapa model sekaligus, akan gagal di SVM. Perbaikannya: pakai `model.decision_function(X)` untuk AUC (✓), atau set `probability=True` **sebelum** `fit` jika angka peluang memang dibutuhkan.
+
+### Menafsirkan `decision_function` sebagai peluang
+
+```python run="python"
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+data = load_breast_cancer()
+X_latih, X_uji, y_latih, y_uji = train_test_split(
+    data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+)
+model = Pipeline([("skala", StandardScaler()), ("model", SVC())]).fit(X_latih, y_latih)
+skor = model.decision_function(X_uji)
+
+# ✗ menganggap skor sebagai peluang dan memakai ambang 0.5
+tebakan_salah = (skor > 0.5).astype(int)
+print("✗ akurasi:", round(np.mean(tebakan_salah == y_uji), 3))
+
+# ✓ batas keputusan SVM ada di skor 0, sama dengan predict
+tebakan = (skor > 0).astype(int)
+print("✓ akurasi:", round(np.mean(tebakan == y_uji), 3), (tebakan == model.predict(X_uji)).all())
+```
+
+```txt title="Output"
+✗ akurasi: 0.93
+✓ akurasi: 0.979 True
+```
+
+Skor SVM bisa negatif dan bisa lebih dari 1, dan skor 0,5 tidak berarti peluang 50%. Batasnya ada di skor 0. Memakai ambang 0,5 seperti pada peluang menggeser batas ke arah kelas `1` tanpa disengaja, sehingga sebagian pasien jinak ditebak ganas. Untuk peringkat dan AUC, pakai skornya langsung; untuk peluang, pakai `probability=True` atau `CalibratedClassifierCV`.
+
+## Rangkuman
+
+- **SVM** memilih garis pemisah yang paling jauh dari titik terdekat di kedua sisi. Jarak titik ke garis `w · x + b = 0` adalah `|w · x + b| / ‖w‖`.
+- **Margin** adalah "jalan" di sekitar garis pemisah; lebarnya `2 / ‖w‖`. Titik di tepi jalan (skor −1 atau +1) adalah **support vector**, dan hanya merekalah yang menentukan garis.
+- **`SVC(kernel="linear")`** memberi `support_vectors_`, `n_support_`, `coef_`, dan `intercept_`. `decision_function` memberi skor `w · x + b`.
+- **Soft margin** mengizinkan titik melanggar margin. **`C`** mengatur mahalnya pelanggaran: `C` kecil = margin lebar dan regularisasi kuat (risiko underfitting), `C` besar = margin sempit (risiko overfitting). Sama arahnya dengan `C` di regresi logistik.
+- **Hinge loss** `max(0, 1 − y × f)` bernilai 0 untuk titik yang benar dan di luar margin, berbeda dengan log loss yang tidak pernah 0. Karena itu titik yang jauh dari batas tidak berpengaruh.
+- **Pemetaan fitur** (misalnya menambah `x1² + x2²`) bisa membuat data yang tidak terpisah garis menjadi terpisah. **Kernel trick** menghitung hasil kali titik di ruang hasil pemetaan langsung dari fitur asli, tanpa membuat kolom baru.
+- Kernel **RBF** (bawaan) mengukur kemiripan berdasarkan jarak. **`gamma`** kecil = pengaruh luas, batas halus (underfitting); `gamma` besar = pengaruh sempit, batas berkelok (overfitting).
+- SVM **wajib scaling**: `Pipeline` berisi `StandardScaler` dan `SVC`. Cari `C` dan `gamma` **bersama** dengan `GridSearchCV` pada data latih.
+- `SVC` memberi skor, bukan peluang. Pakai `decision_function` untuk AUC. `probability=True` lambat, bisa tidak sejalan dengan `predict`, dan akan dihapus di versi scikit-learn mendatang.
+- **`SVR`** untuk regresi; **`LinearSVC`** untuk batas lurus pada data besar.
+
+## Latihan
+
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Beberapa soal bisa dikerjakan dengan tangan; sisanya memakai NumPy, `SVC`, `Pipeline`, `StandardScaler`, dan `GridSearchCV`. Pakai hanya konsep dari materi ini dan materi sebelumnya. Bila tidak disebut lain, pakai `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` untuk validasi silang.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Jarak ke garis">
+  Hitung dengan tangan jarak titik (4, 3) ke garis `3 × x1 + 4 × x2 − 12 = 0`. Lalu periksa dengan NumPy, cetak dengan 2 angka di belakang koma.
+
+  ```txt title="Output"
+  2.4
+  ```
+
+  <Pembahasan>
+    `w = (3, 4)` dan `b = −12`, jadi `w · x + b = 3×4 + 4×3 − 12 = 12` dan `‖w‖ = √(9 + 16) = 5`. Jaraknya `|12| / 5 = 2,4`. Skornya positif, jadi titik itu berada di sisi positif garis.
+
+    ```python run="python"
+    import numpy as np
+
+    w = np.array([3, 4])
+    b = -12
+    titik = np.array([4, 3])
+    print(round(abs(w @ titik + b) / np.linalg.norm(w), 2))
+    ```
+
+    ```txt title="Output"
+    2.4
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Margin mana yang lebih lebar?">
+  Dua SVM linear dilatih pada data yang berbeda. Model P punya `w = (3, 4)`, model Q punya `w = (0.3, 0.4)`. Hitung lebar margin masing-masing dengan tangan. Model mana yang marginnya lebih lebar? Periksa dengan program.
+
+  ```txt title="Output"
+  P: 0.4
+  Q: 4.0
+  ```
+
+  <Pembahasan>
+    Lebar margin `2 / ‖w‖`. Untuk P, `‖w‖ = √(9 + 16) = 5`, jadi lebarnya `2 / 5 = 0,4`. Untuk Q, `‖w‖ = √(0,09 + 0,16) = 0,5`, jadi lebarnya `2 / 0,5 = 4`. Margin Q sepuluh kali lebih lebar: bobot yang lebih kecil berarti margin yang lebih lebar.
+
+    ```python run="python"
+    import numpy as np
+
+    for nama, w in [("P", np.array([3, 4])), ("Q", np.array([0.3, 0.4]))]:
+        print(f"{nama}:", round(2 / np.linalg.norm(w), 2))
+    ```
+
+    ```txt title="Output"
+    P: 0.4
+    Q: 4.0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Hinge loss dengan tangan">
+  Hitung hinge loss `max(0, 1 − y × f)` untuk empat data berikut (label `y` bernilai −1 atau +1, `f` adalah skor), lalu periksa dengan NumPy. Data mana yang berada di luar margin di sisi yang benar?
+
+  | Data | `y` | `f` |
+  | --- | --- | --- |
+  | 1 | +1 | 2,5 |
+  | 2 | +1 | 0,4 |
+  | 3 | −1 | 0,4 |
+  | 4 | −1 | −3 |
+
+  ```txt title="Output"
+  [0.  0.6 1.4 0. ]
+  ```
+
+  <Pembahasan>
+    | Data | `y × f` | `1 − y × f` | Hinge loss | Keterangan |
+    | --- | --- | --- | --- | --- |
+    | 1 | 2,5 | −1,5 | 0 | Benar, di luar margin |
+    | 2 | 0,4 | 0,6 | 0,6 | Benar, tetapi di dalam margin |
+    | 3 | −0,4 | 1,4 | 1,4 | Salah sisi |
+    | 4 | 3 | −2 | 0 | Benar, di luar margin |
+
+    Data 1 dan 4 berada di luar margin di sisi yang benar, sehingga tidak ikut menentukan garis.
+
+    ```python run="python"
+    import numpy as np
+
+    y = np.array([1, 1, -1, -1])
+    f = np.array([2.5, 0.4, 0.4, -3])
+    print(np.round(np.maximum(0, 1 - y * f), 2))
+    ```
+
+    ```txt title="Output"
+    [0.  0.6 1.4 0. ]
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Support vector satu dimensi">
+  Enam mahasiswa hanya punya satu fitur, jam belajar per minggu: 1, 2, 3 (tidak lulus) dan 7, 8, 9 (lulus). Tanpa program, tentukan: support vector-nya, letak batas keputusan, dan lebar margin. Lalu latih `SVC(kernel="linear", C=1000)` dan cetak support vector, `w`, `b` (3 angka di belakang koma), dan skor semua data (2 angka di belakang koma).
+
+  ```txt title="Output"
+  [3.0, 7.0]
+  w = 0.5  b = -2.5
+  [-2.  -1.5 -1.   1.   1.5  2. ]
+  ```
+
+  <Petunjuk>
+    Dalam satu dimensi, "garis" pemisah adalah satu titik. Titik mana di tiap kelas yang paling dekat dengan kelas lain?
+  </Petunjuk>
+
+  <Pembahasan>
+    Titik terdekat antar kelas adalah 3 dan 7, jadi keduanya support vector. Batasnya di tengah: 5. Margin membentang dari 3 sampai 7, lebarnya 4. Dari `lebar = 2 / ‖w‖ = 4` didapat `w = 0,5`, dan dari `0,5 × 5 + b = 0` didapat `b = −2,5`. Skor support vector: `0,5 × 3 − 2,5 = −1` dan `0,5 × 7 − 2,5 = 1`, tepat di tepi margin.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.svm import SVC
+
+    jam = np.array([1, 2, 3, 7, 8, 9]).reshape(-1, 1)
+    lulus = np.array([0, 0, 0, 1, 1, 1])
+    model = SVC(kernel="linear", C=1000).fit(jam, lulus)
+    print(model.support_vectors_.ravel().tolist())
+    print("w =", round(model.coef_[0][0], 3), " b =", round(model.intercept_[0], 3))
+    print(np.round(model.decision_function(jam), 2))
+    ```
+
+    ```txt title="Output"
+    [3.0, 7.0]
+    w = 0.5  b = -2.5
+    [-2.  -1.5 -1.   1.   1.5  2. ]
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Pemetaan x ke x²">
+  Data satu dimensi berikut: nilai `x` dari −3 sampai 3, dan kelas 1 untuk yang jauh dari 0. Latih `SVC(kernel="linear", C=1000)` dengan fitur `x` saja, lalu dengan dua kolom `x` dan `x²`. Cetak akurasi latih keduanya (3 angka di belakang koma), lalu bobot dan bias model kedua. Di nilai `x²` berapa batasnya?
+
+  ```python
+  x = np.array([-3, -2, -1, 0, 1, 2, 3]).reshape(-1, 1)
+  y = np.array([1, 1, 0, 0, 0, 1, 1])
+  ```
+
+  ```txt title="Output"
+  hanya x : 0.571
+  x dan x²: 1.0
+  w = [0.    0.667]  b = -1.667
+  ```
+
+  <Pembahasan>
+    Dengan `x` saja, kelas 0 berada di tengah dan kelas 1 di kedua sisi, sehingga tidak ada satu titik batas yang bisa memisahkannya. Setelah ditambah `x²`, kelas 0 punya `x²` 0 atau 1 dan kelas 1 punya `x²` 4 atau 9, sehingga batas lurus di kolom `x²` cukup. Bobot `x` adalah 0, dan batasnya `0,667 × x² − 1,667 = 0`, yaitu `x² = 2,5`: di tengah antara 1 dan 4. Dalam fitur asli, itu berarti `|x|` kira-kira 1,58.
+
+    ```python run="python"
+    import numpy as np
+    from sklearn.svm import SVC
+
+    x = np.array([-3, -2, -1, 0, 1, 2, 3]).reshape(-1, 1)
+    y = np.array([1, 1, 0, 0, 0, 1, 1])
+
+    model_x = SVC(kernel="linear", C=1000).fit(x, y)
+    print("hanya x :", round(model_x.score(x, y), 3))
+
+    x_peta = np.column_stack([x, x ** 2])
+    model_peta = SVC(kernel="linear", C=1000).fit(x_peta, y)
+    print("x dan x²:", round(model_peta.score(x_peta, y), 3))
+    print("w =", np.round(model_peta.coef_[0], 3), " b =", round(model_peta.intercept_[0], 3))
+    ```
+
+    ```txt title="Output"
+    hanya x : 0.571
+    x dan x²: 1.0
+    w = [0.    0.667]  b = -1.667
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Membaca tabel gamma">
+  SVM RBF dengan `C = 1` dilatih pada data bulan sabit lain (`make_moons(n_samples=300, noise=0.3, random_state=42)`, 30% data uji). Untuk setiap baris, tentukan underfitting, pas, atau overfitting, dan pilih `gamma` yang paling masuk akal. Apa yang ditunjukkan kolom SV?
+
+  ```txt title="Output"
+   gamma   SV  latih    uji
+    0.01  144  0.824  0.811
+     0.1   94  0.852  0.822
+       1   70  0.895  0.889
+      10  124  0.905  0.878
+     100  196  0.976  0.867
+  ```
+
+  <Pembahasan>
+    | `gamma` | Diagnosis | Alasan |
+    | --- | --- | --- |
+    | 0,01 dan 0,1 | Underfitting | Akurasi latih pun rendah (di bawah 0,86); batasnya hampir lurus |
+    | 1 | Pas | Akurasi uji tertinggi (0,889), selisih latih–uji kecil |
+    | 10 | Mulai overfitting | Latih naik, uji turun |
+    | 100 | Overfitting | Latih 0,976, uji 0,867, selisihnya terbesar |
+
+    Pilih `gamma = 1`, tetapi dengan validasi silang, bukan dari tabel data uji ini. Kolom SV menunjukkan bahwa banyaknya support vector paling sedikit di `gamma` yang pas. Di kedua ujung, banyak titik berada di dalam margin atau dekat batas: pada `gamma = 100`, 196 dari 210 titik latih menjadi support vector, tanda model menghafal hampir setiap titik.
+
+    ```python run="python"
+    from sklearn.datasets import make_moons
+    from sklearn.model_selection import train_test_split
+    from sklearn.svm import SVC
+
+    X, y = make_moons(n_samples=300, noise=0.3, random_state=42)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.3, stratify=y, random_state=42
+    )
+    print(" gamma   SV  latih    uji")
+    for gamma in [0.01, 0.1, 1, 10, 100]:
+        model = SVC(kernel="rbf", gamma=gamma).fit(X_latih, y_latih)
+        print(f"{gamma:6}  {len(model.support_):3}  {model.score(X_latih, y_latih):.3f}  {model.score(X_uji, y_uji):.3f}")
+    ```
+
+    ```txt title="Output"
+     gamma   SV  latih    uji
+      0.01  144  0.824  0.811
+       0.1   94  0.852  0.822
+         1   70  0.895  0.889
+        10  124  0.905  0.878
+       100  196  0.976  0.867
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Perbaiki program: AUC yang gagal">
+  Program berikut ingin membandingkan AUC regresi logistik dan SVM pada data kanker payudara, tetapi berhenti dengan `AttributeError` saat sampai di SVM. Perbaiki tanpa memakai `probability=True`, dan cetak AUC keduanya dengan 3 angka di belakang koma.
+
+  ```python
+  from sklearn.datasets import load_breast_cancer
+  from sklearn.linear_model import LogisticRegression
+  from sklearn.metrics import roc_auc_score
+  from sklearn.model_selection import train_test_split
+  from sklearn.pipeline import Pipeline
+  from sklearn.preprocessing import StandardScaler
+  from sklearn.svm import SVC
+
+  data = load_breast_cancer()
+  X_latih, X_uji, y_latih, y_uji = train_test_split(
+      data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+  )
+  for nama, model in [("logistik", LogisticRegression(max_iter=1000)), ("svm", SVC())]:
+      pipa = Pipeline([("skala", StandardScaler()), ("model", model)]).fit(X_latih, y_latih)
+      peluang = pipa.predict_proba(X_uji)[:, 1]
+      print(nama, round(roc_auc_score(y_uji, peluang), 3))
+  ```
+
+  ```txt title="Output yang diharapkan"
+  logistik 0.998
+  svm 0.997
+  ```
+
+  <Petunjuk>
+    AUC hanya butuh urutan skor. Method apa yang dimiliki kedua model dan memberi skor yang makin besar untuk kelas `1`?
+  </Petunjuk>
+
+  <Pembahasan>
+    `SVC` tanpa `probability=True` tidak punya `predict_proba`. Kedua model punya `decision_function`: untuk regresi logistik nilainya `z = w · x + b` (sebelum sigmoid), untuk SVM skor jarak ke batas. Karena sigmoid tidak mengubah urutan, AUC regresi logistik dari `decision_function` sama dengan AUC dari `predict_proba`.
+
+    ```python run="python"
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.svm import SVC
+
+    data = load_breast_cancer()
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        data.data, data.target, test_size=0.25, stratify=data.target, random_state=42
+    )
+    for nama, model in [("logistik", LogisticRegression(max_iter=1000)), ("svm", SVC())]:
+        pipa = Pipeline([("skala", StandardScaler()), ("model", model)]).fit(X_latih, y_latih)
+        skor = pipa.decision_function(X_uji)  # ✓ ada di kedua model
+        print(nama, round(roc_auc_score(y_uji, skor), 3))
+    ```
+
+    ```txt title="Output"
+    logistik 0.998
+    svm 0.997
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Kernel polinomial tanpa memetakan">
+  Pemetaan `φ(x) = (x1², x2², √2·x1·x2, √2·x1, √2·x2, 1)` mengubah titik dua dimensi menjadi enam dimensi. Tunjukkan bahwa untuk `a = (1, 2)` dan `b = (3, 1)`, hasil kali titik `φ(a) · φ(b)` sama dengan `(a · b + 1)²`. Hitung dulu dengan tangan, lalu periksa dengan program. Kernel `SVC` mana yang sesuai dengan pemetaan ini?
+
+  ```txt title="Output"
+  36.0 36
+  ```
+
+  <Pembahasan>
+    Dengan tangan: `a · b = 1×3 + 2×1 = 5`, jadi `(a · b + 1)² = 36`. Lewat pemetaan: `φ(a) = (1, 4, 2√2, √2, 2√2, 1)` dan `φ(b) = (9, 1, 3√2, 3√2, √2, 1)`. Hasil kali titiknya `9 + 4 + 12 + 6 + 4 + 1 = 36`. Sama.
+
+    Ini kernel `"poly"` dengan `degree=2`, `coef0=1`, dan `gamma=1`: `(1 × a · b + 1)²`. Pemetaannya berisi semua kuadrat, perkalian dua fitur, fitur asli, dan konstanta, persis seperti `PolynomialFeatures(degree=2)` (dengan pengali √2). Kernel menghitung hasilnya dengan satu hasil kali titik dua dimensi, tanpa membuat enam kolom.
+
+    ```python run="python"
+    import numpy as np
+
+    def phi(x):
+        akar2 = np.sqrt(2)
+        return np.array([x[0] ** 2, x[1] ** 2, akar2 * x[0] * x[1],
+                         akar2 * x[0], akar2 * x[1], 1])
+
+    a = np.array([1, 2])
+    b = np.array([3, 1])
+    print(round(phi(a) @ phi(b), 6), (a @ b + 1) ** 2)
+    ```
+
+    ```txt title="Output"
+    36.0 36
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Tuning SVM untuk data anggur">
+  Pada dataset anggur (`load_wine`), bagi data dengan `test_size=0.25, stratify=y, random_state=42`. Cari `C` dari `[0.1, 1, 10, 100]` dan `gamma` dari `[0.001, 0.01, 0.1, 1]` dengan `GridSearchCV` atas `Pipeline` berisi `StandardScaler` dan `SVC`. Cetak kombinasi terpilih, akurasi validasi silangnya, dan akurasi uji (3 angka di belakang koma). Apakah hasilnya lebih baik daripada `SVC()` bawaan dengan scaling (0,978 di [kesalahan pertama](#lupa-scaling))?
+
+  ```txt title="Output"
+  terpilih: {'model__C': 1, 'model__gamma': 0.1}
+  akurasi CV : 0.993
+  akurasi uji: 0.978
+  ```
+
+  <Pembahasan>
+    Susunannya sama dengan contoh kanker payudara. `GridSearchCV` hanya melihat data latih; data uji diukur sekali di akhir.
+
+    Hasilnya **tidak** lebih baik: akurasi ujinya tetap 0,978. Itu wajar. Kombinasi terpilih, `C = 1` dan `gamma = 0.1`, sangat dekat dengan nilai bawaan: `C=1.0`, dan `gamma="scale"` untuk 13 fitur yang sudah distandardisasi bernilai `1 / 13 ≈ 0,077`. Tuning tetap berguna untuk memastikan nilai bawaan tidak jauh dari yang terbaik, tetapi tidak selalu menaikkan skor.
+
+    ```python run="python"
+    from sklearn.datasets import load_wine
+    from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.svm import SVC
+
+    X, y = load_wine(return_X_y=True)
+    X_latih, X_uji, y_latih, y_uji = train_test_split(
+        X, y, test_size=0.25, stratify=y, random_state=42
+    )
+    pipa = Pipeline([("skala", StandardScaler()), ("model", SVC())])
+    grid = {"model__C": [0.1, 1, 10, 100], "model__gamma": [0.001, 0.01, 0.1, 1]}
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cari = GridSearchCV(pipa, grid, cv=cv).fit(X_latih, y_latih)
+
+    print("terpilih:", cari.best_params_)
+    print("akurasi CV :", round(cari.best_score_, 3))
+    print("akurasi uji:", round(cari.score(X_uji, y_uji), 3))
+    ```
+
+    ```txt title="Output"
+    terpilih: {'model__C': 1, 'model__gamma': 0.1}
+    akurasi CV : 0.993
+    akurasi uji: 0.978
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Kernel mana untuk bulan sabit?">
+  Bandingkan tiga kernel `SVC` (`"linear"`, `"poly"` dengan `degree=3`, dan `"rbf"`, semuanya dengan hiperparameter bawaan) pada `make_moons(n_samples=300, noise=0.25, random_state=42)`. Pakai `Pipeline` dengan `StandardScaler` dan validasi silang 5-fold berstrata pada seluruh data. Cetak rata-rata ± simpangan baku akurasi setiap kernel (3 angka di belakang koma). Kernel mana yang kamu pilih, dan apakah selisihnya lebih besar daripada simpangan bakunya?
+
+  ```txt title="Output"
+  linear 0.860 ± 0.056
+  poly   0.860 ± 0.048
+  rbf    0.903 ± 0.045
+  ```
+
+  <Pembahasan>
+    `cross_val_score` dipanggil sekali untuk setiap kernel dengan pembagi lipatan yang sama, sehingga ketiganya dibandingkan secara adil.
+
+    Pilih **RBF**. Selisihnya dengan linear (0,043) memang hanya sebesar simpangan bakunya, jadi lima angka rata-rata saja belum meyakinkan. Tetapi karena lipatannya sama, kita bisa membandingkan per lipatan: RBF tidak pernah kalah dari linear di lipatan mana pun, dan bentuk datanya (bulan sabit) memang melengkung. Kernel `poly` dengan bawaan `coef0=0` hanya berisi suku pangkat tiga, sehingga tidak lebih baik daripada linear; dengan `coef0=1` hasilnya mendekati RBF.
+
+    Kesimpulan ini dari seluruh data dengan validasi silang. Untuk melaporkan kinerja akhir, sisihkan data uji lebih dulu seperti biasa.
+
+    ```python run="python"
+    from sklearn.datasets import make_moons
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.svm import SVC
+
+    X, y = make_moons(n_samples=300, noise=0.25, random_state=42)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+    for nama, svm in [
+        ("linear", SVC(kernel="linear")),
+        ("poly  ", SVC(kernel="poly", degree=3)),
+        ("rbf   ", SVC(kernel="rbf")),
+    ]:
+        pipa = Pipeline([("skala", StandardScaler()), ("model", svm)])
+        skor = cross_val_score(pipa, X, y, cv=cv)
+        print(f"{nama} {skor.mean():.3f} ± {skor.std():.3f}")
+    ```
+
+    ```txt title="Output"
+    linear 0.860 ± 0.056
+    poly   0.860 ± 0.048
+    rbf    0.903 ± 0.045
+    ```
+  </Pembahasan>
+</Soal>

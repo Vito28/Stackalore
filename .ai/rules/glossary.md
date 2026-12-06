@@ -120,7 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy), split-apply-combine, NaN, machine learning, deep learning, reinforcement learning, decision tree, scikit-learn, baseline, CRISP-DM, KDD, EDA, IQR, histogram, box plot, scatter plot, heatmap, encoding, one-hot encoding, label encoding, transformer (scikit-learn), binning, sparse matrix, residual, Ridge, Lasso, L1, L2, log loss, odds, softmax, sigmoid, batch, mini-batch, epoch, AUC, ROC, support (classification_report), random forest, cost-complexity pruning, greedy, kNN (k-Nearest Neighbors), KD tree, ball tree, tuning, k-fold, leave-one-out, prior, likelihood, posterior, smoothing, Laplace smoothing, Naive Bayes, Gaussian Naive Bayes, resampling, oversampling, undersampling, SMOTE, PR-AUC, SVM, SVC, SVR, margin, hard margin, soft margin, support vector, hinge loss, kernel, kernel trick, gamma (hiperparameter), RBF, bagging, boosting, stacking, bootstrap, out-of-bag (OOB), hard voting, soft voting, stump, AdaBoost, gradient boosting, XGBoost, LightGBM, PCA, loading, t-SNE, UMAP
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -254,6 +254,30 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | asumsi naif | naive assumption |
 | sebaran normal / kurva lonceng | normal distribution / bell curve |
 | kalibrasi | calibration |
+| kelas mayoritas / kelas minoritas | majority / minority class |
+| bobot kelas | class weight |
+| dengan / tanpa pengembalian (pengambilan sampel) | with / without replacement |
+| titik sintetis | synthetic sample |
+| interpolasi | interpolation |
+| tabel biaya | cost table |
+| lebar margin | margin width |
+| pemetaan fitur | feature mapping |
+| kernel RBF | radial basis function (RBF) kernel |
+| skor (keluaran `decision_function`) | decision function / score |
+| model dasar / model meta | base model / meta-model |
+| sampel bootstrap | bootstrap sample |
+| penghentian dini | early stopping |
+| bobot data (AdaBoost) | sample weight |
+| bias / varians (model) | bias / variance (bias–variance trade-off) |
+| usang (parameter) | deprecated |
+| analisis komponen utama (PCA) / komponen utama | principal component analysis / principal component |
+| rasio varians yang dijelaskan / varians kumulatif | explained variance ratio / cumulative explained variance |
+| proyeksi | projection |
+| vektor satuan | unit vector |
+| tegak lurus | orthogonal |
+| memusatkan (data) | centering |
+| rekonstruksi / galat rekonstruksi | reconstruction / reconstruction error |
+| analisis diskriminan linear (ditulis lengkap; singkatan LDA di seri NLP berarti latent Dirichlet allocation) | linear discriminant analysis |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
