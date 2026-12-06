@@ -101,7 +101,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 
 ## Machine Learning
 
-Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-validation, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask
+Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-validation, ensemble, pipeline, embedding, token, list comprehension, dict comprehension, lambda, tuple, array (NumPy), DataFrame, Series, broadcasting, boolean mask, seed, view (NumPy)
 
 | Indonesia | Inggris |
 | --- | --- |
@@ -125,6 +125,12 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, cross-vali
 | normalisasi min-max | min-max normalization |
 | pembersihan data | data cleaning |
 | rata-rata kesalahan mutlak | mean absolute error (MAE) |
+| vektorisasi | vectorization |
+| agregasi | aggregation |
+| sumbu | axis |
+| standardisasi | standardization |
+| imputasi | imputation |
+| simpangan baku | standard deviation |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
