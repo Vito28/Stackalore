@@ -78,7 +78,7 @@ P(minum | mau) = 0.25
 
 `zip(token, token[1:])` menghasilkan semua bigram sebuah kalimat sebagai tuple `(kata1, kata2)`, seperti di materi Bag of Words. `Counter` bisa memakai tuple sebagai kunci, jadi `pasangan[("mau", "makan")]` adalah hitungan bigram `mau makan`.
 
-Perhatikan bahwa `P(makan | mau) + P(minum | mau) = 1`. Setelah `mau`, pasti ada **salah satu** kata berikutnya, jadi peluang semua kemungkinan kata berikutnya selalu berjumlah 1.
+Perhatikan bahwa `P(makan | mau) + P(minum | mau) = 1`. Di korpus ini, setiap `mau` pasti diikuti **salah satu** kata, jadi peluang semua kemungkinan kata berikutnya berjumlah 1. Itu belum berlaku untuk kata yang bisa mengakhiri kalimat. Contohnya, `teh` muncul dua kali tetapi hanya sekali diikuti kata lain (`manis`), sehingga peluang kata sesudah `teh` baru berjumlah 0,5; bagian [token awal dan akhir kalimat](#token-awal-dan-akhir-kalimat) memperbaikinya.
 
 ## Peluang sebuah kalimat: aturan rantai
 
@@ -122,6 +122,8 @@ Solusinya, tambahkan dua token khusus di setiap kalimat: `<s>` di awal dan `</s>
 
 Kini kata pertama juga punya "kata sebelumnya", yaitu `<s>`, sehingga P(saya | `<s>`) berarti "peluang sebuah kalimat diawali `saya`". Token `</s>` diperlakukan seperti kata biasa: P(`</s>` | goreng) adalah peluang kalimat **berakhir** setelah `goreng`. Tanpa `</s>`, model tidak bisa membedakan kalimat yang selesai dari kalimat yang terpotong.
 
+Dengan `</s>`, peluang kata sesudah `teh` kembali berjumlah 1: P(manis | teh) = 0,5 dan P(`</s>` | teh) = 0,5. Setiap kemunculan kata kini selalu diikuti sesuatu, entah kata lain atau `</s>`.
+
 ## Melatih model bigram
 
 Rumus umum peluang bigram adalah hitungan pasangan dibagi hitungan kata pertamanya:
@@ -130,7 +132,7 @@ Rumus umum peluang bigram adalah hitungan pasangan dibagi hitungan kata pertaman
 P(w | v) = hitungan(v w) / hitungan(v)
 ```
 
-Cara memperkirakan peluang langsung dari perbandingan hitungan ini disebut **estimasi kemungkinan maksimum** (_maximum likelihood estimation_, MLE). Namanya panjang, tetapi isinya sederhana: peluang yang paling cocok dengan data latih adalah frekuensi relatifnya di data itu.
+Cara memperkirakan peluang langsung dari perbandingan hitungan ini disebut **estimasi kemungkinan maksimum** (_maximum likelihood estimation_, MLE). Namanya panjang, tetapi isinya sederhana: peluang yang paling cocok dengan [data latih](/docs/nlp/smoothing-dan-perplexity#data-latih-dan-data-uji), yaitu kalimat-kalimat yang kita hitung, adalah frekuensi relatifnya di data itu.
 
 Mari latih model bigram dari korpus pesan, lengkap dengan `<s>` dan `</s>`:
 
@@ -230,11 +232,11 @@ Tiga hal menarik dari hasil ini:
 
 - "kamu mau makan mi goreng" **tidak ada** di korpus, tetapi peluangnya bukan nol. Setiap bigram-nya pernah muncul di pesan yang berbeda-beda, dan asumsi Markov menyambungkannya. Inilah kekuatan model n-gram: ia bisa menilai kalimat baru.
 - Kalimat yang diacak mendapat peluang 0, karena bigram seperti `<s> goreng` tidak pernah muncul. Model bahasa memang membedakan urutan kata.
-- "dia suka es teh" terdengar wajar, tetapi peluangnya juga 0, karena bigram `dia suka` kebetulan tidak ada di korpus kecil kita. Satu bigram yang belum pernah dilihat membuat seluruh hasil kali menjadi 0. Masalah ini diperbaiki di materi berikutnya dengan _smoothing_.
+- "dia suka es teh" terdengar wajar, tetapi peluangnya juga 0, karena bigram `dia suka` kebetulan tidak ada di korpus kecil kita. Satu bigram yang belum pernah dilihat membuat seluruh hasil kali menjadi 0. Masalah ini diperbaiki di materi berikutnya dengan smoothing.
 
 ## Log-peluang
 
-Setiap peluang bigram kurang dari 1, jadi hasil kalinya mengecil dengan cepat. Untuk kalimat panjang atau dokumen utuh, hasilnya bisa lebih kecil daripada bilangan terkecil yang bisa disimpan komputer:
+Peluang bigram paling besar 1, dan umumnya jauh lebih kecil, jadi hasil kalinya mengecil dengan cepat. Untuk kalimat panjang atau dokumen utuh, hasilnya bisa lebih kecil daripada bilangan terkecil yang bisa disimpan komputer:
 
 ```python run="python"
 import math
@@ -255,7 +257,7 @@ hasil kali: 0.0
 jumlah log: -921.034
 ```
 
-Hasil kali yang sebenarnya, 10 pangkat −400, terlalu kecil untuk bilangan pecahan biasa, sehingga dibulatkan menjadi 0. Kejadian ini disebut underflow. Akibatnya, semua kalimat panjang terlihat sama-sama "mustahil".
+Hasil kali yang sebenarnya, 10 pangkat −400, terlalu kecil untuk bilangan pecahan biasa, sehingga dibulatkan menjadi 0. Kejadian ini disebut **underflow**. Akibatnya, semua kalimat panjang terlihat sama-sama "mustahil".
 
 Solusinya adalah **log-peluang** (_log probability_). Logaritma mengubah perkalian menjadi penjumlahan:
 
@@ -441,16 +443,21 @@ Jika semua teks digabung, model melihat bigram palsu `makan dia` yang melintasi 
 ```python run="python"
 from collections import Counter
 
-token = "<s> saya mau makan </s> <s> saya mau minum </s>".split()
-bigram = Counter(zip(token, token[1:]))
+korpus = ["saya mau makan", "saya mau minum"]
+kata = Counter()
+bigram = Counter()
+for kalimat in korpus:
+    token = ["<s>"] + kalimat.split() + ["</s>"]
+    kata.update(token)
+    bigram.update(zip(token, token[1:]))
 total = sum(bigram.values())
 
-print(f"{bigram[('mau', 'makan')] / total:.3f}")    # ✗ dibagi semua bigram
-print(f"{bigram[('mau', 'makan')] / token.count('mau'):.3f}")   # ✓ dibagi hitungan 'mau'
+print(f"{bigram[('mau', 'makan')] / total:.3f}")         # ✗ dibagi semua bigram
+print(f"{bigram[('mau', 'makan')] / kata['mau']:.3f}")   # ✓ dibagi hitungan 'mau'
 ```
 
 ```txt title="Output"
-0.111
+0.125
 0.500
 ```
 
@@ -474,7 +481,7 @@ a: log P = -1.561, rata-rata per bigram = -0.520
 b: log P = -1.877, rata-rata per bigram = -0.313
 ```
 
-Setiap kata tambahan mengalikan peluang dengan bilangan kurang dari 1, jadi kalimat yang lebih panjang hampir selalu berpeluang lebih kecil, sewajar apa pun isinya. Untuk membandingkan teks yang panjangnya berbeda, pakai **rata-rata log-peluang per token**. Ukuran yang dibangun dari rata-rata ini, _perplexity_, dibahas di materi berikutnya.
+Setiap kata tambahan mengalikan peluang dengan bilangan yang paling besar 1, dan biasanya jauh lebih kecil, jadi kalimat yang lebih panjang hampir selalu berpeluang lebih kecil, sewajar apa pun isinya. Untuk membandingkan teks yang panjangnya berbeda, pakai **rata-rata log-peluang per token**. Ukuran yang dibangun dari rata-rata ini, perplexity, dibahas di materi berikutnya.
 
 ## Rangkuman
 
