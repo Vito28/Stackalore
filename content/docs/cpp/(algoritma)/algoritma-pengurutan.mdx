@@ -295,6 +295,25 @@ Setiap sel berisi **banyak perbandingan / banyak perpindahan**. Beberapa hal yan
 - Selection sort selalu melakukan n(n − 1)/2 perbandingan, apa pun datanya, tetapi perpindahannya paling sedikit.
 - Bubble sort dengan berhenti lebih awal dan insertion sort sangat cepat untuk data yang sudah atau hampir urut. Insertion sort biasanya yang terbaik di antara ketiganya.
 
+Ringkasannya, dalam notasi Big-O:
+
+| | Bubble sort (berhenti lebih awal) | Selection sort | Insertion sort |
+| --- | --- | --- | --- |
+| Kasus terbaik | O(n), data sudah urut | O(n²), selalu | O(n), data sudah urut |
+| Rata-rata (data acak) | O(n²) | O(n²) | O(n²) |
+| Kasus terburuk | O(n²), data terbalik | O(n²) | O(n²), data terbalik |
+| Memori tambahan | O(1), di tempat | O(1), di tempat | O(1), di tempat |
+| Perpindahan paling banyak | n(n − 1)/2 pertukaran | n − 1 pertukaran | n(n − 1)/2 pergeseran |
+| [Stabil](#pengurutan-yang-stabil) | ya | tidak | ya |
+
+"Kasus terbaik O(n)" hanya berlaku untuk bubble sort yang **berhenti lebih awal** saat satu putaran tidak menukar apa pun. Tanpa pemeriksaan itu, bubble sort tetap melakukan n(n − 1)/2 perbandingan pada data yang sudah urut.
+
+Setiap algoritma juga punya **invarian perulangan** (_loop invariant_): sifat yang selalu benar di awal setiap putaran luar. Invarian membantu mengenali algoritma dari jejaknya, dan memeriksa apakah kodenya benar:
+
+- **Bubble sort**: setelah `k` putaran, `k` elemen terbesar sudah berada di posisi akhirnya, di ujung kanan.
+- **Selection sort**: sebelum putaran `i`, bagian `0..i − 1` berisi `i` elemen terkecil, **sudah di posisi akhirnya**.
+- **Insertion sort**: sebelum putaran `i`, bagian `0..i − 1` sudah urut, tetapi **belum tentu** di posisi akhirnya, karena elemen yang lebih kecil dari kanan masih bisa disisipkan di antaranya.
+
 Buktikan sendiri dengan data kecil: pilih satu data, lalu ganti algoritmanya dan bandingkan angka perbandingan dan perpindahan di langkah terakhir.
 
 <VisualisasiPengurutan judul="Bandingkan ketiganya" />
