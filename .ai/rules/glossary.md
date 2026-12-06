@@ -172,6 +172,7 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | masalah keputusan | decision problem |
 | waktu polinomial | polynomial time |
 | P, NP, NP-complete, subset sum (tetap Inggris, ditulis biasa) | P, NP, NP-complete, subset sum |
+| siklus negatif | negative cycle |
 
 ## Machine Learning
 
