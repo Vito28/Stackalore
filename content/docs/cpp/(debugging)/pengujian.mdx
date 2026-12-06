@@ -139,7 +139,9 @@ Bentuk seperti ini punya dua kelebihan. Menambah kasus uji cukup dengan menambah
 
 ## `assert`: berhenti jika ada yang salah
 
-C++ dan Python menyediakan **`assert`**, perintah untuk menyatakan "kondisi ini pasti benar". Jika kondisinya benar, tidak terjadi apa-apa. Jika salah, program langsung berhenti dengan pesan yang menunjuk baris `assert` itu. Di C++, `assert` tersedia setelah `#include <cassert>`. Di Python, `assert` adalah kata kunci, dan boleh diberi pesan setelah koma.
+Kamu sudah bertemu `assert` di [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#5-uji-setiap-fungsi-dengan-assert): jika kondisinya benar, tidak terjadi apa-apa, dan jika salah, program langsung berhenti dengan pesan yang menunjuk baris `assert` itu. Di sini kita memakainya untuk menulis kasus uji dengan lebih ringkas.
+
+Di C++, `assert` tersedia setelah `#include <cassert>`. Di Python, `assert` adalah kata kunci, dan boleh diberi pesan setelah koma.
 
 ```cpp tab="C++"
 #include <iostream>
@@ -250,15 +252,17 @@ Pesannya menyebut nama berkas, nomor baris, dan kondisi yang gagal. Di Playgroun
 
 `assert` juga berguna di dalam program, bukan hanya di uji. Misalnya fungsi `rataRata` hanya masuk akal untuk data yang tidak kosong. Menulis `assert(!data.empty());` di awal fungsinya membuat kesalahan pemanggil langsung ketahuan, alih-alih diam-diam membagi dengan nol.
 
-<Callout type="warning" title="assert bisa dimatikan">
-  Program C++ yang dikompilasi dengan `-DNDEBUG` dan program Python yang dijalankan dengan `python -O` melewati **semua** `assert`. Karena itu `assert` hanya untuk menangkap kesalahan programmer. Input dari pengguna tetap diperiksa dengan `if`, seperti di [Kesalahan yang sering terjadi](#assert-untuk-memeriksa-input-pengguna).
+<Callout type="warning" title="assert bukan untuk memeriksa input">
+  Karena `-DNDEBUG` dan `python -O` melewati semua `assert`, `assert` hanya untuk menangkap kesalahan programmer. Input dari pengguna tetap diperiksa dengan `if`, seperti di [Kesalahan yang sering terjadi](#assert-untuk-memeriksa-input-pengguna).
 </Callout>
 
 ## Membandingkan dengan versi brute force
 
 Beberapa fungsi sulit diuji karena hasil yang diharapkan sulit dihitung dengan tangan, misalnya fungsi yang memakai [pencarian biner](/docs/cpp/algoritma-pencarian). Untuk fungsi seperti itu ada trik yang ampuh: tulis versi kedua yang **lambat tetapi jelas benar**, biasanya dengan brute force, lalu bandingkan hasil keduanya untuk banyak input sekaligus.
 
-Contohnya fungsi `banyakKurang(data, x)` yang menghitung banyaknya elemen yang lebih kecil dari `x` di data terurut. Versi cepat memakai pencarian biner. Versi pembanding cukup menghitung dengan perulangan biasa. Input-nya dibuat otomatis: semua data terurut berisi angka 1 sampai 3 dengan setiap angka muncul 0 sampai 2 kali, dan semua `x` dari 0 sampai 4. Data kosong dan data dengan angka kembar ikut teruji dengan sendirinya.
+Contohnya fungsi `banyakKurang(data, x)` yang menghitung banyaknya elemen yang lebih kecil dari `x` di data terurut. Versi cepat memakai pencarian biner. Versi pembanding cukup menghitung dengan perulangan biasa.
+
+Input-nya dibuat otomatis: semua data terurut berisi angka 1 sampai 3 dengan setiap angka muncul 0 sampai 2 kali, dan semua `x` dari 0 sampai 4. Data kosong dan data dengan angka kembar ikut teruji dengan sendirinya.
 
 ```cpp tab="C++"
 #include <iostream>
@@ -376,6 +380,12 @@ Beberapa hal yang membuat cara ini berhasil:
 - Versi pembanding harus **sesederhana mungkin**, sehingga kebenarannya bisa dipastikan hanya dengan membacanya. Kecepatannya tidak penting.
 - Input dibuat **kecil tetapi lengkap**. Bug hampir selalu sudah muncul di data berukuran 0 sampai 3, dan contoh tandingan yang kecil mudah ditelusuri dengan [tabel trace](/docs/cpp/membaca-error-dan-debugging#tabel-trace).
 - Untuk masalah yang input-nya terlalu banyak untuk dicoba semua, input bisa dibuat acak dalam jumlah besar. Gagasannya tetap sama: bandingkan dengan versi yang jelas benar.
+
+Cara ini adalah **stress test** yang sudah disinggung di [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#6-kecilkan-masalahnya), di sini dengan semua input kecil, bukan input acak.
+
+<DeepDive href="/docs/cpp/pendalaman/stress-test" title="Stress test dengan input acak">
+  Membuat input acak dengan seed tetap, menjalankan ribuan perbandingan, lalu mengecilkan input yang gagal sampai mudah ditelusuri.
+</DeepDive>
 
 ## Menguji kode dari AI
 
@@ -510,7 +520,9 @@ else:
 assert(maks3(-4, -2, -9) == 0, "semua negatif")     # ✗ selalu lulus
 ```
 
-Di Python, `assert` bukan fungsi. Tanda kurung di atas membuat sebuah **tuple** berisi dua nilai, dan tuple yang tidak kosong selalu dianggap benar. Akibatnya uji ini tidak pernah gagal, walaupun kondisinya jelas salah. Python hanya memberi peringatan `SyntaxWarning: assertion is always true, perhaps remove parentheses?`. Tulis tanpa kurung: `assert maks3(-4, -2, -9) == -2, "semua negatif"`. Di C++, `assert(kondisi)` memang ditulis dengan kurung.
+Di Python, `assert` bukan fungsi. Tanda kurung di atas membuat sebuah **tuple** berisi dua nilai, dan tuple yang tidak kosong selalu dianggap benar. Akibatnya uji ini tidak pernah gagal, walaupun kondisinya jelas salah.
+
+Python hanya memberi peringatan `SyntaxWarning: assertion is always true, perhaps remove parentheses?`. Tulis tanpa kurung: `assert maks3(-4, -2, -9) == -2, "semua negatif"`. Di C++, `assert(kondisi)` memang ditulis dengan kurung.
 
 ### Membandingkan bilangan pecahan dengan `==`
 
@@ -861,7 +873,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     uji("perbaikan", hitung_vokal)
     ```
 
-    Fungsi `uji` menerima fungsi yang mau diuji sebagai parameter. Di Python, fungsi bisa dikirim seperti nilai biasa. Di C++, parameter `int (*fungsi)(const string&)` berarti "pointer ke fungsi yang menerima `const string&` dan mengembalikan `int`". Bentuk ini tidak wajib dihafal. Kamu juga boleh menulis dua perulangan uji yang terpisah.
+    Fungsi `uji` menerima fungsi yang mau diuji sebagai parameter. Di Python, fungsi bisa dikirim seperti nilai biasa.
+
+    Di C++, parameter `int (*fungsi)(const string&)` berarti "pointer ke fungsi yang menerima `const string&` dan mengembalikan `int`". Bentuk ini tidak wajib dihafal. Kamu juga boleh menulis dua perulangan uji yang terpisah.
 
     Hati-hati dengan versi Python `c.lower() in "aiueo"`: untuk `c = ""` hasilnya benar, karena teks kosong dianggap ada di dalam teks apa pun. Di sini aman, karena perulangan `for c in s` tidak pernah menghasilkan teks kosong.
   </Pembahasan>
@@ -954,7 +968,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
 </Soal>
 
 <Soal no={7} level="menengah" judul="Menguji sebuah class">
-  Class `Termos` menyimpan air dengan kapasitas tertentu (mililiter). Method `isi(ml)` menambah air, tetapi tidak boleh melebihi kapasitas: kelebihannya terbuang. Method `tuang(ml)` mengurangi air dan mengembalikan banyaknya air yang benar-benar dituang (tidak bisa lebih dari isi termos). Method `isiSekarang()` mengembalikan isi saat ini. Termos baru selalu kosong.
+  Class `Termos` menyimpan air dengan kapasitas tertentu (mililiter). Method `isi(ml)` menambah air, tetapi tidak boleh melebihi kapasitas: kelebihannya terbuang. Method `tuang(ml)` mengurangi air dan mengembalikan banyaknya air yang benar-benar dituang (tidak bisa lebih dari isi termos).
+
+  Method `isiSekarang()` mengembalikan isi saat ini. Termos baru selalu kosong.
 
   Tulis class-nya, lalu uji dengan `assert` setidaknya untuk: termos baru, mengisi sebagian, mengisi melebihi kapasitas, menuang sebagian, dan menuang lebih banyak dari isinya.
 
@@ -1335,7 +1351,9 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     perbaikan: 6 dari 6 kasus lulus
     ```
 
-    Kasus negatif memperlihatkan satu jebakan lagi. Pembagian `int` di C++ dan `int(...)` di Python memotong ke arah nol, jadi `-5 / 2` menjadi `-2`. Operator `//` di Python membulatkan ke bawah, jadi `-5 // 2` menjadi `-3`. Jika versi lama Python ditulis dengan `//`, kasus negatifnya tetap gagal, tetapi dengan hasil `-3`. Kasus negatif layak masuk daftar uji justru karena perbedaan seperti ini.
+    Kasus negatif memperlihatkan satu jebakan lagi. Pembagian `int` di C++ dan `int(...)` di Python memotong ke arah nol, jadi `-5 / 2` menjadi `-2`. Operator `//` di Python membulatkan ke bawah, jadi `-5 // 2` menjadi `-3`.
+
+    Jika versi lama Python ditulis dengan `//`, kasus negatifnya tetap gagal, tetapi dengan hasil `-3`. Kasus negatif layak masuk daftar uji justru karena perbedaan seperti ini.
   </Pembahasan>
 </Soal>
 
@@ -1422,6 +1440,8 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     print(f"{lulus} dari {q} kasus lulus")
     ```
 
-    Yang salah adalah **kasus ujinya**. 24 = 2 × 12 dan 36 = 3 × 12, jadi FPB-nya 12, bukan 6. Angka 6 memang membagi keduanya, tetapi bukan yang terbesar. Saat sebuah uji gagal, selalu periksa dua kemungkinan: kodenya salah, atau hasil yang diharapkannya salah. Untuk memastikan, hitung ulang dengan cara lain, misalnya mendaftar semua faktor kedua bilangan.
+    Yang salah adalah **kasus ujinya**. 24 = 2 × 12 dan 36 = 3 × 12, jadi FPB-nya 12, bukan 6. Angka 6 memang membagi keduanya, tetapi bukan yang terbesar.
+
+    Saat sebuah uji gagal, selalu periksa dua kemungkinan: kodenya salah, atau hasil yang diharapkannya salah. Untuk memastikan, hitung ulang dengan cara lain, misalnya mendaftar semua faktor kedua bilangan.
   </Pembahasan>
 </Soal>
