@@ -1,0 +1,347 @@
+---
+title: Pohon Ekspresi
+description: Menyimpan ekspresi aritmetika sebagai binary tree, lalu melihat bahwa preorder, inorder, dan postorder menghasilkan tiga cara menulis ekspresi, dan evaluasinya mengikuti pola postorder.
+sumber:
+  - ref: cppreference
+    judul: std::stack
+    url: https://en.cppreference.com/w/cpp/container/stack
+  - ref: python-docs
+    judul: Tutorial, Classes
+    url: https://docs.python.org/3/tutorial/classes.html
+---
+
+<BackToLesson href="/docs/cpp/tree" label="Tree & Binary Tree" />
+
+Di materi [Tree & Binary Tree](/docs/cpp/tree#menelusuri-tree), kamu belajar tiga urutan penelusuran: preorder, inorder, dan postorder. Wajar jika muncul pertanyaan: untuk apa tiga urutan? Halaman ini memberi satu jawaban konkret. Sebuah ekspresi aritmetika bisa disimpan sebagai binary tree, dan ketiga urutan itu menghasilkan tiga cara menulis ekspresi yang sama.
+
+## Ekspresi sebagai tree
+
+Ambil ekspresi `2 * (3 + 4) - 10`. Operator yang dikerjakan **paling akhir** adalah `-`, jadi `-` menjadi root. Operand kirinya `2 * (3 + 4)` dan operand kanannya `10`. Operand kiri itu sendiri adalah ekspresi dengan operator terakhir `*`, dan seterusnya.
+
+```txt
+            -
+          /   \
+         *     10
+        / \
+       2   +
+          / \
+         3   4
+```
+
+Tree seperti ini disebut **pohon ekspresi** (_expression tree_). Aturannya sederhana:
+
+- **Daun** berisi angka.
+- **Node lain** berisi operator. Anak kirinya adalah operand kiri, dan anak kanannya operand kanan.
+
+Kurung tidak disimpan. Bentuk tree sudah menunjukkan urutan pengerjaannya: `3 + 4` berada paling bawah, jadi dikerjakan paling awal. Operator yang lebih dekat ke root dikerjakan lebih akhir.
+
+## Tiga urutan, tiga notasi
+
+Telusuri tree di atas dengan ketiga urutan:
+
+| Penelusuran | Hasil | Nama notasinya |
+| --- | --- | --- |
+| Preorder | `- * 2 + 3 4 10` | notasi prefix: operator sebelum operandnya |
+| Inorder | `2 * 3 + 4 - 10` | notasi infix, tetapi kurungnya hilang |
+| Postorder | `2 3 4 + * 10 -` | notasi postfix: operator sesudah operandnya |
+
+Postorder menghasilkan **notasi postfix**, bentuk yang kamu hitung dengan stack di soal "Menghitung ekspresi postfix" pada materi [Stack](/docs/cpp/stack). Preorder menghasilkan **notasi prefix** (_prefix notation_), cerminannya: operator ditulis lebih dulu. Keduanya tidak butuh kurung.
+
+Inorder menghasilkan bentuk biasa, tetapi ada masalah. `2 * 3 + 4 - 10` dibaca orang sebagai `(2 * 3) + 4 - 10 = 0`, padahal tree-nya bernilai 4. Informasi "kerjakan `3 + 4` dulu" ada di bentuk tree, dan hilang saat ditulis berderet. Perbaikannya, tulis kurung di sekeliling setiap subtree yang bukan daun:
+
+```txt
+((2 * (3 + 4)) - 10)
+```
+
+Kurungnya lebih banyak dari yang diperlukan, tetapi artinya pasti benar.
+
+## Menghitung nilai: pola postorder
+
+Nilai sebuah pohon ekspresi dihitung dengan pola rekursif yang sama dengan fungsi-fungsi di materi Tree:
+
+- **Kasus dasar**: daun bernilai angka di dalamnya.
+- **Selesaikan setiap subtree**: hitung nilai subtree kiri dan subtree kanan.
+- **Gabungkan**: terapkan operator di root pada kedua nilai itu.
+
+```cpp tab="C++"
+long long nilai(Node* root) {
+    if (root->left == nullptr) {       // kasus dasar: daun berisi angka
+        return stoll(root->isi);
+    }
+    long long a = nilai(root->left);   // subtree kiri dulu,
+    long long b = nilai(root->right);  // lalu subtree kanan,
+    if (root->isi == "+") return a + b;   // baru root: pola postorder
+    if (root->isi == "-") return a - b;
+    return a * b;
+}
+```
+
+```python tab="Python"
+def nilai(root):
+    if root.left is None:              # kasus dasar: daun berisi angka
+        return int(root.isi)
+    a = nilai(root.left)               # subtree kiri dulu,
+    b = nilai(root.right)              # lalu subtree kanan,
+    if root.isi == "+":                # baru root: pola postorder
+        return a + b
+    if root.isi == "-":
+        return a - b
+    return a * b
+```
+
+Urutan kerjanya persis postorder: kiri, kanan, lalu root. Itulah sebabnya menghitung ekspresi postfix dengan stack memberi hasil yang sama. Stack itu mengerjakan hal yang sama dengan rekursi ini, hanya tanpa membangun tree.
+
+Setiap node di pohon ekspresi punya nol atau dua anak, tidak pernah satu. Karena itu cukup memeriksa `left` untuk mengenali daun.
+
+## Membangun tree dari postfix
+
+Pohon ekspresi bisa dibangun dari notasi postfix dengan stack, mirip cara menghitungnya. Bedanya, yang disimpan di stack adalah **node**, bukan angka:
+
+1. Angka: buat node daun, lalu push.
+2. Operator: pop dua node. Yang keluar pertama adalah operand **kanan**. Buat node operator dengan kedua node itu sebagai anaknya, lalu push node baru itu.
+3. Setelah semua token dibaca, satu-satunya node di stack adalah root.
+
+Jika ekspresinya masih berbentuk biasa, ubah dulu ke postfix dengan cara di <Term href="/docs/cpp/pendalaman/infix-ke-postfix">infix ke postfix</Term>.
+
+## Program lengkap
+
+Input: banyak token `n`, lalu `n` token ekspresi postfix yang dipisah spasi. Operatornya `+`, `-`, dan `*`. Program membangun pohon ekspresinya, mencetak ketiga penelusuran, lalu menghitung nilainya.
+
+```cpp tab="C++" input="7\n2 3 4 + * 10 -"
+#include <iostream>
+#include <stack>
+#include <string>
+using namespace std;
+
+struct Node {
+    string isi;          // angka atau operator
+    Node* left;
+    Node* right;
+};
+
+bool operatorKah(const string& t) {
+    return t == "+" || t == "-" || t == "*";
+}
+
+Node* bangunDariPostfix(int n) {
+    stack<Node*> s;
+    for (int i = 0; i < n; i++) {
+        string t;
+        cin >> t;
+        if (operatorKah(t)) {
+            Node* kanan = s.top();     // keluar pertama = operand kanan
+            s.pop();
+            Node* kiri = s.top();
+            s.pop();
+            s.push(new Node{t, kiri, kanan});
+        } else {
+            s.push(new Node{t, nullptr, nullptr});   // angka menjadi daun
+        }
+    }
+    return s.top();
+}
+
+void cetakPreorder(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    cout << root->isi << " ";
+    cetakPreorder(root->left);
+    cetakPreorder(root->right);
+}
+
+void cetakInorder(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    if (root->left == nullptr) {       // daun: cukup angkanya
+        cout << root->isi;
+        return;
+    }
+    cout << "(";
+    cetakInorder(root->left);
+    cout << " " << root->isi << " ";
+    cetakInorder(root->right);
+    cout << ")";
+}
+
+void cetakPostorder(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    cetakPostorder(root->left);
+    cetakPostorder(root->right);
+    cout << root->isi << " ";
+}
+
+long long nilai(Node* root) {
+    if (root->left == nullptr) {       // kasus dasar: daun berisi angka
+        return stoll(root->isi);
+    }
+    long long a = nilai(root->left);
+    long long b = nilai(root->right);
+    if (root->isi == "+") return a + b;
+    if (root->isi == "-") return a - b;
+    return a * b;
+}
+
+void hapusTree(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    hapusTree(root->left);
+    hapusTree(root->right);
+    delete root;
+}
+
+int main() {
+    int n;
+    cin >> n;
+    Node* root = bangunDariPostfix(n);
+
+    cout << "Preorder : ";
+    cetakPreorder(root);
+    cout << endl;
+    cout << "Inorder  : ";
+    cetakInorder(root);
+    cout << endl;
+    cout << "Postorder: ";
+    cetakPostorder(root);
+    cout << endl;
+    cout << "Nilai    : " << nilai(root) << endl;
+
+    hapusTree(root);
+    return 0;
+}
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self, isi, left=None, right=None):
+        self.isi = isi                 # angka atau operator
+        self.left = left
+        self.right = right
+
+
+def bangun_dari_postfix(token):
+    s = []
+    for t in token:
+        if t in ("+", "-", "*"):
+            kanan = s.pop()            # keluar pertama = operand kanan
+            kiri = s.pop()
+            s.append(Node(t, kiri, kanan))
+        else:
+            s.append(Node(t))          # angka menjadi daun
+    return s[-1]
+
+
+def cetak_preorder(root):
+    if root is None:
+        return
+    print(root.isi, end=" ")
+    cetak_preorder(root.left)
+    cetak_preorder(root.right)
+
+
+def cetak_inorder(root):
+    if root is None:
+        return
+    if root.left is None:              # daun: cukup angkanya
+        print(root.isi, end="")
+        return
+    print("(", end="")
+    cetak_inorder(root.left)
+    print(f" {root.isi} ", end="")
+    cetak_inorder(root.right)
+    print(")", end="")
+
+
+def cetak_postorder(root):
+    if root is None:
+        return
+    cetak_postorder(root.left)
+    cetak_postorder(root.right)
+    print(root.isi, end=" ")
+
+
+def nilai(root):
+    if root.left is None:              # kasus dasar: daun berisi angka
+        return int(root.isi)
+    a = nilai(root.left)
+    b = nilai(root.right)
+    if root.isi == "+":
+        return a + b
+    if root.isi == "-":
+        return a - b
+    return a * b
+
+
+n = int(input())
+root = bangun_dari_postfix(input().split())
+
+print("Preorder : ", end="")
+cetak_preorder(root)
+print()
+print("Inorder  : ", end="")
+cetak_inorder(root)
+print()
+print("Postorder: ", end="")
+cetak_postorder(root)
+print()
+print("Nilai    :", nilai(root))
+```
+
+```txt title="Output"
+Preorder : - * 2 + 3 4 10
+Inorder  : ((2 * (3 + 4)) - 10)
+Postorder: 2 3 4 + * 10 -
+Nilai    : 4
+```
+
+Coba ganti input dengan `5` lalu `8 3 - 2 -`, kemudian `8 3 2 - -`. Inorder-nya menjadi `((8 - 3) - 2)` dan `(8 - (3 - 2))`, dengan nilai 3 dan 7. Dua deret postfix yang hanya berbeda urutan operatornya menghasilkan dua tree dengan bentuk berbeda.
+
+`hapusTree` membebaskan memori dengan urutan postorder juga: kedua anak di-`delete` sebelum induknya, seperti dijelaskan di [Membebaskan memori tree](/docs/cpp/tree#membebaskan-memori-tree).
+
+## Kesalahan yang sering terjadi
+
+### Mencetak inorder tanpa kurung
+
+```cpp tab="C++"
+cetakInorder(root->left);
+cout << " " << root->isi << " ";      // ✗ tanpa kurung
+cetakInorder(root->right);
+```
+
+```python tab="Python"
+cetak_inorder(root.left)
+print(f" {root.isi} ", end="")        # ✗ tanpa kurung
+cetak_inorder(root.right)
+```
+
+Hasilnya `2 * 3 + 4 - 10`, yang dibaca orang sebagai ekspresi bernilai 0, bukan 4. Tree yang berbeda bisa menghasilkan inorder tanpa kurung yang sama. Tambahkan kurung di sekeliling setiap subtree yang bukan daun.
+
+### Tertukar operand kiri dan kanan
+
+```cpp tab="C++"
+Node* kiri = s.top();                  // ✗ yang keluar pertama justru operand kanan
+s.pop();
+Node* kanan = s.top();
+s.pop();
+```
+
+```python tab="Python"
+kiri = s.pop()                         # ✗ yang keluar pertama justru operand kanan
+kanan = s.pop()
+```
+
+Untuk `10 4 -`, tree yang terbentuk berarti `4 - 10 = -6`, bukan `10 - 4 = 6`. Pada `+` dan `*` kesalahan ini tidak terlihat, karena urutan operand tidak memengaruhi hasilnya. Ingat: operand kiri masuk stack lebih dulu, jadi keluar paling akhir.
+
+## Rangkuman
+
+- **Pohon ekspresi** menyimpan ekspresi sebagai binary tree: daun berisi angka, node lain berisi operator dengan dua anak sebagai operandnya.
+- Operator yang dikerjakan paling akhir menjadi root. Kurung tidak disimpan, karena bentuk tree sudah menentukan urutan pengerjaan.
+- Preorder menghasilkan **notasi prefix**, postorder menghasilkan **notasi postfix**, dan inorder menghasilkan notasi infix yang butuh kurung agar artinya tetap.
+- Menghitung nilainya adalah rekursi berpola postorder: hitung subtree kiri, subtree kanan, lalu terapkan operator di root.
+- Pohon ekspresi dibangun dari postfix dengan stack berisi node. Node yang keluar pertama adalah operand kanan.
+
+<BackToLesson href="/docs/cpp/tree" label="Tree & Binary Tree" />

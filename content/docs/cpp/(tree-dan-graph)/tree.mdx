@@ -333,6 +333,12 @@ Baris "cetak" yang dibaca dari atas ke bawah menghasilkan `3 7 40 25 12 30 18`. 
   Bayangkan kamu berjalan menyusuri tepi luar tree, mulai dari sisi kiri root, turun dan mengitari setiap node, sampai kembali ke sisi kanan root. Setiap node kamu lewati tiga kali: di sisi kirinya, di bawahnya, dan di sisi kanannya. Preorder mencatat node saat kamu lewat di sisi kirinya, inorder saat lewat di bawahnya, dan postorder saat lewat di sisi kanannya.
 </Callout>
 
+Ketiga urutan ini punya kegunaan nyata. Jika sebuah ekspresi seperti `2 * (3 + 4) - 10` disimpan sebagai tree, preorder, inorder, dan postorder menghasilkan tiga cara menuliskannya.
+
+<DeepDive href="/docs/cpp/pendalaman/pohon-ekspresi" title="Pohon ekspresi">
+  Ekspresi aritmetika sebagai binary tree, tiga notasi dari tiga urutan penelusuran, dan menghitung nilainya dengan pola postorder.
+</DeepDive>
+
 ### Level-order: tingkat demi tingkat
 
 Urutan keempat mengunjungi node **per level**: dari atas ke bawah, dan dari kiri ke kanan di setiap level. Pada tree contoh hasilnya `12 7 30 3 25 18 40`.
@@ -444,6 +450,71 @@ Di Python tidak perlu tanda khusus, karena list yang dikirim ke fungsi tidak dis
 Jalankan keempat penelusuran pada tree contoh langkah demi langkah di bawah ini. Pilih jenisnya di atas gambar, lalu perhatikan call stack (atau queue untuk level-order) dan urutan kunjungan yang terbentuk. Lewat **Ubah tree**, kamu juga bisa mencobanya pada tree acak.
 
 <VisualisasiTraversal />
+
+### Preorder tanpa rekursi
+
+Ketiga penelusuran rekursif tadi diam-diam memakai [stack](/docs/cpp/stack), yaitu call stack: setiap panggilan yang belum selesai menunggu di sana. Masalahnya, call stack berukuran terbatas. Tree yang sangat miring, misalnya 100.000 node yang semuanya anak kiri, membuat Python berhenti dengan `RecursionError` dan program C++ bisa crash. Penjelasannya ada di <Term href="/docs/cpp/pendalaman/call-stack">call stack</Term>.
+
+Jalan keluarnya, pakai stack **sendiri** di dalam perulangan. Untuk preorder, caranya mirip level-order, hanya queue diganti stack:
+
+1. Push root.
+2. Selama stack belum kosong, pop satu node dan cetak datanya. Lalu push anak **kanan** dulu, baru anak **kiri**.
+
+Anak kiri di-push terakhir, jadi ia berada di puncak dan keluar lebih dulu. Itu sesuai urutan preorder: subtree kiri selesai sebelum subtree kanan.
+
+```cpp tab="C++"
+#include <stack>
+
+void cetakPreorderIteratif(Node* root) {
+    if (root == nullptr) {
+        return;
+    }
+    stack<Node*> s;                    // node yang menunggu dikunjungi
+    s.push(root);
+    while (!s.empty()) {
+        Node* p = s.top();
+        s.pop();
+        cout << p->data << " ";
+        if (p->right != nullptr) {     // kanan dulu, supaya kiri keluar lebih dulu
+            s.push(p->right);
+        }
+        if (p->left != nullptr) {
+            s.push(p->left);
+        }
+    }
+    cout << endl;
+}
+```
+
+```python tab="Python"
+def cetak_preorder_iteratif(root):
+    if root is None:
+        return
+    s = [root]                         # node yang menunggu dikunjungi
+    while len(s) > 0:
+        p = s.pop()
+        print(p.data, end=" ")
+        if p.right is not None:        # kanan dulu, supaya kiri keluar lebih dulu
+            s.append(p.right)
+        if p.left is not None:
+            s.append(p.left)
+    print()
+```
+
+| Langkah | Keluar dan dicetak | Di-push (kanan, lalu kiri) | Isi stack (bawah → atas) |
+| --- | --- | --- | --- |
+| awal | | 12 | `12` |
+| 1 | 12 | 30, 7 | `30 7` |
+| 2 | 7 | 25, 3 | `30 25 3` |
+| 3 | 3 | | `30 25` |
+| 4 | 25 | 40 | `30 40` |
+| 5 | 40 | | `30` |
+| 6 | 30 | 18 | `18` |
+| 7 | 18 | | (kosong) |
+
+Hasilnya `12 7 3 25 40 30 18`, sama dengan versi rekursif. Isi stack ini adalah pekerjaan yang "ditunda", persis seperti panggilan yang menunggu di call stack. Bedanya, stack milik kita disimpan di memori yang jauh lebih besar, sehingga tree setinggi apa pun aman. Pola yang sama dipakai untuk menelusuri graph di bagian [DFS dengan stack sendiri](/docs/cpp/dfs#dfs-dengan-stack-sendiri).
+
+Inorder dan postorder juga bisa ditulis tanpa rekursi, tetapi lebih rumit, karena sebuah node harus menunggu sampai subtree kirinya (atau kedua subtree-nya) selesai sebelum dicetak. Jika butuh, ingat prinsipnya: apa pun yang dilakukan rekursi bisa ditiru dengan stack sendiri.
 
 ## Fungsi rekursif pada tree
 

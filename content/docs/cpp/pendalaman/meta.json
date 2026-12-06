@@ -21,6 +21,7 @@
     "dijkstra",
     "lambda-dan-pembanding",
     "infix-ke-postfix",
-    "node-bayangan"
+    "node-bayangan",
+    "pohon-ekspresi"
   ]
 }
