@@ -241,6 +241,8 @@ Cara membaca `kelas[i].nilai`: ambil elemen ke-`i` dari `kelas`, lalu ambil angg
 
 Menambah data ke vector berisi struct bisa langsung dengan kurung kurawal: `kelas.push_back({"Eka", 2305, 70});`. Padanannya di Python: `kelas.append(Mahasiswa("Eka", 2305, 70))`.
 
+Mengurutkan vector berisi struct, misalnya dari nilai tertinggi, butuh aturan pembanding sendiri. Caranya dibahas di [Algoritma Pengurutan](/docs/cpp/algoritma-pengurutan#mengurutkan-struct).
+
 <Callout type="warning" title="Perulangan for-each menghasilkan salinan">
   Di C++, `for (Mahasiswa m : kelas)` memberi `m` berupa **salinan** setiap elemen, jadi mengubah `m.nilai` tidak mengubah isi `kelas`. Untuk mengubah data aslinya, tambahkan `&` (artinya dibahas di bagian berikutnya): `for (Mahasiswa& m : kelas)`. Di Python, `for m in kelas:` sudah memberi nama untuk objek aslinya, jadi `m.nilai += 5` langsung mengubah data di dalam list.
 </Callout>
@@ -362,6 +364,12 @@ print("Rata-rata:", st.rata)       # 78.75
 ```
 
 Bandingkan dengan cara tanpa struct: kita harus menulis tiga fungsi terpisah yang masing-masing menelusuri data, atau memakai tiga parameter reference. Hasil yang dibungkus struct jauh lebih mudah dibaca: `st.rata` langsung menjelaskan dirinya sendiri.
+
+Untuk hasil yang hanya berisi **dua** nilai, C++ juga menyediakan `pair` siap pakai: `pair<int, int> p = {60, 92};`, dengan isi `p.first` dan `p.second`. Padanannya di Python adalah tuple `(60, 92)`. `pair` praktis untuk hal kecil, tetapi `first` dan `second` tidak menjelaskan isinya. Jika nilainya punya arti, struct dengan nama anggota yang jelas lebih mudah dibaca.
+
+<DeepDive href="/docs/cpp/pustaka/iterator-auto-dan-pair" kind="pustaka" title="Iterator, auto, dan pair">
+  `pair` dan `tuple`, membongkar pasangan dengan `auto [a, b]` seperti `a, b = p` di Python, dan cara pair dibandingkan saat diurutkan.
+</DeepDive>
 
 ## Struct di dalam struct
 
