@@ -1,6 +1,6 @@
 ---
 title: Topic Modeling
-description: Menemukan tema dalam kumpulan dokumen tanpa label, mulai dari klasterisasi dengan KMeans, lalu LDA yang memandang dokumen sebagai campuran topik, dan NMF sebagai pembanding.
+description: Menemukan tema dalam kumpulan dokumen tanpa label, mulai dari klasterisasi dengan K-Means, lalu LDA yang memandang dokumen sebagai campuran topik, dan NMF sebagai pembanding.
 sumber:
   - ref: sklearn-docs
     judul: "2.5.8 Latent Dirichlet Allocation (LDA)"
@@ -33,18 +33,20 @@ Sepanjang materi, kita memakai 12 potongan berita yang sama. Sembilan pertama je
 | 11 | Laga timnas ditunda karena hujan | Olahraga + cuaca |
 | 12 | Suporter memadati stadion meski harga tiket naik | Olahraga + ekonomi |
 
-## Klasterisasi dengan KMeans
+## Klasterisasi dengan K-Means
 
-Mengelompokkan data tanpa label disebut **klasterisasi** (_clustering_), dan setiap kelompoknya disebut **klaster** (_cluster_). Algoritma klasterisasi yang paling terkenal adalah **KMeans**, yang dibahas lebih rinci di materi [K-Means](/docs/machine-learning/k-means) seri Machine Learning. Kita tentukan dulu banyak klaster, k, lalu:
+Mengelompokkan data tanpa label disebut **klasterisasi** (_clustering_), dan setiap kelompoknya disebut **klaster** (_cluster_). Algoritma klasterisasi yang paling terkenal adalah **K-Means**, yang dibahas lebih rinci di materi [K-Means](/docs/machine-learning/k-means) seri Machine Learning. Kita tentukan dulu banyak klaster, k, lalu:
 
 | Langkah | Yang dilakukan |
 | --- | --- |
-| 1 | Pilih k titik awal secara acak sebagai **pusat klaster** (_centroid_) |
+| 1 | Pilih k titik awal sebagai **pusat klaster** (_centroid_). scikit-learn memakai cara k-means++: titik dipilih acak, tetapi diusahakan saling berjauhan |
 | 2 | Masukkan setiap dokumen ke klaster yang pusatnya paling dekat |
 | 3 | Pindahkan setiap pusat ke rata-rata vektor dokumen di klasternya |
 | 4 | Ulangi langkah 2 dan 3 sampai tidak ada dokumen yang pindah klaster |
 
-Setiap dokumen diubah dulu menjadi vektor TF-IDF, seperti di materi [TF-IDF](/docs/nlp/tf-idf):
+Setiap dokumen diubah dulu menjadi vektor TF-IDF, seperti di materi [TF-IDF](/docs/nlp/tf-idf).
+
+Langkah 2 memakai **jarak Euclidean** (_Euclidean distance_) biasa. Di materi [Kemiripan Kosinus](/docs/nlp/kemiripan-kosinus) kita melihat bahwa jarak biasa bisa menyesatkan jika panjang dokumennya berbeda. Di sini cara itu aman, karena `TfidfVectorizer` sudah membuat setiap vektor berpanjang 1. Untuk dua vektor berpanjang 1, kuadrat jaraknya sama dengan 2 − 2 × kosinus, jadi dokumen yang lebih mirip menurut kosinus juga lebih dekat menurut jarak Euclidean:
 
 ```python run="python"
 from sklearn.cluster import KMeans
@@ -89,15 +91,15 @@ Klaster 2: berita [4, 5, 6, 11, 12]
 ```
 
 - `stop_words=STOPWORD` membuang kata fungsi yang tidak membawa tema. Daftar ini sengaja ditulis sendiri, karena daftar bawaan scikit-learn hanya untuk bahasa Inggris.
-- `KMeans(n_clusters=3, n_init=10, random_state=0)` menjalankan KMeans 10 kali dengan titik awal acak yang berbeda, lalu memilih hasil terbaik. `random_state` membuat titik-titik awal itu sama setiap kali dijalankan.
+- `KMeans(n_clusters=3, n_init=10, random_state=0)` menjalankan K-Means 10 kali dengan titik awal acak yang berbeda, lalu memilih hasil terbaik, yaitu yang jumlah kuadrat jarak setiap dokumen ke pusat klasternya (inertia) paling kecil. `random_state` membuat titik-titik awal itu sama setiap kali dijalankan.
 - `km.labels_[i]` adalah nomor klaster dokumen i, dan `km.cluster_centers_[k]` adalah vektor pusat klaster k. Kata dengan nilai terbesar di pusat itulah yang paling mewakili klasternya.
 - `argsort()` mengembalikan **posisi** nilai dari yang terkecil ke terbesar; `[::-1]` membaliknya, sehingga `[:4]` mengambil 4 posisi dengan nilai terbesar.
 
-Tanpa satu label pun, KMeans menemukan tiga kelompok yang sesuai dengan tema ekonomi, olahraga, dan cuaca. Kata teratas setiap pusat klaster menjelaskan isi klasternya.
+Tanpa satu label pun, K-Means menemukan tiga kelompok yang sesuai dengan tema ekonomi, olahraga, dan cuaca. Kata teratas setiap pusat klaster menjelaskan isi klasternya.
 
 ## Satu dokumen, beberapa tema
 
-Lihat ke mana berita 10, 11, dan 12 dimasukkan. KMeans memaksa setiap dokumen masuk ke **tepat satu** klaster. Berita 10 tentang banjir yang menaikkan harga sayur masuk ke klaster ekonomi, dan sisi cuacanya hilang begitu saja.
+Lihat ke mana berita 10, 11, dan 12 dimasukkan. K-Means memaksa setiap dokumen masuk ke **tepat satu** klaster. Berita 10 tentang banjir yang menaikkan harga sayur masuk ke klaster ekonomi, dan sisi cuacanya hilang begitu saja.
 
 Padahal di dunia nyata, banyak dokumen membicarakan beberapa hal sekaligus. Berita tentang laga yang ditunda karena hujan adalah berita olahraga **dan** berita cuaca. Yang kita inginkan adalah jawaban seperti "berita 11 adalah 60% olahraga dan 30% cuaca".
 
@@ -177,16 +179,17 @@ Proporsi topik:
  12 0.10 0.41 0.48
 ```
 
-- `n_components=3` adalah banyak topik yang kita minta. Seperti k di KMeans, angka ini harus kita tentukan sendiri.
-- `doc_topic_prior` mengatur seberapa campur dokumen diharapkan: nilai kecil membuat setiap dokumen condong ke satu topik, nilai besar membiarkan dokumen lebih bercampur. `max_iter=50` memberi LDA lebih banyak putaran untuk memperbaiki tebakannya.
-- `lda.components_` berukuran 3 × banyak kata: bobot setiap kata di setiap topik.
+- `n_components=3` adalah banyak topik yang kita minta. Seperti k di K-Means, angka ini harus kita tentukan sendiri.
+- `doc_topic_prior` mengatur seberapa campur dokumen diharapkan: nilai kecil membuat setiap dokumen condong ke satu topik, nilai besar membiarkan dokumen lebih bercampur. Nilai bawaannya 1 / `n_components` (di sini 0,33); dengan nilai itu, berita campuran seperti berita 10–12 hampir seluruhnya dimasukkan ke satu topik, jadi kita naikkan ke 1,0.
+- `max_iter=50` memberi LDA lebih banyak putaran untuk memperbaiki tebakannya daripada bawaannya, 10. Dengan 10 putaran, salah satu topik di data ini masih tercampur.
+- `lda.components_` berukuran 3 × banyak kata: bobot setiap kata di setiap topik. Bobot ini belum berjumlah 1; bagi setiap baris dengan jumlahnya untuk mendapatkan peluang kata per topik.
 - `D = lda.fit_transform(C)` berukuran 12 × 3: **proporsi topik** setiap dokumen. Setiap barisnya berjumlah 1.
 
 ## Membaca hasilnya
 
 LDA tidak memberi nama topik; ia hanya memberi nomor. Kita yang menamainya dari kata-kata teratasnya: topik 0 adalah **cuaca**, topik 1 **olahraga**, dan topik 2 **ekonomi**.
 
-Sekarang lihat proporsi topiknya. Berita 1–9 masing-masing didominasi satu topik (lebih dari 0,8). Tiga berita terakhir benar-benar campuran: berita 10 sebagian besar ekonomi dengan sedikit cuaca, berita 11 olahraga dengan sepertiga cuaca, dan berita 12 hampir seimbang antara olahraga dan ekonomi. Informasi seperti ini tidak bisa diberikan KMeans.
+Sekarang lihat proporsi topiknya. Berita 1–9 masing-masing didominasi satu topik (sekitar 0,8 atau lebih). Tiga berita terakhir benar-benar campuran: berita 10 sebagian besar ekonomi dengan sedikit cuaca, berita 11 olahraga dengan sepertiga cuaca, dan berita 12 hampir seimbang antara olahraga dan ekonomi. Informasi seperti ini tidak bisa diberikan K-Means.
 
 <Callout type="warning" title="LDA butuh banyak dokumen">
   Dengan 12 dokumen pendek seperti ini, hasil LDA sangat bergantung pada `random_state`: angka tertentu bisa menghasilkan topik yang tercampur aduk. Di dunia nyata, LDA dipakai pada ribuan dokumen. Selalu baca kata teratas setiap topik sebelum memercayai hasilnya.
@@ -194,7 +197,7 @@ Sekarang lihat proporsi topiknya. Berita 1–9 masing-masing didominasi satu top
 
 ## NMF sebagai pembanding
 
-Cara lain untuk menemukan topik adalah **NMF** (_non-negative matrix factorization_). Seperti SVD di materi [SVD dan Word Embedding](/docs/nlp/embedding), NMF memecah matriks dokumen-term X menjadi dua matriks yang lebih kecil:
+Cara lain untuk menemukan topik adalah **NMF** (_non-negative matrix factorization_). SVD di materi [SVD dan Word Embedding](/docs/nlp/embedding) memecah matriks menjadi tiga bagian (U, S, dan Vt). NMF memecah matriks dokumen-term X menjadi dua matriks yang lebih kecil saja:
 
 ```txt
 X  ≈  W  ×  H
@@ -250,13 +253,13 @@ Berita 12: 0.36 0.64 0.00
 - NMF biasa dipakai dengan TF-IDF. `init="nndsvda"` memulai dari titik awal yang dihitung dari SVD, bukan acak, sehingga hasilnya stabil.
 - `W` berisi bobot topik setiap dokumen, tetapi barisnya belum tentu berjumlah 1. Membagi setiap baris dengan jumlahnya (`W.sum(axis=1, keepdims=True)`) mengubahnya menjadi proporsi agar bisa dibandingkan dengan LDA.
 
-NMF menemukan tiga topik yang sama, dan juga melihat bahwa ketiga berita terakhir merupakan campuran. Dua metode yang cara kerjanya berbeda sampai pada tema yang sama: tanda bahwa tema-tema itu memang ada di data.
+NMF menemukan tiga topik yang sama, dan juga melihat bahwa ketiga berita terakhir merupakan campuran. Dua metode yang cara kerjanya berbeda sampai pada tema yang sama: tanda bahwa tema-tema itu memang ada di data. Proporsinya tidak selalu sama: untuk berita 11, LDA condong ke olahraga (0,58), sedangkan NMF sedikit condong ke cuaca (0,56).
 
-| | KMeans | LDA | NMF |
+| | K-Means | LDA | NMF |
 | --- | --- | --- | --- |
 | Masukan | TF-IDF (atau vektor apa pun) | Hitungan kata | TF-IDF |
 | Hasil per dokumen | Satu klaster | Proporsi topik (jumlah 1) | Bobot topik (tidak negatif) |
-| Hasil per kelompok | Pusat klaster | Peluang kata per topik | Bobot kata per topik |
+| Hasil per kelompok | Pusat klaster | Bobot kata per topik (bagi dengan jumlah barisnya untuk mendapat peluang) | Bobot kata per topik |
 | Dipengaruhi titik awal acak | Ya | Ya | Tidak, dengan `init="nndsvda"` |
 
 ## Berapa banyak topik?
@@ -307,8 +310,10 @@ k = 4
 
 Dengan k = 2, dua tema terpaksa bergabung menjadi satu topik. Dengan k = 4, salah satu tema terpecah menjadi dua topik yang lebih sempit. Mana yang "benar" bergantung pada kebutuhan: redaksi mungkin cukup dengan tiga rubrik, sedangkan peneliti mungkin ingin memisahkan tema yang lebih halus.
 
+NMF juga mencatat **galat rekonstruksi** (_reconstruction error_), yaitu seberapa jauh W × H dari X, di atribut `reconstruction_err_`. Galat ini biasanya turun setiap kali k bertambah, jadi yang dicari bukan galat terkecil, melainkan **titik siku** (_elbow_): k tempat penurunannya tiba-tiba mengecil. Soal 9 mencoba cara ini.
+
 <Callout type="info" title="Ukuran otomatis">
-  Ada ukuran otomatis untuk membantu memilih k, misalnya `lda.perplexity(C)` untuk LDA (semakin kecil, semakin baik model menjelaskan data) atau ukuran koherensi yang memeriksa apakah kata-kata teratas sebuah topik memang sering muncul bersama. Namun ukuran-ukuran itu tidak selalu sejalan dengan penilaian manusia, jadi tetap baca kata teratasnya.
+  Ada ukuran otomatis untuk membantu memilih k. Contohnya perplexity LDA (`lda.perplexity`), yang harus dihitung pada dokumen yang **tidak** dipakai melatih seperti di materi [Smoothing dan Perplexity](/docs/nlp/smoothing-dan-perplexity#mengukur-perplexity-di-data-latih), dan **koherensi** (_coherence_), yang memeriksa apakah kata-kata teratas sebuah topik memang sering muncul bersama. Namun ukuran-ukuran itu tidak selalu sejalan dengan penilaian manusia, jadi tetap baca kata teratasnya.
 </Callout>
 
 ## Kesalahan yang sering terjadi
@@ -411,8 +416,8 @@ print(kata[bobot.argsort()[::-1][:3]])    # ✓ tiga bobot terbesar
 
 ## Rangkuman
 
-- **Klasterisasi** mengelompokkan dokumen tanpa label. **KMeans** mengulang dua langkah: masukkan dokumen ke **pusat klaster** terdekat, lalu pindahkan pusat ke rata-rata anggotanya.
-- KMeans memasukkan setiap dokumen ke tepat satu klaster, padahal banyak dokumen membicarakan beberapa tema.
+- **Klasterisasi** mengelompokkan dokumen tanpa label. **K-Means** mengulang dua langkah: masukkan dokumen ke **pusat klaster** terdekat, lalu pindahkan pusat ke rata-rata anggotanya.
+- K-Means memasukkan setiap dokumen ke tepat satu klaster, padahal banyak dokumen membicarakan beberapa tema.
 - **Pemodelan topik** memandang **topik** sebagai sebaran peluang kata, dan dokumen sebagai campuran topik dengan **proporsi topik** tertentu.
 - **LDA** (`LatentDirichletAllocation`) bekerja dengan hitungan kata dari `CountVectorizer`. `components_` berisi bobot kata per topik, dan `fit_transform` memberi proporsi topik setiap dokumen.
 - **NMF** memecah matriks TF-IDF menjadi W × H yang semua angkanya tidak negatif. Dengan `init="nndsvda"`, hasilnya stabil.
@@ -421,7 +426,7 @@ print(kata[bobot.argsort()[::-1][:3]])    # ✓ tiga bobot terbesar
 
 ## Latihan
 
-Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai KMeans, LDA, dan NMF dari materi ini, beserta TF-IDF dan kemiripan kosinus dari modul Representasi Teks. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca.
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai K-Means, LDA, dan NMF dari materi ini, beserta TF-IDF dan kemiripan kosinus dari modul Representasi Teks. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca.
 
 ### Mudah
 
@@ -485,22 +490,22 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   </Pembahasan>
 </Soal>
 
-<Soal no={3} level="mudah" judul="Satu putaran KMeans dengan tangan">
-  Lima dokumen sudah diringkas menjadi satu angka saja: `1`, `2`, `9`, `10`, `11`. KMeans dengan k = 2 dimulai dari pusat `1` dan `2`. Tanpa menjalankan kode, tuliskan klaster setiap angka dan pusat baru setelah putaran pertama, lalu setelah putaran kedua.
+<Soal no={3} level="mudah" judul="Satu putaran K-Means dengan tangan">
+  Lima dokumen sudah diringkas menjadi satu angka saja: `1`, `2`, `9`, `10`, `11`. K-Means dengan k = 2 dimulai dari pusat `1` dan `2`. Tanpa menjalankan kode, tuliskan klaster setiap angka dan pusat baru setelah putaran pertama, lalu setelah putaran kedua.
 
   <Pembahasan>
     **Putaran 1.** Angka 1 paling dekat ke pusat 1; angka 2, 9, 10, 11 paling dekat ke pusat 2. Pusat baru: rata-rata {1} = 1, dan rata-rata {2, 9, 10, 11} = 8.
 
     **Putaran 2.** Angka 1 dan 2 paling dekat ke pusat 1 (jarak 2 ke pusat 1 adalah 1, ke pusat 8 adalah 6); angka 9, 10, 11 paling dekat ke pusat 8. Pusat baru: rata-rata {1, 2} = 1,5, dan rata-rata {9, 10, 11} = 10.
 
-    Di putaran 3, tidak ada angka yang pindah klaster, sehingga KMeans berhenti. Pusat awal yang buruk (keduanya di kelompok kiri) tetap bisa diperbaiki, tetapi tidak selalu; karena itulah KMeans dijalankan beberapa kali dengan `n_init`.
+    Di putaran 3, tidak ada angka yang pindah klaster, sehingga K-Means berhenti. Pusat awal yang buruk (keduanya di kelompok kiri) tetap bisa diperbaiki, tetapi tidak selalu; karena itulah K-Means dijalankan beberapa kali dengan `n_init`.
   </Pembahasan>
 </Soal>
 
 ### Menengah
 
-<Soal no={4} level="menengah" judul="KMeans buatan sendiri">
-  Baris pertama berisi `n` dan `k`, lalu `n` baris titik 2 dimensi, lalu `k` baris pusat awal. Jalankan KMeans (jarak biasa) sampai tidak ada titik yang pindah klaster. Tampilkan banyak putaran, klaster setiap titik (dipisah spasi), dan pusat akhir dengan dua angka di belakang koma.
+<Soal no={4} level="menengah" judul="K-Means buatan sendiri">
+  Baris pertama berisi `n` dan `k`, lalu `n` baris titik 2 dimensi, lalu `k` baris pusat awal. Jalankan K-Means (jarak biasa) sampai tidak ada titik yang pindah klaster. Tampilkan banyak putaran, klaster setiap titik (dipisah spasi), dan pusat akhir dengan dua angka di belakang koma.
 
   ```txt title="Contoh input"
   6 2
@@ -577,7 +582,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Menampilkan klaster sebagai kumpulan anggota, lalu mengurutkannya, membuat output sama meskipun KMeans memberi nomor klaster yang berbeda. Cara ini juga yang dipakai untuk membandingkan hasil dua kali klasterisasi.
+    Menampilkan klaster sebagai kumpulan anggota, lalu mengurutkannya, membuat output sama meskipun K-Means memberi nomor klaster yang berbeda. Cara ini juga yang dipakai untuk membandingkan hasil dua kali klasterisasi.
 
     ```python run="python" input="5 2\nharga cabai naik\ntimnas menang telak\nharga beras naik\npemain timnas cedera\ncabai dan beras mahal"
     from sklearn.cluster import KMeans
@@ -764,7 +769,9 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Galat selalu turun setiap kali k bertambah, karena topik tambahan selalu bisa menjelaskan sedikit lagi. Jadi "galat terkecil" selalu jatuh pada k terbesar dan tidak bisa dipakai untuk memilih k. Orang biasanya mencari titik "siku", tempat penurunannya tiba-tiba mengecil. Di sini penurunan setelah k = 3 memang lebih kecil, tetapi k = 5 kembali turun lebih banyak daripada k = 4, sehingga sikunya tidak tegas. Pada data kecil hal seperti ini biasa terjadi; karena itu, membaca kata teratas tetap menjadi penentu utama.
+    Galat biasanya turun setiap kali k bertambah, karena topik tambahan bisa menjelaskan sedikit lagi. Untuk NMF ini tidak dijamin, karena NMF hanya mencari penyelesaian yang cukup baik di sekitar titik awalnya, tetapi di data ini galatnya memang terus turun. Jadi "galat terkecil" jatuh pada k terbesar dan tidak bisa dipakai untuk memilih k.
+
+    Yang dicari adalah titik siku, tempat penurunannya tiba-tiba mengecil. Di sini penurunan setelah k = 3 memang lebih kecil, tetapi k = 5 kembali turun lebih banyak daripada k = 4, sehingga sikunya tidak tegas. Pada data kecil hal seperti ini biasa terjadi; karena itu, membaca kata teratas tetap menjadi penentu utama.
 
     ```python run="python" input="1 5"
     from sklearn.decomposition import NMF
