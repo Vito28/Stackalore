@@ -1,5 +1,5 @@
 ---
-title: Hierarchical Clustering dan DBSCAN
+title: Klasterisasi Hierarkis dan DBSCAN
 description: Mengelompokkan data tanpa menentukan K di awal dengan klasterisasi hierarkis dan dendrogram, serta menemukan klaster berbentuk sembarang dan noise dengan DBSCAN.
 sumber:
   - ref: sklearn-docs
@@ -235,7 +235,9 @@ jarak
 | 8 (antara 6 dan 10) | 3 | `{ani, budi, cici}` `{dodi, eko}` `{fajar}` |
 | 4 (antara 3 dan 6) | 4 | `{ani, budi}` `{cici}` `{dodi, eko}` `{fajar}` |
 
-Jadi K tidak dipilih sebelum algoritma berjalan, tetapi sesudahnya, dengan melihat pohonnya. Petunjuk yang sering dipakai adalah **lompatan terbesar**: cari dua penggabungan berurutan yang jaraknya paling jauh, lalu potong di antaranya. Di sini jaraknya 2, 3, 6, 10, 17. Lompatan terbesar adalah dari 10 ke 17, jadi potongan di antara keduanya (2 klaster) adalah pilihan yang wajar. Artinya, penggabungan terakhir menyatukan dua kelompok yang jauh lebih berbeda daripada penggabungan-penggabungan sebelumnya.
+Jadi K tidak dipilih sebelum algoritma berjalan, tetapi sesudahnya, dengan melihat pohonnya. Petunjuk yang sering dipakai adalah mencari lompatan terbesar: cari dua penggabungan berurutan yang jaraknya paling jauh, lalu potong di antaranya.
+
+Di sini jaraknya 2, 3, 6, 10, 17. Lompatan terbesar adalah dari 10 ke 17, jadi potongan di antara keduanya (2 klaster) adalah pilihan yang wajar. Artinya, penggabungan terakhir menyatukan dua kelompok yang jauh lebih berbeda daripada penggabungan-penggabungan sebelumnya.
 
 ### Dengan scikit-learn: `AgglomerativeClustering`
 
@@ -321,10 +323,10 @@ Single linkage hanya satu pilihan. Ada tiga lagi yang tersedia di scikit-learn:
 
 | `linkage` | Jarak dua klaster | Kecenderungan |
 | --- | --- | --- |
-| `"single"` | Jarak pasangan anggota yang **terdekat** | Bisa mengikuti bentuk memanjang atau melengkung; rawan **efek rantai** |
+| `"single"` | Jarak pasangan anggota yang **terdekat** | Bisa mengikuti bentuk memanjang atau melengkung; rawan **efek rantai** (_chaining_) |
 | `"complete"` | Jarak pasangan anggota yang **terjauh** | Klaster rapat dengan ukuran mirip |
 | `"average"` | **Rata-rata** jarak semua pasangan anggota | Di antara single dan complete |
-| `"ward"` | Seberapa besar inertia naik jika keduanya digabung | Klaster bulat dan seukuran, mirip K-Means |
+| `"ward"` | Ditentukan oleh kenaikan inertia jika keduanya digabung | Klaster bulat dan seukuran, mirip K-Means |
 
 Ward memakai ukuran yang kamu kenal dari [K-Means](/docs/machine-learning/k-means#inertia-seberapa-rapat-klasternya): ia menggabungkan dua klaster yang membuat **inertia** (jumlah kuadrat jarak ke centroid) naik paling sedikit. Itulah sebabnya ward menghasilkan klaster yang mirip hasil K-Means.
 
@@ -359,7 +361,9 @@ average   [2.0, 3.0, 7.5, 11.0, 26.67]
 ward      [2.0, 3.0, 8.66, 12.7, 46.19]
 ```
 
-Pada data sekecil dan serapi ini, keempatnya menggabungkan dalam urutan yang sama; yang berbeda hanya ketinggiannya. Complete selalu memberi angka paling besar di antara tiga linkage pertama karena memakai pasangan terjauh. Angka ward berada di skala yang lain, karena ia mengukur kenaikan inertia, bukan jarak biasa. Pada data yang lebih rumit, perbedaan ini mengubah hasil, seperti yang akan kita lihat.
+Pada data sekecil dan serapi ini, keempatnya menggabungkan dalam urutan yang sama; yang berbeda hanya ketinggiannya. Complete selalu memberi angka paling besar di antara tiga linkage pertama karena memakai pasangan terjauh.
+
+Angka ward lebih besar karena dihitung dari kenaikan inertia, bukan dari jarak pasangan anggota: scikit-learn mencetak √(2 × kenaikan inertia), sehingga satuannya tetap satuan jarak. Contohnya langkah 3: inertia naik 37,5, dan √(2 × 37,5) = 8,66. Pada data yang lebih rumit, perbedaan ini mengubah hasil, seperti yang akan kita lihat.
 
 ### Pada bulan sabit
 
@@ -653,7 +657,7 @@ persentil 95: 0.278
 8 terbesar: [0.398, 0.433, 0.475, 0.486, 1.38, 1.497, 1.64, 1.765]
 ```
 
-Cara membacanya:
+**Persentil** (_percentile_) 90 adalah nilai yang dilampaui hanya oleh 10% data, sama seperti kuartil di [pandas](/docs/machine-learning/pandas#ringkasan-statistik-describe) yang tidak lain adalah persentil 25 dan 75. `np.percentile(data, 90)` menghitungnya. Cara membaca output di atas:
 
 - Separuh titik punya tetangga ke-5 dalam jarak 0,145, dan 95% dalam jarak 0,278. Itulah jarak khas di dalam bulan.
 - Delapan nilai terbesar memperlihatkan lompatan: dari 0,486 langsung ke 1,38. Empat titik terakhir jauh lebih terpencil daripada yang lain. Merekalah pencilan kita.
@@ -697,14 +701,16 @@ single   ukuran klaster [203, 1], noise 0, ARI bulan 0.000
 DBSCAN   ukuran klaster [100, 100], noise 4, ARI bulan 1.000
 ```
 
-Lihat baris single linkage. Tanpa pencilan, ia sempurna; dengan 4 pencilan, ARI-nya jatuh ke 0. Klasterisasi hierarkis tidak punya konsep noise, jadi pencilan yang paling jauh dijadikan klaster sendiri (berisi 1 titik), dan kedua bulan terpaksa digabung. Kita harus memotong di 6 klaster (2 bulan + 4 pencilan) untuk mendapatkan kedua bulan kembali. DBSCAN satu-satunya yang langsung benar.
+Lihat baris single linkage. Tanpa pencilan, ia sempurna; dengan 4 pencilan, ARI-nya jatuh ke 0.
+
+Klasterisasi hierarkis tidak punya konsep noise, jadi pencilan yang paling jauh dijadikan klaster sendiri (berisi 1 titik), dan kedua bulan terpaksa digabung. Kita harus memotong di 6 klaster (2 bulan + 4 pencilan) untuk mendapatkan kedua bulan kembali. DBSCAN satu-satunya yang langsung benar.
 
 | | K-Means | Hierarkis (aglomeratif) | DBSCAN |
 | --- | --- | --- | --- |
 | Perlu K di awal? | Ya | Tidak; pilih K atau ketinggian potong setelah melihat dendrogram | Tidak, tetapi perlu `eps` dan `min_samples` |
 | Bentuk klaster | Bulat dan seukuran | Tergantung linkage: ward bulat, single bisa sembarang | Sembarang, asal padat dan bersambung |
 | Pencilan | Menarik centroid; masuk klaster terdekat | Menjadi klaster kecil sendiri atau merusak potongan | Ditandai sebagai noise (`-1`) |
-| Kepadatan berbeda-beda | Tidak masalah selama bulat | Tidak masalah | Sulit: satu `eps` untuk semua klaster |
+| Kepadatan berbeda-beda | Bermasalah: gumpalan yang lebih menyebar ikut terpotong, karena K-Means menyukai klaster seukuran | Tergantung linkage; single linkage mudah menyambung klaster yang renggang | Sulit: satu `eps` untuk semua klaster |
 | Ukuran data dan kecepatan | Cepat, cocok untuk data besar | Lambat; butuh jarak semua pasangan, cocok untuk ribuan data | Cukup cepat untuk data menengah |
 | Label untuk data baru (`predict`) | Ada | Tidak ada | Tidak ada |
 | Hasil tambahan | Centroid | Dendrogram: semua tingkat pengelompokan | Titik inti, titik tepi, noise |
@@ -736,7 +742,9 @@ K-Means: silhouette 0.493, ARI 0.446
 DBSCAN : silhouette 0.378, ARI 1.000
 ```
 
-Pertama, **silhouette menyukai klaster bulat**. K-Means salah memotong bulan, tetapi silhouette-nya lebih tinggi daripada DBSCAN yang benar. Silhouette membandingkan rata-rata jarak ke klaster sendiri dengan rata-rata jarak ke klaster lain. Bulan sabit yang panjang punya jarak rata-rata yang besar antara kedua ujungnya, sehingga dihukum walaupun bentuknya benar. Jadi silhouette tinggi bukan bukti bahwa klasternya benar, terutama jika bentuknya tidak bulat.
+Pertama, **silhouette menyukai klaster bulat**. K-Means salah memotong bulan, tetapi silhouette-nya lebih tinggi daripada DBSCAN yang benar.
+
+Silhouette membandingkan rata-rata jarak ke klaster sendiri dengan rata-rata jarak ke klaster lain. Bulan sabit yang panjang punya jarak rata-rata yang besar antara kedua ujungnya, sehingga dihukum walaupun bentuknya benar. Jadi silhouette tinggi bukan bukti bahwa klasternya benar, terutama jika bentuknya tidak bulat.
 
 Kedua, **noise harus dikeluarkan dulu**. Di contoh ini DBSCAN tidak menghasilkan noise. Jika ada, `silhouette_score` akan menganggap label `-1` sebagai satu klaster biasa, padahal titik-titik noise tidak saling dekat. Cara yang benar ada di [kesalahan kedua](#menghitung-silhouette-dengan-titik-noise).
 
@@ -788,7 +796,9 @@ cetak_kelompok(model.fit_predict(X))
 [['ani', 'dodi', 'gita', 'joko'], ['budi', 'eko', 'hana', 'kiki'], ['cici', 'fajar', 'indra', 'lina']]
 ```
 
-Tanpa scaling, jarak dua pelanggan hampir seluruhnya selisih belanja dalam rupiah. Dengan `eps = 0.7`, hanya pelanggan yang belanjanya **persis sama** dan frekuensinya hampir sama yang bertetangga, sehingga semua menjadi noise. Menaikkan `eps` sampai ratusan ribu "berhasil" membentuk klaster, tetapi pelanggan setia dan pelanggan pasif digabung karena belanjanya sama-sama kecil. Setelah standardisasi, ketiga kelompok dari materi K-Means muncul kembali. `eps` hanya bermakna jika semua fitur diukur dalam skala yang sama.
+Tanpa scaling, jarak dua pelanggan hampir seluruhnya selisih belanja dalam rupiah. Dengan `eps = 0.7`, hanya pelanggan yang belanjanya **persis sama** dan frekuensinya hampir sama yang bertetangga, sehingga semua menjadi noise.
+
+Menaikkan `eps` sampai ratusan ribu "berhasil" membentuk klaster, tetapi pelanggan setia dan pelanggan pasif digabung karena belanjanya sama-sama kecil. Setelah standardisasi, ketiga kelompok dari materi K-Means muncul kembali. `eps` hanya bermakna jika semua fitur diukur dalam skala yang sama.
 
 ### Menghitung silhouette dengan titik noise
 
@@ -818,7 +828,9 @@ print(f"noise: {int((~bukan_noise).sum())} dari {len(label)} titik")
 noise: 2 dari 12 titik
 ```
 
-Ini data rumah pelanggan tadi. Kiki dan lina adalah noise, tetapi versi ✗ memperlakukan mereka sebagai "klaster -1", padahal jarak keduanya sekitar 6,4 km. Klaster palsu itu menurunkan skornya dari 0,832 menjadi 0,599. Hitung silhouette hanya pada titik yang bukan noise, dan **laporkan banyaknya noise di sampingnya**. Silhouette yang tinggi tidak ada artinya jika separuh data dibuang sebagai noise.
+Ini data rumah pelanggan tadi. Kiki dan lina adalah noise, tetapi versi ✗ memperlakukan mereka sebagai "klaster -1", padahal jarak keduanya sekitar 6,4 km. Klaster palsu itu menurunkan skornya dari 0,832 menjadi 0,599.
+
+Hitung silhouette hanya pada titik yang bukan noise, dan **laporkan banyaknya noise di sampingnya**. Silhouette yang tinggi tidak ada artinya jika separuh data dibuang sebagai noise.
 
 ### Memakai ward tanpa sadar
 
@@ -996,7 +1008,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   </Petunjuk>
 
   <Pembahasan>
-    Titik 2 punya tetangga 1, 3, dan dirinya: 3 titik, jadi inti. Begitu pula titik 3. Titik 1 dan 4 hanya punya 2, tetapi bertetangga dengan titik inti, jadi tepi. Titik 8 dan 9 saling bertetangga, tetapi masing-masing hanya punya 2 titik dalam radius 1,5 dan tidak ada titik inti di dekatnya. Dua titik yang berdekatan belum cukup padat untuk `min_samples = 3`, jadi keduanya noise.
+    Titik 2 punya tetangga 1, 3, dan dirinya: 3 titik, jadi inti. Begitu pula titik 3. Titik 1 dan 4 hanya punya 2, tetapi bertetangga dengan titik inti, jadi tepi.
+
+    Titik 8 dan 9 saling bertetangga, tetapi masing-masing hanya punya 2 titik dalam radius 1,5 dan tidak ada titik inti di dekatnya. Dua titik yang berdekatan belum cukup padat untuk `min_samples = 3`, jadi keduanya noise.
 
     ```python run="python"
     import numpy as np
@@ -1046,7 +1060,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   </Petunjuk>
 
   <Pembahasan>
-    **Single:** H1–H2 (20). Lalu `{H1, H2}` ke H3 lewat H2–H3 = 21, lebih kecil dari H3–H4 = 22, jadi H3 bergabung. Begitu seterusnya: H4 pada 22, H5 pada 23. Setiap halte ditambahkan satu per satu ke rantai yang sama. Ini **efek rantai**: potongan 2 klaster menyisakan H5 sendirian.
+    **Single:** H1–H2 (20). Lalu `{H1, H2}` ke H3 lewat H2–H3 = 21, lebih kecil dari H3–H4 = 22, jadi H3 bergabung. Begitu seterusnya: H4 pada 22, H5 pada 23.
+
+    Setiap halte ditambahkan satu per satu ke rantai yang sama. Ini **efek rantai**: potongan 2 klaster menyisakan H5 sendirian.
 
     **Complete:**
 
@@ -1099,7 +1115,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   <Pembahasan>
-    - **`eps = 1`**: hanya rumah yang berjarak tepat 1 km ke kanan, kiri, atas, atau bawah yang bertetangga. Satu-satunya titik inti adalah dodi (budi, cici, eko, dan dirinya), jadi klasternya hanya dodi dan tetangganya. Ani berjarak 1 dari budi dan cici, tetapi keduanya bukan titik inti, jadi ani noise. Di kawasan kanan atas, setiap rumah hanya punya 2 tetangga dalam 1 km, sehingga semuanya noise.
+    - **`eps = 1`**: hanya rumah yang berjarak tepat 1 km ke kanan, kiri, atas, atau bawah yang bertetangga. Satu-satunya titik inti adalah dodi (budi, cici, eko, dan dirinya), jadi klasternya hanya dodi dan tetangganya. Ani berjarak 1 dari budi dan cici, tetapi keduanya bukan titik inti, jadi ani noise. Di kawasan kanan atas, setiap rumah paling banyak punya 3 rumah (termasuk dirinya) dalam 1 km, kurang dari `min_samples = 4`, sehingga semuanya noise.
     - **`eps = 1.5`**: hasil di materi, dua kawasan dan dua rumah terpencil.
     - **`eps = 3`**: kiki berjarak √8 ≈ 2,83 dari eko, yang kini titik inti, sehingga kiki ikut kawasan kiri bawah sebagai titik tepi. Lina masih noise, karena rumah terdekatnya (hana) berjarak √37 ≈ 6,08.
     - **`eps = 6`**: lingkaran cukup besar untuk menyambung kedua kawasan lewat kiki, sehingga semua (kecuali lina) menjadi satu klaster.
@@ -1411,7 +1427,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   </Petunjuk>
 
   <Pembahasan>
-    `n_clusters=1` membuat pohon dibangun sampai habis, sehingga `distances_` berisi semua 149 jarak penggabungan. Jarak naik perlahan sampai 6,69, lalu melompat ke 50,21. Lompatan itu (43,52) lebih besar daripada semua lompatan lain, termasuk 50,21 ke 69,72 (19,51). Artinya, sesudah 146 penggabungan pertama, setiap penggabungan berikutnya menyatukan dua kelompok yang jelas berbeda. Kita berhenti di sana: 150 − 146 = 4 klaster, dan keempat gumpalan ditemukan sempurna (ARI 1,0).
+    `n_clusters=1` membuat pohon dibangun sampai habis, sehingga `distances_` berisi semua 149 jarak penggabungan. Jarak naik perlahan sampai 6,69, lalu melompat ke 50,21. Lompatan itu (43,52) lebih besar daripada semua lompatan lain, termasuk 50,21 ke 69,72 (19,51).
+
+    Artinya, sesudah 146 penggabungan pertama, setiap penggabungan berikutnya menyatukan dua kelompok yang jelas berbeda. Kita berhenti di sana: 150 − 146 = 4 klaster, dan keempat gumpalan ditemukan sempurna (ARI 1,0).
 
     Pada data nyata, lompatan terbesar kadang menunjuk ke K = 2 hanya karena dua kelompok besar sangat jauh. Periksa juga lompatan terbesar kedua dan ketiga, sama seperti metode siku di K-Means.
 

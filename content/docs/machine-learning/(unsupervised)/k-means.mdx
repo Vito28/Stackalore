@@ -158,7 +158,9 @@ print(centroid_baru.round(2).tolist())
 
 Bacalah tabelnya per baris. Untuk cici, jarak terkecil ada di kolom `ke_C2` (5,10, ke gita), jadi cici masuk klaster 2. `argmin(axis=1)` melakukan hal itu untuk semua baris sekaligus: posisi kolom dengan jarak terkecil.
 
-Hasil iterasi pertama belum bagus. Klaster 2 (centroid gita) menampung gita bersama cici, fajar, dan indra dari kiri bawah, karena gita adalah centroid terdekat bagi mereka. Lina, yang juga dari kiri bawah, justru lebih dekat ke budi (6,08) dan masuk klaster 1. Lalu setiap centroid dipindahkan ke rata-rata anggotanya. Centroid 2 bergeser dari `[8.0, 3.0]` ke `[4.25, 2.25]`, mendekati kelompok kiri bawah.
+Hasil iterasi pertama belum bagus. Klaster 2 (centroid gita) menampung gita bersama cici, fajar, dan indra dari kiri bawah, karena gita adalah centroid terdekat bagi mereka.
+
+Lina, yang juga dari kiri bawah, justru lebih dekat ke budi (6,08) dan masuk klaster 1. Lalu setiap centroid dipindahkan ke rata-rata anggotanya. Centroid 2 bergeser dari `[8.0, 3.0]` ke `[4.25, 2.25]`, mendekati kelompok kiri bawah.
 
 ### Mengulang sampai centroid diam
 
@@ -231,7 +233,9 @@ kiki  (2, 7)  : (2 − 2)² + (7 − 8,5)²  = 2,25
                                  jumlah = 7,00
 ```
 
-Ditambah klaster lain, totalnya 21,00. Makin kecil inertia, makin rapat anggota berkumpul di sekitar centroid-nya. K-Means sebenarnya adalah cara mencari pembagian dengan inertia sekecil mungkin. Perhatikan output tadi: inertia turun dari 133,00 ke 41,86 lalu ke 21,00. Langkah "tetapkan" dan langkah "pindahkan" masing-masing tidak pernah menaikkan inertia, sehingga algoritma ini pasti berhenti.
+Ditambah klaster lain, totalnya 21,00. Makin kecil inertia, makin rapat anggota berkumpul di sekitar centroid-nya.
+
+K-Means sebenarnya adalah cara mencari pembagian dengan inertia sekecil mungkin. Perhatikan output tadi: inertia turun dari 133,00 ke 41,86 lalu ke 21,00. Langkah "tetapkan" dan langkah "pindahkan" masing-masing tidak pernah menaikkan inertia, sehingga algoritma ini pasti berhenti.
 
 <Callout type="info" title="Kenapa centroid harus rata-rata?">
   Untuk sekumpulan angka, titik yang membuat jumlah kuadrat selisih paling kecil adalah rata-ratanya. Karena itu memindahkan centroid ke rata-rata anggota selalu menurunkan (atau mempertahankan) inertia. Inilah alasan namanya K-**Means**: K buah rata-rata.
@@ -504,7 +508,9 @@ K  inertia
 8    0.315
 ```
 
-Inertia **selalu** turun saat K bertambah. Dengan lebih banyak centroid, setiap data punya centroid yang lebih dekat. Jika K sama dengan banyaknya data (12), setiap pelanggan menjadi klasternya sendiri dan inertia-nya 0. Jadi kita tidak mencari inertia terkecil.
+Inertia **cenderung terus turun** saat K bertambah. Dengan lebih banyak centroid, setiap data bisa mendapat centroid yang lebih dekat, sehingga inertia pembagian **terbaik** tidak pernah naik. Jika K sama dengan banyaknya data (12), setiap pelanggan menjadi klasternya sendiri dan inertia-nya 0. Jadi kita tidak mencari inertia terkecil.
+
+Hasil `KMeans` sendiri hanya minimum lokal, jadi sesekali inertia untuk K + 1 bisa lebih besar daripada untuk K. Dengan `n_init` yang cukup, hal itu jarang terjadi.
 
 Yang kita cari adalah titik saat penurunannya **melambat drastis**:
 
@@ -525,11 +531,12 @@ Klaster yang baik punya dua sifat: anggotanya **dekat satu sama lain**, dan **ja
 
 ```txt
 a = rata-rata jarak ke anggota lain di klasternya sendiri
-b = rata-rata jarak ke anggota klaster lain yang paling dekat
+b = rata-rata jarak ke semua anggota klaster tetangga, yaitu klaster lain
+    yang rata-rata jaraknya paling kecil
 s = (b − a) / nilai terbesar dari a dan b
 ```
 
-Misalnya untuk satu pelanggan `a = 1` (teman sekelompoknya dekat) dan `b = 4` (kelompok tetangga jauh), maka `s = (4 − 1) / 4 = 0,75`. Arti nilainya:
+Misalnya untuk satu pelanggan `a = 1` (teman sekelompoknya dekat) dan `b = 4` (kelompok tetangga jauh), maka `s = (4 − 1) / 4 = 0,75`. Nilai `s` selalu di antara −1 dan 1. Arti nilainya:
 
 | `s` | Artinya |
 | --- | --- |
@@ -569,7 +576,9 @@ K  silhouette
 8  0.184
 ```
 
-Berbeda dengan inertia, silhouette **tidak** selalu membaik saat K bertambah. Puncaknya di K = 3 (0,690). Dengan K = 2, dua kelompok yang sebenarnya berbeda dipaksa bergabung, sehingga `a` membesar. Dengan K = 4 atau lebih, kelompok yang rapat dipecah, sehingga ada data yang klaster tetangganya sangat dekat dan `b` mengecil. Metode siku dan silhouette di sini sepakat: K = 3.
+Berbeda dengan inertia, silhouette **tidak** selalu membaik saat K bertambah. Puncaknya di K = 3 (0,690).
+
+Dengan K = 2, dua kelompok yang sebenarnya berbeda dipaksa bergabung, sehingga `a` membesar. Dengan K = 4 atau lebih, kelompok yang rapat dipecah, sehingga ada data yang klaster tetangganya sangat dekat dan `b` mengecil. Metode siku dan silhouette di sini sepakat: K = 3.
 
 <Callout type="warning" title="Bandingkan silhouette di ruang fitur yang sama">
   Silhouette dihitung dari jarak, jadi nilainya bergantung pada skala fitur. Jangan membandingkan silhouette data yang belum diskalakan dengan silhouette data yang sudah diskalakan untuk memutuskan "pakai scaling atau tidak"; bandingkan hanya antar-K pada data yang diolah dengan cara yang sama.
@@ -806,7 +815,7 @@ ARI hanya 0,217. Kedua bulan sabit terlihat jelas oleh mata, tetapi K-Means memo
 
 ### Peka terhadap pencilan
 
-Centroid adalah rata-rata, dan seperti yang kamu lihat di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#melaporkan-rata-rata-saat-ada-pencilan), rata-rata mudah ditarik pencilan. Tambahkan rudi, seorang reseller yang belanja 30 kali sebulan:
+Centroid adalah rata-rata, dan seperti yang kamu lihat di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#melaporkan-rata-rata-saat-ada-pencilan), rata-rata mudah ditarik pencilan. Tambahkan rudi, seorang _reseller_ yang belanja 30 kali sebulan:
 
 ```python run="python"
 import numpy as np
@@ -846,7 +855,7 @@ Satu orang saja sudah merusak segmentasinya. Rudi begitu jauh sehingga ia mendap
 
 K-Means memakai jarak Euclidean, sehingga [kutukan dimensi](/docs/machine-learning/knn#kutukan-dimensi) yang melemahkan kNN juga berlaku di sini. Dengan ratusan fitur, semua data terasa sama jauhnya, dan centroid tidak lagi membedakan kelompok dengan baik.
 
-Algoritma lain menutup sebagian kelemahan ini. Hierarchical clustering tidak butuh K di depan, dan DBSCAN bisa menemukan klaster berbentuk sembarang serta menandai pencilan; keduanya dibahas di [Hierarchical dan DBSCAN](/docs/machine-learning/clustering-lain). Untuk fitur yang terlalu banyak, [PCA](/docs/machine-learning/pca) meringkasnya menjadi sedikit kolom sebelum klasterisasi.
+Algoritma lain menutup sebagian kelemahan ini. **Klasterisasi hierarkis** (_hierarchical clustering_) tidak butuh K di depan, dan DBSCAN bisa menemukan klaster berbentuk sembarang serta menandai pencilan; keduanya dibahas di [Klasterisasi Hierarkis dan DBSCAN](/docs/machine-learning/clustering-lain). Untuk fitur yang terlalu banyak, [PCA](/docs/machine-learning/pca) meringkasnya menjadi sedikit kolom sebelum klasterisasi.
 
 ## Kesalahan yang sering terjadi
 
@@ -969,7 +978,7 @@ print("✓ K =", max(silhouette, key=silhouette.get))
 ✓ K = 3
 ```
 
-Versi ✗ memilih 11 klaster untuk 12 pelanggan: hampir setiap orang menjadi segmennya sendiri, dan itu tidak berguna bagi siapa pun. Inertia pasti turun setiap K ditambah, jadi "inertia terkecil" hanya berarti "K terbesar". Cari sikunya, bandingkan dengan silhouette, lalu pertimbangkan kegunaannya.
+Versi ✗ memilih 11 klaster untuk 12 pelanggan: hampir setiap orang menjadi segmennya sendiri, dan itu tidak berguna bagi siapa pun. Inertia cenderung terus turun setiap K ditambah, jadi "inertia terkecil" hampir selalu berarti "K terbesar". Cari sikunya, bandingkan dengan silhouette, lalu pertimbangkan kegunaannya.
 
 ### Menjalankan tanpa `n_init` dan `random_state`
 
@@ -1011,7 +1020,7 @@ Hasil sekali jalan berkisar dari 527,1 sampai 622,1, artinya pengelompokan yang 
 - **Nomor klaster tidak bermakna** dan bisa berganti antarjalan. Urutkan atau beri nama klaster menurut isi centroid-nya.
 - Centroid awal yang buruk bisa membuat K-Means berhenti di **minimum lokal**. `n_init` menjalankannya berkali-kali; `k-means++` memilih centroid awal yang saling berjauhan.
 - **Scaling wajib** jika satuan fitur berbeda (kali vs rupiah). Tulis sebagai `Pipeline` dengan `StandardScaler`.
-- Memilih K: **metode siku** mencari K saat penurunan inertia melambat; **skor silhouette** (−1 sampai 1, makin tinggi makin baik) membandingkan jarak ke klaster sendiri dan ke klaster tetangga. Inertia selalu turun, jadi jangan memilih K dari inertia terkecil. Pertimbangan bisnis ikut menentukan.
+- Memilih K: **metode siku** mencari K saat penurunan inertia melambat; **skor silhouette** (−1 sampai 1, makin tinggi makin baik) membandingkan jarak ke klaster sendiri dan ke klaster tetangga. Inertia cenderung terus turun, jadi jangan memilih K dari inertia terkecil. Pertimbangan bisnis ikut menentukan.
 - **Profil klaster** dibuat dengan `groupby` per klaster pada kolom **asli**, lalu setiap klaster diberi nama yang bermakna.
 - Jika label asli ada, `pd.crosstab` dan **adjusted Rand index** (ARI) menunjukkan seberapa cocok klaster dengan label itu.
 - Kelemahan K-Means: K harus ditentukan, klaster dianggap bulat dan seukuran, peka terhadap pencilan, dan melemah saat fiturnya banyak.
@@ -1091,7 +1100,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   <Pembahasan>
-    Inertia **selalu** turun saat K bertambah, jadi K = 7 terpilih hanya karena ia K terbesar yang dicoba. Lihat besarnya penurunan setiap langkah:
+    Inertia cenderung terus turun saat K bertambah, jadi K = 7 terpilih hanya karena ia K terbesar yang dicoba. Lihat besarnya penurunan setiap langkah:
 
     | Langkah | Inertia turun |
     | --- | --- |
@@ -1530,7 +1539,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   </Petunjuk>
 
   <Pembahasan>
-    Kesalahan pertama: K dipilih dari inertia **terkecil**, yang selalu jatuh pada K terbesar yang dicoba (7). Kesalahan kedua: tanpa scaling, jarak hanya ditentukan oleh belanja dalam rupiah, sehingga frekuensi tidak berpengaruh. Perbaikannya: skalakan dulu, pilih K dengan silhouette tertinggi, lalu buat profil dari kolom asli. Hasilnya tiga segmen yang kita kenal: pasif, setia, dan pembeli besar.
+    Kesalahan pertama: K dipilih dari inertia **terkecil**, yang hampir selalu jatuh pada K terbesar yang dicoba (7). Kesalahan kedua: tanpa scaling, jarak hanya ditentukan oleh belanja dalam rupiah, sehingga frekuensi tidak berpengaruh. Perbaikannya: skalakan dulu, pilih K dengan silhouette tertinggi, lalu buat profil dari kolom asli. Hasilnya tiga segmen yang kita kenal: pasif, setia, dan pembeli besar.
 
     ```python run="python"
     import pandas as pd
