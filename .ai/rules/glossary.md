@@ -485,6 +485,7 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | query, key, value (tetap Inggris, ditulis biasa) | query, key, value |
 | embedding posisi | positional embedding |
 | model bahasa besar | large language model (LLM) |
+| berbasis aturan / berbasis data | rule-based / data-driven |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
