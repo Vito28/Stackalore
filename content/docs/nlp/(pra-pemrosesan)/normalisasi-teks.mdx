@@ -53,7 +53,7 @@ Case folding juga membuang informasi. Huruf kapital di tengah kalimat sering men
 
 ## Kamus singkatan dan bahasa gaul
 
-Teks dari media sosial dan WhatsApp penuh singkatan: `yg`, `dgn`, `bgt`, `gak`, `tdk`. Cara paling praktis menyeragamkannya adalah **kamus normalisasi**: dict yang memetakan bentuk tidak baku ke bentuk bakunya.
+Teks dari media sosial dan WhatsApp penuh singkatan: `yg`, `dgn`, `bgt`, `gak`, `tdk`. Cara paling praktis menyeragamkannya adalah **kamus normalisasi** (_normalization dictionary_): dict yang memetakan bentuk tidak baku ke bentuk bakunya.
 
 ```python run="python"
 import re
@@ -125,7 +125,7 @@ Imbuhan bahasa Indonesia dilepas dari luar ke dalam. Urutan ini mengikuti algori
 | 1. Partikel | `tanyakanlah` → `tanyakan` | `-lah`, `-kah`, `-pun` |
 | 2. Kata ganti kepunyaan | `jawabannya` → `jawaban` | `-ku`, `-mu`, `-nya` |
 | 3. Akhiran turunan | `jawaban` → `jawab` | `-kan`, `-an`, `-i` |
-| 4. Awalan (bisa dua lapis) | `diperbaiki` → `perbaik` → `baik` | `di-`, `ke-`, `se-`, `ter-`, `ber-`, `per-`, `me-`, `pe-` |
+| 4. Awalan (bisa dua lapis) | `diperbaik` → `perbaik` → `baik` | `di-`, `ke-`, `se-`, `ter-`, `ber-`, `per-`, `me-`, `pe-` |
 
 Gabungan awalan dan akhiran yang selalu muncul bersama, seperti `ke-an` di `kerusakan` atau `pe-an` di `pengiriman`, disebut **konfiks** (_confix_). Dengan urutan di atas, konfiks otomatis terlepas: akhirannya di langkah 3, awalannya di langkah 4.
 
@@ -145,7 +145,7 @@ def stem_naif(kata):
             break
     return kata
 
-for kata in ["dikirimkan", "makanan", "sampai", "bagian", "mengirim", "menulis"]:
+for kata in ["dikirimkan", "makanan", "sampai", "pantai", "mengirim", "menulis"]:
     print(kata, "->", stem_naif(kata))
 ```
 
@@ -153,15 +153,15 @@ for kata in ["dikirimkan", "makanan", "sampai", "bagian", "mengirim", "menulis"]
 dikirimkan -> kirim
 makanan -> makan
 sampai -> sampa
-bagian -> bagi
+pantai -> panta
 mengirim -> irim
 menulis -> nulis
 ```
 
-Tiga yang pertama benar, tetapi sisanya salah dengan dua cara berbeda:
+Dua yang pertama benar, tetapi sisanya salah dengan dua cara berbeda:
 
-- **Terlalu banyak dipotong** (_over-stemming_): `sampai` bukan `sampa` + `-i`, dan `bagian` mungkin dari `bagi` tetapi bisa juga kata dasar sendiri.
-- **Peluluhan**: awalan `me-` dan `pe-` meluluhkan huruf pertama kata dasar. `mengirim` berasal dari `meng-` + `kirim` (huruf `k` hilang), dan `menulis` dari `men-` + `tulis` (huruf `t` hilang). Memotong awalan saja menghasilkan `irim` dan `nulis`.
+- **Terlalu banyak dipotong** (over-stemming): `sampai` bukan `sampa` + `-i`, dan `pantai` bukan `panta` + `-i`. Huruf `i` di akhir kedua kata itu bagian dari kata dasarnya, bukan akhiran.
+- **Peluluhan** (_nasal assimilation_): awalan `me-` dan `pe-` meluluhkan huruf pertama kata dasar. `mengirim` berasal dari `meng-` + `kirim` (huruf `k` hilang), dan `menulis` dari `men-` + `tulis` (huruf `t` hilang). Memotong awalan saja menghasilkan `irim` dan `nulis`.
 
 | Awalan + kata dasar | Hasil | Huruf yang luluh |
 | --- | --- | --- |
@@ -251,12 +251,14 @@ Cara kerjanya:
 
 1. `lepas_akhiran` membuat semua calon dengan melepas partikel, lalu kata ganti kepunyaan, lalu akhiran turunan. Syarat `len(c) - len(a) >= 3` mencegah kata dipotong sampai terlalu pendek.
 2. Untuk setiap calon itu, `lepas_awalan` melepas satu awalan, sekaligus mencoba mengembalikan huruf yang luluh. Fungsi ini dipanggil dua kali agar awalan ganda seperti `di-per-` dan `ke-ber-` ikut terlepas.
-3. Calon yang paling sedikit dipotong diperiksa lebih dulu, dan calon pertama yang ada di kamus menjadi jawabannya. Jika tidak ada yang cocok, kata dibiarkan.
+3. Calon diperiksa berurutan. Mula-mula calon tanpa akhiran yang pertama (kata utuh), lalu hasil melepas satu awalan darinya, lalu dua awalan; baru kemudian calon tanpa akhiran berikutnya. Calon pertama yang ada di kamus menjadi jawabannya, dan jika tidak ada yang cocok, kata dibiarkan.
 
 `pelajaran` gagal karena berasal dari awalan `pel-` + `ajar`, bentuk yang tidak ada di aturan kita. Stemmer yang dipakai di dunia nyata, seperti Sastrawi, punya puluhan aturan peluluhan dan kamus berisi puluhan ribu kata dasar, tetapi prinsipnya sama dengan fungsi di atas.
 
+Urutan pemeriksaan di langkah 3 juga bisa memilih calon yang salah. Misalkan kamus juga memuat `beri` dan `ikan`. Kata `berikan` akan menjadi `ikan`, karena calon `ber-` + `ikan` (kata utuh dengan awalan dilepas) diperiksa sebelum `beri` + `-kan` (akhiran dilepas). Stemmer sungguhan menambahkan aturan untuk kasus seperti ini, misalnya memeriksa pasangan awalan dan akhiran yang mungkin.
+
 <Callout type="info" title="Stemming dan lemmatisasi">
-  Dalam bahasa Inggris, **stemming** hanya memotong akhiran (`studies` → `studi`, bukan kata yang valid), sedangkan **lemmatisasi** (_lemmatization_) mencari bentuk kamus yang benar, disebut **lema** (_lemma_): `studies` → `study`, `better` → `good`. Stemmer bahasa Indonesia yang memakai kamus seperti di atas sebenarnya sudah mendekati lemmatisasi, karena hasilnya selalu kata dasar yang ada di kamus.
+  Dalam bahasa Inggris, **stemming** hanya memotong akhiran (`studies` → `studi`, bukan kata yang valid), sedangkan **lemmatisasi** (_lemmatization_) mencari bentuk kamus yang benar, disebut **lema** (_lemma_): `studies` → `study`, `better` → `good`. Stemmer bahasa Indonesia yang memakai kamus seperti di atas sebenarnya sudah mendekati lemmatisasi, karena jika berhasil, hasilnya adalah kata dasar yang ada di kamus.
 </Callout>
 
 ## Menggabungkan semuanya
@@ -551,11 +553,11 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
     | --- | --- | --- | --- |
     | `kemasannya` | `kemasannya` → `kemasan` → `kemas` | tidak ada | `kemas` |
     | `berjualan` | `berjual` (lepas `-an`) | `ber-` | `jual` |
-    | `pembeli` | `pembeli` (kata utuh, sebelum `-i` dicoba) | `pe-` + `m` → calon `beli` dan `peli` | `beli` |
+    | `pembeli` | `pembeli` (kata utuh, sebelum `-i` dicoba) | `pe-` + `m` → calon `beli` dan `pbeli` | `beli` |
     | `mendengarkan` | `mendengar` (lepas `-kan`) | `me-` + `n` → calon `dengar` dan `tdengar` | `dengar` |
     | `penulis` | `penulis` | `pe-` + `n` → calon `ulis` dan `tulis` | `tulis` |
 
-    Perhatikan `pembeli`. Calon `pembeli` diperiksa lebih dulu dengan semua awalannya, sebelum akhiran `-i` sempat dicoba. Karena `beli` ditemukan di langkah itu, stemmer tidak pernah mencoba memotong `pembel` + `-i`. Urutan "paling sedikit dipotong dulu" inilah yang mencegah pemotongan berlebih.
+    Perhatikan `pembeli`. Calon `pembeli` diperiksa lebih dulu dengan semua awalannya, sebelum akhiran `-i` sempat dicoba. Karena `beli` ditemukan di langkah itu, stemmer tidak pernah mencoba memotong `pembel` + `-i`. Di sini, urutan "kata utuh beserta awalannya diperiksa sebelum akhiran dilepas" mencegah pemotongan berlebih. Urutan yang sama bisa juga keliru, seperti contoh `berikan` di materi.
 
     ```python run="python"
     KAMUS = {
@@ -695,7 +697,11 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   | `b` | `mem-` | `beli` → `membeli` |
   | `d`, `c`, `j` | `men-` | `dengar` → `mendengar` |
   | `g`, `h`, vokal | `meng-` | `ambil` → `mengambil` |
+  | `f`, `v` | `mem-` | `fitnah` → `memfitnah` |
+  | `z` | `men-` | `ziarah` + `-i` → `menziarahi` |
   | lainnya (`l`, `r`, `m`, `n`, `w`, `y`) | `me-` | `lihat` → `melihat` |
+
+  Tabel ini disederhanakan. Kata dasar yang diawali dua konsonan, seperti `protes` dan `traktir`, sebenarnya tidak luluh (`memprotes`, `mentraktir`); kasus ini tidak perlu ditangani di soal ini.
 
   Baca satu baris kata dasar dan tampilkan bentuk `me-`-nya dipisah spasi.
 
@@ -709,7 +715,8 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
     ```python run="python" input="kirim tulis pukul sapu beli dengar ambil lihat"
     ATURAN = {
         "k": ("meng", 1), "t": ("men", 1), "p": ("mem", 1), "s": ("meny", 1),
-        "b": ("mem", 0), "d": ("men", 0), "c": ("men", 0), "j": ("men", 0),
+        "b": ("mem", 0), "f": ("mem", 0), "v": ("mem", 0),
+        "d": ("men", 0), "c": ("men", 0), "j": ("men", 0), "z": ("men", 0),
         "g": ("meng", 0), "h": ("meng", 0),
         "a": ("meng", 0), "i": ("meng", 0), "u": ("meng", 0), "e": ("meng", 0), "o": ("meng", 0),
     }
@@ -746,7 +753,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Petunjuk>
-    Pakai dict dari kata dasar ke set nomor dokumen. Struktur seperti ini disebut _inverted index_, dan merupakan inti dari mesin pencari.
+    Pakai dict dari kata dasar ke set nomor dokumen. Struktur seperti ini disebut inverted index, dan merupakan inti dari mesin pencari.
   </Petunjuk>
 
   <Pembahasan>
