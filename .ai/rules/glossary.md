@@ -69,6 +69,8 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | galat pembulatan | rounding error |
 | toleransi | tolerance |
 | hukum De Morgan | De Morgan's laws |
+| tabel trace | trace table |
+| kasus tepi | edge case |
 | nilai kebenaran (dari nilai yang bukan `bool`) | truthiness |
 
 ## Struktur data dan algoritma
