@@ -111,6 +111,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | greedy (tetap Inggris, ditulis biasa) | greedy |
 | argumen pertukaran | exchange argument |
 | contoh tandingan | counterexample |
+| graph berarah tanpa siklus (DAG) | directed acyclic graph |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

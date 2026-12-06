@@ -765,8 +765,134 @@ Tidak ada siklus
 Pada graph contoh, DFS berjalan 1 → 2 → 4 → 3. Di simpul 2, tetangga 1 dilewati karena 1 adalah induknya. Di simpul 3, tetangga pertamanya adalah 1, yang sudah dikunjungi padahal induk 3 adalah 4. Berarti ada siklus 1 → 2 → 4 → 3 → 1. Simpul awal setiap komponen diberi induk 0, karena tidak ada simpul bernomor 0. Pemeriksaan induk ini mengandalkan asumsi tidak ada sisi kembar. Jika 1–2 muncul dua kali, kedua sisi itu sebenarnya membentuk siklus, tetapi akan dilewati.
 
 <Callout type="warning" title="Hanya untuk graph tak berarah">
-  Pada graph berarah, cara ini bisa salah ke dua arah: menjawab "Ada siklus" padahal tidak ada, atau melewatkan siklus 1 → 2 → 1 karena 1 dianggap induk. Graph berarah butuh cara lain, yang dikerjakan di [Soal 9](#soal-9).
+  Pada graph berarah, cara ini bisa salah ke dua arah: menjawab "Ada siklus" padahal tidak ada, atau melewatkan siklus 1 → 2 → 1 karena 1 dianggap induk. Graph berarah butuh cara lain, yang dibahas di bagian berikutnya.
 </Callout>
+
+### Mendeteksi siklus di graph berarah
+
+Lihat graph berarah kecil ini: 1 → 2, 1 → 3, dan 3 → 2. Tidak ada siklus, karena dari 2 tidak ada panah keluar sama sekali. Sekarang jalankan DFS biasa dari 1:
+
+| Langkah | Sedang di | Yang terjadi |
+| --- | --- | --- |
+| 1 | 1 | tandai 1, masuk ke 2 |
+| 2 | 2 | tandai 2, tidak punya tetangga, kembali ke 1 |
+| 3 | 1 | masuk ke 3 |
+| 4 | 3 | tandai 3, tetangganya 2 **sudah dikunjungi** |
+
+Jika kita memakai aturan graph tak berarah, langkah 4 akan menjawab "ada siklus". Padahal 2 hanya dicapai lewat dua jalan berbeda (1 → 2 dan 1 → 3 → 2), dan dari 2 kita tidak bisa kembali ke 3. Dua jalan yang bertemu bukan siklus.
+
+Siklus berarah baru terbentuk jika DFS menemukan panah ke simpul yang **masih berada di call stack**, yaitu simpul di jalur dari simpul awal ke simpul sekarang. Panah itu menutup jalur tersebut menjadi lingkaran. Karena itu, `visited` yang hanya punya dua nilai tidak cukup. Setiap simpul diberi satu dari **tiga status**:
+
+| Status | Arti | Kapan berubah |
+| --- | --- | --- |
+| 0, belum | belum pernah dikunjungi | – |
+| 1, sedang | pemanggilannya masih di call stack | saat DFS masuk ke simpul itu |
+| 2, selesai | semua yang bisa dicapai darinya sudah ditelusuri | tepat sebelum pemanggilannya kembali |
+
+Aturannya: bertemu tetangga berstatus **1** berarti ada siklus. Bertemu tetangga berstatus **2** aman, karena simpul itu sudah tuntas dan tidak bisa kembali ke jalur sekarang. Pada contoh tadi, saat DFS di 3 menemukan 2, status 2 sudah **2** (selesai), jadi tidak ada siklus. Jika ditambah panah 2 → 1, DFS di 2 akan menemukan 1 yang berstatus **1**, dan siklus 1 → 2 → 1 terdeteksi.
+
+Graph berarah yang tidak punya siklus sama sekali disebut **graph berarah tanpa siklus** (_directed acyclic graph_, disingkat DAG). Graph prasyarat mata kuliah di materi [Graph](/docs/cpp/graph#graph-berarah) adalah DAG: tidak mungkin dua mata kuliah saling menjadi prasyarat.
+
+### Urutan topologis
+
+Mata kuliah mana yang diambil lebih dulu? Untuk graph prasyarat di materi Graph (1 → 2, 2 → 4, 3 → 4, 4 → 5), urutan 3, 1, 2, 4, 5 memenuhi semua aturan: setiap panah menunjuk dari simpul yang lebih awal ke simpul yang lebih akhir dalam urutan. Urutan seperti ini disebut **urutan topologis** (_topological order_). Urutan topologis hanya ada pada DAG, karena pada siklus A → B → A, A harus sebelum B **dan** B sebelum A.
+
+DFS dengan tiga status bisa menyusunnya sekaligus. Kuncinya ada di saat simpul berubah menjadi **selesai**: pada saat itu, semua simpul yang bisa dicapai darinya sudah selesai lebih dulu. Jadi jika setiap simpul dicatat **saat selesai**, setiap simpul tercatat setelah semua simpul yang harus datang sesudahnya. Balik catatan itu, dan hasilnya urutan topologis.
+
+```cpp tab="C++" input="5 4\n1 2\n2 4\n3 4\n4 5"
+#include <iostream>
+#include <vector>
+using namespace std;
+
+// status: 0 = belum, 1 = sedang, 2 = selesai. Mengembalikan true jika ada siklus.
+bool jelajah(int u, const vector<vector<int>>& adj, vector<int>& status, vector<int>& selesai) {
+    status[u] = 1;
+    for (int v : adj[u]) {
+        if (status[v] == 1) {
+            return true;                     // panah ke simpul di call stack: siklus
+        }
+        if (status[v] == 0 && jelajah(v, adj, status, selesai)) {
+            return true;
+        }
+    }
+    status[u] = 2;
+    selesai.push_back(u);                    // semua yang bisa dicapai dari u sudah selesai
+    return false;
+}
+
+int main() {
+    int n, m;
+    cin >> n >> m;
+    vector<vector<int>> adj(n + 1);
+    for (int i = 0; i < m; i++) {
+        int u, v;
+        cin >> u >> v;
+        adj[u].push_back(v);                 // berarah: hanya u -> v
+    }
+
+    vector<int> status(n + 1, 0);
+    vector<int> selesai;
+    for (int u = 1; u <= n; u++) {
+        if (status[u] == 0 && jelajah(u, adj, status, selesai)) {
+            cout << "Ada siklus, tidak ada urutan topologis" << endl;
+            return 0;
+        }
+    }
+
+    // urutan selesai dibalik = urutan topologis
+    for (int i = (int)selesai.size() - 1; i >= 0; i--) {
+        cout << selesai[i];
+        if (i > 0) {
+            cout << " ";
+        }
+    }
+    cout << endl;
+    return 0;
+}
+```
+
+```python tab="Python"
+# status: 0 = belum, 1 = sedang, 2 = selesai. Mengembalikan True jika ada siklus.
+def jelajah(u, adj, status, selesai):
+    status[u] = 1
+    for v in adj[u]:
+        if status[v] == 1:
+            return True                      # panah ke simpul di call stack: siklus
+        if status[v] == 0 and jelajah(v, adj, status, selesai):
+            return True
+    status[u] = 2
+    selesai.append(u)                        # semua yang bisa dicapai dari u sudah selesai
+    return False
+
+
+n, m = map(int, input().split())
+adj = [[] for _ in range(n + 1)]
+for i in range(m):
+    u, v = map(int, input().split())
+    adj[u].append(v)                         # berarah: hanya u -> v
+
+status = [0] * (n + 1)
+selesai = []
+siklus = False
+for u in range(1, n + 1):
+    if status[u] == 0 and jelajah(u, adj, status, selesai):
+        siklus = True
+        break
+
+if siklus:
+    print("Ada siklus, tidak ada urutan topologis")
+else:
+    # urutan selesai dibalik = urutan topologis
+    print(" ".join(map(str, reversed(selesai))))
+```
+
+```txt title="Output"
+3 1 2 4 5
+```
+
+DFS dari 1 menelusuri 1 → 2 → 4 → 5, lalu simpul selesai dengan urutan 5, 4, 2, 1. DFS berikutnya dimulai dari 3, yang langsung selesai karena tetangganya (4) sudah selesai. Catatan selesai `5 4 2 1 3` dibalik menjadi `3 1 2 4 5`. Waktunya tetap O(n + m), sama dengan DFS biasa.
+
+Sebuah DAG biasanya punya lebih dari satu urutan topologis. `1 3 2 4 5` juga benar untuk graph ini. Urutan yang dihasilkan bergantung pada urutan simpul awal dan urutan tetangga. Cara lain menyusun urutan topologis adalah dengan mengambil simpul berderajat masuk 0 satu per satu memakai queue, yang dikenal sebagai algoritma Kahn.
 
 ## Kompleksitas DFS
 
@@ -862,6 +988,8 @@ DFS menjawab "bisa atau tidak", menghitung komponen, dan menemukan siklus dengan
 - Tanpa `visited`, DFS berputar selamanya, bahkan di graph tak berarah tanpa siklus.
 - Versi stack memakai `stack` (C++) atau list (Python). Simpul ditandai saat di-pop, jadi periksa `visited` setelah pop. Urutannya bisa berbeda dari versi rekursif karena sifat LIFO, kecuali tetangga di-push dari belakang.
 - Penerapan: memeriksa jalan dari `a` ke `b`, menghitung komponen, mencatat jalan dengan array induk, flood fill pada grid, dan mendeteksi siklus di graph tak berarah dengan pemeriksaan induk.
+- Di graph berarah, siklus dideteksi dengan **tiga status** (belum, sedang, selesai): siklus ada jika DFS menemukan panah ke simpul yang masih **sedang** ditelusuri. Graph berarah tanpa siklus disebut **DAG**.
+- **Urutan topologis** sebuah DAG didapat dengan mencatat setiap simpul saat selesai, lalu membalik catatannya.
 - Kompleksitas DFS dengan adjacency list adalah O(n + m). Preorder pada tree adalah DFS.
 - Rekursi yang terlalu dalam membuat program crash. Untuk graph raksasa, pakai versi stack.
 - Jalan yang ditemukan DFS belum tentu terpendek. Untuk jalan terpendek, pakai BFS.
@@ -1972,6 +2100,6 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
     print(jawaban)
     ```
 
-    Urutan mata kuliah yang memenuhi semua prasyarat, seperti 1, 3, 2, 6, 4, 5, disebut **urutan topologis** (_topological order_). Mengambil mata kuliah per semester seperti tabel di atas adalah salah satu cara menyusunnya.
+    Urutan mata kuliah yang memenuhi semua prasyarat, seperti 1, 3, 2, 6, 4, 5, adalah sebuah urutan topologis (lihat [Urutan topologis](#urutan-topologis)). Mengambil mata kuliah per semester seperti tabel di atas adalah salah satu cara menyusunnya.
   </Pembahasan>
 </Soal>
