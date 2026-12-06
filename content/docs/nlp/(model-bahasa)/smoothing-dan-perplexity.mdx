@@ -178,7 +178,7 @@ perplexity = exp( −(1/N) × jumlah log P(setiap token) )
 
 N adalah banyak token yang ditebak di seluruh data uji. Setiap kata dan setiap `</s>` dihitung, tetapi `<s>` tidak, karena `<s>` tidak pernah ditebak; ia selalu ada di awal.
 
-Cara membacanya: perplexity adalah **rata-rata banyak pilihan** yang dirasakan model di setiap langkah. Model yang menebak acak di antara 10 kata yang sama mungkin memberi setiap kata peluang 1/10, sehingga perplexity-nya tepat 10:
+Cara membacanya: perplexity adalah **rata-rata banyak pilihan** yang dirasakan model di setiap langkah. Model yang menebak acak di antara 10 kata yang peluangnya sama besar memberi setiap kata peluang 1/10, sehingga perplexity-nya tepat 10:
 
 ```python run="python"
 import math
@@ -195,7 +195,7 @@ perplexity = 10.000
 Semakin **kecil** perplexity, semakin yakin dan semakin tepat model menebak data uji. Model yang selalu menebak dengan benar dengan peluang 1 mencapai perplexity 1, nilai terkecil yang mungkin.
 
 <Callout title="Perplexity">
-  Perplexity = exp(−rata-rata log-peluang per token) di data uji. Nilainya kira-kira "banyak pilihan yang sama mungkin" di setiap langkah. Lebih kecil lebih baik, dan hanya bisa dibandingkan antarmodel dengan data uji dan kosakata yang sama.
+  Perplexity = exp(−rata-rata log-peluang per token) di data uji. Nilainya kira-kira "banyak pilihan yang sama besar peluangnya" di setiap langkah. Lebih kecil lebih baik, dan hanya bisa dibandingkan antarmodel dengan data uji dan kosakata yang sama.
 </Callout>
 
 Sekarang kita bisa membandingkan model. Kode berikut menghitung perplexity model unigram (setiap kata ditebak tanpa melihat kata sebelumnya) dan model bigram dengan beberapa nilai k, di data latih dan di data uji:
@@ -284,7 +284,7 @@ skor(w | v) = hitungan(v w) / hitungan(v)            jika hitungan(v w) > 0
 skor(w | v) = 0.4 × hitungan(w) / jumlah semua token   jika tidak
 ```
 
-Angka 0,4 adalah pengali tetap yang membuat skor hasil mundur selalu lebih rendah daripada skor dari bigram yang benar-benar pernah dilihat. Cara ini cocok untuk saran kata di keyboard, termasuk setelah kata yang tidak dikenal:
+Angka 0,4 adalah pengali tetap yang menurunkan skor hasil mundur, sehingga biasanya kalah dari bigram yang benar-benar pernah dilihat. Cara ini cocok untuk saran kata di keyboard, termasuk setelah kata yang tidak dikenal:
 
 ```python run="python"
 from collections import Counter
@@ -458,8 +458,7 @@ Jika `</s>` tidak ikut dihitung di V, peluang semua kata yang bisa muncul setela
 ```python run="python"
 import math
 
-# Model A: kosakata 1.000 kata, semua kata asing menjadi <UNK>
-# Model B: kosakata hanya 10 kata, hampir semua kata menjadi <UNK>
+# Model B memakai kosakata yang sangat kecil: hanya 'saya', 'mau', dan <UNK>
 token_uji = ["saya", "mau", "makan", "rendang", "padang"]
 
 kosakata_b = {"saya", "mau", "<UNK>"}
@@ -473,7 +472,7 @@ print(f"perplexity tebak <UNK> terus: {math.exp(-math.log(0.9)):.3f}")
 perplexity tebak <UNK> terus: 1.111
 ```
 
-Model dengan kosakata sangat kecil mengubah sebagian besar kata menjadi `<UNK>`, lalu cukup menebak `<UNK>` terus-menerus untuk mendapat perplexity yang sangat rendah. Angka itu bukan berarti modelnya lebih baik. Bandingkan perplexity hanya antarmodel dengan **kosakata dan data uji yang sama**.
+Model dengan kosakata sangat kecil mengubah sebagian besar kata menjadi `<UNK>`. Karena hampir setiap token adalah `<UNK>`, model bisa memberi `<UNK>` peluang sekitar 0,9 di setiap langkah, sehingga perplexity-nya sekitar 1,11, jauh lebih rendah daripada model dengan kosakata ribuan kata. Angka itu bukan berarti modelnya lebih baik. Bandingkan perplexity hanya antarmodel dengan **kosakata dan data uji yang sama**.
 
 ## Rangkuman
 
@@ -492,18 +491,18 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 ### Mudah
 
 <Soal no={1} level="mudah" judul="Hitung Laplace">
-  Baca empat bilangan bulat dalam satu baris: hitungan(v w), hitungan(v), V, dan banyak kata uji. Abaikan bilangan keempat. Tampilkan peluang MLE dan Laplace untuk P(w | v), tiga angka di belakang koma.
+  Baca tiga bilangan bulat dalam satu baris: hitungan(v w), hitungan(v), dan V. Tampilkan peluang MLE dan Laplace untuk P(w | v), tiga angka di belakang koma.
 
   | Input | Output |
   | --- | --- |
-  | `3 4 15 0` | `MLE 0.750, Laplace 0.211` |
-  | `0 4 15 0` | `MLE 0.000, Laplace 0.053` |
+  | `3 4 15` | `MLE 0.750, Laplace 0.211` |
+  | `0 4 15` | `MLE 0.000, Laplace 0.053` |
 
   <Pembahasan>
     Langsung masukkan ke rumus: MLE = 3 / 4, Laplace = (3 + 1) / (4 + 15) = 4 / 19.
 
-    ```python run="python" input="3 4 15 0"
-    c_vw, c_v, V, _ = map(int, input().split())
+    ```python run="python" input="3 4 15"
+    c_vw, c_v, V = map(int, input().split())
     print(f"MLE {c_vw / c_v:.3f}, Laplace {(c_vw + 1) / (c_v + V):.3f}")
     ```
 

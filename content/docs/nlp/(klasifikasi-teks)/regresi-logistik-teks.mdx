@@ -12,7 +12,7 @@ sumber:
 
 ## Bobot untuk setiap kata
 
-[Naive Bayes](/docs/nlp/naive-bayes) menghitung likelihood setiap kata untuk setiap kelas secara terpisah, lalu menggabungkannya. Ia tidak pernah bertanya "bobot berapa yang membuat tebakan di data latih **paling benar**?". Akibatnya, di materi itu ulasan "pengiriman tidak cepat" salah ditebak positif.
+[Naive Bayes](/docs/nlp/naive-bayes) menghitung likelihood setiap kata untuk setiap kelas secara terpisah, lalu menggabungkannya. Ia tidak pernah bertanya "bobot berapa yang membuat tebakan di data latih **paling benar**?". Di materi itu, ulasan "pengiriman tidak cepat" salah ditebak positif, karena bukti dari `pengiriman` dan `cepat` mengalahkan `tidak`.
 
 Regresi logistik mengambil jalan yang lebih langsung. Setiap kata diberi satu **bobot** (_weight_): positif jika kata itu menunjuk ke ulasan positif, negatif jika sebaliknya. Bobot-bobot ini **dicari** dengan mencoba memperbaiki tebakan di data latih sedikit demi sedikit.
 
@@ -152,6 +152,9 @@ for putaran in range(1, 31):
 
 for w in ["bagus", "cepat", "rusak", "tidak", "barang", "harga"]:
     print(f"{w:7} {bobot[w]:6.2f}")
+
+x = Counter("pengiriman tidak cepat".split())
+print(f"P(pos | pengiriman tidak cepat) = {sigmoid(bias + sum(bobot[w] * n for w, n in x.items())):.3f}")
 ```
 
 ```txt title="Output"
@@ -165,6 +168,7 @@ rusak    -2.41
 tidak    -2.59
 barang   -0.63
 harga    -0.19
+P(pos | pengiriman tidak cepat) = 0.465
 ```
 
 - Satu **epoch** (di kode disebut `putaran`) berarti setiap contoh latih dipakai sekali. Kita mengulang 30 epoch.
@@ -172,7 +176,7 @@ harga    -0.19
 - Loss turun dari 0,744 menjadi 0,024: tebakan di data latih makin benar dan makin yakin.
 - Bobot yang dipelajari masuk akal: `bagus` dan `cepat` positif, `rusak` dan `tidak` negatif. `barang` sedikit negatif karena muncul lebih sering di ulasan negatif (3 kali) daripada positif (2 kali).
 
-Model yang sama sekarang menebak "pengiriman tidak cepat" sebagai negatif, berbeda dari Naive Bayes. Bobot `tidak` dipelajari cukup besar untuk mengalahkan `cepat`, karena penurunan gradien terus menggeser bobot sampai ulasan "penjual tidak ramah barang tidak sesuai" ditebak benar dengan yakin.
+Model ini menebak "pengiriman tidak cepat" sebagai negatif (P(pos) di bawah 0,5), berbeda dari Naive Bayes, walaupun selisihnya tipis. Bobot `tidak` dipelajari cukup besar untuk mengalahkan `cepat`, karena penurunan gradien terus menggeser bobot sampai ulasan "penjual tidak ramah barang tidak sesuai" ditebak benar dengan yakin.
 
 <Callout type="info" title="Penurunan gradien di luar teks">
   Aturan "geser bobot sedikit ke arah yang mengurangi loss" adalah inti pelatihan hampir semua model pembelajaran mesin, termasuk jaringan saraf. Rumus geserannya berasal dari turunan loss terhadap setiap bobot; untuk regresi logistik, turunan itu kebetulan berbentuk (P(pos) − y) × hitungan(kata).
@@ -343,7 +347,7 @@ teknologi  0.039
 jumlah     1.000
 ```
 
-Setiap skor dikurangi skor terbesar dulu. Hasil pembagiannya tidak berubah, tetapi `math.exp` tidak akan menerima bilangan yang terlalu besar. Untuk dua kelas, softmax sama dengan sigmoid dari selisih kedua skor.
+Setiap skor dikurangi skor terbesar dulu. Hasil pembagiannya tidak berubah, tetapi dengan begitu `math.exp` tidak pernah diberi bilangan yang terlalu besar, yang akan menyebabkan `OverflowError`. Untuk dua kelas, softmax sama dengan sigmoid dari selisih kedua skor.
 
 `LogisticRegression` otomatis memakai softmax jika labelnya lebih dari dua:
 

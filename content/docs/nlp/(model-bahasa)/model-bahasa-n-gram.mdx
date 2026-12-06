@@ -485,7 +485,7 @@ Setiap kata tambahan mengalikan peluang dengan bilangan kurang dari 1, jadi kali
 - Token `<s>` dan `</s>` menandai awal dan akhir kalimat, sehingga model bisa menilai kata pertama dan tahu kapan kalimat selesai. Bigram dihitung per kalimat.
 - Satu bigram yang belum pernah dilihat membuat peluang seluruh kalimat menjadi 0.
 - Jumlahkan **log-peluang** alih-alih mengalikan peluang, supaya tidak terjadi _underflow_.
-- Kalimat panjang selalu berpeluang lebih kecil; bandingkan dengan rata-rata log-peluang per token.
+- Kalimat panjang hampir selalu berpeluang lebih kecil; bandingkan dengan rata-rata log-peluang per token.
 
 ## Latihan
 

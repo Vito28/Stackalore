@@ -170,7 +170,7 @@ F1 model "semua tipu" hanya 0,095, sesuai dengan kenyataan bahwa model itu tidak
 
 ## Menggeser ambang keputusan
 
-Model yang menghasilkan peluang, seperti Naive Bayes dan regresi logistik, menebak kelas yang dicari jika peluangnya ≥ 0,5. Ambang 0,5 ini bisa digeser. Mari lihat pada model sentimen yang mencari ulasan **negatif** (keluhan), karena penjual ingin menanggapi keluhan secepatnya:
+Model yang menghasilkan peluang, seperti Naive Bayes dan regresi logistik, menebak kelas yang dicari jika peluangnya di atas 0,5. Ambang 0,5 ini bisa digeser. Di kode berikut kita menulis aturan tebakannya sendiri: kelas yang dicari jika peluangnya ≥ ambang. Mari lihat pada model sentimen yang mencari ulasan **negatif** (keluhan), karena penjual ingin menanggapi keluhan secepatnya:
 
 ```python run="python"
 from sklearn.feature_extraction.text import CountVectorizer
@@ -326,7 +326,7 @@ Model hampir selalu benar pada teks yang sudah pernah ia lihat saat latihan, seh
 Cara mencegahnya:
 
 - **Buang teks kembar sebelum membagi data**, misalnya dengan `list(dict.fromkeys(data))`, yang membuang duplikat tetapi mempertahankan urutan pertama kali muncul. Untuk teks yang hampir sama, normalisasi dulu (huruf kecil, spasi, tanda baca).
-- **Bagi data dulu, baru `fit`**. `CountVectorizer`, `TfidfVectorizer`, dan model hanya boleh melihat data latih. `Pipeline` memastikan urutan ini.
+- **Bagi data dulu, baru `fit`**. `CountVectorizer`, `TfidfVectorizer`, dan model hanya boleh melihat data latih. `Pipeline` memastikan vektorizer hanya di-`fit` pada data yang diberikan ke `fit`, jadi berikan data latih saja.
 - Jika satu pengguna atau satu produk punya banyak ulasan yang mirip, pertimbangkan membagi menurut pengguna atau produk, supaya data uji berisi pengguna yang benar-benar baru.
 
 ### Membagi data dengan `train_test_split`
@@ -430,7 +430,7 @@ label neg, tebakan pos, P(neg)=0.35: harga murah tapi tidak bagus
 Akurasi: 66.7%
 ```
 
-Keempat kesalahan punya satu kesamaan: semuanya memuat `tidak`. Model melihat `bagus`, `cepat`, dan `oke` sebagai bukti positif, dan `kecewa` sebagai bukti negatif, tanpa tahu bahwa `tidak` di depannya **membalik** artinya. Sementara itu, `tidak` sendiri muncul di kedua kelas di data latih ("barang tidak rusak", "tidak menyesal" di `pos`), sehingga ia hampir tidak membantu.
+Keempat kesalahan punya satu kesamaan: semuanya memuat `tidak`. Model melihat `cepat`, `oke`, dan `murah` sebagai bukti positif, dan `kecewa` sebagai bukti negatif, tanpa tahu bahwa `tidak` di dekatnya **membalik** artinya. Kata `bagus` malah hampir netral, karena "barang tidak bagus" dan "kurang bagus" di ulasan negatif menghapus buktinya dari ulasan positif. Sementara itu, `tidak` sendiri muncul di kedua kelas di data latih ("barang tidak rusak", "tidak menyesal" di `pos`), sehingga ia hampir tidak membantu.
 
 Analisis error yang baik biasanya berupa tabel sederhana: kelompokkan kesalahan menurut polanya (negasi, sarkasme, typo, campur kode, label yang salah), lalu hitung berapa banyak di setiap kelompok. Perbaikan dimulai dari kelompok terbesar.
 
@@ -546,7 +546,9 @@ dengan penandaan akurasi=91.7% F1(neg)=0.923
 
 Fungsi `tandai_negasi` kali ini ditulis lebih ringkas dengan ekspresi `a if syarat else b` di dalam comprehension, tetapi hasilnya sama dengan versi sebelumnya. Penandaan harus diterapkan pada data latih **dan** data uji dengan fungsi yang sama.
 
-Tiga dari empat kesalahan hilang. `tidak_bagus` pernah muncul di ulasan negatif latih, jadi kini menjadi bukti negatif. `tidak_cepat` dan `tidak_kecewa` tidak pernah muncul di data latih sehingga diabaikan, tetapi itu pun membantu: `cepat` dan `kecewa`, yang tadinya menyesatkan, tidak lagi dihitung. "kualitas tidak oke" masih salah: setelah `tidak_oke` diabaikan, yang tersisa hanya `kualitas` dan `tidak`, dan bukti keduanya kebetulan sedikit condong ke `pos`. Penandaan paling membantu untuk pasangan negasi yang sering muncul di data latih.
+Tiga dari empat kesalahan hilang. `tidak_bagus` pernah muncul di ulasan negatif latih, jadi kini menjadi bukti negatif. `tidak_cepat` dan `tidak_kecewa` tidak pernah muncul di data latih sehingga diabaikan, tetapi itu pun membantu: `cepat` dan `kecewa`, yang tadinya menyesatkan, tidak lagi dihitung.
+
+"kualitas tidak oke" masih salah. Setelah `tidak_oke` diabaikan, yang tersisa hanya `kualitas` (condong ke `pos`) dan `tidak` (condong ke `neg`) dengan kekuatan hampir sama, dan jumlahnya kebetulan sedikit condong ke `pos`. Penandaan paling membantu untuk pasangan negasi yang sering muncul di data latih.
 
 <Callout type="info" title="Sampai tanda baca berikutnya">
   Versi yang lebih umum menandai **semua** kata sesudah kata negasi sampai tanda baca berikutnya, misalnya "tidak suka warnanya, tapi" menandai `suka` dan `warnanya`. Untuk ulasan pendek tanpa tanda baca seperti contoh kita, versi itu menandai terlalu banyak kata, jadi kita memakai jendela satu kata.
@@ -1061,7 +1063,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
   ```
 
   <Pembahasan>
-    Ketiganya dibangun dengan `Pipeline`, jadi perbedaannya hanya di langkah fitur, model, dan fungsi pengubah teks. Bandingkan juga hasilnya dengan analisis error: model mana yang memperbaiki kesalahan karena negasi?
+    Ketiganya dibangun dengan `Pipeline`, jadi perbedaannya hanya di langkah fitur, model, dan fungsi pengubah teks. Model pertama hanya benar 2 dari 6, karena hampir semua ulasan uji memuat `tidak`. Penandaan negasi dan bigram sama-sama menaikkan F1 `neg` dari 0,333 menjadi 0,750: keduanya memberi model fitur tersendiri untuk pasangan seperti `tidak bagus` dan `tidak rapi`.
 
     ```python run="python" input="12\npos barang bagus dan rapi\npos pengiriman cepat sekali\npos sesuai pesanan tidak mengecewakan\npos tidak menyesal beli di sini\npos harga murah kualitas oke\npos packing aman tidak penyok\nneg barang rusak dan penyok\nneg penjual tidak ramah\nneg barang tidak bagus\nneg jahitan tidak rapi\nneg kecewa tidak akan beli lagi\nneg kualitas jelek harga mahal\n6\npos tidak kecewa barang bagus\npos pengiriman cepat tidak penyok\nneg kualitas tidak oke\nneg harga murah tapi tidak bagus\nneg tidak rapi dan kasar\npos penjual ramah barang bagus"
     from sklearn.feature_extraction.text import CountVectorizer

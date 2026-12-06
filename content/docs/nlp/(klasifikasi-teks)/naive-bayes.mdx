@@ -110,7 +110,9 @@ P(barang bagus pengiriman cepat | pos)
     ≈ P(barang | pos) × P(bagus | pos) × P(pengiriman | pos) × P(cepat | pos)
 ```
 
-Anggapan ini jelas tidak benar. `pengiriman` dan `cepat` sering muncul bersama, dan `tidak` mengubah arti kata sesudahnya. Karena itulah metode ini disebut **naif** (_naive_). Urutan kata juga diabaikan sama sekali, persis seperti bag of words. Meskipun begitu, Naive Bayes bekerja cukup baik untuk banyak tugas klasifikasi teks, dan sangat cepat dilatih.
+Anggapan ini jelas tidak benar. `pengiriman` dan `cepat` sering muncul bersama, dan `tidak` mengubah arti kata sesudahnya. Karena itulah metode ini disebut **naif** (_naive_).
+
+Urutan kata juga diabaikan sama sekali, persis seperti bag of words. Meskipun begitu, Naive Bayes bekerja cukup baik untuk banyak tugas klasifikasi teks, dan sangat cepat dilatih.
 
 Seperti di model bahasa, kita menjumlahkan log alih-alih mengalikan peluang. Kelas yang dipilih adalah kelas dengan skor terbesar:
 
@@ -120,7 +122,7 @@ skor(kelas) = log P(kelas) + jumlah log P(w | kelas) untuk setiap kata w di teks
 
 ## Melatih: prior dan likelihood
 
-Prior dihitung dari banyak dokumen di setiap kelas. Likelihood P(w | kelas) dihitung dari **semua kata** di dokumen-dokumen kelas itu: berapa kali `w` muncul, dibagi total kata di kelas itu.
+Prior dihitung dari banyak dokumen di setiap kelas. Likelihood P(w | kelas) dihitung dari **semua kata** di dokumen-dokumen kelas itu: berapa kali `w` muncul, dibagi total kata di kelas itu. Berbeda dengan contoh `hadiah` yang menghitung **pesan**, di sini setiap **kemunculan** kata dihitung, sehingga kata yang muncul dua kali di satu ulasan dihitung dua kali.
 
 Masalah nol muncul lagi. Kata `kecewa` tidak pernah muncul di ulasan positif, sehingga P(kecewa | pos) = 0, dan satu kata itu saja membuat ulasan apa pun yang memuatnya mustahil positif. Solusinya sama dengan model bahasa: **Laplace smoothing**.
 
@@ -314,7 +316,9 @@ Akurasi: 4/5 = 80%
 
 `benar += hasil == label` menambah 1 jika tebakannya benar, karena `True` bernilai 1 dan `False` bernilai 0 saat dijumlahkan. Format `:.0%` menampilkan pecahan sebagai persen tanpa angka di belakang koma.
 
-Ulasan terakhir salah ditebak. `tidak` adalah bukti untuk `neg`, tetapi `pengiriman` dan `cepat` lebih kuat menunjuk ke `pos`, karena Naive Bayes tidak tahu bahwa `tidak` membalik arti kata sesudahnya. Selain itu, akurasi dari lima ulasan tidak berarti banyak. Data uji sungguhan berisi ratusan atau ribuan contoh, dan akurasi saja bisa menyesatkan. Cara mengukur yang lebih teliti dibahas di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
+Ulasan terakhir salah ditebak. `tidak` adalah bukti untuk `neg`, tetapi `pengiriman` dan `cepat` lebih kuat menunjuk ke `pos`, karena Naive Bayes tidak tahu bahwa `tidak` membalik arti kata sesudahnya.
+
+Selain itu, akurasi dari lima ulasan tidak berarti banyak. Data uji sungguhan berisi ratusan atau ribuan contoh, dan akurasi saja bisa menyesatkan. Cara mengukur yang lebih teliti dibahas di materi [Evaluasi dan Analisis Sentimen](/docs/nlp/evaluasi-dan-sentimen).
 
 ## `MultinomialNB` di scikit-learn
 
@@ -363,7 +367,7 @@ neg 0.333  pos 0.667  | penjual ramah harga murah
 - Data uji diubah dengan `transform`, **bukan** `fit_transform`, supaya kolomnya sama dengan data latih. Kata `dan` tidak ada di kosakata latih, sehingga diabaikan, sama seperti versi kita.
 - `predict_proba` mengubah skor setiap kelas menjadi peluang posterior yang berjumlah 1. Urutan kolomnya mengikuti `model.classes_`.
 
-Tebakannya sama dengan versi buatan kita. Peluangnya pun bisa kita hitung dari skor kita: untuk "barang jelek dan rusak", selisih skornya −8,266 − (−10,345) = 2,079, dan 1 / (1 + e pangkat −2,079) ≈ 0,889.
+Tebakannya sama dengan versi buatan kita. Peluangnya pun bisa kita hitung dari skor kita: untuk "barang jelek dan rusak", ubah setiap skor kembali dengan `math.exp`, lalu bagi dengan jumlahnya, persis seperti langkah normalisasi di contoh `hadiah`: e^(−8,266) / (e^(−8,266) + e^(−10,345)) ≈ 0,889.
 
 ## Kata yang paling membedakan kelas
 
@@ -417,8 +421,8 @@ Membaca model seperti ini berguna untuk memeriksa apakah model belajar hal yang 
 import math
 
 # likelihood MLE dari data latih: 'kecewa' tidak pernah muncul di ulasan positif
-p_pos = {"barang": 2 / 17, "bagus": 3 / 17, "kecewa": 0 / 17}
-p_neg = {"barang": 2 / 17, "bagus": 0 / 17, "kecewa": 1 / 17}
+p_pos = {"barang": 2 / 17, "bagus": 2 / 17, "kecewa": 0 / 17}
+p_neg = {"barang": 3 / 17, "bagus": 0 / 17, "kecewa": 1 / 17}
 
 ulasan = "barang bagus bagus bagus kecewa".split()
 for nama, p in [("pos", p_pos), ("neg", p_neg)]:
@@ -863,7 +867,7 @@ Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soa
 </Soal>
 
 <Soal no={9} level="sulit" judul="Naive Bayes biner">
-  Di analisis sentimen, **apakah** sebuah kata muncul sering lebih penting daripada **berapa kali** ia muncul. Varian **Naive Bayes biner** menghitung setiap kata paling banyak sekali per dokumen, baik saat melatih maupun saat menebak. Baris pertama berisi `n`, lalu `n` baris data latih berlabel, lalu satu teks uji. Tampilkan skor log setiap kelas untuk versi biasa dan versi biner (urut abjad, tiga angka di belakang koma).
+  Di analisis sentimen, **muncul-tidaknya** sebuah kata sering lebih penting daripada **berapa kali** ia muncul. Varian **Naive Bayes biner** menghitung setiap kata paling banyak sekali per dokumen, baik saat melatih maupun saat menebak. Baris pertama berisi `n`, lalu `n` baris data latih berlabel, lalu satu teks uji. Tampilkan skor log setiap kelas untuk versi biasa dan versi biner (urut abjad, tiga angka di belakang koma).
 
   ```txt title="Contoh input"
   5
