@@ -161,6 +161,7 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | notasi infix / notasi postfix (infix, postfix tetap Inggris) | infix / postfix notation |
 | prioritas (operator) | precedence |
 | asosiatif kiri | left-associative |
+| node bayangan | dummy head |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 

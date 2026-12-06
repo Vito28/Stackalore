@@ -1,0 +1,368 @@
+---
+title: Node Bayangan dan Posisi ke-i
+description: Menghilangkan kasus khusus head dengan node palsu di depan list, lalu memakainya untuk menyisipkan dan menghapus node di posisi ke-i.
+sumber:
+  - ref: cppreference
+    judul: new expression
+    url: https://en.cppreference.com/w/cpp/language/new
+  - ref: python-docs
+    judul: Tutorial, Classes
+    url: https://docs.python.org/3/tutorial/classes.html
+---
+
+<BackToLesson href="/docs/cpp/linked-list" label="Linked List" />
+
+Di materi [Linked List](/docs/cpp/linked-list#menghapus-sebuah-nilai), `hapusNilai` punya dua kasus: target adalah head, atau target ada di tengah. Kasus pertama ditulis terpisah karena head tidak punya node **sebelumnya** yang bisa dialihkan. Pemisahan seperti ini sering menjadi sumber bug: kasus tengah sudah diuji, kasus head terlupa. Halaman ini menunjukkan cara menghilangkan kasus khusus itu, lalu memakainya untuk operasi yang sering muncul di kuliah, yaitu menyisipkan dan menghapus di **posisi ke-i**.
+
+## Ide: node palsu di depan head
+
+Bagaimana jika head **juga** punya node sebelumnya? Buat satu node palsu yang `next`-nya menunjuk ke head. Node ini disebut **node bayangan** (_dummy head_). Datanya tidak pernah dibaca, jadi isinya bebas, misalnya 0.
+
+```txt
+tanpa bayangan:             head-->[3|•]-->[7|•]-->[9|∅]
+
+dengan bayangan:  [0|•]-->[3|•]-->[7|•]-->[9|∅]
+                  bayangan  ^
+                            head = bayangan->next
+```
+
+Sekarang **setiap** node asli punya node sebelumnya, termasuk node pertama. Kode yang bekerja dengan "node sebelum target" cukup ditulis untuk satu kasus saja. Setelah selesai, head yang benar adalah `bayangan->next`, karena head mungkin sudah berubah.
+
+## `hapusNilai` tanpa kasus khusus
+
+Bandingkan dengan versi di materi Linked List. Kasus "target adalah head" dan "list kosong" hilang, karena `prev` selalu mulai dari bayangan:
+
+```cpp tab="C++"
+Node* hapusNilai(Node* head, int x) {
+    Node* bayangan = new Node{0, head};       // node palsu sebelum head
+    Node* prev = bayangan;
+    while (prev->next != nullptr && prev->next->data != x) {
+        prev = prev->next;
+    }
+    if (prev->next != nullptr) {              // ketemu: target = prev->next
+        Node* target = prev->next;
+        prev->next = target->next;            // lompati target
+        delete target;
+    }
+    Node* hasil = bayangan->next;             // head yang mungkin baru
+    delete bayangan;                          // bayangan juga dibuat dengan new
+    return hasil;
+}
+```
+
+```python tab="Python"
+def hapus_nilai(head, x):
+    bayangan = Node(0, head)                  # node palsu sebelum head
+    prev = bayangan
+    while prev.next is not None and prev.next.data != x:
+        prev = prev.next
+    if prev.next is not None:                 # ketemu: target = prev.next
+        prev.next = prev.next.next            # lompati target
+    return bayangan.next                      # head yang mungkin baru
+```
+
+Jika `3` dihapus dari `3 → 7 → 9`, perulangan langsung berhenti karena `bayangan->next->data` sudah 3. `prev` adalah bayangan, sehingga `bayangan->next` dialihkan ke node 7. Fungsi mengembalikan `bayangan->next`, yaitu node 7, sebagai head yang baru. Tidak ada `if` khusus untuk head.
+
+Harganya kecil: satu node tambahan yang dibuat lalu dibuang di setiap pemanggilan. Di C++, jangan lupa `delete bayangan`, karena ia dibuat dengan `new` seperti node lain.
+
+## Posisi ke-i
+
+Posisi dihitung dari 0, seperti indeks array. Pada list `3 → 7 → 9`, node 3 berada di posisi 0 dan node 9 di posisi 2.
+
+- **Menyisipkan di posisi `i`** berarti node baru menjadi node ke-`i`. Posisi 0 berarti di depan, dan posisi sama dengan panjang list berarti di belakang.
+- **Menghapus di posisi `i`** berarti membuang node ke-`i`.
+
+Keduanya butuh node **sebelum** posisi `i`. Mulai dari bayangan, node itu dicapai tepat dengan maju `i` langkah: 0 langkah untuk posisi 0 (node sebelumnya adalah bayangan sendiri), 1 langkah untuk posisi 1, dan seterusnya.
+
+```cpp tab="C++"
+Node* sisipPosisi(Node* head, int i, int nilai) {
+    Node* bayangan = new Node{0, head};
+    Node* prev = bayangan;
+    for (int k = 0; k < i && prev != nullptr; k++) {
+        prev = prev->next;                    // maju i langkah dari bayangan
+    }
+    if (prev != nullptr) {                    // posisi i ada (boleh tepat di ujung)
+        prev->next = new Node{nilai, prev->next};
+    }
+    Node* hasil = bayangan->next;
+    delete bayangan;
+    return hasil;
+}
+
+Node* hapusPosisi(Node* head, int i) {
+    Node* bayangan = new Node{0, head};
+    Node* prev = bayangan;
+    for (int k = 0; k < i && prev != nullptr; k++) {
+        prev = prev->next;
+    }
+    if (prev != nullptr && prev->next != nullptr) {   // node ke-i ada
+        Node* target = prev->next;
+        prev->next = target->next;            // lompati target
+        delete target;
+    }
+    Node* hasil = bayangan->next;
+    delete bayangan;
+    return hasil;
+}
+```
+
+```python tab="Python"
+def sisip_posisi(head, i, nilai):
+    bayangan = Node(0, head)
+    prev = bayangan
+    k = 0
+    while k < i and prev is not None:
+        prev = prev.next                      # maju i langkah dari bayangan
+        k += 1
+    if prev is not None:                      # posisi i ada (boleh tepat di ujung)
+        prev.next = Node(nilai, prev.next)
+    return bayangan.next
+
+
+def hapus_posisi(head, i):
+    bayangan = Node(0, head)
+    prev = bayangan
+    k = 0
+    while k < i and prev is not None:
+        prev = prev.next
+        k += 1
+    if prev is not None and prev.next is not None:   # node ke-i ada
+        prev.next = prev.next.next            # lompati target
+    return bayangan.next
+```
+
+Jika `i` lebih besar dari panjang list, `prev` menjadi `nullptr` di tengah perulangan, dan perulangan berhenti. Kedua fungsi lalu tidak mengubah apa pun. Menghapus butuh satu syarat lagi: `prev->next` tidak boleh `nullptr`. Pada list berisi tiga node, menyisipkan di posisi 3 sah (di belakang), tetapi menghapus di posisi 3 tidak, karena node ke-3 tidak ada.
+
+Jejak `sisipPosisi` untuk menyisipkan 5 di posisi 2 pada list `1 → 3 → 7 → 9`:
+
+| `k` | `prev` sebelum maju | `prev` sesudah maju |
+| --- | --- | --- |
+| 0 | bayangan | node 1 |
+| 1 | node 1 | node 3 |
+| 2 | perulangan berhenti, karena `k < 2` salah | |
+
+`prev` berhenti di node 3, yaitu node di posisi 1. Node baru disambung sesudahnya, dan list menjadi `1 → 3 → 5 → 7 → 9`. Angka 5 sekarang berada di posisi 2.
+
+## Program lengkap
+
+Program membaca `n` bilangan sebagai isi awal list, lalu `q` perintah `SISIP i x` atau `HAPUS i`. Setelah setiap perintah, isi list dicetak. Perintah dengan posisi yang tidak ada tidak mengubah list.
+
+List awal disusun dengan bayangan juga. Tanpa bayangan, node pertama harus ditangani terpisah karena `tail` belum menunjuk ke mana pun. Dengan bayangan, `tail` mulai dari bayangan, dan setiap node baru cukup disambung ke `tail`.
+
+```cpp tab="C++" input="3\n3 7 9\n7\nSISIP 0 1\nSISIP 2 5\nSISIP 5 8\nHAPUS 0\nHAPUS 4\nSISIP 9 4\nHAPUS 4"
+#include <iostream>
+#include <string>
+using namespace std;
+
+struct Node {
+    int data;
+    Node* next;
+};
+
+void cetak(Node* head) {
+    if (head == nullptr) {
+        cout << "(kosong)" << endl;
+        return;
+    }
+    for (Node* p = head; p != nullptr; p = p->next) {
+        cout << p->data << (p->next != nullptr ? " " : "\n");
+    }
+}
+
+Node* sisipPosisi(Node* head, int i, int nilai) {
+    Node* bayangan = new Node{0, head};       // node palsu sebelum head
+    Node* prev = bayangan;
+    for (int k = 0; k < i && prev != nullptr; k++) {
+        prev = prev->next;                    // maju i langkah dari bayangan
+    }
+    if (prev != nullptr) {                    // posisi i ada (boleh tepat di ujung)
+        prev->next = new Node{nilai, prev->next};
+    }
+    Node* hasil = bayangan->next;             // head yang mungkin baru
+    delete bayangan;
+    return hasil;
+}
+
+Node* hapusPosisi(Node* head, int i) {
+    Node* bayangan = new Node{0, head};
+    Node* prev = bayangan;
+    for (int k = 0; k < i && prev != nullptr; k++) {
+        prev = prev->next;
+    }
+    if (prev != nullptr && prev->next != nullptr) {   // node ke-i ada
+        Node* target = prev->next;
+        prev->next = target->next;            // lompati target
+        delete target;
+    }
+    Node* hasil = bayangan->next;
+    delete bayangan;
+    return hasil;
+}
+
+void hapusSemua(Node* head) {
+    while (head != nullptr) {
+        Node* berikut = head->next;
+        delete head;
+        head = berikut;
+    }
+}
+
+int main() {
+    int n;
+    cin >> n;
+    Node* bayangan = new Node{0, nullptr};    // memudahkan menambah di belakang
+    Node* tail = bayangan;
+    for (int k = 0; k < n; k++) {
+        int x;
+        cin >> x;
+        tail->next = new Node{x, nullptr};
+        tail = tail->next;
+    }
+    Node* head = bayangan->next;
+    delete bayangan;
+
+    int q;
+    cin >> q;
+    for (int k = 0; k < q; k++) {
+        string perintah;
+        int i;
+        cin >> perintah >> i;
+        if (perintah == "SISIP") {
+            int x;
+            cin >> x;
+            head = sisipPosisi(head, i, x);
+        } else {
+            head = hapusPosisi(head, i);
+        }
+        cetak(head);
+    }
+    hapusSemua(head);
+    return 0;
+}
+```
+
+```python tab="Python"
+class Node:
+    def __init__(self, data, next=None):
+        self.data = data
+        self.next = next
+
+
+def cetak(head):
+    if head is None:
+        print("(kosong)")
+        return
+    isi = []
+    p = head
+    while p is not None:
+        isi.append(str(p.data))
+        p = p.next
+    print(" ".join(isi))
+
+
+def sisip_posisi(head, i, nilai):
+    bayangan = Node(0, head)                  # node palsu sebelum head
+    prev = bayangan
+    k = 0
+    while k < i and prev is not None:
+        prev = prev.next                      # maju i langkah dari bayangan
+        k += 1
+    if prev is not None:                      # posisi i ada (boleh tepat di ujung)
+        prev.next = Node(nilai, prev.next)
+    return bayangan.next                      # head yang mungkin baru
+
+
+def hapus_posisi(head, i):
+    bayangan = Node(0, head)
+    prev = bayangan
+    k = 0
+    while k < i and prev is not None:
+        prev = prev.next
+        k += 1
+    if prev is not None and prev.next is not None:   # node ke-i ada
+        prev.next = prev.next.next            # lompati target
+    return bayangan.next
+
+
+n = int(input())
+bayangan = Node(0)                            # memudahkan menambah di belakang
+tail = bayangan
+for x in map(int, input().split()):
+    tail.next = Node(x)
+    tail = tail.next
+head = bayangan.next
+
+q = int(input())
+for _ in range(q):
+    bagian = input().split()
+    i = int(bagian[1])
+    if bagian[0] == "SISIP":
+        head = sisip_posisi(head, i, int(bagian[2]))
+    else:
+        head = hapus_posisi(head, i)
+    cetak(head)
+```
+
+```txt title="Output"
+1 3 7 9
+1 3 5 7 9
+1 3 5 7 9 8
+3 5 7 9 8
+3 5 7 9
+3 5 7 9
+3 5 7 9
+```
+
+Perintah keenam (`SISIP 9 4`) dan ketujuh (`HAPUS 4`) tidak mengubah list, karena list hanya berisi empat node: posisi 9 tidak ada, dan node ke-4 juga tidak ada.
+
+Menyisipkan atau menghapus di posisi `i` butuh `i` langkah untuk berjalan, lalu sambungannya diubah dalam beberapa langkah tetap. Jadi waktunya O(i), dan paling buruk O(n) di ujung list. Ini kebalikan dari array: di array, menemukan posisi `i` langsung, tetapi menggeser elemen sesudahnya butuh O(n − i).
+
+## Kesalahan yang sering terjadi
+
+### Berjalan dari head, bukan dari bayangan
+
+```cpp tab="C++"
+Node* prev = head;                            // ✗ seharusnya bayangan
+for (int k = 0; k < i && prev != nullptr; k++) {
+    prev = prev->next;
+}
+```
+
+```python tab="Python"
+prev = head                                   # ✗ seharusnya bayangan
+```
+
+Dari head, `i` langkah sampai di node ke-`i`, bukan node **sebelum** posisi `i`. Node baru akhirnya masuk satu posisi terlalu jauh: `SISIP 0 1` pada `3 → 7 → 9` menghasilkan `3 → 1 → 7 → 9`. Program tetap berjalan, jadi kesalahan ini hanya terlihat jika kamu menguji posisi 0. Mulailah dari bayangan.
+
+### Mengembalikan head lama
+
+```cpp tab="C++"
+delete bayangan;
+return head;                                  // ✗ head mungkin sudah berubah
+```
+
+```python tab="Python"
+return head                                   # ✗ head mungkin sudah berubah
+```
+
+Setelah menyisipkan di posisi 0, node baru tidak pernah tercatat sebagai head, sehingga hilang dari list. Setelah menghapus posisi 0, `head` lama sudah di-`delete`, dan pemanggil menerima _dangling pointer_. Satu-satunya head yang selalu benar adalah `bayangan->next`. Simpan nilainya sebelum `delete bayangan`, lalu kembalikan nilai itu.
+
+### Membaca bayangan setelah di-`delete`
+
+```cpp tab="C++"
+delete bayangan;
+return bayangan->next;                        // ✗ dibaca dari node yang sudah dihapus
+```
+
+Ini kesalahan yang sama dengan [memakai node yang sudah di-`delete`](/docs/cpp/linked-list#memakai-node-yang-sudah-di-delete) di materi Linked List. Urutannya: simpan `bayangan->next` ke variabel, `delete bayangan`, lalu kembalikan variabel itu. Python tidak punya masalah ini, karena tidak ada `delete`.
+
+## Rangkuman
+
+- **Node bayangan** (_dummy head_) adalah node palsu yang `next`-nya menunjuk ke head, sehingga setiap node asli punya node sebelumnya.
+- Dengan bayangan, kasus "target adalah head" dan "list kosong" tidak perlu ditulis terpisah. Head yang benar selalu `bayangan->next`.
+- Di C++, bayangan dibuat dengan `new` dan harus di-`delete`. Simpan `bayangan->next` dulu sebelum menghapusnya.
+- Node sebelum posisi `i` dicapai dengan maju tepat `i` langkah dari bayangan.
+- Menyisipkan di posisi `i` sah untuk 0 sampai panjang list; menghapus hanya sah untuk 0 sampai panjang − 1. Keduanya O(i).
+- Bayangan juga memudahkan membangun list dari belakang: `tail` mulai dari bayangan, sehingga node pertama tidak perlu ditangani khusus.
+
+<BackToLesson href="/docs/cpp/linked-list" label="Linked List" />

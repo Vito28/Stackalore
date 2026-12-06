@@ -20,6 +20,7 @@
     "membaca-diff",
     "dijkstra",
     "lambda-dan-pembanding",
-    "infix-ke-postfix"
+    "infix-ke-postfix",
+    "node-bayangan"
   ]
 }
