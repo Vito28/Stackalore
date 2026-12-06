@@ -239,6 +239,35 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | pelabelan urutan | sequence labeling |
 | pengenalan entitas bernama | named entity recognition (NER) |
 | pemodelan topik | topic modeling |
+| peluang / peluang bersyarat | probability / conditional probability |
+| aturan rantai (peluang) | chain rule of probability |
+| asumsi Markov | Markov assumption |
+| estimasi kemungkinan maksimum (MLE) | maximum likelihood estimation |
+| log-peluang | log probability |
+| _underflow_ (tetap Inggris, ditulis miring) | underflow |
+| Laplace smoothing / add-k (tetap Inggris, ditulis biasa) | Laplace (add-one) smoothing / add-k smoothing |
+| kata asing (token `<UNK>`) | unknown word / out-of-vocabulary word |
+| backoff (tetap Inggris, ditulis biasa) | backoff |
+| interpolasi | interpolation |
+| sampling (tetap Inggris, ditulis biasa) | sampling |
+| klasifikasi teks | text classification |
+| pengklasifikasi | classifier |
+| aturan Bayes | Bayes' rule |
+| peluang prior / likelihood (tetap Inggris) / peluang posterior | prior / likelihood / posterior probability |
+| Naive Bayes / Naive Bayes biner (tetap Inggris, ditulis biasa) | (binary) naive Bayes |
+| regresi logistik (biner / multinomial) | (binary / multinomial) logistic regression |
+| bobot / bias (model linear) | weight / bias |
+| skor linear | linear score |
+| sigmoid, softmax (tetap Inggris, ditulis biasa) | sigmoid, softmax |
+| _cross-entropy loss_ (tetap Inggris, ditulis miring) | cross-entropy loss |
+| positif benar / positif palsu / negatif palsu / negatif benar (TP, FP, FN, TN) | true positive / false positive / false negative / true negative |
+| F1 (tetap disingkat) | F1 score / F-measure |
+| ambang (keputusan) | (decision) threshold |
+| rata-rata makro / rata-rata mikro | macro average / micro average |
+| kebocoran data | data leakage |
+| teks kembar | duplicate text |
+| analisis error | error analysis |
+| penandaan negasi | negation marking |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 

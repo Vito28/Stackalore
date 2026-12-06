@@ -1,0 +1,1111 @@
+---
+title: Evaluasi dan Analisis Sentimen
+description: Mengukur pengklasifikasi teks dengan matriks kebingungan, presisi, recall, dan F1, menghindari kebocoran data, lalu membaca kesalahan model sentimen dan menangani negasi.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 4: Logistic Regression and Text Classification, §4.9 Evaluation: Precision, Recall, F-measure (4.9.1 lebih dari dua kelas), §4.10 Test sets and Cross-validation"
+    url: https://web.stanford.edu/~jurafsky/slp3/4.pdf
+  - ref: jurafsky-slp
+    judul: "Lampiran B: Naive Bayes Classification, §B.4 Optimizing for Sentiment Analysis (penanganan negasi)"
+    url: https://web.stanford.edu/~jurafsky/slp3/B.pdf
+  - ref: sklearn-docs
+    judul: "3.4.4 Classification metrics (confusion_matrix, precision_score, recall_score, f1_score)"
+    url: https://scikit-learn.org/stable/modules/model_evaluation.html#classification-metrics
+  - ref: sklearn-docs
+    judul: "train_test_split (parameter stratify)"
+    url: https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.train_test_split.html
+---
+
+## Akurasi 95% yang tidak berguna
+
+Di materi [Naive Bayes](/docs/nlp/naive-bayes#mengukur-dengan-data-uji), kita mengukur model dengan **akurasi**: bagian tebakan yang benar. Ukuran ini mudah dipahami, tetapi bisa sangat menyesatkan.
+
+Bayangkan sistem pendeteksi pesan penipuan diuji dengan 100 pesan. Hanya 5 yang penipuan (`tipu`), sisanya 95 pesan biasa. Sebuah "model" malas selalu menjawab `biasa`, apa pun isi pesannya:
+
+```python run="python"
+y_benar = ["tipu"] * 5 + ["biasa"] * 95
+y_malas = ["biasa"] * 100
+
+benar = sum(1 for a, b in zip(y_benar, y_malas) if a == b)
+print(f"Akurasi model malas: {benar / len(y_benar):.0%}")
+print("Penipuan yang tertangkap:", sum(1 for a, b in zip(y_benar, y_malas) if a == b == "tipu"))
+```
+
+```txt title="Output"
+Akurasi model malas: 95%
+Penipuan yang tertangkap: 0
+```
+
+Akurasinya 95%, tetapi tidak satu pun penipuan tertangkap. Ini terjadi setiap kali satu kelas jauh lebih banyak daripada kelas lain, keadaan yang disebut **data tidak seimbang** (_imbalanced data_). Di teks, data seperti ini sangat umum: pesan penipuan, ulasan palsu, atau komentar kasar selalu jauh lebih sedikit daripada teks biasa.
+
+`y_benar` dan `y_malas` dibuat dengan mengalikan list: `["tipu"] * 5` adalah list berisi lima `"tipu"`. Penulisan `a == b == "tipu"` berarti `a == b and b == "tipu"`.
+
+## Matriks kebingungan
+
+Untuk melihat **jenis** kesalahannya, kita pilih satu kelas sebagai kelas yang dicari, di sini `tipu`, lalu hitung empat kemungkinan:
+
+| | Ditebak `tipu` | Ditebak `biasa` |
+| --- | --- | --- |
+| **Sebenarnya `tipu`** | **Positif benar** (TP): penipuan tertangkap | **Negatif palsu** (FN): penipuan lolos |
+| **Sebenarnya `biasa`** | **Positif palsu** (FP): pesan biasa dituduh | **Negatif benar** (TN): pesan biasa dibiarkan |
+
+Tabel ini disebut **matriks kebingungan** (_confusion matrix_), karena menunjukkan kelas mana yang tertukar dengan kelas mana. "Positif" di sini berarti "ditebak sebagai kelas yang dicari", bukan sentimen positif.
+
+Sekarang bandingkan model malas dengan model B, yang menangkap 4 dari 5 penipuan tetapi salah menuduh 6 pesan biasa:
+
+```python run="python"
+y_benar = ["tipu"] * 5 + ["biasa"] * 95
+y_malas = ["biasa"] * 100
+y_b = ["tipu"] * 4 + ["biasa"] * 1 + ["tipu"] * 6 + ["biasa"] * 89
+
+def matriks(y_benar, y_tebak, dicari):
+    tp = sum(1 for a, b in zip(y_benar, y_tebak) if a == dicari and b == dicari)
+    fn = sum(1 for a, b in zip(y_benar, y_tebak) if a == dicari and b != dicari)
+    fp = sum(1 for a, b in zip(y_benar, y_tebak) if a != dicari and b == dicari)
+    tn = sum(1 for a, b in zip(y_benar, y_tebak) if a != dicari and b != dicari)
+    return tp, fn, fp, tn
+
+for nama, y_tebak in [("malas", y_malas), ("B", y_b)]:
+    tp, fn, fp, tn = matriks(y_benar, y_tebak, "tipu")
+    akurasi = (tp + tn) / len(y_benar)
+    print(f"{nama:5} TP={tp} FN={fn} FP={fp} TN={tn}  akurasi={akurasi:.0%}")
+```
+
+```txt title="Output"
+malas TP=0 FN=5 FP=0 TN=95  akurasi=95%
+B     TP=4 FN=1 FP=6 TN=89  akurasi=93%
+```
+
+Model B jauh lebih berguna, tetapi akurasinya justru **lebih rendah**. Matriks kebingungan memperlihatkan alasannya: model malas tidak pernah salah menuduh (FP = 0), tetapi juga tidak pernah menangkap penipuan (TP = 0).
+
+scikit-learn menyediakan `confusion_matrix`. Parameter `labels` menentukan urutan baris dan kolom:
+
+```python run="python"
+from sklearn.metrics import confusion_matrix
+
+y_benar = ["tipu"] * 5 + ["biasa"] * 95
+y_b = ["tipu"] * 4 + ["biasa"] * 1 + ["tipu"] * 6 + ["biasa"] * 89
+
+print(confusion_matrix(y_benar, y_b, labels=["tipu", "biasa"]))
+```
+
+```txt title="Output"
+[[ 4  1]
+ [ 6 89]]
+```
+
+Baris adalah label sebenarnya, kolom adalah tebakan, keduanya dalam urutan `labels`. Jadi baris pertama berisi TP dan FN, baris kedua FP dan TN, sama dengan tabel di atas.
+
+## Presisi dan recall
+
+Dari matriks kebingungan, kita bisa menjawab dua pertanyaan yang berbeda:
+
+- **Presisi** (_precision_): dari semua pesan yang **dituduh** penipuan, berapa bagian yang benar penipuan?
+- **Recall** (_recall_): dari semua pesan yang **sebenarnya** penipuan, berapa bagian yang tertangkap?
+
+```txt
+presisi = TP / (TP + FP)
+recall  = TP / (TP + FN)
+```
+
+Untuk model B: presisi = 4 / (4 + 6) = 0,4, dan recall = 4 / (4 + 1) = 0,8. Model B menangkap 80% penipuan, tetapi hanya 40% tuduhannya yang benar.
+
+```python run="python"
+from sklearn.metrics import precision_score, recall_score
+
+y_benar = ["tipu"] * 5 + ["biasa"] * 95
+y_malas = ["biasa"] * 100
+y_b = ["tipu"] * 4 + ["biasa"] * 1 + ["tipu"] * 6 + ["biasa"] * 89
+
+for nama, y_tebak in [("malas", y_malas), ("B", y_b)]:
+    p = precision_score(y_benar, y_tebak, pos_label="tipu", zero_division=0)
+    r = recall_score(y_benar, y_tebak, pos_label="tipu")
+    print(f"{nama:5} presisi={p:.2f} recall={r:.2f}")
+```
+
+```txt title="Output"
+malas presisi=0.00 recall=0.00
+B     presisi=0.40 recall=0.80
+```
+
+- `pos_label="tipu"` memberi tahu kelas mana yang dicari. Labelnya string, jadi parameter ini wajib.
+- Model malas tidak pernah menebak `tipu`, sehingga presisinya 0 / 0, yang tidak terdefinisi. `zero_division=0` meminta scikit-learn memakai 0 untuk kasus itu, tanpa peringatan.
+
+Mana yang lebih penting tergantung akibat kesalahannya. Untuk filter penipuan yang **memblokir** pesan, positif palsu mahal: pesan penting dari dosen bisa hilang, jadi presisi harus tinggi. Untuk sistem yang hanya **menandai** pesan agar diperiksa manusia, penipuan yang lolos lebih mahal, jadi recall lebih penting.
+
+<Callout title="Presisi dan recall">
+  Presisi = TP / (TP + FP): seberapa bisa dipercaya tuduhan model. Recall = TP / (TP + FN): seberapa banyak yang dicari berhasil ditemukan. Keduanya selalu dihitung untuk satu kelas yang dicari.
+</Callout>
+
+## F1: menggabungkan presisi dan recall
+
+Sering kita butuh satu angka untuk membandingkan model. Rata-rata biasa tidak cocok. Model yang menuduh **semua** pesan sebagai penipuan punya recall 1 dan presisi 0,05, sehingga rata-ratanya 0,525, padahal model itu tidak berguna.
+
+**F1** memakai rata-rata harmonik, yang ikut kecil jika salah satunya kecil:
+
+```txt
+F1 = 2 × presisi × recall / (presisi + recall)
+```
+
+```python run="python"
+from sklearn.metrics import f1_score, precision_score, recall_score
+
+y_benar = ["tipu"] * 5 + ["biasa"] * 95
+y_semua = ["tipu"] * 100
+y_b = ["tipu"] * 4 + ["biasa"] * 1 + ["tipu"] * 6 + ["biasa"] * 89
+
+for nama, y_tebak in [("semua tipu", y_semua), ("B", y_b)]:
+    p = precision_score(y_benar, y_tebak, pos_label="tipu")
+    r = recall_score(y_benar, y_tebak, pos_label="tipu")
+    f1 = f1_score(y_benar, y_tebak, pos_label="tipu")
+    print(f"{nama:10} presisi={p:.3f} recall={r:.3f} rata-rata={(p + r) / 2:.3f} F1={f1:.3f}")
+```
+
+```txt title="Output"
+semua tipu presisi=0.050 recall=1.000 rata-rata=0.525 F1=0.095
+B          presisi=0.400 recall=0.800 rata-rata=0.600 F1=0.533
+```
+
+F1 model "semua tipu" hanya 0,095, sesuai dengan kenyataan bahwa model itu tidak berguna. F1 hanya tinggi jika presisi **dan** recall sama-sama tinggi.
+
+## Menggeser ambang keputusan
+
+Model yang menghasilkan peluang, seperti Naive Bayes dan regresi logistik, menebak kelas yang dicari jika peluangnya di atas 0,5. Ambang 0,5 ini bisa digeser. Di kode berikut kita menulis aturan tebakannya sendiri: kelas yang dicari jika peluangnya ≥ ambang. Mari lihat pada model sentimen yang mencari ulasan **negatif** (keluhan), karena penjual ingin menanggapi keluhan secepatnya:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.metrics import precision_score, recall_score
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+
+LATIH = """
+pos barang bagus dan rapi
+pos pengiriman cepat sekali
+pos kualitas bagus harga murah
+pos penjual ramah dan responsif
+pos sesuai pesanan tidak mengecewakan
+pos barang tidak rusak sama sekali
+pos mantap pasti beli lagi
+pos tidak menyesal beli di sini
+pos bahan halus jahitan rapi
+pos harga murah kualitas oke
+pos packing aman tidak penyok
+pos respon cepat barang sesuai
+neg barang rusak dan penyok
+neg pengiriman lambat sekali
+neg kualitas jelek harga mahal
+neg penjual tidak ramah
+neg tidak sesuai pesanan
+neg barang tidak bagus
+neg kecewa tidak akan beli lagi
+neg jahitan tidak rapi
+neg bahan kasar dan tipis
+neg respon lambat barang belum sampai
+neg warna tidak sesuai foto
+neg kurang bagus untuk harga segini
+"""
+UJI = """
+pos tidak kecewa barang bagus
+pos pengiriman cepat tidak penyok
+pos kualitas oke harga murah
+pos penjual ramah respon cepat
+pos tidak menyesal sama sekali
+neg barang tidak sesuai
+neg tidak bagus dan lambat
+neg kualitas tidak oke
+neg jahitan jelek bahan tipis
+neg tidak rapi dan kasar
+neg pengiriman tidak cepat
+neg harga murah tapi tidak bagus
+"""
+latih = [baris.split(maxsplit=1) for baris in LATIH.strip().split("\n")]
+uji = [baris.split(maxsplit=1) for baris in UJI.strip().split("\n")]
+y_uji = [c for c, _ in uji]
+
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", MultinomialNB())])
+pipa.fit([t for _, t in latih], [c for c, _ in latih])
+kolom = list(pipa.classes_).index("neg")
+p_neg = pipa.predict_proba([t for _, t in uji])[:, kolom]
+
+print("ambang  presisi  recall")
+for ambang in [0.3, 0.5, 0.7]:
+    tebakan = ["neg" if p >= ambang else "pos" for p in p_neg]
+    pr = precision_score(y_uji, tebakan, pos_label="neg")
+    rc = recall_score(y_uji, tebakan, pos_label="neg")
+    print(f"{ambang:6}  {pr:7.3f}  {rc:6.3f}")
+```
+
+```txt title="Output"
+ambang  presisi  recall
+   0.3    0.778   1.000
+   0.5    0.800   0.571
+   0.7    0.667   0.286
+```
+
+- `LATIH.strip().split("\n")` memecah string banyak baris menjadi list baris, lalu `split(maxsplit=1)` memisahkan label dari teksnya. Cara ini membuat data contoh mudah dibaca.
+- Ambang **rendah** membuat model lebih mudah menuduh `neg`: semua keluhan tertangkap (recall 1), tetapi ada ulasan positif yang ikut tertuduh.
+- Ambang **tinggi** membuat model hanya menuduh jika sangat yakin, sehingga banyak keluhan lolos.
+
+Biasanya, menaikkan ambang menaikkan presisi dan menurunkan recall, dan sebaliknya. Di data uji sekecil ini polanya tidak sempurna, tetapi recall jelas turun saat ambang naik. Ambang adalah keputusan bisnis: pilih berdasarkan kesalahan mana yang lebih mahal.
+
+## Lebih dari dua kelas
+
+Untuk kategori berita `ekonomi`, `olahraga`, dan `teknologi`, presisi, recall, dan F1 dihitung **untuk setiap kelas**, dengan kelas itu sebagai yang dicari dan semua kelas lain sebagai "bukan". Lalu ada dua cara merangkumnya:
+
+- **Rata-rata makro** (_macro average_): rata-rata biasa dari F1 setiap kelas. Setiap kelas dianggap sama penting, sekecil apa pun kelasnya.
+- **Rata-rata mikro** (_micro average_): jumlahkan TP, FP, dan FN semua kelas dulu, baru hitung. Kelas yang besar lebih berpengaruh. Untuk tugas yang setiap teks punya tepat satu label, F1 mikro sama dengan akurasi.
+
+```python run="python"
+from sklearn.metrics import f1_score, precision_recall_fscore_support
+
+y_benar = ["ekonomi"] * 6 + ["olahraga"] * 6 + ["teknologi"] * 3
+y_tebak = (["ekonomi"] * 5 + ["olahraga"]
+           + ["olahraga"] * 6
+           + ["ekonomi"] * 2 + ["teknologi"])
+
+kelas = ["ekonomi", "olahraga", "teknologi"]
+p, r, f, jumlah = precision_recall_fscore_support(y_benar, y_tebak, labels=kelas)
+for i, c in enumerate(kelas):
+    print(f"{c:10} presisi={p[i]:.3f} recall={r[i]:.3f} F1={f[i]:.3f} (n={jumlah[i]})")
+print(f"F1 makro = {f1_score(y_benar, y_tebak, average='macro'):.3f}")
+print(f"F1 mikro = {f1_score(y_benar, y_tebak, average='micro'):.3f}")
+```
+
+```txt title="Output"
+ekonomi    presisi=0.714 recall=0.833 F1=0.769 (n=6)
+olahraga   presisi=0.857 recall=1.000 F1=0.923 (n=6)
+teknologi  presisi=1.000 recall=0.333 F1=0.500 (n=3)
+F1 makro = 0.731
+F1 mikro = 0.800
+```
+
+`precision_recall_fscore_support` mengembalikan empat array: presisi, recall, F1, dan banyak contoh sebenarnya (_support_) untuk setiap kelas di `labels`. Kelas `teknologi` paling buruk, karena dua dari tiga berita teknologi ditebak `ekonomi`. F1 makro ikut turun karena kelas kecil itu dihitung sama penting, sedangkan F1 mikro lebih tinggi karena didominasi dua kelas besar yang tebakannya lebih baik.
+
+## Kebocoran data
+
+Angka evaluasi hanya bisa dipercaya jika data uji **benar-benar baru** bagi model. Jika informasi dari data uji ikut masuk saat melatih, angkanya terlalu bagus. Kejadian ini disebut **kebocoran data** (_data leakage_). Di teks, penyebab paling umum adalah **teks kembar**: ulasan yang disalin berkali-kali oleh akun palsu, pesan berantai, atau berita yang dimuat ulang beberapa portal.
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+
+latih = [
+    ("pos", "barang bagus dan rapi"), ("pos", "pengiriman cepat sekali"),
+    ("pos", "kualitas bagus harga murah"), ("pos", "penjual ramah dan responsif"),
+    ("neg", "barang rusak dan penyok"), ("neg", "pengiriman lambat sekali"),
+    ("neg", "kualitas jelek harga mahal"), ("neg", "penjual tidak ramah"),
+]
+uji_baru = [
+    ("pos", "tidak kecewa barang bagus"), ("neg", "kualitas tidak oke"),
+    ("neg", "pengiriman tidak cepat"), ("pos", "penjual ramah respon cepat"),
+    ("neg", "harga murah tapi tidak bagus"), ("pos", "tidak rusak sama sekali"),
+]
+uji_bocor = uji_baru + latih[:4]    # empat ulasan latih ikut masuk data uji
+
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", MultinomialNB())])
+pipa.fit([t for _, t in latih], [c for c, _ in latih])
+
+def akurasi(data):
+    tebakan = pipa.predict([t for _, t in data])
+    return sum(1 for (c, _), p in zip(data, tebakan) if c == p) / len(data)
+
+print(f"uji baru  : {akurasi(uji_baru):.0%}")
+print(f"uji bocor : {akurasi(uji_bocor):.0%}")
+print("teks kembar:", len({t for _, t in latih} & {t for _, t in uji_bocor}))
+```
+
+```txt title="Output"
+uji baru  : 67%
+uji bocor : 80%
+teks kembar: 4
+```
+
+Model hampir selalu benar pada teks yang sudah pernah ia lihat saat latihan, sehingga ulasan kembar menaikkan akurasi tanpa model menjadi lebih pintar. `{...} & {...}` adalah irisan dua set: teks yang ada di data latih **dan** data uji. Pemeriksaan ini murah dan sebaiknya selalu dijalankan.
+
+Cara mencegahnya:
+
+- **Buang teks kembar sebelum membagi data**, misalnya dengan `list(dict.fromkeys(data))`, yang membuang duplikat tetapi mempertahankan urutan pertama kali muncul. Untuk teks yang hampir sama, normalisasi dulu (huruf kecil, spasi, tanda baca).
+- **Bagi data dulu, baru `fit`**. `CountVectorizer`, `TfidfVectorizer`, dan model hanya boleh melihat data latih. `Pipeline` memastikan vektorizer hanya di-`fit` pada data yang diberikan ke `fit`, jadi berikan data latih saja.
+- Jika satu pengguna atau satu produk punya banyak ulasan yang mirip, pertimbangkan membagi menurut pengguna atau produk, supaya data uji berisi pengguna yang benar-benar baru.
+
+### Membagi data dengan `train_test_split`
+
+scikit-learn menyediakan `train_test_split` untuk membagi data secara acak. Untuk data tidak seimbang, pakai `stratify` supaya perbandingan kelas di data latih dan data uji sama dengan data aslinya:
+
+```python run="python"
+from collections import Counter
+from sklearn.model_selection import train_test_split
+
+teks = [f"pesan {i}" for i in range(20)]
+label = ["tipu"] * 4 + ["biasa"] * 16
+
+teks_latih, teks_uji, y_latih, y_uji = train_test_split(
+    teks, label, test_size=0.25, random_state=0, stratify=label
+)
+print("latih:", dict(Counter(y_latih)))
+print("uji  :", dict(Counter(y_uji)))
+```
+
+```txt title="Output"
+latih: {'biasa': 12, 'tipu': 3}
+uji  : {'biasa': 4, 'tipu': 1}
+```
+
+- `test_size=0.25` menyisihkan 25% data sebagai data uji.
+- `random_state` membuat pembagian acaknya selalu sama, seperti seed.
+- `stratify=label` menjaga perbandingan 1 `tipu` : 4 `biasa` di kedua bagian.
+
+## Analisis error: membaca kesalahan model
+
+Angka evaluasi memberi tahu **seberapa sering** model salah, tetapi bukan **kenapa**. Untuk memperbaiki model, kita perlu membaca langsung contoh-contoh yang salah ditebak. Kegiatan ini disebut **analisis error** (_error analysis_).
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+
+LATIH = """
+pos barang bagus dan rapi
+pos pengiriman cepat sekali
+pos kualitas bagus harga murah
+pos penjual ramah dan responsif
+pos sesuai pesanan tidak mengecewakan
+pos barang tidak rusak sama sekali
+pos mantap pasti beli lagi
+pos tidak menyesal beli di sini
+pos bahan halus jahitan rapi
+pos harga murah kualitas oke
+pos packing aman tidak penyok
+pos respon cepat barang sesuai
+neg barang rusak dan penyok
+neg pengiriman lambat sekali
+neg kualitas jelek harga mahal
+neg penjual tidak ramah
+neg tidak sesuai pesanan
+neg barang tidak bagus
+neg kecewa tidak akan beli lagi
+neg jahitan tidak rapi
+neg bahan kasar dan tipis
+neg respon lambat barang belum sampai
+neg warna tidak sesuai foto
+neg kurang bagus untuk harga segini
+"""
+UJI = """
+pos tidak kecewa barang bagus
+pos pengiriman cepat tidak penyok
+pos kualitas oke harga murah
+pos penjual ramah respon cepat
+pos tidak menyesal sama sekali
+neg barang tidak sesuai
+neg tidak bagus dan lambat
+neg kualitas tidak oke
+neg jahitan jelek bahan tipis
+neg tidak rapi dan kasar
+neg pengiriman tidak cepat
+neg harga murah tapi tidak bagus
+"""
+latih = [baris.split(maxsplit=1) for baris in LATIH.strip().split("\n")]
+uji = [baris.split(maxsplit=1) for baris in UJI.strip().split("\n")]
+
+pipa = Pipeline([("vektor", CountVectorizer()), ("model", MultinomialNB())])
+pipa.fit([t for _, t in latih], [c for c, _ in latih])
+kolom = list(pipa.classes_).index("neg")
+p_neg = pipa.predict_proba([t for _, t in uji])[:, kolom]
+
+salah = 0
+for (label, teks), p in zip(uji, p_neg):
+    tebakan = "neg" if p >= 0.5 else "pos"
+    if tebakan != label:
+        salah += 1
+        print(f"label {label}, tebakan {tebakan}, P(neg)={p:.2f}: {teks}")
+print(f"Akurasi: {(len(uji) - salah) / len(uji):.1%}")
+```
+
+```txt title="Output"
+label pos, tebakan neg, P(neg)=0.76: tidak kecewa barang bagus
+label neg, tebakan pos, P(neg)=0.34: kualitas tidak oke
+label neg, tebakan pos, P(neg)=0.34: pengiriman tidak cepat
+label neg, tebakan pos, P(neg)=0.35: harga murah tapi tidak bagus
+Akurasi: 66.7%
+```
+
+Keempat kesalahan punya satu kesamaan: semuanya memuat `tidak`. Model melihat `cepat`, `oke`, dan `murah` sebagai bukti positif, dan `kecewa` sebagai bukti negatif, tanpa tahu bahwa `tidak` di dekatnya **membalik** artinya. Kata `bagus` malah hampir netral, karena "barang tidak bagus" dan "kurang bagus" di ulasan negatif menghapus buktinya dari ulasan positif. Sementara itu, `tidak` sendiri muncul di kedua kelas di data latih ("barang tidak rusak", "tidak menyesal" di `pos`), sehingga ia hampir tidak membantu.
+
+Analisis error yang baik biasanya berupa tabel sederhana: kelompokkan kesalahan menurut polanya (negasi, sarkasme, typo, campur kode, label yang salah), lalu hitung berapa banyak di setiap kelompok. Perbaikan dimulai dari kelompok terbesar.
+
+## Menangani negasi
+
+Kita sudah melihat dua cara menangkap negasi: tidak membuang kata negasi sebagai stopword ([Normalisasi Teks](/docs/nlp/normalisasi-teks#membuang-negasi-sebagai-stopword)) dan memakai bigram seperti `tidak bagus` ([Bag of Words](/docs/nlp/bag-of-words#n-gram-menyimpan-sedikit-urutan)). Cara ketiga yang sederhana adalah **penandaan negasi**: kata sesudah kata negasi diganti dengan bentuk bertanda, misalnya `bagus` menjadi `tidak_bagus`. Kini "bagus" dan "tidak bagus" adalah dua fitur yang berbeda, dan model bisa belajar bahwa yang kedua negatif.
+
+```python run="python"
+NEGASI = {"tidak", "bukan", "kurang", "belum"}
+
+def tandai_negasi(teks):
+    token = teks.split()
+    hasil = []
+    for i, w in enumerate(token):
+        if i > 0 and token[i - 1] in NEGASI:
+            hasil.append(token[i - 1] + "_" + w)
+        else:
+            hasil.append(w)
+    return " ".join(hasil)
+
+for teks in ["barang tidak bagus", "tidak kecewa barang bagus", "kurang rapi tapi murah"]:
+    print(tandai_negasi(teks))
+```
+
+```txt title="Output"
+barang tidak tidak_bagus
+tidak tidak_kecewa barang bagus
+kurang kurang_rapi tapi murah
+```
+
+Kata negasinya tetap ada, dan hanya **satu** kata sesudahnya yang ditandai. `CountVectorizer` bawaan menganggap `_` sebagai bagian kata, sehingga `tidak_bagus` menjadi satu token. Sekarang bandingkan model dengan dan tanpa penandaan:
+
+```python run="python"
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.metrics import f1_score
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+
+LATIH = """
+pos barang bagus dan rapi
+pos pengiriman cepat sekali
+pos kualitas bagus harga murah
+pos penjual ramah dan responsif
+pos sesuai pesanan tidak mengecewakan
+pos barang tidak rusak sama sekali
+pos mantap pasti beli lagi
+pos tidak menyesal beli di sini
+pos bahan halus jahitan rapi
+pos harga murah kualitas oke
+pos packing aman tidak penyok
+pos respon cepat barang sesuai
+neg barang rusak dan penyok
+neg pengiriman lambat sekali
+neg kualitas jelek harga mahal
+neg penjual tidak ramah
+neg tidak sesuai pesanan
+neg barang tidak bagus
+neg kecewa tidak akan beli lagi
+neg jahitan tidak rapi
+neg bahan kasar dan tipis
+neg respon lambat barang belum sampai
+neg warna tidak sesuai foto
+neg kurang bagus untuk harga segini
+"""
+UJI = """
+pos tidak kecewa barang bagus
+pos pengiriman cepat tidak penyok
+pos kualitas oke harga murah
+pos penjual ramah respon cepat
+pos tidak menyesal sama sekali
+neg barang tidak sesuai
+neg tidak bagus dan lambat
+neg kualitas tidak oke
+neg jahitan jelek bahan tipis
+neg tidak rapi dan kasar
+neg pengiriman tidak cepat
+neg harga murah tapi tidak bagus
+"""
+latih = [baris.split(maxsplit=1) for baris in LATIH.strip().split("\n")]
+uji = [baris.split(maxsplit=1) for baris in UJI.strip().split("\n")]
+y_uji = [c for c, _ in uji]
+
+NEGASI = {"tidak", "bukan", "kurang", "belum"}
+
+def tandai_negasi(teks):
+    token = teks.split()
+    return " ".join(
+        token[i - 1] + "_" + w if i > 0 and token[i - 1] in NEGASI else w
+        for i, w in enumerate(token)
+    )
+
+for nama, ubah in [("tanpa penandaan", lambda t: t), ("dengan penandaan", tandai_negasi)]:
+    pipa = Pipeline([("vektor", CountVectorizer()), ("model", MultinomialNB())])
+    pipa.fit([ubah(t) for _, t in latih], [c for c, _ in latih])
+    tebakan = pipa.predict([ubah(t) for _, t in uji])
+    benar = sum(1 for a, b in zip(y_uji, tebakan) if a == b)
+    f1 = f1_score(y_uji, tebakan, pos_label="neg")
+    print(f"{nama:16} akurasi={benar / len(uji):.1%} F1(neg)={f1:.3f}")
+    for (label, teks), t in zip(uji, tebakan):
+        if label != t:
+            print(f"    masih salah: {teks}")
+```
+
+```txt title="Output"
+tanpa penandaan  akurasi=66.7% F1(neg)=0.667
+    masih salah: tidak kecewa barang bagus
+    masih salah: kualitas tidak oke
+    masih salah: pengiriman tidak cepat
+    masih salah: harga murah tapi tidak bagus
+dengan penandaan akurasi=91.7% F1(neg)=0.923
+    masih salah: kualitas tidak oke
+```
+
+Fungsi `tandai_negasi` kali ini ditulis lebih ringkas dengan ekspresi `a if syarat else b` di dalam comprehension, tetapi hasilnya sama dengan versi sebelumnya. Penandaan harus diterapkan pada data latih **dan** data uji dengan fungsi yang sama.
+
+Tiga dari empat kesalahan hilang. `tidak_bagus` pernah muncul di ulasan negatif latih, jadi kini menjadi bukti negatif. `tidak_cepat` dan `tidak_kecewa` tidak pernah muncul di data latih sehingga diabaikan, tetapi itu pun membantu: `cepat` dan `kecewa`, yang tadinya menyesatkan, tidak lagi dihitung.
+
+"kualitas tidak oke" masih salah. Setelah `tidak_oke` diabaikan, yang tersisa hanya `kualitas` (condong ke `pos`) dan `tidak` (condong ke `neg`) dengan kekuatan hampir sama, dan jumlahnya kebetulan sedikit condong ke `pos`. Penandaan paling membantu untuk pasangan negasi yang sering muncul di data latih.
+
+<Callout type="info" title="Sampai tanda baca berikutnya">
+  Versi yang lebih umum menandai **semua** kata sesudah kata negasi sampai tanda baca berikutnya, misalnya "tidak suka warnanya, tapi" menandai `suka` dan `warnanya`. Untuk ulasan pendek tanpa tanda baca seperti contoh kita, versi itu menandai terlalu banyak kata, jadi kita memakai jendela satu kata.
+</Callout>
+
+Penandaan negasi tidak menyelesaikan semua masalah. Sarkasme ("bagus banget, baru dipakai sehari sudah rusak"), negasi ganda, dan kata seperti `tapi` yang membalik arah kalimat tetap sulit bagi model bag of words. Model yang membaca urutan kata secara utuh, seperti yang dibahas di modul-modul berikutnya, lebih mampu menangani kasus-kasus itu.
+
+## Kesalahan yang sering terjadi
+
+### Lupa `pos_label` untuk label string
+
+```python run="python"
+from sklearn.metrics import f1_score
+
+y_benar = ["pos", "neg", "neg", "pos"]
+y_tebak = ["pos", "neg", "pos", "pos"]
+
+try:
+    print(f1_score(y_benar, y_tebak))                       # ✗ pos_label bawaan adalah 1
+except ValueError:
+    print("ValueError: pos_label=1 bukan label yang valid")
+print(f"{f1_score(y_benar, y_tebak, pos_label='neg'):.3f}")   # ✓ sebutkan kelas yang dicari
+```
+
+```txt title="Output"
+ValueError: pos_label=1 bukan label yang valid
+0.667
+```
+
+Untuk dua kelas, `precision_score`, `recall_score`, dan `f1_score` menganggap kelas yang dicari adalah `1`. Jika labelnya string, sebutkan dengan `pos_label`. Pilih kelas yang benar-benar dicari: F1 untuk `neg` dan F1 untuk `pos` bisa sangat berbeda.
+
+### Membagi data tidak seimbang tanpa `stratify`
+
+```python run="python"
+from sklearn.model_selection import train_test_split
+
+label = ["tipu"] * 3 + ["biasa"] * 17
+
+_, uji = train_test_split(label, test_size=0.2, random_state=1)                    # ✗
+print("tanpa stratify:", uji.count("tipu"), "tipu di data uji")
+_, uji = train_test_split(label, test_size=0.2, random_state=1, stratify=label)    # ✓
+print("dengan stratify:", uji.count("tipu"), "tipu di data uji")
+```
+
+```txt title="Output"
+tanpa stratify: 0 tipu di data uji
+dengan stratify: 1 tipu di data uji
+```
+
+Dengan kelas yang jarang dan pembagian acak, data uji bisa tidak berisi kelas itu sama sekali. Presisi dan recall untuk kelas itu menjadi tidak bermakna, dan kita tidak tahu bahwa model gagal menangkapnya. Pakai `stratify=label` saat membagi data klasifikasi.
+
+### `fit` vektorizer pada semua data sebelum membagi
+
+```python run="python"
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+latih = ["barang bagus", "barang rusak", "pengiriman cepat"]
+uji = ["barang palsu"]
+
+salah = TfidfVectorizer().fit(latih + uji)        # ✗ data uji ikut membentuk kosakata dan IDF
+benar = TfidfVectorizer().fit(latih)              # ✓ hanya data latih
+print("palsu" in salah.vocabulary_, "palsu" in benar.vocabulary_)
+print(f"{salah.idf_[salah.vocabulary_['barang']]:.3f} {benar.idf_[benar.vocabulary_['barang']]:.3f}")
+```
+
+```txt title="Output"
+True False
+1.223 1.288
+```
+
+Jika vektorizer di-`fit` pada semua data, kata yang hanya ada di data uji ikut masuk kosakata, dan IDF setiap kata dihitung dengan dokumen uji. Model jadi "mengintip" data uji, dan hasil evaluasinya tidak lagi mewakili teks yang benar-benar baru. Bagi data dulu, lalu `fit` hanya pada data latih, atau pakai `Pipeline`.
+
+## Rangkuman
+
+- **Akurasi** menyesatkan untuk **data tidak seimbang**: model yang selalu menebak kelas mayoritas bisa berakurasi tinggi tanpa berguna.
+- **Matriks kebingungan** menghitung TP, FN, FP, dan TN untuk kelas yang dicari. Di `confusion_matrix`, baris adalah label sebenarnya dan kolom adalah tebakan.
+- **Presisi** = TP / (TP + FP) dan **recall** = TP / (TP + FN). **F1** adalah rata-rata harmoniknya dan hanya tinggi jika keduanya tinggi.
+- Menggeser **ambang** peluang menukar presisi dengan recall. Pilih berdasarkan kesalahan mana yang lebih mahal.
+- Untuk banyak kelas, rata-rata **makro** menganggap setiap kelas sama penting; rata-rata **mikro** sama dengan akurasi untuk satu label per teks.
+- **Kebocoran data** membuat evaluasi terlalu optimistis. Buang teks kembar, bagi data dulu, lalu `fit` hanya pada data latih; pakai `stratify` untuk data tidak seimbang.
+- **Analisis error** membaca contoh yang salah untuk menemukan polanya. Di analisis sentimen, pola yang paling umum adalah negasi, yang bisa dibantu dengan **penandaan negasi** atau bigram.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soal-soal ini memakai materi ini, [Naive Bayes](/docs/nlp/naive-bayes), [Regresi Logistik untuk Teks](/docs/nlp/regresi-logistik-teks), dan modul-modul sebelumnya. Jika tidak disebutkan lain, teks sudah huruf kecil tanpa tanda baca, setiap baris data berformat `label teks`, dan angka ditampilkan dengan tiga angka di belakang koma.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Presisi, recall, F1">
+  Baca tiga bilangan bulat TP, FP, dan FN dalam satu baris. Tampilkan presisi, recall, dan F1. Jika penyebutnya 0, anggap nilainya 0.
+
+  | Input | Output |
+  | --- | --- |
+  | `8 2 4` | `presisi=0.800 recall=0.667 F1=0.727` |
+  | `0 0 5` | `presisi=0.000 recall=0.000 F1=0.000` |
+
+  <Pembahasan>
+    Masukkan ke rumus, dengan pemeriksaan pembagian nol untuk setiap rumus. Untuk input pertama, F1 = 2 × 0,8 × 0,667 / (0,8 + 0,667) ≈ 0,727.
+
+    ```python run="python" input="8 2 4"
+    tp, fp, fn = map(int, input().split())
+
+    presisi = tp / (tp + fp) if tp + fp > 0 else 0.0
+    recall = tp / (tp + fn) if tp + fn > 0 else 0.0
+    f1 = 2 * presisi * recall / (presisi + recall) if presisi + recall > 0 else 0.0
+    print(f"presisi={presisi:.3f} recall={recall:.3f} F1={f1:.3f}")
+    ```
+
+    ```txt title="Output"
+    presisi=0.800 recall=0.667 F1=0.727
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Presisi atau recall?">
+  Untuk setiap sistem berikut, tentukan mana yang lebih penting dijaga tetap tinggi, presisi atau recall, dan jelaskan alasannya dengan menyebut jenis kesalahan yang lebih mahal.
+
+  1. Filter yang **otomatis menghapus** komentar kasar di grup kelas.
+  2. Sistem yang **menandai** laporan keluhan pelanggan yang mendesak agar dibaca petugas lebih dulu.
+  3. Fitur yang menyarankan label "promo" pada email, yang bisa diubah sendiri oleh pengguna.
+
+  <Pembahasan>
+    | Sistem | Lebih penting | Alasan |
+    | --- | --- | --- |
+    | Menghapus komentar kasar | Presisi | Positif palsu berarti komentar wajar mahasiswa terhapus tanpa bisa dikembalikan. Komentar kasar yang lolos masih bisa dilaporkan manual |
+    | Menandai keluhan mendesak | Recall | Negatif palsu berarti keluhan mendesak tidak terbaca. Positif palsu hanya membuat petugas membaca beberapa keluhan biasa lebih dulu |
+    | Saran label promo | Seimbang (F1) | Kedua kesalahan murah dan mudah diperbaiki pengguna, jadi F1 cukup sebagai ukuran tunggal |
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Isi matriks kebingungan">
+  Baris pertama berisi label sebenarnya, baris kedua berisi tebakan, baris ketiga berisi kelas yang dicari. Tampilkan TP, FN, FP, dan TN.
+
+  ```txt title="Contoh input"
+  neg pos neg neg pos pos neg
+  neg neg pos neg pos pos neg
+  neg
+  ```
+
+  ```txt title="Contoh output"
+  TP=3 FN=1 FP=1 TN=2
+  ```
+
+  <Pembahasan>
+    Pasangkan setiap label dengan tebakannya memakai `zip`, lalu periksa apakah masing-masing sama dengan kelas yang dicari.
+
+    ```python run="python" input="neg pos neg neg pos pos neg\nneg neg pos neg pos pos neg\nneg"
+    y_benar = input().split()
+    y_tebak = input().split()
+    dicari = input()
+
+    tp = fn = fp = tn = 0
+    for a, b in zip(y_benar, y_tebak):
+        if a == dicari and b == dicari:
+            tp += 1
+        elif a == dicari:
+            fn += 1
+        elif b == dicari:
+            fp += 1
+        else:
+            tn += 1
+    print(f"TP={tp} FN={fn} FP={fp} TN={tn}")
+    ```
+
+    ```txt title="Output"
+    TP=3 FN=1 FP=1 TN=2
+    ```
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Metrik untuk setiap kelas">
+  Baris pertama berisi label sebenarnya, baris kedua berisi tebakan (dua kelas atau lebih). Untuk setiap kelas (urut abjad), tampilkan presisi, recall, dan F1, lalu akurasinya.
+
+  ```txt title="Contoh input"
+  pos neg neg pos neg net pos net
+  pos neg pos pos neg neg neg net
+  ```
+
+  ```txt title="Contoh output"
+  neg presisi=0.500 recall=0.667 F1=0.571
+  net presisi=1.000 recall=0.500 F1=0.667
+  pos presisi=0.667 recall=0.667 F1=0.667
+  akurasi=0.625
+  ```
+
+  <Pembahasan>
+    `precision_recall_fscore_support` dengan `labels` yang diurutkan menghitung semuanya sekaligus. Label `net` (netral) di sini menunjukkan bahwa analisis sentimen sering punya lebih dari dua kelas.
+
+    ```python run="python" input="pos neg neg pos neg net pos net\npos neg pos pos neg neg neg net"
+    from sklearn.metrics import accuracy_score, precision_recall_fscore_support
+
+    y_benar = input().split()
+    y_tebak = input().split()
+    kelas = sorted(set(y_benar) | set(y_tebak))
+
+    p, r, f, _ = precision_recall_fscore_support(y_benar, y_tebak, labels=kelas, zero_division=0)
+    for i, c in enumerate(kelas):
+        print(f"{c} presisi={p[i]:.3f} recall={r[i]:.3f} F1={f[i]:.3f}")
+    print(f"akurasi={accuracy_score(y_benar, y_tebak):.3f}")
+    ```
+
+    ```txt title="Output"
+    neg presisi=0.500 recall=0.667 F1=0.571
+    net presisi=1.000 recall=0.500 F1=0.667
+    pos presisi=0.667 recall=0.667 F1=0.667
+    akurasi=0.625
+    ```
+
+    `accuracy_score` menghitung akurasi, sama dengan menghitung bagian pasangan yang sama secara manual.
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Makro atau mikro">
+  Pakai format input soal 4. Tampilkan F1 makro dan F1 mikro, lalu tulis `makro < mikro` jika F1 makro lebih kecil, atau `makro >= mikro` jika tidak.
+
+  ```txt title="Contoh input"
+  a a a a a a a a b c
+  a a a a a a a a a a
+  ```
+
+  ```txt title="Contoh output"
+  F1 makro=0.296
+  F1 mikro=0.800
+  makro < mikro
+  ```
+
+  <Pembahasan>
+    Model ini selalu menebak `a`, kelas mayoritas. F1 mikro sama dengan akurasi, 8/10 = 0,8. F1 `a` adalah 2 × 0,8 × 1 / (0,8 + 1) ≈ 0,889, sedangkan F1 `b` dan `c` sama-sama 0 karena tidak pernah ditebak. F1 makro merata-ratakan ketiganya: (0,889 + 0 + 0) / 3 ≈ 0,296. Selisih yang besar antara makro dan mikro adalah tanda bahwa model mengabaikan kelas-kelas kecil.
+
+    ```python run="python" input="a a a a a a a a b c\na a a a a a a a a a"
+    from sklearn.metrics import f1_score
+
+    y_benar = input().split()
+    y_tebak = input().split()
+
+    makro = f1_score(y_benar, y_tebak, average="macro", zero_division=0)
+    mikro = f1_score(y_benar, y_tebak, average="micro", zero_division=0)
+    print(f"F1 makro={makro:.3f}")
+    print(f"F1 mikro={mikro:.3f}")
+    print("makro < mikro" if makro < mikro else "makro >= mikro")
+    ```
+
+    ```txt title="Output"
+    F1 makro=0.296
+    F1 mikro=0.800
+    makro < mikro
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Mencari teks kembar">
+  Baris pertama berisi `n`, lalu `n` teks data latih, lalu `m`, lalu `m` teks data uji. Dua teks dianggap kembar jika sama setelah diubah ke huruf kecil dan spasi berlebih dibuang. Tampilkan setiap teks uji yang punya kembaran di data latih (dalam bentuk ternormalisasi, urut abjad), lalu banyaknya.
+
+  ```txt title="Contoh input"
+  4
+  Barang bagus banget
+  pengiriman cepat
+  MANTAP   seller
+  barang rusak
+  4
+  barang BAGUS banget
+  pengiriman lambat
+  mantap seller
+  Barang rusak parah
+  ```
+
+  ```txt title="Contoh output"
+  barang bagus banget
+  mantap seller
+  Teks kembar: 2
+  ```
+
+  <Pembahasan>
+    `" ".join(teks.lower().split())` mengubah ke huruf kecil dan sekaligus merapatkan spasi, karena `split()` tanpa argumen memecah di deretan spasi berapa pun panjangnya. Setelah dinormalisasi, irisan dua set memberi teks yang kembar.
+
+    ```python run="python" input="4\nBarang bagus banget\npengiriman cepat\nMANTAP   seller\nbarang rusak\n4\nbarang BAGUS banget\npengiriman lambat\nmantap seller\nBarang rusak parah"
+    def normal(teks):
+        return " ".join(teks.lower().split())
+
+    n = int(input())
+    latih = {normal(input()) for _ in range(n)}
+    m = int(input())
+    uji = {normal(input()) for _ in range(m)}
+
+    kembar = sorted(latih & uji)
+    for teks in kembar:
+        print(teks)
+    print("Teks kembar:", len(kembar))
+    ```
+
+    ```txt title="Output"
+    barang bagus banget
+    mantap seller
+    Teks kembar: 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Negasi sampai tanda baca">
+  Tulis versi penandaan negasi dari Callout di materi: setelah kata `tidak`, `bukan`, `kurang`, atau `belum`, tandai **semua** kata berikutnya dengan awalan `NEG_` sampai bertemu tanda baca `,` `.` `!` atau `?`. Tokenisasi dengan `re.findall(r"\w+|[^\w\s]", teks)`. Tampilkan token hasilnya dipisah spasi.
+
+  | Input | Output |
+  | --- | --- |
+  | `tidak suka warnanya, tapi bahannya bagus.` | `tidak NEG_suka NEG_warnanya , tapi bahannya bagus .` |
+
+  <Pembahasan>
+    Simpan satu penanda `aktif`. Ia menyala saat bertemu kata negasi dan padam saat bertemu tanda baca. Selama menyala, setiap kata diberi awalan.
+
+    ```python run="python" input="tidak suka warnanya, tapi bahannya bagus."
+    import re
+
+    NEGASI = {"tidak", "bukan", "kurang", "belum"}
+    TANDA = {",", ".", "!", "?"}
+
+    hasil = []
+    aktif = False
+    for token in re.findall(r"\w+|[^\w\s]", input()):
+        if token in TANDA:
+            aktif = False
+            hasil.append(token)
+        elif token in NEGASI:
+            aktif = True
+            hasil.append(token)
+        else:
+            hasil.append("NEG_" + token if aktif else token)
+    print(" ".join(hasil))
+    ```
+
+    ```txt title="Output"
+    tidak NEG_suka NEG_warnanya , tapi bahannya bagus .
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Ambang dengan F1 terbaik">
+  Baris pertama berisi `n`, lalu `n` baris `label peluang`, dengan `peluang` adalah P(neg) dari model. Coba ambang 0.1, 0.2, ..., 0.9; tebakan `neg` jika peluang ≥ ambang. Tampilkan F1 kelas `neg` untuk setiap ambang, lalu ambang dengan F1 tertinggi (ambang terkecil jika sama).
+
+  ```txt title="Contoh input"
+  8
+  neg 0.92
+  neg 0.65
+  neg 0.41
+  neg 0.35
+  pos 0.55
+  pos 0.30
+  pos 0.12
+  pos 0.05
+  ```
+
+  ```txt title="Contoh output"
+  ambang=0.1 F1=0.727
+  ambang=0.2 F1=0.800
+  ambang=0.3 F1=0.800
+  ambang=0.4 F1=0.750
+  ambang=0.5 F1=0.571
+  ambang=0.6 F1=0.667
+  ambang=0.7 F1=0.400
+  ambang=0.8 F1=0.400
+  ambang=0.9 F1=0.400
+  Terbaik: ambang=0.2
+  ```
+
+  <Pembahasan>
+    Ambang dihitung sebagai `i / 10` untuk `i` dari 1 sampai 9, supaya tidak ada galat pembulatan dari menjumlahkan 0,1 berulang kali. F1 setiap ambang dibulatkan sebelum dibandingkan.
+
+    ```python run="python" input="8\nneg 0.92\nneg 0.65\nneg 0.41\nneg 0.35\npos 0.55\npos 0.30\npos 0.12\npos 0.05"
+    from sklearn.metrics import f1_score
+
+    n = int(input())
+    label, peluang = [], []
+    for _ in range(n):
+        c, p = input().split()
+        label.append(c)
+        peluang.append(float(p))
+
+    terbaik = None
+    for i in range(1, 10):
+        ambang = i / 10
+        tebakan = ["neg" if p >= ambang else "pos" for p in peluang]
+        f1 = round(f1_score(label, tebakan, pos_label="neg", zero_division=0), 6)
+        print(f"ambang={ambang} F1={f1:.3f}")
+        if terbaik is None or f1 > terbaik[0]:
+            terbaik = (f1, ambang)
+    print(f"Terbaik: ambang={terbaik[1]}")
+    ```
+
+    ```txt title="Output"
+    ambang=0.1 F1=0.727
+    ambang=0.2 F1=0.800
+    ambang=0.3 F1=0.800
+    ambang=0.4 F1=0.750
+    ambang=0.5 F1=0.571
+    ambang=0.6 F1=0.667
+    ambang=0.7 F1=0.400
+    ambang=0.8 F1=0.400
+    ambang=0.9 F1=0.400
+    Terbaik: ambang=0.2
+    ```
+
+    Di praktik, ambang dipilih dengan data validasi, lalu diperiksa sekali di data uji.
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Kelompokkan kesalahan">
+  Baris pertama berisi `n`, lalu `n` baris data latih, lalu `m`, lalu `m` baris data uji. Latih `CountVectorizer` + `MultinomialNB`. Kelompokkan ulasan uji yang salah ditebak menjadi dua: yang memuat kata negasi (`tidak`, `bukan`, `kurang`, `belum`) dan yang tidak. Tampilkan setiap kelompok dengan isinya.
+
+  ```txt title="Contoh input"
+  8
+  pos barang bagus dan rapi
+  pos pengiriman cepat sekali
+  pos kualitas bagus harga murah
+  pos penjual ramah dan responsif
+  neg barang rusak dan penyok
+  neg pengiriman lambat sekali
+  neg kualitas jelek harga mahal
+  neg penjual tidak ramah
+  6
+  pos tidak kecewa barang bagus
+  neg kualitas tidak oke
+  neg harga murah tapi tidak bagus
+  pos tidak rusak sama sekali
+  neg barang murah tapi jelek
+  pos respon penjual cepat
+  ```
+
+  ```txt title="Contoh output"
+  dengan negasi: 2
+    - harga murah tapi tidak bagus
+    - tidak rusak sama sekali
+  tanpa negasi: 0
+  ```
+
+  <Pembahasan>
+    `set(teks.split()) & NEGASI` tidak kosong jika teks memuat setidaknya satu kata negasi. Mengelompokkan seperti ini menunjukkan berapa banyak kesalahan yang bisa diperbaiki dengan penandaan negasi.
+
+    ```python run="python" input="8\npos barang bagus dan rapi\npos pengiriman cepat sekali\npos kualitas bagus harga murah\npos penjual ramah dan responsif\nneg barang rusak dan penyok\nneg pengiriman lambat sekali\nneg kualitas jelek harga mahal\nneg penjual tidak ramah\n6\npos tidak kecewa barang bagus\nneg kualitas tidak oke\nneg harga murah tapi tidak bagus\npos tidak rusak sama sekali\nneg barang murah tapi jelek\npos respon penjual cepat"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.naive_bayes import MultinomialNB
+    from sklearn.pipeline import Pipeline
+
+    NEGASI = {"tidak", "bukan", "kurang", "belum"}
+
+    def baca(banyak):
+        return [input().split(maxsplit=1) for _ in range(banyak)]
+
+    latih = baca(int(input()))
+    uji = baca(int(input()))
+
+    pipa = Pipeline([("vektor", CountVectorizer()), ("model", MultinomialNB())])
+    pipa.fit([t for _, t in latih], [c for c, _ in latih])
+    tebakan = pipa.predict([t for _, t in uji])
+
+    kelompok = {"dengan negasi": [], "tanpa negasi": []}
+    for (label, teks), t in zip(uji, tebakan):
+        if label != t:
+            kunci = "dengan negasi" if set(teks.split()) & NEGASI else "tanpa negasi"
+            kelompok[kunci].append(teks)
+
+    for nama, isi in kelompok.items():
+        print(f"{nama}: {len(isi)}")
+        for teks in isi:
+            print("  -", teks)
+    ```
+
+    ```txt title="Output"
+    dengan negasi: 2
+      - harga murah tapi tidak bagus
+      - tidak rusak sama sekali
+    tanpa negasi: 0
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Membandingkan tiga model sentimen">
+  Baris pertama berisi `n`, lalu `n` baris data latih, lalu `m`, lalu `m` baris data uji. Bandingkan tiga model dengan F1 kelas `neg` dan akurasi di data uji:
+
+  1. `CountVectorizer` + `MultinomialNB`
+  2. Model 1, tetapi semua teks diberi penandaan negasi satu kata seperti di materi
+  3. `CountVectorizer(ngram_range=(1, 2))` + `LogisticRegression(C=10)`
+
+  ```txt title="Contoh input"
+  12
+  pos barang bagus dan rapi
+  pos pengiriman cepat sekali
+  pos sesuai pesanan tidak mengecewakan
+  pos tidak menyesal beli di sini
+  pos harga murah kualitas oke
+  pos packing aman tidak penyok
+  neg barang rusak dan penyok
+  neg penjual tidak ramah
+  neg barang tidak bagus
+  neg jahitan tidak rapi
+  neg kecewa tidak akan beli lagi
+  neg kualitas jelek harga mahal
+  6
+  pos tidak kecewa barang bagus
+  pos pengiriman cepat tidak penyok
+  neg kualitas tidak oke
+  neg harga murah tapi tidak bagus
+  neg tidak rapi dan kasar
+  pos penjual ramah barang bagus
+  ```
+
+  ```txt title="Contoh output"
+  NB           F1(neg)=0.333 akurasi=0.333
+  NB + negasi  F1(neg)=0.750 akurasi=0.667
+  LR + bigram  F1(neg)=0.750 akurasi=0.667
+  ```
+
+  <Pembahasan>
+    Ketiganya dibangun dengan `Pipeline`, jadi perbedaannya hanya di langkah fitur, model, dan fungsi pengubah teks. Model pertama hanya benar 2 dari 6, karena hampir semua ulasan uji memuat `tidak`. Penandaan negasi dan bigram sama-sama menaikkan F1 `neg` dari 0,333 menjadi 0,750: keduanya memberi model fitur tersendiri untuk pasangan seperti `tidak bagus` dan `tidak rapi`.
+
+    ```python run="python" input="12\npos barang bagus dan rapi\npos pengiriman cepat sekali\npos sesuai pesanan tidak mengecewakan\npos tidak menyesal beli di sini\npos harga murah kualitas oke\npos packing aman tidak penyok\nneg barang rusak dan penyok\nneg penjual tidak ramah\nneg barang tidak bagus\nneg jahitan tidak rapi\nneg kecewa tidak akan beli lagi\nneg kualitas jelek harga mahal\n6\npos tidak kecewa barang bagus\npos pengiriman cepat tidak penyok\nneg kualitas tidak oke\nneg harga murah tapi tidak bagus\nneg tidak rapi dan kasar\npos penjual ramah barang bagus"
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score, f1_score
+    from sklearn.naive_bayes import MultinomialNB
+    from sklearn.pipeline import Pipeline
+
+    NEGASI = {"tidak", "bukan", "kurang", "belum"}
+
+    def tandai_negasi(teks):
+        token = teks.split()
+        return " ".join(
+            token[i - 1] + "_" + w if i > 0 and token[i - 1] in NEGASI else w
+            for i, w in enumerate(token)
+        )
+
+    def baca(banyak):
+        return [input().split(maxsplit=1) for _ in range(banyak)]
+
+    latih = baca(int(input()))
+    uji = baca(int(input()))
+    y_latih = [c for c, _ in latih]
+    y_uji = [c for c, _ in uji]
+
+    pilihan = [
+        ("NB", CountVectorizer(), MultinomialNB(), lambda t: t),
+        ("NB + negasi", CountVectorizer(), MultinomialNB(), tandai_negasi),
+        ("LR + bigram", CountVectorizer(ngram_range=(1, 2)), LogisticRegression(C=10), lambda t: t),
+    ]
+    for nama, vektor, model, ubah in pilihan:
+        pipa = Pipeline([("vektor", vektor), ("model", model)])
+        pipa.fit([ubah(t) for _, t in latih], y_latih)
+        tebakan = pipa.predict([ubah(t) for _, t in uji])
+        f1 = f1_score(y_uji, tebakan, pos_label="neg")
+        print(f"{nama:12} F1(neg)={f1:.3f} akurasi={accuracy_score(y_uji, tebakan):.3f}")
+    ```
+
+    ```txt title="Output"
+    NB           F1(neg)=0.333 akurasi=0.333
+    NB + negasi  F1(neg)=0.750 akurasi=0.667
+    LR + bigram  F1(neg)=0.750 akurasi=0.667
+    ```
+  </Pembahasan>
+</Soal>
