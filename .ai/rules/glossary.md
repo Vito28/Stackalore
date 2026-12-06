@@ -106,6 +106,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | runut-balik | backtracking |
 | jumlah awalan | prefix sum |
 | kompleksitas waktu | time complexity |
+| kompleksitas ruang | space complexity |
 | keadaan (DP) | state |
 | transisi (DP) | transition |
 | greedy (tetap Inggris, ditulis biasa) | greedy |

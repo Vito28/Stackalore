@@ -1,6 +1,6 @@
 ---
 title: Kompleksitas Waktu (Big-O)
-description: Mengukur seberapa cepat langkah program bertambah saat datanya membesar, ditambah contekan kompleksitas operasi struktur data di C++ dan Python.
+description: Mengukur seberapa cepat langkah dan memori program bertambah saat datanya membesar, ditambah contekan kompleksitas operasi struktur data di C++ dan Python.
 sumber:
   - ref: cppreference
     judul: Containers library
@@ -63,6 +63,10 @@ Kompleksitas waktu ditulis dengan **notasi Big-O**, misalnya O(n), dibaca "O dar
 Program yang butuh `3n + 5` langkah ditulis O(n). Program yang butuh `n²/2 + n` langkah ditulis O(n²). Saat `n` sangat besar, suku kecil dan pengali tidak lagi menentukan.
 
 Big-O menyatakan **batas atas** pertumbuhan banyak langkah. Jika tidak disebut lain, yang dinilai biasanya **kasus terburuk**. Pencarian linear bisa saja menemukan yang dicari di elemen pertama, tetapi kita menilainya dari kemungkinan terburuk: yang dicari ada di akhir atau tidak ada sama sekali. Untuk beberapa struktur dan algoritma, seperti _hashing_ dan quick sort di bawah, yang lebih sering disebut adalah **kasus rata-rata**, dan keterangan "rata-rata" selalu ditulis.
+
+<Callout type="info" title="Big-Ω dan Big-Θ">
+  Buku teks juga memakai dua notasi lain. **Big-Ω** (omega) adalah batas bawah: "paling sedikit sebanyak ini". **Big-Θ** (theta) berarti batas atas dan batas bawahnya sama, jadi pertumbuhannya tepat sebesar itu. Selection sort, misalnya, selalu Θ(n²). Dalam percakapan sehari-hari, "O(n²)" biasanya dipakai dengan arti Θ(n²).
+</Callout>
 
 ## Kompleksitas yang paling sering ditemui
 
@@ -270,6 +274,31 @@ deque.popleft(): 0.012 detik
 
 Isinya sama-sama mengosongkan antrean berisi 200.000 elemen, tetapi versi `list` ratusan kali lebih lambat. Hal yang sama berlaku di C++ untuk `v.erase(v.begin())` dibandingkan `pop_front()` pada `deque`. Begitu pula memeriksa `x in lst` berulang kali: jika datanya banyak, simpan di `set` agar setiap pemeriksaan rata-rata O(1).
 
+## Kompleksitas ruang: berapa banyak memori?
+
+Selain waktu, program juga memakai memori. **Kompleksitas ruang** (_space complexity_) mengukur bagaimana memori **tambahan** yang dipakai program tumbuh saat `n` membesar, dengan notasi Big-O yang sama. Data input sendiri biasanya tidak ikut dihitung.
+
+| Kode | Memori tambahan | Alasan |
+| --- | --- | --- |
+| Menjumlah isi vector dengan satu perulangan | O(1) | hanya variabel `total` dan `i`, berapa pun `n` |
+| Menyalin vector, atau `sorted(data)` di Python | O(n) | membuat wadah baru berisi `n` elemen |
+| Tabel DP `n × m`, misalnya [rute di kebun](/docs/cpp/pemrograman-dinamis#tabel-dua-dimensi-rute-tercepat-di-kebun) | O(n·m) | satu sel untuk setiap pasangan |
+| Merge sort | O(n) | array bantu saat menggabung |
+| BFS | O(n) | antrean dan penanda sudah dikunjungi |
+| Fungsi rekursif sedalam `n` | O(n) | setiap panggilan yang belum selesai menyimpan satu frame di [call stack](/docs/cpp/pendalaman/call-stack) |
+
+Baris terakhir sering terlupa. `faktorial(n)` versi rekursif tidak membuat vector apa pun, tetapi tetap memakai O(n) memori, karena ada `n` frame yang menunggu bersamaan. Versi perulangannya cukup O(1). Inilah sebabnya Python berhenti dengan `RecursionError` saat rekursi terlalu dalam (batas bawaannya sekitar 1.000 tingkat), dan C++ bisa crash karena _stack overflow_.
+
+Memori juga bisa dihitung kasar seperti waktu. Satu `int` berukuran 4 byte, jadi:
+
+| Isi | Memori |
+| --- | --- |
+| `vector<int>` berisi 1 juta elemen | sekitar 4 MB |
+| tabel `int` berukuran 1.000 × 1.000 | sekitar 4 MB |
+| tabel `int` berukuran 10.000 × 10.000 | sekitar 400 MB, terlalu besar untuk banyak sistem penilaian soal yang membatasi 256 MB |
+
+Waktu dan ruang sering bisa ditukar. [Memoisasi](/docs/cpp/pendalaman/memoisasi) memakai O(n) memori untuk mengubah waktu eksponensial menjadi O(n). Sebaliknya, jika setiap baris tabel DP hanya bergantung pada baris sebelumnya, cukup simpan dua baris: memorinya turun dari O(n·m) menjadi O(m), dengan waktu yang sama.
+
 ## Rangkuman
 
 - Kompleksitas waktu mengukur bagaimana jumlah langkah **tumbuh** saat ukuran data `n` membesar, bukan waktu dalam detik.
@@ -278,5 +307,6 @@ Isinya sama-sama mengosongkan antrean berisi 200.000 elemen, tetapi versi `list`
 - `push_back` dan `append` O(1) amortized. Sisip atau hapus di depan `vector`/`list` O(n), jadi gunakan `deque` untuk antrean.
 - `map` dan `set` C++ O(log n). `unordered_map`, `dict`, dan `set` Python rata-rata O(1), terburuk O(n).
 - Waspadai operasi O(n) di dalam perulangan: totalnya menjadi O(n²).
+- **Kompleksitas ruang** mengukur memori tambahan dengan Big-O yang sama. Rekursi sedalam `n` memakai O(n) memori untuk call stack, walaupun tidak membuat wadah apa pun.
 
 <BackToLesson href="/docs/cpp/array-dan-vector" label="Array & Vector" />
