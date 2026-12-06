@@ -156,4 +156,19 @@ Sengaja tidak perlu: automata/teori komputasi, rotasi AVL/red-black, OOP C++ lan
 ## 7. Status pendalaman dan materi baru (2026-12-06)
 
 - Bagian 3 dan 4 dikerjakan tiga agen paralel lalu digabung: pendalaman Pengenalan–Debugging (`fe56a4b`–`9d81cc5`), Struktur Data–Tree & Graph plus DP, greedy, Dijkstra, lambda, pustaka baru (`c052cf7`–`192be1e`), dan lima materi utama baru (`4c29e2f`–`35c705c`).
-- **Masih terbuka:** MST, union-find, P vs NP (rendah); beberapa usulan sedang di lampiran g3/g4/g6/g7 (infix → postfix, dummy head, hash untuk pair/struct, tetangga 8 arah, operasi `insert`/`erase` string, preorder iteratif, sisip BST iteratif, build-heap O(n)); visualisasi tabel DP dan Dijkstra.
+- Usulan sedang dari lampiran g3/g4/g6/g7 dan pendalaman prioritas rendah (agen cpp-d):
+  - ✅ infix → postfix: `pendalaman/infix-ke-postfix`, plus tabel biaya di Stack (`5bf071a`)
+  - ✅ dummy head, sisip/hapus di posisi i: `pendalaman/node-bayangan` (`5fd8c23`)
+  - ✅ hash untuk pair/struct: bagian baru di Hash Table (`38c0db0`)
+  - ✅ tetangga 8 arah: Matriks dan DFS/flood fill (`91508ff`)
+  - ✅ `insert`/`erase`/`replace`/`reverse` string (`88f1a40`)
+  - ✅ preorder iteratif di Tree, pohon ekspresi: `pendalaman/pohon-ekspresi` (`897b47c`)
+  - ✅ sisip BST iteratif (`ac31210`)
+  - ✅ intuisi build-heap O(n) di pembahasan Heap (`cdd6da0`)
+  - ✅ BFS per lapis dan BFS pada graph berarah (`46471c8`)
+  - ✅ DFS semua jalur dengan runut-balik (`b11d07a`)
+  - ✅ trie array 26 dan trie pointer: `pendalaman/trie-array-dan-pointer` (`9d976f5`)
+  - ✅ union-find dan MST (Kruskal, Prim): `pendalaman/union-find`, `pendalaman/mst` (`4880684`)
+  - ✅ P vs NP: `pendalaman/p-dan-np` (`7228810`)
+  - ✅ BST kunci–nilai dan penghitung nilai kembar: `pendalaman/bst-sebagai-map` (`27972c8`)
+- **Masih terbuka:** visualisasi tabel DP dan Dijkstra (butuh `npm run build` dan pemeriksaan visual di `npm run dev`, yang tidak bisa dijalankan agen).
