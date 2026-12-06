@@ -105,7 +105,7 @@ loss = −log P(label benar)
 
 Jika model memberi label benar peluang 0,99, loss-nya −log(0,99) ≈ 0,01, hampir nol. Jika model memberi peluang 0,01, loss-nya −log(0,01) ≈ 4,6, besar sekali. Loss ini disebut _cross-entropy loss_.
 
-Cara memperbaikinya adalah **penurunan gradien** (_gradient descent_): untuk setiap contoh latih, geser setiap bobot sedikit ke arah yang mengurangi loss. Untuk regresi logistik, aturan geserannya ternyata sederhana:
+Cara memperbaikinya adalah **penurunan gradien** (_gradient descent_): untuk setiap contoh latih, geser setiap bobot sedikit ke arah yang mengurangi loss. Gambaran langkah demi langkahnya, lengkap dengan visualisasi, ada di materi [Penurunan Gradien](/docs/machine-learning/penurunan-gradien) seri Machine Learning. Untuk regresi logistik, aturan geserannya ternyata sederhana:
 
 ```txt
 selisih = P(pos) − y           (y = 1 jika labelnya pos, 0 jika neg)

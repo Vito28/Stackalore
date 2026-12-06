@@ -36,7 +36,7 @@ Akurasi model malas: 95%
 Penipuan yang tertangkap: 0
 ```
 
-Akurasinya 95%, tetapi tidak satu pun penipuan tertangkap. Ini terjadi setiap kali satu kelas jauh lebih banyak daripada kelas lain, keadaan yang disebut **data tidak seimbang** (_imbalanced data_). Di teks, data seperti ini sangat umum: pesan penipuan, ulasan palsu, atau komentar kasar selalu jauh lebih sedikit daripada teks biasa.
+Akurasinya 95%, tetapi tidak satu pun penipuan tertangkap. Ini terjadi setiap kali satu kelas jauh lebih banyak daripada kelas lain, keadaan yang disebut **data tidak seimbang** (_imbalanced data_). Cara-cara menanganinya dibahas lebih luas di materi [Data Tidak Seimbang](/docs/machine-learning/data-tidak-seimbang) seri Machine Learning. Di teks, data seperti ini sangat umum: pesan penipuan, ulasan palsu, atau komentar kasar selalu jauh lebih sedikit daripada teks biasa.
 
 `y_benar` dan `y_malas` dibuat dengan mengalikan list: `["tipu"] * 5` adalah list berisi lima `"tipu"`. Penulisan `a == b == "tipu"` berarti `a == b and b == "tipu"`.
 
