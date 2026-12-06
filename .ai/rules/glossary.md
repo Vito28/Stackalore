@@ -98,8 +98,6 @@ Tetap Inggris: class, method, constructor, getter, header, CSV, pip, venv, asser
 | pengujian | testing |
 | kasus uji | test case |
 | hasil yang diharapkan | expected output |
-| contoh gagal | counterexample |
-| toleransi | tolerance |
 
 ## Struktur data dan algoritma
 

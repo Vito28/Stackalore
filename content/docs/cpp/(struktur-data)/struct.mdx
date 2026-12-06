@@ -109,7 +109,7 @@ Python tidak punya `struct`. Padanan terdekatnya adalah `class` yang hanya beris
 - `self` adalah objek yang sedang dibuat. Baris `self.nama = nama` membuat anggota `nama` pada objek itu, lalu mengisinya dengan parameter `nama`. Tanpa `self.`, baris itu hanya mengisi variabel biasa di dalam `__init__`, dan objeknya tidak punya anggota `nama`.
 - Hasilnya disebut **objek**. Anggotanya diakses dengan titik, persis seperti di C++.
 
-`class` di Python sebenarnya bisa melakukan jauh lebih banyak, misalnya memiliki fungsinya sendiri dan mewarisi class lain. Itu termasuk pemrograman berorientasi objek (OOP) yang tidak dibahas di sini. Untuk saat ini, kita memakai `class` hanya sebagai pembungkus data.
+`class` di Python sebenarnya bisa melakukan jauh lebih banyak, misalnya memiliki fungsinya sendiri dan mewarisi class lain. Itu termasuk pemrograman berorientasi objek (OOP), yang dibahas di materi berikutnya, [Class & Objek](/docs/cpp/class-dan-objek). Di halaman ini, kita memakai `class` hanya sebagai pembungkus data.
 
 ## Memberi nilai awal
 
@@ -436,7 +436,7 @@ print(a == b)               # True, isinya dibandingkan
 Selain lebih ringkas, `@dataclass` memberi dua bonus: `print` menampilkan isi objek (class biasa hanya menampilkan sesuatu seperti `<__main__.Mahasiswa object at 0x7f...>`), dan `==` membandingkan isi anggota. Tulisan `nim: int` hanyalah [petunjuk tipe](/docs/cpp/fungsi#membuat-dan-memanggil-fungsi) yang tidak diperiksa saat program berjalan. Satu hal yang tidak berubah: `b = a` tetap membuat dua nama untuk objek yang sama.
 
 <Callout type="info" title="struct atau class di C++?">
-  C++ juga punya kata kunci `class`. Untuk pembungkus data seperti di halaman ini, keduanya hampir sama. Bedanya hanya pada hak akses bawaan, yang baru penting saat belajar OOP. Kebiasaan umumnya: pakai `struct` untuk kumpulan data sederhana.
+  C++ juga punya kata kunci `class`. Untuk pembungkus data seperti di halaman ini, keduanya hampir sama. Bedanya hanya pada hak akses bawaan, yang dibahas di [Class & Objek](/docs/cpp/class-dan-objek#public-dan-private). Kebiasaan umumnya: pakai `struct` untuk kumpulan data sederhana.
 </Callout>
 
 ## Bahan dasar struktur data berikutnya

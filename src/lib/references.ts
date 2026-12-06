@@ -6,7 +6,7 @@
  * Keep this file free of imports: `source.config.ts` imports it at build time.
  *
  * Policy (see /lisensi): text may only be ADAPTED from sources whose license is
- * compatible with CC BY-SA 4.0 (CC BY, CC BY-SA, PSF/0BSD, MIT). Sources with a
+ * compatible with CC BY-SA 4.0 (CC BY, CC BY-SA, PSF/0BSD, MIT, BSD-3-Clause). Sources with a
  * NonCommercial clause or without an open license are used as references only.
  * Copyrighted books use 'Hak cipta': no license page to link, never adaptable.
  */

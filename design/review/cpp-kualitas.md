@@ -120,19 +120,19 @@ Patokan: CS Core ACM CS2023 (SDF dan AL) dan bekal seri Machine Learning. Peta l
 
 | Topik | Prioritas | Bentuk yang diusulkan | Catatan |
 | --- | --- | --- | --- |
-| Berkas & CSV (`fstream`, `with open`, `csv`) | **tinggi** | Materi utama baru | Bekal langsung `pd.read_csv` |
-| Exception (`try/except/raise`, `try/catch/throw`) | **tinggi** | Materi utama baru | Playground dan `check:contoh` mengompilasi C++ dengan `-fno-exceptions`, jadi contoh `try/catch` C++ **tidak bisa dijalankan** di situs. Perlu keputusan: Python saja yang runnable, atau ubah konfigurasi compiler |
-| Class & objek (method, constructor, `self`, pewarisan dasar) | **tinggi** | Materi utama baru setelah Struct | Versi Python banyak halaman sudah memakai `class`; PyTorch butuh `nn.Module`, scikit-learn butuh `.fit()` |
-| Modul, `import`, multi-berkas, `pip`/venv | **tinggi** | Materi utama + pendalaman | `import` sudah dipakai di belasan halaman |
-| Pengujian (`assert`, test case) | **tinggi** | Materi utama kedua di modul Debugging | Cara paling langsung memeriksa kode AI |
-| Python idiomatik (comprehension, `enumerate`, `zip`, `lambda`, slicing) | sedang (tinggi untuk ML) | Materi "jembatan ke Python" atau halaman pembuka seri ML | |
-| Galat bilangan pecahan | sedang | Bagian di variabel + pendalaman `bilangan-pecahan` | |
+| Berkas & CSV (`fstream`, `with open`, `csv`) | **tinggi** | Materi utama baru | ✅ `7a937c3` (modul Membangun Program; Playground C++ kini punya sistem berkas di memori, `4f3df9e`) |
+| Exception (`try/except/raise`, `try/catch/throw`) | **tinggi** | Materi utama baru | ✅ `407bd6c`. Playground dan `check:contoh` mengompilasi C++ dengan `-fno-exceptions`, jadi contoh `try/catch` C++ **tidak bisa dijalankan** di situs. Perlu keputusan: Python saja yang runnable, atau ubah konfigurasi compiler |
+| Class & objek (method, constructor, `self`, pewarisan dasar) | **tinggi** | Materi utama baru setelah Struct | ✅ `4c29e2f`. Versi Python banyak halaman sudah memakai `class`; PyTorch butuh `nn.Module`, scikit-learn butuh `.fit()` |
+| Modul, `import`, multi-berkas, `pip`/venv | **tinggi** | Materi utama + pendalaman | ✅ `7a937c3`, tautan dari `import` pertama `c1fc8be`. `import` sudah dipakai di belasan halaman |
+| Pengujian (`assert`, test case) | **tinggi** | Materi utama kedua di modul Debugging | ✅ `35c705c`. Cara paling langsung memeriksa kode AI |
+| Python idiomatik (comprehension, `enumerate`, `zip`, `lambda`, slicing) | sedang (tinggi untuk ML) | Materi "jembatan ke Python" atau halaman pembuka seri ML | ✅ Materi "Python untuk ML" di awal seri ML |
+| Galat bilangan pecahan | sedang | Bagian di variabel + pendalaman `bilangan-pecahan` | ✅ `fe56a4b` |
 | Lambda & pembanding (C++) | sedang | Pendalaman | ✅ `f95dfc0`. Lambda tidak muncul di seluruh seri |
 | Pemrograman dinamis | sedang | Materi utama setelah Divide & Conquer | ✅ `c052cf7`. Sekarang hanya ada di pendalaman Memoisasi |
 | Greedy | sedang | Materi utama atau bagian baru | ✅ `c052cf7`. Tidak disebut sama sekali, padahal dipakai diam-diam di beberapa soal |
 | Urutan topologis, siklus berarah | sedang | Bagian di DFS/BFS | ✅ `8a65693` |
 | Dijkstra | sedang | Pendalaman dari BFS | ✅ `f95dfc0` |
-| Debugger IDE, invariant, git dasar (membaca `diff`) | sedang | Bagian/pendalaman | invariant ✅ `7c06ffc`, `0df577b`; debugger dan git di wilayah cpp-a |
+| Debugger IDE, invariant, git dasar (membaca `diff`) | sedang | Bagian/pendalaman | invariant ✅ `7c06ffc`, `0df577b`; debugger ✅ `f4436ab`, membaca diff ✅ `cb09eb3` |
 | `stringstream`, iterator/`auto`/`pair`, `<random>` | sedang–rendah | Pustaka | ✅ `8ea1bee` |
 | MST, union-find, Big-Θ/Ω, P vs NP | rendah | Pendalaman singkat | Big-Θ/Ω ✅ `bede052` (plus kompleksitas ruang); MST, union-find, P vs NP belum |
 
@@ -143,12 +143,17 @@ Sengaja tidak perlu: automata/teori komputasi, rotasi AVL/red-black, OOP C++ lan
 1. ✅ **Diputuskan: aturan dilonggarkan** (`648b355`; wajib jika ada 3 jebakan atau lebih). **Aturan `## Kesalahan yang sering terjadi`**: wajibkan dan tambahkan ke 18 halaman, atau ubah aturan menjadi "jebakan boleh tersebar di bagian konsep, asal tiap jebakan punya ✗ dan perbaikan"?
 2. ✅ **Diputuskan: semua diperbaiki** (lihat kolom Status di bagian 1). **17 kesalahan isi**: perbaiki semuanya sekarang (sekitar satu commit kecil)?
 3. ✅ **Diputuskan: diperbaiki sekarang** untuk temuan di rencana `design/plans/2026-12-05-perbaikan-review-cpp.md`; sisanya bersama materi baru. **Konsep sebelum diajarkan dan istilah glossary**: perbaiki sekarang, atau bersamaan dengan penulisan materi baru?
-4. ⏳ **Belum diputuskan.** **Materi baru prioritas tinggi** (berkas, exception, class, modul, pengujian): ditulis di seri C++ sebelum seri ML, atau sebagian dipindah ke awal seri ML sebagai "Python untuk ML"?
-5. ⏳ **Belum diputuskan.** **Exception di C++**: hanya Python yang bisa dijalankan, atau aktifkan exception di compiler Playground (perlu cek dukungan YoWASP Clang)?
+4. ✅ **Diputuskan: kelimanya di seri C++** (class setelah Struct, pengujian di Debugging, exception/berkas/modul di modul baru Membangun Program); seri ML dibuka dengan "Python untuk ML". **Materi baru prioritas tinggi** (berkas, exception, class, modul, pengujian): ditulis di seri C++ sebelum seri ML, atau sebagian dipindah ke awal seri ML sebagai "Python untuk ML"?
+5. ✅ **Diputuskan: Playground tetap `-fno-exceptions`**; contoh `try/catch` C++ diberi `run="none"` dan versi Python-nya ditulis sebagai blok yang bisa dijalankan (aturan di `.ai/rules/materi.md`). **Exception di C++**: hanya Python yang bisa dijalankan, atau aktifkan exception di compiler Playground (perlu cek dukungan YoWASP Clang)?
 
 ## 6. Status perbaikan lanjutan (2026-12-05)
 
 - **Semua temuan [kebenaran], [keterbacaan], [istilah], dan [aturan] di laporan g1–g8** sudah ditangani (commit `d012474`–`6c42968`), lalu diperiksa dua reviewer baru dan temuannya diperbaiki (`53e6ab3`, commit sesudahnya). Temuan "tidak ada `## Kesalahan yang sering terjadi`" diselesaikan menurut aturan baru di `.ai/rules/materi.md` langkah 4.
 - **Pola 2b–2d** selesai, kecuali `class` dan `import` di versi Python, yang menunggu materi baru (bagian 4).
-- **Belum dikerjakan:** usulan pendalaman (bagian 3) dan celah topik (bagian 4), serta keputusan 4 dan 5 di bagian 5.
-- **Sumber:** Knuth (TAOCP) dicatat sebagai `kandidat` di `.ai/rules/sources.md`. Belum bisa dipakai di frontmatter karena `src/lib/references.ts` hanya menerima lisensi terbuka.
+- Usulan pendalaman (bagian 3), celah topik (bagian 4), dan keputusan 4–5 kemudian dikerjakan; lihat bagian 7.
+- **Sumber:** Knuth (TAOCP) kini terdaftar dengan lisensi `'Hak cipta'` (hanya rujukan) dan dipakai di Algoritma & Flowchart.
+
+## 7. Status pendalaman dan materi baru (2026-12-06)
+
+- Bagian 3 dan 4 dikerjakan tiga agen paralel lalu digabung: pendalaman Pengenalan–Debugging (`fe56a4b`–`9d81cc5`), Struktur Data–Tree & Graph plus DP, greedy, Dijkstra, lambda, pustaka baru (`c052cf7`–`192be1e`), dan lima materi utama baru (`4c29e2f`–`35c705c`).
+- **Masih terbuka:** MST, union-find, P vs NP (rendah); beberapa usulan sedang di lampiran g3/g4/g6/g7 (infix → postfix, dummy head, hash untuk pair/struct, tetangga 8 arah, operasi `insert`/`erase` string, preorder iteratif, sisip BST iteratif, build-heap O(n)); visualisasi tabel DP dan Dijkstra.

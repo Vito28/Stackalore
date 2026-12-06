@@ -23,7 +23,7 @@ Ketiganya harus selaras: kunci `ref` di frontmatter ada di `references.ts`, dan 
 | `jenis` | Artinya | Syarat |
 | --- | --- | --- |
 | `rujukan` (bawaan) | Sumber dibaca untuk memahami topik, lalu penjelasan ditulis sendiri | Lisensi apa pun |
-| `diadaptasi` | Sebagian teks, struktur penjelasan, contoh, atau gambar diambil lalu diubah | Lisensi harus `adaptable: true` di `references.ts` (CC BY, CC BY-SA, PSF, MIT, MIT-0). Wajib mengisi `perubahan` |
+| `diadaptasi` | Sebagian teks, struktur penjelasan, contoh, atau gambar diambil lalu diubah | Lisensi harus `adaptable: true` di `references.ts` (CC BY, CC BY-SA, PSF, MIT, MIT-0, BSD-3-Clause). Wajib mengisi `perubahan` |
 
 Build otomatis gagal jika `ref` tidak dikenal, `perubahan` kosong pada sumber `diadaptasi`, atau sumber berlisensi NonCommercial/GFDL/hak cipta penuh ditandai `diadaptasi`.
 

@@ -18,7 +18,7 @@ sumber:
 
 ## Benar untuk satu contoh belum tentu benar
 
-Di [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#3-uji-dengan-kasus-batas), kita mencoba program dengan kasus batas dan menguji setiap fungsi secara terpisah. Selama ini caranya manual: jalankan program, ketik input, lalu periksa output-nya dengan mata. Cara ini melelahkan. Setiap kali kode diubah, semua input harus diketik ulang, dan biasanya kita hanya mencoba satu atau dua contoh lalu menganggap programnya sudah benar.
+Di [Membaca Error & Debugging](/docs/cpp/membaca-error-dan-debugging#uji-dengan-kasus-batas), kita mencoba program dengan kasus batas dan menguji setiap fungsi secara terpisah. Selama ini caranya manual: jalankan program, ketik input, lalu periksa output-nya dengan mata. Cara ini melelahkan. Setiap kali kode diubah, semua input harus diketik ulang, dan biasanya kita hanya mencoba satu atau dua contoh lalu menganggap programnya sudah benar.
 
 **Pengujian** (_testing_) adalah kebiasaan menuliskan pemeriksaan itu sebagai kode. Sekali ditulis, pemeriksaan bisa dijalankan ulang kapan saja dalam sekejap: setelah memperbaiki bug, setelah menambah fitur, atau setelah menerima kode dari AI. Di materi ini kita belajar memilih apa yang diuji, menulis uji sendiri, memakai `assert`, dan membandingkan program dengan versi brute force yang pasti benar.
 
@@ -369,12 +369,12 @@ cari_beda()
 Beda pada data [3], x = 4: cepat 0, lambat 1
 ```
 
-Pembanding langsung menemukan **contoh gagal** (_counterexample_) terkecil: data `[3]` dengan `x = 4`. Semua elemen lebih kecil dari `x`, jadi jawabannya 1, tetapi versi cepat tidak pernah bisa menghasilkan nilai lebih dari `n - 1` karena `kanan` dimulai dari `n - 1`. Setelah batas awalnya diganti menjadi `data.size()` (Python: `len(data)`), program yang sama mencetak `Semua 135 kasus cocok`.
+Pembanding langsung menemukan **contoh tandingan** (_counterexample_) terkecil: data `[3]` dengan `x = 4`. Semua elemen lebih kecil dari `x`, jadi jawabannya 1, tetapi versi cepat tidak pernah bisa menghasilkan nilai lebih dari `n - 1` karena `kanan` dimulai dari `n - 1`. Setelah batas awalnya diganti menjadi `data.size()` (Python: `len(data)`), program yang sama mencetak `Semua 135 kasus cocok`.
 
 Beberapa hal yang membuat cara ini berhasil:
 
 - Versi pembanding harus **sesederhana mungkin**, sehingga kebenarannya bisa dipastikan hanya dengan membacanya. Kecepatannya tidak penting.
-- Input dibuat **kecil tetapi lengkap**. Bug hampir selalu sudah muncul di data berukuran 0 sampai 3, dan contoh gagal yang kecil mudah ditelusuri dengan [tabel trace](/docs/cpp/membaca-error-dan-debugging#tabel-trace).
+- Input dibuat **kecil tetapi lengkap**. Bug hampir selalu sudah muncul di data berukuran 0 sampai 3, dan contoh tandingan yang kecil mudah ditelusuri dengan [tabel trace](/docs/cpp/membaca-error-dan-debugging#tabel-trace).
 - Untuk masalah yang input-nya terlalu banyak untuk dicoba semua, input bisa dibuat acak dalam jumlah besar. Gagasannya tetap sama: bandingkan dengan versi yang jelas benar.
 
 ## Menguji kode dari AI
@@ -522,7 +522,7 @@ assert(0.1 + 0.2 == 0.3);                  // ✗ gagal
 assert 0.1 + 0.2 == 0.3                     # ✗ gagal
 ```
 
-Bilangan pecahan disimpan dalam bentuk biner sebagai nilai hampiran. Akibatnya `0.1 + 0.2` sedikit berbeda dari `0.3`: Python menampilkannya sebagai `0.30000000000000004`. Uji untuk hasil pecahan harus memakai **toleransi** (_tolerance_): anggap sama jika selisihnya sangat kecil.
+Bilangan pecahan disimpan dalam bentuk biner sebagai nilai hampiran. Akibatnya `0.1 + 0.2` sedikit berbeda dari `0.3`: Python menampilkannya sebagai `0.30000000000000004`. Uji untuk hasil pecahan harus memakai **toleransi** (_tolerance_): anggap sama jika selisihnya sangat kecil. Alasannya dibahas di pendalaman [Ketelitian bilangan pecahan](/docs/cpp/pendalaman/bilangan-pecahan).
 
 ```cpp
 assert(abs((0.1 + 0.2) - 0.3) < 1e-9);    // ✓ butuh #include <cmath>
@@ -543,7 +543,7 @@ assert abs((0.1 + 0.2) - 0.3) < 1e-9       # ✓
 - Susun kasus uji dari tiga kelompok: **normal**, **batas**, dan **salah**. Kasus batas paling sering menemukan bug.
 - Fungsi uji buatan sendiri menyimpan kasus sebagai data, memeriksa semuanya, dan melaporkan setiap kasus yang gagal.
 - **`assert`** menghentikan program jika kondisinya salah. Pakai untuk kesalahan programmer, bukan untuk memeriksa input pengguna, karena `assert` bisa dimatikan.
-- Untuk fungsi yang cerdik, **bandingkan dengan versi brute force** yang jelas benar pada banyak input kecil, lalu telusuri contoh gagal terkecilnya.
+- Untuk fungsi yang cerdik, **bandingkan dengan versi brute force** yang jelas benar pada banyak input kecil, lalu telusuri contoh tandingan terkecilnya.
 - Kode dari AI diuji dengan kasus uji yang kamu susun sendiri sebelum dipakai.
 - Hasil pecahan diuji dengan **toleransi**, bukan `==`.
 
@@ -1089,14 +1089,14 @@ Kerjakan setiap soal sendiri dulu. Buka **Petunjuk** kalau buntu, lalu cocokkan 
   }
   ```
 
-  Tulis versi brute force dengan dua perulangan bersarang, lalu bandingkan keduanya pada semua data terurut berisi angka 1 sampai 3 (setiap angka muncul 0 sampai 2 kali) dan semua `target` dari 0 sampai 7. Tampilkan contoh gagal pertama yang ditemukan, jelaskan penyebabnya, dan perbaiki fungsinya.
+  Tulis versi brute force dengan dua perulangan bersarang, lalu bandingkan keduanya pada semua data terurut berisi angka 1 sampai 3 (setiap angka muncul 0 sampai 2 kali) dan semua `target` dari 0 sampai 7. Tampilkan contoh tandingan pertama yang ditemukan, jelaskan penyebabnya, dan perbaiki fungsinya.
 
   <Petunjuk>
     Susun datanya seperti contoh `banyakKurang` di materi. Pada versi brute force, pastikan kedua indeks berbeda: `j` dimulai dari `i + 1`.
   </Petunjuk>
 
   <Pembahasan>
-    Program berikut membandingkan fungsi dari AI dengan versi brute force, lalu berhenti di contoh gagal pertama:
+    Program berikut membandingkan fungsi dari AI dengan versi brute force, lalu berhenti di contoh tandingan pertama:
 
     ```cpp tab="C++"
     #include <iostream>
