@@ -32,7 +32,7 @@ Status: `selesai` (ditulis, lolos `check:contoh`, sudah di-commit), `rencana` (b
 | 10 | Klasifikasi Teks `(klasifikasi-teks)` | `naive-bayes` | Naive Bayes | Klasifikasi terawasi secukupnya (fitur, label, data latih/uji), aturan Bayes, Laplace, implementasi sendiri, `MultinomialNB` | rencana |
 | 11 | | `regresi-logistik-teks` | Regresi Logistik untuk Teks | Skor linear, sigmoid, softmax, bobot kata, `LogisticRegression` + `Pipeline` | rencana |
 | 12 | | `evaluasi-dan-sentimen` | Evaluasi dan Analisis Sentimen | Matriks kebingungan, presisi/recall/F1, kebocoran data teks, analisis error, negasi | rencana |
-| 13 | Makna Kata `(makna-kata)` | `vektor-kata` | Vektor Kata dan PPMI | Hipotesis distribusional, matriks ko-okurensi, PMI/PPMI, kemiripan kata | rencana |
+| 13 | Makna Kata `(makna-kata)` | `vektor-kata` | Vektor Kata dan PPMI | Hipotesis distribusional, matriks ko-okurensi, PMI/PPMI, kemiripan kata | selesai |
 | 14 | | `embedding` | SVD dan Word Embedding | SVD terpotong (`TruncatedSVD`), vektor padat, intuisi word2vec (skip-gram, negative sampling), analogi | rencana |
 | 15 | Pelabelan Urutan `(pelabelan-urutan)` | `pos-tagging-dan-ner` | POS Tagging dan NER | Kelas kata, tag set, ambiguitas, label BIO, entitas di teks Indonesia, baseline kamus | rencana |
 | 16 | | `hmm-dan-viterbi` | HMM dan Viterbi | Peluang transisi dan emisi, tabel Viterbi, backpointer (kandidat visualisasi) | rencana |

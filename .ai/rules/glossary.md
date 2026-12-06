@@ -225,6 +225,11 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | pelabelan urutan | sequence labeling |
 | pengenalan entitas bernama | named entity recognition (NER) |
 | pemodelan topik | topic modeling |
+| hipotesis distribusional | distributional hypothesis |
+| vektor kata | word vector |
+| kata target / kata konteks | target word / context word |
+| peluang gabungan | joint probability |
+| PMI / PPMI (tetap disingkat) | pointwise mutual information / positive PMI |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
