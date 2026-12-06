@@ -65,7 +65,7 @@ validasi: 375 transaksi, 21 penipuan
 uji     : 500 transaksi, 28 penipuan
 ```
 
-`np.bincount(y)` menghitung banyaknya setiap label: berapa yang `0`, berapa yang `1`. Proporsinya sedikit di atas 5% karena `make_classification` juga membalik label sekitar 1% data secara acak, agar datanya tidak terlalu rapi.
+`np.bincount(y)` menghitung banyaknya setiap label: berapa yang `0`, berapa yang `1`. Proporsinya sedikit di atas 5% karena `make_classification` juga memberi label acak ke sekitar 1% data (`flip_y=0.01`), agar datanya tidak terlalu rapi. Akibatnya beberapa transaksi aman ikut berlabel penipuan.
 
 Data dibagi tiga sejak awal. Data **latih** untuk melatih model, data **validasi** untuk memilih ambang di bagian [Cara 3](#cara-3-menggeser-ambang), dan data **uji** disimpan untuk penilaian akhir. Karena setiap blok kode di materi ini harus bisa dijalankan sendiri, lima baris pembuatan data ini akan kamu lihat berulang kali.
 
@@ -235,7 +235,7 @@ AP = Σ (Rₙ − Rₙ₋₁) × Pₙ
 Semakin tinggi penipuan diurutkan, semakin tinggi AP. Jika ketiganya ada di urutan 1, 2, dan 3, AP = 1.
 
 <Callout title="Baseline PR-AUC = proporsi kelas positif">
-  Model yang mengurutkan secara acak mendapat PR-AUC sekitar proporsi kelas positif: 0,3 untuk 10 transaksi di atas, dan sekitar 0,056 untuk data penipuan kita. Jadi PR-AUC 0,4 bisa berarti sangat baik atau sangat buruk, tergantung datanya. Selalu bandingkan dengan proporsi positif.
+  Jika datanya cukup besar, model yang mengurutkan secara acak mendapat PR-AUC mendekati proporsi kelas positif: sekitar 0,056 untuk data penipuan kita. Pada data sekecil 10 transaksi di atas, angka acaknya lebih tinggi (rata-ratanya sekitar 0,45, bukan 0,3). Jadi PR-AUC 0,4 bisa berarti sangat baik atau sangat buruk, tergantung datanya; selalu bandingkan dengan proporsi positif.
 </Callout>
 
 ### Kenapa ROC-AUC bisa tampak terlalu bagus
@@ -464,7 +464,7 @@ class_weight=balanced: presisi=0.467 recall=0.750 F1=0.575
 
 Polanya sama: recall naik (0,429 ke 0,750), presisi turun (0,706 ke 0,467). Di pohon ini F1-nya juga naik, karena pohon dengan bobot memilih pertanyaan yang berbeda, bukan hanya menggeser ambang.
 
-Banyak model klasifikasi di scikit-learn menerima `class_weight`, termasuk `RandomForestClassifier` dari materi [Ensemble](/docs/machine-learning/ensemble). Selain `"balanced"`, kamu bisa memberi dict sendiri, misalnya `class_weight={0: 1, 1: 10}`, dan memperlakukan angka 10 itu sebagai hiperparameter yang dipilih dengan validasi silang. kNN adalah pengecualian: ia tidak punya loss, sehingga tidak punya `class_weight`.
+Banyak model klasifikasi di scikit-learn menerima `class_weight`, termasuk `RandomForestClassifier` dari materi [Ensemble](/docs/machine-learning/ensemble). Selain `"balanced"`, kamu bisa memberi dict sendiri, misalnya `class_weight={0: 1, 1: 10}`, dan memperlakukan angka 10 itu sebagai hiperparameter yang dipilih dengan validasi silang. Tidak semua model punya `class_weight`, misalnya kNN, `GradientBoostingClassifier`, dan `AdaBoostClassifier`. Dua yang terakhir menerima bobot per baris lewat `fit(X, y, sample_weight=...)`; untuk kNN, pakai resampling atau geser ambang.
 
 ## Cara 2: resampling
 
@@ -522,7 +522,7 @@ presisi=0.253 recall=0.893 F1=0.394
 
 Data latih kini berisi 1.063 transaksi dari setiap kelas, tetapi 1.063 baris penipuan itu hanya salinan dari 62 baris yang sama. Hasilnya di data uji hampir sama dengan `class_weight="balanced"`. Itu tidak kebetulan: menyalin satu baris 17 kali dan memberi satu baris bobot 17 mempunyai pengaruh yang mirip terhadap loss.
 
-`np.flatnonzero(y == 1)` memberi posisi semua baris berlabel 1. Jika kamu lebih suka pandas, `df.sample(n=..., replace=True, random_state=42)` melakukan hal yang sama pada DataFrame, dan scikit-learn juga menyediakan `sklearn.utils.resample`.
+`np.flatnonzero(y == 1)` memberi posisi semua baris berlabel 1, dan `np.concatenate([a, b, c])` menyambung beberapa array menjadi satu array panjang. Jika kamu lebih suka pandas, `df.sample(n=..., replace=True, random_state=42)` melakukan hal yang sama pada DataFrame, dan scikit-learn juga menyediakan `sklearn.utils.resample`.
 
 ### Undersampling acak
 
@@ -567,7 +567,7 @@ Model hanya melihat 124 transaksi, dan 1.001 transaksi aman dibuang begitu saja.
 
 ### SMOTE: membuat titik baru di antara dua titik
 
-Oversampling acak hanya menyalin. **SMOTE** (_Synthetic Minority Over-sampling Technique_) membuat transaksi penipuan **baru** yang belum pernah ada, dengan cara:
+Oversampling acak hanya menyalin. **SMOTE** (_Synthetic Minority Over-sampling Technique_) membuat **titik sintetis** (_synthetic sample_), yaitu transaksi penipuan **baru** yang belum pernah ada, dengan cara:
 
 1. Ambil satu titik minoritas, sebut A.
 2. Cari beberapa tetangga terdekatnya yang juga minoritas (bawaannya 5), lalu pilih satu secara acak, sebut B.
@@ -602,7 +602,7 @@ print("λ acak =", round(lam, 3), "→", (A + lam * (B - A)).round(2).tolist())
 λ acak = 0.774 → [4.77, 9.1]
 ```
 
-λ = 0 memberi A sendiri, λ = 1 memberi B, dan nilai di antaranya memberi titik di sepanjang garis A–B. Karena titik baru berbeda dari semua titik lama, model tidak bisa sekadar menghafal salinan.
+λ = 0 memberi A sendiri, λ = 1 memberi B, dan nilai di antaranya memberi titik di sepanjang garis A–B. Membuat titik baru di antara dua titik yang diketahui seperti ini disebut **interpolasi** (_interpolation_). Karena titik baru berbeda dari semua titik lama, model tidak bisa sekadar menghafal salinan.
 
 SMOTE juga punya kelemahan. Jika A adalah penipuan yang "nyasar" di tengah kerumunan transaksi aman, titik-titik barunya ikut masuk ke daerah aman dan menambah kebingungan. Rumus interpolasi juga tidak cocok untuk fitur kategori; ada varian khusus untuk itu.
 
@@ -819,7 +819,9 @@ print(f"✓ presisi={precision_score(y_uji, tebakan):.3f} recall={recall_score(y
 ✓ presisi=0.385 recall=0.357
 ```
 
-Hasil pertama terlihat luar biasa. Penyebabnya: setelah oversampling, setiap penipuan punya belasan salinan, dan pembagian acak menaruh sebagian salinan di data latih dan sebagian lagi di data uji. Pohon tanpa batas kedalaman menghafal data latih, lalu "menebak" data uji yang sebenarnya sudah pernah dilihatnya. Ini **kebocoran data** seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data). Aturan yang sama berlaku untuk SMOTE dan undersampling, serta untuk setiap lipatan validasi silang: resampling dilakukan **di dalam** data latih setiap putaran, tidak sebelum data dibagi.
+Hasil pertama terlihat luar biasa. Penyebabnya: setelah oversampling, setiap penipuan punya belasan salinan, dan pembagian acak menaruh sebagian salinan di data latih dan sebagian lagi di data uji. Pohon tanpa batas kedalaman menghafal data latih, lalu "menebak" data uji yang sebenarnya sudah pernah dilihatnya. Ini **kebocoran data** seperti di [Menyiapkan Data](/docs/machine-learning/menyiapkan-data#kebocoran-data).
+
+Aturan yang sama berlaku untuk SMOTE dan undersampling, serta untuk setiap lipatan validasi silang: resampling dilakukan **di dalam** data latih setiap putaran, tidak sebelum data dibagi.
 
 ### Mengukur di data uji yang sudah diseimbangkan
 
@@ -953,7 +955,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
 ### Mudah
 
 <Soal no={1} level="mudah" judul="Seberapa tidak seimbang?">
-  Sebuah pabrik mencatat 40 mesin; `1` berarti mesin rusak dalam seminggu. Tampilkan banyaknya setiap kelas, proporsi mesin rusak, akurasi baseline yang selalu menebak "tidak rusak", dan PR-AUC yang diharapkan dari model acak (3 angka di belakang koma).
+  Sebuah pabrik mencatat 40 mesin; `1` berarti mesin rusak dalam seminggu. Tampilkan banyaknya setiap kelas, proporsi mesin rusak, akurasi baseline yang selalu menebak "tidak rusak", dan baseline PR-AUC, yaitu proporsi kelas positif (3 angka di belakang koma).
 
   ```python
   rusak = [0] * 36 + [1] * 4
@@ -963,11 +965,11 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   Banyak per kelas: [36, 4]
   Proporsi rusak  : 0.1
   Akurasi baseline: 0.9
-  PR-AUC acak     : 0.1
+  Baseline PR-AUC : 0.1
   ```
 
   <Pembahasan>
-    Baseline "selalu tidak rusak" benar untuk semua mesin yang tidak rusak, jadi akurasinya sama dengan proporsi kelas mayoritas. PR-AUC model acak sama dengan proporsi kelas positif.
+    Baseline "selalu tidak rusak" benar untuk semua mesin yang tidak rusak, jadi akurasinya sama dengan proporsi kelas mayoritas. Baseline PR-AUC adalah proporsi kelas positif. Untuk data sekecil 40 mesin, PR-AUC urutan acak rata-ratanya sedikit lebih tinggi (sekitar 0,18), tetapi patokan yang dipakai tetap proporsi positif.
 
     ```python run="python"
     import numpy as np
@@ -978,14 +980,14 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
     print("Banyak per kelas:", np.bincount(rusak).tolist())
     print("Proporsi rusak  :", round(float(proporsi), 3))
     print("Akurasi baseline:", round(float((rusak == 0).mean()), 3))
-    print("PR-AUC acak     :", round(float(proporsi), 3))
+    print("Baseline PR-AUC :", round(float(proporsi), 3))
     ```
 
     ```txt title="Output"
     Banyak per kelas: [36, 4]
     Proporsi rusak  : 0.1
     Akurasi baseline: 0.9
-    PR-AUC acak     : 0.1
+    Baseline PR-AUC : 0.1
     ```
   </Pembahasan>
 </Soal>
@@ -1076,7 +1078,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   <Pembahasan>
-    Pisahkan baris rusak dan tidak rusak. Ambil 8 baris dari kelompok rusak dengan pengembalian, lalu gabungkan dengan `pd.concat`. Ke-8 baris itu hanya salinan dari 2 baris asli, itulah yang membuat oversampling acak mudah dihafal model.
+    Pisahkan baris rusak dan tidak rusak. Ambil 8 baris dari kelompok rusak dengan pengembalian, lalu gabungkan dengan `pd.concat([df1, df2])`, yang menyambung beberapa DataFrame dari atas ke bawah. Ke-8 baris itu hanya salinan dari 2 baris asli, itulah yang membuat oversampling acak mudah dihafal model.
 
     ```python run="python"
     import pandas as pd
@@ -1107,7 +1109,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
 </Soal>
 
 <Soal no={5} level="menengah" judul="Membaca ROC-AUC dan PR-AUC">
-  Tiga model deteksi penipuan dilaporkan sebagai berikut. Urutkan dari yang paling mengesankan (paling jauh di atas acak) menurut PR-AUC, dan jelaskan kenapa ROC-AUC model C tidak cukup untuk menilainya.
+  Tiga model deteksi penipuan dilaporkan sebagai berikut. Urutkan dari yang paling mengesankan menurut PR-AUC, dengan memperhitungkan baseline masing-masing, dan jelaskan kenapa ROC-AUC model C tidak cukup untuk menilainya.
 
   | Model | Proporsi penipuan di data uji | ROC-AUC | PR-AUC |
   | --- | --- | --- | --- |
@@ -1116,13 +1118,15 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   | C | 0,01 | 0,97 | 0,04 |
 
   <Pembahasan>
-    Bandingkan setiap PR-AUC dengan baseline-nya, yaitu proporsi penipuan.
+    Bandingkan setiap PR-AUC dengan baseline-nya, yaitu proporsi penipuan `p`. Model acak mendapat sekitar `p`, model sempurna mendapat 1, jadi `(PR-AUC − p) / (1 − p)` mengukur berapa bagian jarak dari acak ke sempurna yang sudah ditempuh.
 
-    | Model | PR-AUC / proporsi positif | Artinya |
+    | Model | (PR-AUC − p) / (1 − p) | Artinya |
     | --- | --- | --- |
-    | B | 0,30 / 0,02 = 15 kali | Paling jauh di atas acak |
-    | A | 0,55 / 0,30 ≈ 1,8 kali | Angkanya terbesar, tetapi datanya juga paling mudah |
-    | C | 0,04 / 0,01 = 4 kali | Sedikit di atas acak |
+    | A | (0,55 − 0,30) / 0,70 ≈ 0,36 | Menempuh sekitar sepertiga jarak |
+    | B | (0,30 − 0,02) / 0,98 ≈ 0,29 | Hampir setara A, walau angka PR-AUC-nya jauh lebih kecil |
+    | C | (0,04 − 0,01) / 0,99 ≈ 0,03 | Hampir sama dengan acak |
+
+    Urutannya A, B, lalu C jauh di belakang. Jangan membandingkan dengan rasio PR-AUC / `p`: batas atas rasio itu 1 / `p`, sehingga data yang positifnya sangat jarang selalu tampak hebat (C bisa mencapai 100 kali, A paling tinggi 3,3 kali).
 
     ROC-AUC 0,97 model C terdengar hampir sempurna. Namun dengan 99% transaksi aman, model bisa menandai ratusan transaksi aman sementara FPR tetap kecil. PR-AUC 0,04 menunjukkan bahwa di kebanyakan ambang, hanya sekitar 4 dari 100 transaksi yang ditandai yang benar-benar penipuan.
   </Pembahasan>
@@ -1395,7 +1399,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
 </Soal>
 
 <Soal no={10} level="sulit" judul="SMOTE buatan sendiri">
-  Tulis fungsi `smote_sederhana(X, y, k=5, random_state=42)` yang menambah titik sintetis kelas `1` sampai jumlahnya sama dengan kelas `0`. Untuk setiap titik baru: pilih satu titik minoritas secara acak, pilih satu dari k tetangga minoritas terdekatnya secara acak, lalu interpolasi dengan λ acak. Pakai `NearestNeighbors` dari `sklearn.neighbors`. Terapkan pada data latih materi ini, latih regresi logistik, lalu tampilkan presisi, recall, F1, dan PR-AUC di data uji. Angka di bawah berasal dari Pembahasan; karena bergantung pada urutan pengambilan acak, hasilmu boleh sedikit berbeda.
+  Tulis fungsi `smote_sederhana(X, y, k=5, random_state=42)` yang menambah titik sintetis kelas `1` sampai jumlahnya sama dengan kelas `0`. Untuk setiap titik baru: pilih satu titik minoritas secara acak, pilih satu dari k tetangga minoritas terdekatnya secara acak, lalu interpolasi dengan λ acak. Pakai `NearestNeighbors` dari `sklearn.neighbors`.
+
+  Terapkan pada data latih materi ini, latih regresi logistik, lalu tampilkan presisi, recall, F1, dan PR-AUC di data uji. Angka di bawah berasal dari Pembahasan; karena bergantung pada urutan pengambilan acak, hasilmu boleh sedikit berbeda.
 
   ```txt title="Output"
   Sesudah SMOTE: [1063, 1063]

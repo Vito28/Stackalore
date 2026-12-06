@@ -217,7 +217,9 @@ KFold            [0.377, 0.325, 0.377, 0.377, 0.407]
 StratifiedKFold  [0.377, 0.377, 0.368, 0.368, 0.372]
 ```
 
-Dengan `KFold`, lipatan kedua hanya berisi 32,5% pasien ganas, sedangkan lipatan kelima 40,7%. Model di putaran 2 diuji pada soal yang lebih mudah daripada model di putaran 5. `StratifiedKFold` menjaga setiap lipatan mendekati 37,3%, seperti seluruh data. Cara membagi ini disebut **validasi silang berstrata** (_stratified k-fold_). Perhatikan bahwa `split` di `StratifiedKFold` butuh `y`, karena ia harus tahu kelas setiap baris.
+Dengan `KFold`, lipatan kedua hanya berisi 32,5% pasien ganas, sedangkan lipatan kelima 40,7%. Model di putaran 2 diuji pada soal yang lebih mudah daripada model di putaran 5.
+
+`StratifiedKFold` menjaga setiap lipatan mendekati 37,3%, seperti seluruh data. Cara membagi ini disebut **validasi silang berstrata** (_stratified k-fold_). Perhatikan bahwa `split` di `StratifiedKFold` butuh `y`, karena ia harus tahu kelas setiap baris.
 
 Untuk klasifikasi, selalu pakai `StratifiedKFold`. Selisihnya makin penting saat satu kelas sangat sedikit, seperti yang akan kamu lihat di [Kesalahan yang sering terjadi](#kfold-biasa-pada-kelas-yang-tidak-seimbang).
 
@@ -412,7 +414,7 @@ Kolom yang kita ambil dari `cv_results_`:
 | `rank_test_score` | Peringkat; 1 adalah yang terbaik, dan kombinasi yang skornya sama mendapat peringkat yang sama |
 | `split0_test_score` … `split4_test_score` | Skor di setiap lipatan (tidak kita cetak di sini) |
 
-Enam kombinasi teratas semuanya di antara 0,934 dan 0,939, dengan simpangan baku sekitar 0,02. Juara pertama dan kedua hanya berbeda di angka desimal keempat. Tabel seperti ini mengingatkan kita bahwa "kombinasi terbaik" sering hanya sedikit lebih baik daripada beberapa kombinasi lain.
+Enam kombinasi teratas semuanya di antara 0,934 dan 0,939, dengan simpangan baku sekitar 0,02. Juara pertama dan kedua hanya berbeda di angka desimal kelima (selisihnya kurang dari 0,0001). Tabel seperti ini mengingatkan kita bahwa "kombinasi terbaik" sering hanya sedikit lebih baik daripada beberapa kombinasi lain.
 
 <Callout title="Grid cepat membesar">
   Banyaknya model yang dilatih = hasil kali banyak kandidat setiap hiperparameter × K. Tiga hiperparameter dengan 10 kandidat masing-masing dan K = 5 berarti 5.000 kali `fit`. Mulailah dengan sedikit kandidat yang jaraknya lebar (misalnya `C` = 0,01, 0,1, 1, 10, 100), lalu persempit di sekitar yang terbaik.
@@ -498,7 +500,7 @@ akurasi uji: 0.965
 
 Di data ini kedua versi kebetulan memilih K yang sama dan skornya pun sama. Scaler hanya mempelajari rata-rata dan simpangan baku, dan kedua angka itu hampir tidak berubah dengan atau tanpa satu lipatan. Tetapi versi ✗ tetap salah: skor validasinya tidak lagi mengukur model pada data yang benar-benar baru, dan pada data lain selisihnya bisa besar.
 
-Saat `Pipeline` diberikan ke `GridSearchCV` atau `cross_val_score`, **seluruh** Pipeline di-`fit` ulang di setiap putaran. Scaler, imputer, encoder, dan model semuanya hanya belajar dari lipatan latih. Ini yang dijanjikan di Menyiapkan Data: kebocoran tidak mungkin terjadi.
+Saat `Pipeline` diberikan ke `GridSearchCV` atau `cross_val_score`, **seluruh** Pipeline di-`fit` ulang di setiap putaran. Scaler, imputer, encoder, dan model semuanya hanya belajar dari lipatan latih. Ini yang dijanjikan di Menyiapkan Data: kebocoran dari langkah persiapan tidak mungkin terjadi. Kebocoran lewat jalan lain, misalnya orang yang sama muncul di dua lipatan, tetap harus dicegah dengan cara membagi lipatan yang tepat (lihat tabel di bagian [Leave-one-out dan deret waktu](#leave-one-out-dan-deret-waktu)).
 
 ### Nama hiperparameter di dalam Pipeline
 
@@ -547,7 +549,9 @@ print(f"✓ {skor.mean():.3f} ± {skor.std():.3f}")
 ✓ 0.570 ± 0.040
 ```
 
-Versi ✗ melaporkan akurasi 0,82 pada data yang isinya hanya acak. Dari 1000 kolom acak, pasti ada beberapa yang **kebetulan** cocok dengan label, termasuk label di lipatan validasi. Saat kolom itu dipilih dengan melihat semua label, lipatan validasi sudah ikut menentukan fiturnya. Versi ✓ memilih kolom hanya dari lipatan latih, sehingga kecocokan kebetulan itu tidak terbawa ke validasi. Skornya turun ke 0,57, tidak jauh dari tebakan acak; sisa selisihnya hanyalah goyangan wajar pada data yang cuma 100 baris.
+Versi ✗ melaporkan akurasi 0,82 pada data yang isinya hanya acak. Dari 1000 kolom acak, pasti ada beberapa yang **kebetulan** cocok dengan label, termasuk label di lipatan validasi. Saat kolom itu dipilih dengan melihat semua label, lipatan validasi sudah ikut menentukan fiturnya.
+
+Versi ✓ memilih kolom hanya dari lipatan latih, sehingga kecocokan kebetulan itu tidak terbawa ke validasi. Skornya turun ke 0,57, tidak jauh dari tebakan acak; sisa selisihnya hanyalah goyangan wajar pada data yang cuma 100 baris.
 
 <Callout title="Aturan praktis">
   Setiap langkah yang memanggil `fit` (scaler, imputer, encoder, seleksi fitur, model) harus berada **di dalam** `Pipeline` yang diberikan ke `cross_val_score` atau `GridSearchCV`.

@@ -26,7 +26,9 @@ sumber:
 
 Model klasifikasi yang sudah kamu kenal bekerja dengan cara berbeda-beda. [Regresi logistik](/docs/machine-learning/regresi-logistik) mencari bobot langkah demi langkah dengan penurunan gradien. [kNN](/docs/machine-learning/knn) menyimpan semua data latih dan menghitung jarak setiap kali menebak. [Decision tree](/docs/machine-learning/decision-tree) mencoba banyak pertanyaan untuk memilih yang terbaik.
 
-Ada cara yang jauh lebih sederhana: **menghitung**. Berapa kali setiap nilai fitur muncul di setiap kelas? Dari hitungan itu kita bisa menyusun peluang, lalu memilih kelas yang peluangnya paling besar. Melatih model seperti ini cukup dengan sekali membaca data, sehingga sangat cepat, bahkan untuk jutaan baris. Model ini bernama **Naive Bayes**.
+Ada cara yang jauh lebih sederhana: **menghitung**. Berapa kali setiap nilai fitur muncul di setiap kelas? Dari hitungan itu kita bisa menyusun peluang, lalu memilih kelas yang peluangnya paling besar.
+
+Melatih model seperti ini cukup dengan sekali membaca data, sehingga sangat cepat, bahkan untuk jutaan baris. Model ini bernama **Naive Bayes**.
 
 Kita mulai dari data kecil. Sekelompok mahasiswa mencatat 14 sore: cuaca, jenis hari, apakah sedang minggu ujian, dan apakah mereka jadi main bola di lapangan kampus.
 
@@ -65,7 +67,7 @@ print(df)
 13  mendung  kerja  tidak  tidak
 ```
 
-Besok sore cuacanya cerah, hari libur, tetapi sedang minggu ujian. Apakah mereka akan main? Di akhir bagian [asumsi naif](#asumsi-naif-fitur-saling-bebas) kita akan menjawabnya hanya dengan menghitung baris-baris tabel ini.
+Besok sore cuacanya cerah, hari libur, tetapi sedang minggu ujian. Apakah mereka akan main? Di akhir bagian [asumsi naif](#asumsi-naif-fitur-saling-bebas-di-dalam-setiap-kelas) kita akan menjawabnya hanya dengan menghitung baris-baris tabel ini.
 
 ## Peluang dari tabel frekuensi
 
@@ -317,9 +319,11 @@ Kombinasi cerah–libur–ujian hanya muncul **satu kali**. Menaksir peluang dar
 
 Masalahnya makin parah jika fiturnya banyak. Dengan 20 fitur yang masing-masing punya 3 nilai, ada 3²⁰, sekitar 3,5 miliar kombinasi. Tidak ada dataset yang cukup besar untuk melihat setiap kombinasi berkali-kali.
 
-## Asumsi naif: fitur saling bebas
+## Asumsi naif: fitur saling bebas di dalam setiap kelas
 
-Jalan keluarnya adalah sebuah penyederhanaan. Kita **menganggap** bahwa jika kelasnya sudah diketahui, fitur-fitur tidak saling memengaruhi. Dua hal disebut **saling bebas** (_independent_) jika mengetahui yang satu tidak mengubah peluang yang lain. Dengan anggapan itu, likelihood gabungan cukup dihitung sebagai perkalian likelihood setiap fitur:
+Jalan keluarnya adalah sebuah penyederhanaan. Kita **menganggap** bahwa jika kelasnya sudah diketahui, fitur-fitur tidak saling memengaruhi. Dua hal disebut **saling bebas** (_independent_) jika mengetahui yang satu tidak mengubah peluang yang lain.
+
+Perhatikan syaratnya: saling bebas **di dalam setiap kelas**. Di seluruh data, "cerah" dan "libur" boleh saja berkaitan; yang kita anggap hanyalah keduanya tidak berkaitan jika sudah diketahui bahwa kelasnya `ya`. Dengan anggapan itu, likelihood gabungan cukup dihitung sebagai perkalian likelihood setiap fitur:
 
 ```txt
 P(cerah, libur, ujian | ya) ≈ P(cerah | ya) × P(libur | ya) × P(ujian | ya)
@@ -327,7 +331,7 @@ P(cerah, libur, ujian | ya) ≈ P(cerah | ya) × P(libur | ya) × P(ujian | ya)
 skor(kelas) = P(kelas) × P(fitur 1 | kelas) × P(fitur 2 | kelas) × ... × P(fitur n | kelas)
 ```
 
-Setiap faktor di kanan dihitung dari satu tabel silang dengan **semua** data di kelas itu, bukan dari satu atau dua baris kombinasi yang persis sama. Inilah seluruh isi Naive Bayes: teorema Bayes ditambah anggapan saling bebas.
+Setiap faktor di kanan dihitung dari satu tabel silang dengan **semua** data di kelas itu, bukan dari satu atau dua baris kombinasi yang persis sama. Inilah seluruh isi Naive Bayes: teorema Bayes ditambah anggapan bahwa fitur saling bebas di dalam setiap kelas.
 
 Mari hitung untuk besok sore:
 
@@ -1023,7 +1027,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Sem
 ### Menengah
 
 <Soal no={4} level="menengah" judul="Mesin pendeteksi barang palsu">
-  Sebuah gudang memakai mesin untuk mencurigai barang palsu. 5% barang di gudang itu palsu. Mesin mencurigai 90% barang palsu, tetapi juga salah mencurigai 4% barang asli. Bayangkan 1.000 barang: hitung banyak barang palsu yang dicurigai, banyak barang asli yang dicurigai, dan peluang sebuah barang yang dicurigai benar-benar palsu (3 angka di belakang koma). Cocokkan dengan rumus Bayes.
+  Sebuah gudang memakai mesin untuk mencurigai barang palsu. 5% barang di gudang itu palsu. Mesin mencurigai 90% barang palsu, tetapi juga salah mencurigai 4% barang asli.
+
+  Bayangkan 1.000 barang: hitung banyak barang palsu yang dicurigai, banyak barang asli yang dicurigai, dan peluang sebuah barang yang dicurigai benar-benar palsu (3 angka di belakang koma). Cocokkan dengan rumus Bayes.
 
   ```txt title="Output"
   45 38
@@ -1204,7 +1210,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Sem
 ### Sulit
 
 <Soal no={8} level="sulit" judul="Dua kali tes positif">
-  Pakai tes dari materi ini (prior 2%, `P(positif | sakit) = 0,95`, `P(positif | sehat) = 0,05`). Dina dites dua kali dan keduanya positif. Anggap kedua hasil tes saling bebas jika status sakitnya diketahui. Tulis fungsi `perbarui(prior)` yang mengembalikan posterior setelah satu tes positif, lalu pakai posterior tes pertama sebagai prior tes kedua. Tampilkan posterior setelah tes pertama dan kedua (3 angka di belakang koma), lalu tunjukkan bahwa hasilnya sama dengan menghitung sekaligus memakai likelihood `0,95²` dan `0,05²`.
+  Pakai tes dari materi ini (prior 2%, `P(positif | sakit) = 0,95`, `P(positif | sehat) = 0,05`). Dina dites dua kali dan keduanya positif. Anggap kedua hasil tes saling bebas jika status sakitnya diketahui.
+
+  Tulis fungsi `perbarui(prior)` yang mengembalikan posterior setelah satu tes positif, lalu pakai posterior tes pertama sebagai prior tes kedua. Tampilkan posterior setelah tes pertama dan kedua (3 angka di belakang koma), lalu tunjukkan bahwa hasilnya sama dengan menghitung sekaligus memakai likelihood `0,95²` dan `0,05²`.
 
   ```txt title="Output"
   setelah tes 1: 0.279

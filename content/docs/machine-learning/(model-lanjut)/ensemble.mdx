@@ -270,7 +270,9 @@ Bagging tidak membuat setiap pohon lebih pintar; ia mengurangi seberapa besar te
 
 AUC naik paling tajam karena peluang dari satu pohon tanpa batas hanya 0 atau 1. Peluang bagging adalah rata-rata 100 pohon, sehingga ada nilai di antaranya dan pasien bisa diurutkan dari yang paling berisiko.
 
-Ingat bahwa setiap sampel bootstrap tidak memuat sekitar 37% data latih. Baris yang tidak terambil disebut data **out-of-bag** (OOB) untuk pohon itu. Dengan `oob_score=True`, setiap baris latih ditebak hanya oleh pohon-pohon yang **tidak pernah melihatnya**, lalu akurasinya dihitung. Hasilnya 0,955, dekat dengan akurasi uji 0,951. Skor OOB adalah perkiraan skor di data baru yang didapat tanpa menyisihkan data validasi.
+Ingat bahwa setiap sampel bootstrap tidak memuat sekitar 37% data latih. Baris yang tidak terambil disebut data **out-of-bag** (OOB) untuk pohon itu.
+
+Dengan `oob_score=True`, setiap baris latih ditebak hanya oleh pohon-pohon yang **tidak pernah melihatnya**, lalu akurasinya dihitung. Hasilnya 0,955, dekat dengan akurasi uji 0,951. Skor OOB adalah perkiraan skor di data baru yang didapat tanpa menyisihkan data validasi.
 
 ## Random forest
 
@@ -363,7 +365,9 @@ pohon  latih    uji    AUC
 skor out-of-bag 100 pohon: 0.962
 ```
 
-Satu pohon (yang dilatih pada satu sampel bootstrap dengan subset fitur acak) hanya mendapat 0,923. Akurasi uji naik sampai sekitar 100 pohon, lalu mendatar di 0,958 dengan AUC 0,995. Perhatikan bahwa menambah pohon **tidak** membuat random forest makin overfitting: 200 pohon sama baiknya dengan 100. Pohon tambahan hanya membuat rata-ratanya makin stabil, dengan harga waktu latih yang lebih lama. Itu sebabnya `n_estimators` random forest biasanya cukup dipilih "secukupnya besar" (100 sampai beberapa ratus), bukan disetel dengan teliti.
+Satu pohon (yang dilatih pada satu sampel bootstrap dengan subset fitur acak) hanya mendapat 0,923. Akurasi uji naik sampai sekitar 100 pohon, lalu mendatar di 0,958 dengan AUC 0,995.
+
+Perhatikan bahwa menambah pohon **tidak** membuat random forest makin overfitting: 200 pohon sama baiknya dengan 100. Pohon tambahan hanya membuat rata-ratanya makin stabil, dengan harga waktu latih yang lebih lama. Itu sebabnya `n_estimators` random forest biasanya cukup dipilih "secukupnya besar" (100 sampai beberapa ratus), bukan disetel dengan teliti.
 
 Dengan `oob_score=True`, skor OOB hutan 100 pohon (0,962) kembali dekat dengan akurasi ujinya (0,958).
 
@@ -410,13 +414,15 @@ Fitur terpenting pohon tunggal berganti-ganti di antara tiga fitur. Dua fitur te
 
 Bagging dan random forest melatih semua pohonnya **secara terpisah**; pohon ke-50 tidak tahu apa yang dilakukan pohon ke-49. Pohonnya juga dibiarkan dalam, sehingga masing-masing kuat tetapi overfitting, dan rata-ratanya meredam overfitting itu.
 
-**Boosting** bekerja sebaliknya. Model dilatih **berurutan**, dan setiap model baru dilatih untuk memperbaiki kesalahan gabungan model-model sebelumnya. Model dasarnya sengaja dibuat lemah, biasanya pohon yang sangat dangkal. Pohon dengan `max_depth=1` (hanya satu pertanyaan) disebut **stump**. Satu stump hampir pasti underfitting, tetapi ratusan stump yang masing-masing menambal kekurangan sebelumnya bisa menjadi model yang sangat kuat.
+**Boosting** bekerja sebaliknya. Model dilatih **berurutan**, dan setiap model baru dilatih untuk memperbaiki kesalahan gabungan model-model sebelumnya.
+
+Model dasarnya sengaja dibuat lemah, biasanya pohon yang sangat dangkal. Pohon dengan `max_depth=1` (hanya satu pertanyaan) disebut **stump**. Satu stump hampir pasti underfitting, tetapi ratusan stump yang masing-masing menambal kekurangan sebelumnya bisa menjadi model yang sangat kuat.
 
 ### AdaBoost: menaikkan bobot data yang salah
 
-**AdaBoost** (_adaptive boosting_) memberi setiap baris data latih sebuah **bobot**. Di awal semua bobot sama. Setelah satu stump dilatih, bobot baris yang ditebak salah dinaikkan, sehingga stump berikutnya lebih memperhatikan baris-baris itu.
+**AdaBoost** (_adaptive boosting_) memberi setiap baris data latih sebuah **bobot data** (_sample weight_). Di awal semua bobot sama. Setelah satu stump dilatih, bobot baris yang ditebak salah dinaikkan, sehingga stump berikutnya lebih memperhatikan baris-baris itu.
 
-Contohnya 8 baris data, masing-masing berbobot `1/8 = 0,125`. Stump pertama salah di 2 baris. Hitungan scikit-learn untuk dua kelas:
+Contohnya 8 baris data, masing-masing berbobot `1/8 = 0,125`. Stump pertama salah di 2 baris. Hitungan scikit-learn (algoritme SAMME, satu-satunya yang tersisa sejak versi 1.6) untuk dua kelas:
 
 ```txt
 kesalahan berbobot   ε = jumlah bobot baris yang salah = 2 × 0,125 = 0,25
@@ -478,7 +484,7 @@ stump  latih    uji
 Satu stump hanya mencapai 0,923, sama dengan pohon `max_depth=1` di materi Decision Tree (memang itu yang dilatih). Dengan 50 stump, akurasi uji naik ke 0,965. Model dasar `AdaBoostClassifier` bawaannya memang stump, dan `n_estimators` bawaannya 50.
 
 <Callout type="warning" title="Jangan menulis parameter algorithm">
-  Tutorial lama sering menulis `AdaBoostClassifier(algorithm="SAMME.R")` atau `algorithm="SAMME"`. Parameter itu ditandai usang di scikit-learn 1.6 dan sudah dihapus di 1.8, sehingga kode lama itu gagal di versi baru. Cukup tulis `AdaBoostClassifier(n_estimators=..., random_state=42)`.
+  Tutorial lama sering menulis `AdaBoostClassifier(algorithm="SAMME.R")` atau `algorithm="SAMME"`. Parameter itu ditandai usang di scikit-learn 1.6 (sebelumnya bawaannya `"SAMME.R"`, dengan FutureWarning sejak 1.4) dan sudah dihapus di 1.8, sehingga kode lama itu gagal di versi baru. Cukup tulis `AdaBoostClassifier(n_estimators=..., random_state=42)`.
 </Callout>
 
 ### Gradient boosting: menebak sisa kesalahan
@@ -540,7 +546,7 @@ Gradient boosting melakukan penurunan gradien, tetapi yang diperbarui adalah **t
 
 Di boosting, `learning_rate` dan `n_estimators` saling terkait. Laju kecil berarti setiap pohon hanya menambal sedikit, sehingga butuh lebih banyak pohon. Laju besar menambal cepat, tetapi juga cepat mulai menghafal: setiap pohon baru terus mengejar residual yang tersisa, termasuk residual dari data yang memang berisik.
 
-Kita lihat pada data `make_moons` dengan banyak derau. `staged_predict` mengembalikan tebakan setelah 1 pohon, 2 pohon, dan seterusnya, sehingga satu kali `fit` cukup untuk melihat semua tahap.
+Kita lihat pada data `make_moons` dengan banyak noise. `staged_predict` mengembalikan tebakan setelah 1 pohon, 2 pohon, dan seterusnya, sehingga satu kali `fit` cukup untuk melihat semua tahap.
 
 ```python run="python"
 import numpy as np
@@ -735,7 +741,7 @@ Pelajarannya: ensemble pohon adalah pilihan awal yang kuat untuk data tabel, ter
 | Yang dikurangi | **Varians**: tebakan yang berubah-ubah mengikuti data latih | **Bias**: model yang terlalu sederhana untuk polanya |
 | Menambah pohon | Tidak membuat overfitting; hanya makin lambat | Bisa membuat overfitting, terutama dengan `learning_rate` besar |
 | Hiperparameter penting | `n_estimators` (secukupnya besar), `max_features` | `learning_rate` dan `n_estimators` bersama, `max_depth` |
-| Data berisik | Cukup tahan | Mudah ikut menghafal deraunya |
+| Data berisik | Cukup tahan | Mudah ikut menghafal noise-nya |
 | Kapan dipilih | Baseline kuat yang hampir tanpa penyetelan | Mengejar akurasi tertinggi, dengan waktu untuk menyetel |
 
 **Bias** di sini berarti kesalahan karena model terlalu sederhana, seperti garis lurus untuk pola melengkung (underfitting). Varians berarti kesalahan karena model terlalu mengikuti data latih (overfitting). Bagging menurunkan varians pohon dalam; boosting menurunkan bias stump. Kedua istilah ini dibahas lebih dalam di [Bias dan Varians](/docs/machine-learning/bias-dan-variance).
@@ -882,7 +888,7 @@ print(dict(zip(X.columns, np.round(hutan.feature_importances_, 3).tolist())))
 
 `nim` mendapat kepentingan 0,418, padahal ia hanya nomor acak. Setiap mahasiswa punya NIM yang berbeda, sehingga pohon tanpa batas bisa memakainya untuk memisahkan satu per satu mahasiswa yang "tidak sesuai pola", seperti lulus walaupun jarang belajar. Kepentingan fitur dihitung dari data latih, sehingga hafalan seperti itu ikut terhitung. Dokumentasi scikit-learn juga memperingatkan bahwa kepentingan berbasis impuritas ini condong ke fitur yang nilai uniknya sangat banyak.
 
-Jadi `feature_importances_` hanya menjawab "fitur mana yang banyak dipakai hutan ini untuk memisahkan data latih", bukan "fitur mana yang menyebabkan hasilnya", seperti di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab). Cara yang lebih andal, _permutation importance_ pada data uji, dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
+Jadi `feature_importances_` hanya menjawab "fitur mana yang banyak dipakai hutan ini untuk memisahkan data latih", bukan "fitur mana yang menyebabkan hasilnya", seperti di [Decision Tree](/docs/machine-learning/decision-tree#menafsirkan-feature_importances_-sebagai-sebab). Cara yang lebih andal, **kepentingan permutasi** (_permutation importance_) pada data uji, dibahas di [Seleksi Fitur](/docs/machine-learning/seleksi-fitur).
 
 ## Rangkuman
 
@@ -1072,7 +1078,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
 </Soal>
 
 <Soal no={6} level="menengah" judul="Bobot AdaBoost putaran kedua">
-  Sepuluh baris data berbobot sama. Stump pertama salah di baris ke-2, ke-5, dan ke-9 (indeks 1, 4, 8). Hitung ε, pengali, bobot baru setelah normalisasi, dan suara stump. Lalu misalkan stump kedua (dengan bobot baru itu) hanya salah di baris indeks 4. Berapa ε stump kedua?
+  Sepuluh baris data berbobot sama. Stump pertama salah di baris ke-2, ke-5, dan ke-9 (indeks 1, 4, 8). Hitung ε, pengali, bobot baru setelah normalisasi, dan suara stump.
+
+  Lalu misalkan stump kedua (dengan bobot baru itu) hanya salah di baris indeks 4. Berapa ε stump kedua?
 
   ```txt title="Output"
   stump 1: epsilon 0.3 suara 0.847
