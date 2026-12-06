@@ -1,0 +1,66 @@
+---
+title: Pengantar NLP
+description: Peta belajar Natural Language Processing dengan Python, memakai contoh teks berbahasa Indonesia.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Speech and Language Processing, 3rd ed. draft (daftar isi)"
+    url: https://web.stanford.edu/~jurafsky/slp3/
+  - ref: sklearn-docs
+    judul: "Working With Text Data"
+    url: https://scikit-learn.org/stable/tutorial/text_analytics/working_with_text_data.html
+---
+
+Seri ini mengajak kamu membuat program yang **mengolah teks**: memecah kalimat menjadi kata, mengubah teks menjadi angka, menebak sentimen ulasan, mencari dokumen yang relevan, sampai menebak kata berikutnya seperti keyboard di HP.
+
+Semua contoh memakai teks berbahasa Indonesia yang dekat dengan keseharian: ulasan produk, pesan WhatsApp, cuitan, dan judul berita. Dengan begitu kamu juga melihat tantangan khas bahasa kita, seperti imbuhan, kata ulang, singkatan, dan campur kode.
+
+```python run="python"
+from collections import Counter
+
+pesan = "besok kuliah jam 8 ya, jangan telat ya, bawa laptop ya"
+kata = [k.strip(",.") for k in pesan.split()]
+print(Counter(kata).most_common(2))
+```
+
+```txt title="Output"
+[('ya', 3), ('besok', 1)]
+```
+
+## Urutan belajar
+
+Ikuti materi sesuai nomor. Setiap materi memakai konsep dari materi sebelumnya.
+
+<LessonList subject="nlp" />
+
+Seri ini masih ditulis. Rencana lengkapnya:
+
+| Modul | Isi |
+| --- | --- |
+| Pengantar | Apa itu NLP, teks sebagai data, contoh aplikasi |
+| Pra-pemrosesan | Ekspresi reguler, tokenisasi, normalisasi teks, stemming bahasa Indonesia |
+| Representasi teks | Bag of words, n-gram, TF-IDF, kemiripan kosinus, pencarian dokumen |
+| Model bahasa | Model bahasa n-gram, smoothing, perplexity, membangkitkan teks |
+| Klasifikasi teks | Naive Bayes, regresi logistik, evaluasi, analisis sentimen |
+| Makna kata | Matriks ko-okurensi, PPMI, SVD, intuisi word2vec |
+| Pelabelan urutan | POS tagging, pengenalan entitas bernama, HMM, Viterbi |
+| Topik dan lanjutan | Topic modeling dengan LDA, jembatan menuju Transformer |
+
+## Yang kamu butuhkan
+
+Seri ini mengasumsikan kamu sudah menyelesaikan [seri C++](/docs/cpp), terutama bagian string, perulangan, fungsi, dan map, beserta padanan Python-nya. Konsep yang lebih jauh, seperti peluang dan klasifikasi, dijelaskan di seri ini saat dibutuhkan.
+
+| Cara | Keterangan |
+| --- | --- |
+| Langsung di situs ini | Tombol **Jalankan** di setiap contoh. Contoh yang memakai NumPy, pandas, atau scikit-learn memuat pustakanya lebih dulu, jadi jalannya pertama kali bisa beberapa detik lebih lama |
+| Di komputer sendiri | Python 3 dari [python.org](https://www.python.org/downloads/), lalu `pip install numpy pandas scikit-learn scipy` |
+
+<Callout title="Hanya Python">
+  Berbeda dengan seri C++, contoh di seri ini hanya ditulis dalam Python. Pustaka pengolahan teks dan pembelajaran mesin yang kita pakai (`re`, `collections`, NumPy, scikit-learn) ada di Python, dan menulis ulang semuanya di C++ akan mengaburkan konsepnya.
+</Callout>
+
+## Cara memakai seri ini
+
+- Setiap contoh kode disertai blok **Output** di bawahnya. Coba tebak output-nya sebelum menekan Jalankan.
+- Algoritma penting seperti tokenisasi, stemming, n-gram, dan Naive Bayes kita tulis sendiri dulu, baru kemudian dibandingkan dengan versi pustaka. Tujuannya supaya kamu paham apa yang dikerjakan pustaka itu.
+- Data contoh sengaja kecil supaya bisa dihitung dengan tangan. Di dunia nyata, korpusnya bisa berisi jutaan kalimat, tetapi caranya sama.
+- **Latihan** di akhir setiap materi berisi 10 soal: 3 mudah, 4 menengah, dan 3 sulit, lengkap dengan pembahasan.

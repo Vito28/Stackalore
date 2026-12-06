@@ -98,7 +98,7 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   if (!params.slug || params.slug.length === 0) {
     return {
       title: 'Dokumentasi',
-      description: 'Dokumentasi C++, kriptografi, machine learning, dan deep learning dalam bahasa Indonesia.',
+      description: 'Dokumentasi C++, kriptografi, machine learning, NLP, dan deep learning dalam bahasa Indonesia.',
     };
   }
 

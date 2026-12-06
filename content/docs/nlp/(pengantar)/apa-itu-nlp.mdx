@@ -1,0 +1,652 @@
+---
+title: Apa itu NLP
+description: Teks sebagai data, tugas-tugas NLP yang kamu temui sehari-hari, tahapan mengolah teks, dan kenapa bahasa Indonesia tidak mudah bagi komputer.
+sumber:
+  - ref: jurafsky-slp
+    judul: "Bab 1: Introduction, dan Bab 2: Words and Tokens"
+    url: https://web.stanford.edu/~jurafsky/slp3/
+  - ref: python-docs
+    judul: "Text Sequence Type: str"
+    url: https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str
+  - ref: python-docs
+    judul: "collections.Counter"
+    url: https://docs.python.org/3/library/collections.html#collections.Counter
+---
+
+## Komputer hanya melihat deretan karakter
+
+Setiap hari kamu menulis dan membaca ratusan kalimat: pesan WhatsApp, ulasan di toko daring, cuitan, judul berita. Kamu langsung paham bahwa "barangnya mantap, pengiriman cepat" adalah pujian, dan "udah 2 minggu blm nyampe" adalah keluhan.
+
+Komputer tidak paham apa-apa. Di materi [String](/docs/cpp/string) kamu sudah melihat bahwa teks bagi program hanyalah **deretan karakter**. Bagi komputer, `"Mantap"` dan `"mantap"` adalah dua string yang berbeda, dan `"mantap!"` berbeda lagi.
+
+```python run="python"
+ulasan = "Barangnya mantap, pengiriman cepat!"
+
+print(len(ulasan))
+print(ulasan[0], ulasan[-1])
+print("Mantap" == "mantap")
+print(ulasan.split())
+```
+
+```txt title="Output"
+35
+B !
+False
+['Barangnya', 'mantap,', 'pengiriman', 'cepat!']
+```
+
+Perhatikan hasil `split()`. Tanda koma ikut menempel di `'mantap,'`, dan tanda seru di `'cepat!'`. Jika kita mencari kata `"cepat"` di daftar itu, hasilnya tidak ketemu.
+
+**Pemrosesan bahasa alami** (_natural language processing_, NLP) adalah bidang yang mempelajari cara membuat komputer mengolah bahasa manusia: memecah teks menjadi kata, mengubahnya menjadi angka, lalu menarik informasi atau keputusan darinya. Seri ini membahas teknik-teknik dasarnya, dari memecah kalimat sampai gambaran awal model seperti Transformer.
+
+## Apa saja yang bisa dikerjakan NLP
+
+Banyak layanan yang kamu pakai sehari-hari sudah memakai NLP:
+
+| Tugas | Input | Output | Dibahas di |
+| --- | --- | --- | --- |
+| Deteksi pesan penipuan | "Selamat! Anda menang undian Rp50 juta, klik link ini" | `penipuan` / `aman` | Klasifikasi teks |
+| **Analisis sentimen** (_sentiment analysis_) | "Pengiriman lama, barang lecet" | `negatif` | Klasifikasi teks |
+| Pencarian dokumen | Kata kunci "beasiswa kuliah" | Daftar artikel yang paling relevan | Representasi teks |
+| Saran kata di keyboard HP | "Terima kasih banyak atas ..." | `bantuannya` | Model bahasa |
+| Mengenali nama orang dan tempat | "Budi Santoso berkunjung ke Medan" | `Budi Santoso` = orang, `Medan` = tempat | Pelabelan urutan |
+| Menemukan tema | 1.000 judul berita | Topik "politik", "olahraga", "ekonomi" | Topik dan lanjutan |
+| Terjemahan, ringkasan, chatbot | Teks panjang atau pertanyaan | Teks baru | Gambaran di materi terakhir |
+
+Semua tugas di atas punya pola yang sama: input-nya teks, output-nya keputusan, angka, atau teks lain.
+
+## Tahapan mengolah teks
+
+Hampir setiap sistem NLP mengikuti urutan yang sama. Teks mentah dibersihkan dulu, lalu diubah menjadi angka, karena model matematika hanya bisa bekerja dengan angka.
+
+<Pipeline steps={[
+  { label: 'Teks mentah', note: 'ulasan, pesan, berita' },
+  { label: 'Pra-pemrosesan', note: 'pecah kata, rapikan', tool: true },
+  { label: 'Representasi', note: 'teks → angka', tool: true },
+  { label: 'Model', note: 'aturan atau dipelajari dari data', tool: true },
+  { label: 'Hasil', note: 'label, skor, teks' },
+]} />
+
+Kita coba tahapan ini dengan cara paling sederhana: menebak sentimen ulasan dengan **daftar kata**. Ulasan diberi skor +1 untuk setiap kata positif dan −1 untuk setiap kata negatif.
+
+```python run="python"
+kata_positif = {"mantap", "bagus", "cepat", "rapi", "puas"}
+kata_negatif = {"lama", "rusak", "lecet", "kecewa", "jelek"}
+
+ulasan = [
+    "Barangnya mantap, pengiriman cepat!",
+    "Pengiriman lama, barang lecet.",
+    "Kemasan rapi tapi warnanya jelek",
+]
+
+for teks in ulasan:
+    skor = 0
+    for kata in teks.lower().split():
+        kata = kata.strip(".,!?")
+        if kata in kata_positif:
+            skor += 1
+        elif kata in kata_negatif:
+            skor -= 1
+    print(skor, teks)
+```
+
+```txt title="Output"
+2 Barangnya mantap, pengiriman cepat!
+-2 Pengiriman lama, barang lecet.
+0 Kemasan rapi tapi warnanya jelek
+```
+
+Program ini sudah memakai tiga tahap: **pra-pemrosesan** (_preprocessing_) dengan `lower()`, `split()`, dan `strip(".,!?")`; **representasi** berupa skor angka; dan **model** berupa aturan "jumlahkan skornya". `strip(".,!?")` membuang tanda baca yang ada di awal atau akhir kata, sehingga `'cepat!'` menjadi `'cepat'`.
+
+Pendekatan ini disebut **berbasis aturan**: manusia yang menulis daftar katanya. Cara ini cepat dibuat, tetapi mudah gagal, seperti yang akan kita lihat di bagian berikutnya.
+
+## Kenapa bahasa sulit bagi komputer
+
+Coba berikan ulasan berikut ke program skor di atas:
+
+```python run="python"
+kata_positif = {"mantap", "bagus", "cepat", "rapi", "puas"}
+kata_negatif = {"lama", "rusak", "lecet", "kecewa", "jelek"}
+
+ulasan = [
+    "Barangnya tidak bagus",
+    "mantul bgt, pengirimannya cpt",
+    "Bagus-bagus semua, seller-nya fast response",
+]
+
+for teks in ulasan:
+    skor = 0
+    for kata in teks.lower().split():
+        kata = kata.strip(".,!?")
+        if kata in kata_positif:
+            skor += 1
+        elif kata in kata_negatif:
+            skor -= 1
+    print(skor, teks)
+```
+
+```txt title="Output"
+1 Barangnya tidak bagus
+0 mantul bgt, pengirimannya cpt
+0 Bagus-bagus semua, seller-nya fast response
+```
+
+Ketiganya salah. Penyebabnya adalah ciri bahasa yang sangat umum, terutama di teks informal berbahasa Indonesia:
+
+| Ciri | Contoh | Akibat bagi program |
+| --- | --- | --- |
+| Negasi | "tidak bagus", "kurang rapi", "bukan barang asli" | Kata positif setelah "tidak" justru bermakna negatif |
+| Singkatan dan bahasa gaul | "bgt", "cpt", "yg", "mantul" (mantap betul), "gak/ga/nggak/tdk" | Satu makna ditulis dengan banyak cara |
+| **Imbuhan** (_affix_) | "kirim, dikirim, mengirim, kiriman, pengirimannya" | Satu kata dasar muncul dalam banyak bentuk |
+| **Kata ulang** (_reduplication_) | "bagus-bagus", "buku-buku", "anak2" | Ditulis dengan tanda hubung atau angka 2 |
+| **Campur kode** (_code-mixing_) | "seller-nya fast response", "meeting-nya diundur" | Kata bahasa Inggris dan Indonesia bercampur, kadang dalam satu kata |
+| Ambiguitas | "bisa ular" vs "saya bisa datang"; "apel" buah vs "apel pagi" | Kata yang sama punya arti berbeda menurut konteks |
+
+Seri ini membahas cara menangani ciri-ciri itu satu per satu. Imbuhan dan singkatan ditangani di pra-pemrosesan, negasi dibantu oleh pasangan kata (n-gram), dan ambiguitas makna dibahas di bagian makna kata.
+
+<Callout title="Dua pendekatan NLP">
+  **Berbasis aturan**: manusia menulis aturan dan daftar kata. **Berbasis data**: program menghitung pola dari banyak contoh teks yang sudah diberi label, lalu memakai pola itu untuk teks baru. Sistem NLP modern hampir semuanya berbasis data, tetapi aturan sederhana tetap berguna untuk membersihkan teks.
+</Callout>
+
+## Korpus: kumpulan teks untuk dipelajari
+
+Pendekatan berbasis data butuh banyak teks. Kumpulan teks yang dipakai untuk dipelajari atau diuji disebut **korpus** (_corpus_). Korpus bisa berupa ribuan ulasan produk, jutaan artikel berita, atau, di seri ini, beberapa kalimat buatan sendiri yang disimpan dalam list Python.
+
+Langkah pertama memahami sebuah korpus adalah menghitung kata yang paling sering muncul. Python menyediakan `Counter` dari modul `collections` untuk menghitung isi sebuah list:
+
+```python run="python"
+from collections import Counter
+
+korpus = [
+    "pengiriman cepat barang bagus",
+    "barang bagus tapi pengiriman lama",
+    "barang rusak pengiriman lama",
+    "seller ramah barang bagus",
+]
+
+semua_kata = []
+for kalimat in korpus:
+    semua_kata.extend(kalimat.split())
+
+hitung = Counter(semua_kata)
+print(len(semua_kata), "kata,", len(hitung), "kata berbeda")
+for kata, jumlah in hitung.most_common(4):
+    print(kata, jumlah)
+```
+
+```txt title="Output"
+17 kata, 9 kata berbeda
+barang 4
+pengiriman 3
+bagus 3
+lama 2
+```
+
+- `extend` menambahkan semua isi sebuah list ke list lain, berbeda dengan `append` yang menambahkan satu elemen.
+- `Counter(semua_kata)` bekerja seperti map dari kata ke jumlahnya. `hitung["barang"]` bernilai 4, dan kata yang tidak ada bernilai 0, bukan error.
+- `most_common(4)` mengembalikan 4 pasangan `(kata, jumlah)` dengan jumlah terbesar. Jika jumlahnya sama, urutannya mengikuti urutan pertama kali kata itu muncul.
+
+Ada dua angka penting di sini. Korpus ini berisi 17 kata jika dihitung semuanya, tetapi hanya 9 kata yang berbeda. Daftar kata berbeda dalam sebuah korpus disebut **kosakata** (_vocabulary_). Di materi berikutnya kita akan memakai istilah yang lebih tepat untuk "kata", yaitu token.
+
+## Menyingkat perulangan dengan comprehension
+
+Di contoh-contoh NLP, kita sering membuat list baru dari list lain: semua kata dalam huruf kecil, semua kata tanpa tanda baca, dan sebagainya. Python punya cara singkat untuk ini, yaitu **list comprehension**:
+
+```python run="python"
+kata = ["Barang", "BAGUS!", "pengiriman", "cepat."]
+
+# Cara panjang
+bersih = []
+for k in kata:
+    bersih.append(k.lower().strip(".,!?"))
+print(bersih)
+
+# Comprehension: hasilnya sama
+bersih = [k.lower().strip(".,!?") for k in kata]
+print(bersih)
+
+# Dengan syarat: hanya kata yang panjangnya lebih dari 5
+panjang = [k for k in bersih if len(k) > 5]
+print(panjang)
+```
+
+```txt title="Output"
+['barang', 'bagus', 'pengiriman', 'cepat']
+['barang', 'bagus', 'pengiriman', 'cepat']
+['barang', 'pengiriman']
+```
+
+Bacalah `[k.lower() for k in kata]` sebagai "list berisi `k.lower()` untuk setiap `k` di `kata`". Bagian `if` di belakang menyaring elemen. Jika comprehension terasa membingungkan, tulis saja versi perulangannya; hasilnya sama.
+
+## Kesalahan yang sering terjadi
+
+### Membandingkan tanpa menyamakan huruf
+
+```python run="python"
+kata_positif = {"mantap", "bagus"}
+print("Mantap" in kata_positif)            # ✗ huruf besar
+print("Mantap".lower() in kata_positif)    # ✓
+```
+
+```txt title="Output"
+False
+True
+```
+
+Huruf besar dan kecil adalah karakter yang berbeda. Ubah teks ke huruf kecil dengan `lower()` sebelum dibandingkan dengan daftar kata.
+
+### `split()` tidak membuang tanda baca
+
+```python run="python"
+teks = "Pengiriman cepat!"
+print("cepat" in teks.split())                                  # ✗
+print("cepat" in [k.strip(".,!?") for k in teks.split()])       # ✓
+```
+
+```txt title="Output"
+False
+True
+```
+
+`split()` hanya memotong di spasi, sehingga tanda baca ikut menempel pada kata. Buang dengan `strip`, atau pakai cara yang lebih rapi di materi [Tokenisasi](/docs/nlp/tokenisasi).
+
+### Memakai `in` pada string, bukan pada daftar kata
+
+```python run="python"
+ulasan = "saya tidak suka warnanya"
+print("suka" in ulasan)            # ✓ benar, ada kata "suka"
+print("baik" in "kebaikan hati")   # ✗ True, padahal tidak ada kata "baik"
+print("baik" in "kebaikan hati".split())  # ✓
+```
+
+```txt title="Output"
+True
+True
+False
+```
+
+`"baik" in teks` mencari **potongan string**, bukan kata utuh, sehingga `"baik"` ditemukan di dalam `"kebaikan"`. Untuk memeriksa kata utuh, pecah teks dulu dengan `split()`, lalu periksa keanggotaan di list atau set hasilnya.
+
+## Rangkuman
+
+- Bagi komputer, teks hanyalah **deretan karakter**. `"Mantap"`, `"mantap"`, dan `"mantap!"` adalah tiga string berbeda.
+- **NLP** (pemrosesan bahasa alami) membuat komputer mengolah bahasa manusia: klasifikasi pesan, analisis sentimen, pencarian, saran kata, pengenalan nama, dan lainnya.
+- Tahapan umum: teks mentah → **pra-pemrosesan** → **representasi** (angka) → **model** → hasil.
+- Bahasa sulit karena negasi, singkatan, **imbuhan**, **kata ulang**, **campur kode**, dan ambiguitas.
+- **Korpus** adalah kumpulan teks; **kosakata** adalah daftar kata berbedanya. `Counter` dan `most_common` menghitung frekuensi kata.
+- **List comprehension** `[f(x) for x in data if syarat]` menyingkat perulangan yang membuat list baru.
+
+## Latihan
+
+Kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Semua soal cukup memakai materi ini dan Python dasar dari seri C++: `split`, `lower`, `strip`, list, set, dict, `Counter`, dan perulangan. Setiap input dibaca dengan `input()`.
+
+### Mudah
+
+<Soal no={1} level="mudah" judul="Hitung kata dan karakter">
+  Baca satu kalimat, lalu tampilkan jumlah kata (dipisah spasi) dan jumlah karakternya, termasuk spasi dan tanda baca.
+
+  ```txt title="Contoh input"
+  Pengiriman cepat, barang aman
+  ```
+
+  ```txt title="Contoh output"
+  Kata: 4
+  Karakter: 29
+  ```
+
+  <Pembahasan>
+    `split()` tanpa argumen memotong di spasi dan mengabaikan spasi berlebih, jadi `len` dari hasilnya adalah jumlah kata. `len` dari string asli menghitung semua karakter.
+
+    ```python run="python" input="Pengiriman cepat, barang aman"
+    kalimat = input()
+    print("Kata:", len(kalimat.split()))
+    print("Karakter:", len(kalimat))
+    ```
+
+    ```txt title="Output"
+    Kata: 4
+    Karakter: 29
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={2} level="mudah" judul="Apakah ulasan memuji?">
+  Baca satu ulasan. Tampilkan `Ya` jika ulasan mengandung **kata utuh** `mantap` (tanpa memedulikan huruf besar dan tanda baca di ujung kata), selain itu `Tidak`.
+
+  | Input | Output |
+  | --- | --- |
+  | `Barangnya MANTAP!` | `Ya` |
+  | `kemantapan tidak terjamin` | `Tidak` |
+
+  <Petunjuk>
+    Ingat jebakan `in` pada string: `"mantap" in "kemantapan"` bernilai `True`.
+  </Petunjuk>
+
+  <Pembahasan>
+    Ubah ke huruf kecil, pecah menjadi kata, buang tanda baca di ujung setiap kata, lalu periksa keanggotaan di list kata itu, bukan di string asli.
+
+    ```python run="python" input="Barangnya MANTAP!"
+    ulasan = input()
+    kata = [k.strip(".,!?") for k in ulasan.lower().split()]
+    print("Ya" if "mantap" in kata else "Tidak")
+    ```
+
+    ```txt title="Output"
+    Ya
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={3} level="mudah" judul="Tugas NLP yang mana?">
+  Untuk setiap kebutuhan berikut, sebutkan tugas NLP yang paling cocok dari tabel di bagian [Apa saja yang bisa dikerjakan NLP](#apa-saja-yang-bisa-dikerjakan-nlp), beserta bentuk output-nya.
+
+  1. Bank ingin menandai SMS yang meminta nasabah mengirim kode OTP.
+  2. Toko daring ingin tahu apakah 10.000 ulasan bulan ini cenderung puas atau kecewa.
+  3. Portal kampus ingin menampilkan artikel yang paling cocok saat mahasiswa mengetik "jadwal ujian susulan".
+  4. Redaksi ingin tahu tema apa saja yang paling banyak diberitakan minggu ini, tanpa menentukan kategorinya lebih dulu.
+
+  <Pembahasan>
+    | No | Tugas | Output |
+    | --- | --- | --- |
+    | 1 | Deteksi pesan penipuan (klasifikasi teks) | Label `penipuan` / `aman` untuk setiap SMS |
+    | 2 | Analisis sentimen | Label `positif` / `negatif` per ulasan, lalu dihitung proporsinya |
+    | 3 | Pencarian dokumen | Daftar artikel, diurutkan dari yang paling relevan |
+    | 4 | Menemukan tema (pemodelan topik) | Beberapa kelompok kata yang mewakili tema, dan tema dominan setiap berita |
+
+    Perbedaan nomor 2 dan 4: di analisis sentimen, kategorinya (`positif`/`negatif`) sudah ditentukan dari awal. Di nomor 4, temanya justru belum diketahui dan ingin ditemukan dari data.
+  </Pembahasan>
+</Soal>
+
+### Menengah
+
+<Soal no={4} level="menengah" judul="Kata terpanjang">
+  Baca satu kalimat. Buang tanda baca `.,!?` di ujung setiap kata, lalu tampilkan kata terpanjang dan panjangnya. Jika ada beberapa kata dengan panjang sama, tampilkan yang muncul paling awal.
+
+  | Input | Output |
+  | --- | --- |
+  | `Pengirimannya cepat, tapi kemasannya penyok!` | `pengirimannya 13` |
+
+  <Pembahasan>
+    Simpan kata terpanjang sementara, lalu ganti hanya jika menemukan kata yang **lebih** panjang (`>`, bukan `>=`). Dengan begitu, kata pertama yang menang tetap dipertahankan saat panjangnya sama. Kata diubah ke huruf kecil supaya output-nya seragam.
+
+    ```python run="python" input="Pengirimannya cepat, tapi kemasannya penyok!"
+    kalimat = input()
+
+    terpanjang = ""
+    for kata in kalimat.lower().split():
+        kata = kata.strip(".,!?")
+        if len(kata) > len(terpanjang):
+            terpanjang = kata
+
+    print(terpanjang, len(terpanjang))
+    ```
+
+    ```txt title="Output"
+    pengirimannya 13
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={5} level="menengah" judul="Tiga kata teratas">
+  Baca satu baris teks. Ubah ke huruf kecil, buang tanda baca `.,!?` di ujung kata, lalu tampilkan tiga kata yang paling sering muncul beserta jumlahnya, satu per baris. Jika jumlahnya sama, kata yang muncul lebih dulu ditampilkan lebih dulu.
+
+  ```txt title="Contoh input"
+  Mantap! Barang mantap, harga mantap. Barang sampai cepat, cepat sekali
+  ```
+
+  ```txt title="Contoh output"
+  mantap 3
+  barang 2
+  cepat 2
+  ```
+
+  <Pembahasan>
+    `Counter.most_common` sudah mengurutkan dari jumlah terbesar dan menjaga urutan kemunculan untuk jumlah yang sama, persis seperti yang diminta.
+
+    ```python run="python" input="Mantap! Barang mantap, harga mantap. Barang sampai cepat, cepat sekali"
+    from collections import Counter
+
+    teks = input()
+    kata = [k.strip(".,!?") for k in teks.lower().split()]
+
+    for k, jumlah in Counter(kata).most_common(3):
+        print(k, jumlah)
+    ```
+
+    ```txt title="Output"
+    mantap 3
+    barang 2
+    cepat 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={6} level="menengah" judul="Seragamkan kata 'tidak'">
+  Di pesan informal, "tidak" ditulis dengan banyak cara: `gak`, `ga`, `nggak`, `enggak`, `tdk`, dan `gk`. Baca satu pesan (huruf kecil, tanpa tanda baca), ganti setiap varian itu dengan `tidak`, lalu tampilkan pesan hasilnya dan jumlah kata yang diganti.
+
+  ```txt title="Contoh input"
+  aku ga jadi ikut soalnya motor gak bisa nyala
+  ```
+
+  ```txt title="Contoh output"
+  aku tidak jadi ikut soalnya motor tidak bisa nyala
+  Diganti: 2
+  ```
+
+  <Petunjuk>
+    Jangan memakai `replace("ga", "tidak")` pada seluruh pesan. Apa yang terjadi pada kata `juga` atau `harga`?
+  </Petunjuk>
+
+  <Pembahasan>
+    Penggantian harus per kata utuh. `replace` pada string akan merusak kata yang mengandung `ga`, misalnya `juga` menjadi `jutidak`. Karena itu pesan dipecah dulu, setiap kata diperiksa di set varian, lalu digabung kembali dengan `" ".join(...)`.
+
+    ```python run="python" input="aku ga jadi ikut soalnya motor gak bisa nyala"
+    varian_tidak = {"gak", "ga", "nggak", "enggak", "tdk", "gk"}
+
+    pesan = input()
+    hasil = []
+    diganti = 0
+    for kata in pesan.split():
+        if kata in varian_tidak:
+            hasil.append("tidak")
+            diganti += 1
+        else:
+            hasil.append(kata)
+
+    print(" ".join(hasil))
+    print("Diganti:", diganti)
+    ```
+
+    ```txt title="Output"
+    aku tidak jadi ikut soalnya motor tidak bisa nyala
+    Diganti: 2
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={7} level="menengah" judul="Sentimen dengan daftar kata">
+  Pakai daftar kata positif `bagus, mantap, cepat, rapi, puas, ramah` dan negatif `lama, rusak, lecet, kecewa, jelek, lambat`. Baca satu ulasan, hitung skornya (+1 per kata positif, −1 per kata negatif, setelah huruf kecil dan buang tanda baca), lalu tampilkan skor dan labelnya: `Positif` jika skor > 0, `Negatif` jika < 0, `Netral` jika 0.
+
+  | Input | Output |
+  | --- | --- |
+  | `Seller ramah, packing rapi, tapi pengiriman lambat` | `1 Positif` |
+  | `Barang rusak dan lecet` | `-2 Negatif` |
+
+  <Pembahasan>
+    Ini program skor di bagian [Tahapan mengolah teks](#tahapan-mengolah-teks), ditambah percabangan untuk label. Set dipakai untuk daftar kata karena pemeriksaan `in` pada set cepat.
+
+    ```python run="python" input="Seller ramah, packing rapi, tapi pengiriman lambat"
+    positif = {"bagus", "mantap", "cepat", "rapi", "puas", "ramah"}
+    negatif = {"lama", "rusak", "lecet", "kecewa", "jelek", "lambat"}
+
+    skor = 0
+    for kata in input().lower().split():
+        kata = kata.strip(".,!?")
+        if kata in positif:
+            skor += 1
+        elif kata in negatif:
+            skor -= 1
+
+    if skor > 0:
+        label = "Positif"
+    elif skor < 0:
+        label = "Negatif"
+    else:
+        label = "Netral"
+    print(skor, label)
+    ```
+
+    ```txt title="Output"
+    1 Positif
+    ```
+  </Pembahasan>
+</Soal>
+
+### Sulit
+
+<Soal no={8} level="sulit" judul="Sentimen yang memahami negasi">
+  Perbaiki program soal 7 agar memahami negasi: jika sebuah kata positif atau negatif didahului **tepat** oleh `tidak`, `bukan`, atau `kurang`, nilainya dibalik (+1 menjadi −1 dan sebaliknya). Daftar kata sama dengan soal 7.
+
+  | Input | Output |
+  | --- | --- |
+  | `Barangnya tidak bagus dan pengiriman lama` | `-2 Negatif` |
+  | `Tidak lama kok, kemasan juga tidak jelek` | `2 Positif` |
+
+  <Petunjuk>
+    Simpan kata sebelumnya di sebuah variabel. Setelah memproses satu kata, perbarui variabel itu.
+  </Petunjuk>
+
+  <Pembahasan>
+    Setiap kata diberi nilai dulu (+1, −1, atau 0). Jika kata sebelumnya adalah kata negasi, nilainya dikali −1. Untuk input pertama: `bagus` didahului `tidak` sehingga −1, lalu `lama` −1, total −2. Untuk input kedua: `lama` dan `jelek` sama-sama didahului `tidak`, sehingga masing-masing +1.
+
+    Ini baru perbaikan kecil. Kalimat seperti "tidak terlalu bagus" masih lolos, karena "tidak" tidak tepat berada sebelum "bagus". Masalah seperti inilah yang membuat orang beralih ke pendekatan berbasis data.
+
+    ```python run="python" input="Barangnya tidak bagus dan pengiriman lama"
+    positif = {"bagus", "mantap", "cepat", "rapi", "puas", "ramah"}
+    negatif = {"lama", "rusak", "lecet", "kecewa", "jelek", "lambat"}
+    negasi = {"tidak", "bukan", "kurang"}
+
+    skor = 0
+    sebelumnya = ""
+    for kata in input().lower().split():
+        kata = kata.strip(".,!?")
+        nilai = 0
+        if kata in positif:
+            nilai = 1
+        elif kata in negatif:
+            nilai = -1
+        if sebelumnya in negasi:
+            nilai = -nilai
+        skor += nilai
+        sebelumnya = kata
+
+    if skor > 0:
+        label = "Positif"
+    elif skor < 0:
+        label = "Negatif"
+    else:
+        label = "Netral"
+    print(skor, label)
+    ```
+
+    ```txt title="Output"
+    -2 Negatif
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={9} level="sulit" judul="Saringan pesan penipuan">
+  Baris pertama berisi bilangan `n`, lalu `n` baris pesan. Sebuah pesan ditandai `PENIPUAN` jika mengandung **minimal dua** kata dari daftar `menang, hadiah, undian, transfer, klik, otp, segera` (kata utuh, huruf kecil, buang `.,!?:` di ujung kata). Selain itu `AMAN`. Tampilkan label dan jumlah kata mencurigakan untuk setiap pesan, lalu ringkasannya.
+
+  ```txt title="Contoh input"
+  3
+  Selamat! Anda menang undian Rp50 juta, klik link ini
+  Besok rapat jam 9 ya, jangan telat
+  Kirim kode OTP sekarang, segera!
+  ```
+
+  ```txt title="Contoh output"
+  PENIPUAN 3
+  AMAN 0
+  PENIPUAN 2
+  Penipuan: 2 dari 3
+  ```
+
+  <Pembahasan>
+    Setiap pesan dihitung secara terpisah. Kata yang sama yang muncul dua kali ikut dihitung dua kali, sehingga "klik klik" sudah cukup untuk ditandai. Jika ingin menghitung kata berbeda saja, ubah list kata menjadi set sebelum dihitung.
+
+    ```python run="python" input="3\nSelamat! Anda menang undian Rp50 juta, klik link ini\nBesok rapat jam 9 ya, jangan telat\nKirim kode OTP sekarang, segera!"
+    curiga = {"menang", "hadiah", "undian", "transfer", "klik", "otp", "segera"}
+
+    n = int(input())
+    jumlah_penipuan = 0
+    for _ in range(n):
+        pesan = input()
+        cocok = 0
+        for kata in pesan.lower().split():
+            if kata.strip(".,!?:") in curiga:
+                cocok += 1
+        if cocok >= 2:
+            print("PENIPUAN", cocok)
+            jumlah_penipuan += 1
+        else:
+            print("AMAN", cocok)
+
+    print(f"Penipuan: {jumlah_penipuan} dari {n}")
+    ```
+
+    ```txt title="Output"
+    PENIPUAN 3
+    AMAN 0
+    PENIPUAN 2
+    Penipuan: 2 dari 3
+    ```
+  </Pembahasan>
+</Soal>
+
+<Soal no={10} level="sulit" judul="Seberapa mirip dua kalimat?">
+  Baca dua kalimat, masing-masing di satu baris. Ubah ke huruf kecil dan buang `.,!?` di ujung kata, lalu anggap setiap kalimat sebagai **set** kata. Tampilkan:
+
+  1. Kata yang ada di kedua kalimat, diurutkan menurut abjad dan dipisah spasi.
+  2. Kemiripan Jaccard, yaitu banyak kata di irisan dibagi banyak kata di gabungan, dengan dua angka di belakang koma.
+
+  ```txt title="Contoh input"
+  Pengiriman cepat, barang bagus
+  Barang bagus tapi pengiriman lama
+  ```
+
+  ```txt title="Contoh output"
+  bagus barang pengiriman
+  0.50
+  ```
+
+  <Petunjuk>
+    Set Python punya operator `&` untuk irisan dan `|` untuk gabungan. `sorted` pada set menghasilkan list yang terurut.
+  </Petunjuk>
+
+  <Pembahasan>
+    Kalimat pertama punya kata {pengiriman, cepat, barang, bagus}, kalimat kedua {barang, bagus, tapi, pengiriman, lama}. Irisannya 3 kata, gabungannya 6 kata, sehingga kemiripannya 3/6 = 0,50.
+
+    Ukuran seperti ini adalah bentuk paling sederhana dari "kemiripan dokumen". Kelemahannya, setiap kata dianggap sama penting, dan kata yang muncul berkali-kali hanya dihitung sekali. Materi [Representasi Teks](/docs/nlp) nanti memperbaiki keduanya dengan TF-IDF dan kemiripan kosinus.
+
+    ```python run="python" input="Pengiriman cepat, barang bagus\nBarang bagus tapi pengiriman lama"
+    def ke_set(kalimat):
+        return {k.strip(".,!?") for k in kalimat.lower().split()}
+
+    a = ke_set(input())
+    b = ke_set(input())
+
+    irisan = a & b
+    gabungan = a | b
+    print(" ".join(sorted(irisan)))
+    print(f"{len(irisan) / len(gabungan):.2f}")
+    ```
+
+    ```txt title="Output"
+    bagus barang pengiriman
+    0.50
+    ```
+
+    `{... for k in ...}` adalah **set comprehension**: sama seperti list comprehension, tetapi hasilnya set, sehingga kata kembar otomatis hilang.
+  </Pembahasan>
+</Soal>

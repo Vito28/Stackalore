@@ -43,13 +43,23 @@ Kolom **Adaptasi**: `ya` = lisensi kompatibel dengan CC BY-SA 4.0, teks boleh di
 
 | Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sklearn-docs` | scikit-learn User Guide | Pengembang scikit-learn | https://scikit-learn.org/stable/user_guide.html | Cek (BSD-3-Clause) | cek | kandidat | API dan perilaku algoritma ML klasik |
+| `sklearn-docs` | scikit-learn User Guide | Pengembang scikit-learn | https://scikit-learn.org/stable/user_guide.html | BSD-3-Clause (dicek di https://github.com/scikit-learn/scikit-learn/blob/main/COPYING) | ya | terdaftar | API dan perilaku algoritma ML klasik; fitur teks, Naive Bayes, LDA untuk seri NLP |
 | `numpy-docs` | NumPy Documentation | Pengembang NumPy | https://numpy.org/doc/stable/ | Cek (BSD-3-Clause) | cek | kandidat | Operasi array |
 | `pandas-docs` | pandas Documentation | Pengembang pandas | https://pandas.pydata.org/docs/ | Cek (BSD-3-Clause) | cek | kandidat | Pengolahan data tabel |
 | `islp` | An Introduction to Statistical Learning with Applications in Python | James, Witten, Hastie, Tibshirani, Taylor / Springer, 2023 | https://www.statlearning.com/ | Hak cipta penerbit (PDF gratis) | tidak | kandidat | Regresi, klasifikasi, validasi, dasar statistik |
 | `mml` | Mathematics for Machine Learning | Deisenroth, Faisal, Ong / Cambridge University Press, 2020 | https://mml-book.github.io/ | Hak cipta penerbit (PDF gratis) | tidak | kandidat | Aljabar linear, kalkulus, probabilitas untuk ML |
 | `molnar-iml` | Interpretable Machine Learning | Christoph Molnar | https://christophm.github.io/interpretable-ml-book/ | Cek (CC BY-NC-SA) | tidak | kandidat | Interpretasi model klasifikasi |
-| `jurafsky-slp` | Speech and Language Processing, 3rd Edition (draft) | Dan Jurafsky & James H. Martin | https://web.stanford.edu/~jurafsky/slp3/ | Hak cipta penulis | tidak | kandidat | Text mining dan NLP konvensional |
+| `jurafsky-slp` | Speech and Language Processing, 3rd Edition (draft 19 Agustus 2026) | Dan Jurafsky & James H. Martin | https://web.stanford.edu/~jurafsky/slp3/ | Hak cipta penulis (halaman resmi tidak memberi lisensi terbuka; dicek Desember 2026) | tidak | terdaftar | Rujukan utama seri NLP: bab 2 Words and Tokens, 3 N-gram LM, 4 Logistic Regression, 5 Embeddings, 7 Transformers, 18 Sequence Labeling, lampiran A HMM dan B Naive Bayes |
+
+## Natural Language Processing
+
+| Kunci | Judul | Penulis / penerbit | URL | Lisensi | Adaptasi | Status | Dipakai untuk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sastrawi` | Sastrawi: stemmer bahasa Indonesia | Andy Librian dan kontributor | https://github.com/sastrawi/sastrawi | MIT (kamus kata dasar Kateglo terpisah, CC BY-NC-SA 3.0); dicek di README repositori | ya (kode saja) | terdaftar | Urutan pelepasan imbuhan bahasa Indonesia (Nazief-Adriani, ECS). Hanya rujukan; kamusnya tidak dipakai |
+| `iir` | Introduction to Information Retrieval | Manning, Raghavan, Schütze / Cambridge University Press, 2008 | https://nlp.stanford.edu/IR-book/ | Hak cipta penerbit (PDF daring gratis, "do not distribute") | tidak | kandidat | TF-IDF, model ruang vektor, kemiripan kosinus (bab 6) |
+| `mikolov-2013` | Efficient Estimation of Word Representations in Vector Space | Mikolov, Chen, Corrado, Dean, 2013 | https://arxiv.org/abs/1301.3781 | Cek lisensi arXiv | tidak | kandidat | Intuisi word2vec |
+| `blei-2003` | Latent Dirichlet Allocation | Blei, Ng, Jordan / JMLR 3, 2003 | https://www.jmlr.org/papers/v3/blei03a.html | Hak cipta penulis/JMLR | tidak | kandidat | Topic modeling |
+| `nltk-book` | Natural Language Processing with Python | Bird, Klein, Loper | https://www.nltk.org/book/ | Cek (CC BY-NC-ND 3.0 US) | tidak | kandidat | Ide latihan pra-pemrosesan dan tagging (NLTK tidak dipakai di kode) |
 
 ## Deep Learning
 
