@@ -120,6 +120,7 @@ array, vector, string, pointer, reference (di C++), stack, queue, deque, linked 
 | acak semu | pseudo-random |
 | seed (tetap Inggris, ditulis biasa) | seed |
 | tidak berlaku lagi (iterator) | invalidated |
+| partisi tiga arah | three-way partition |
 
 ## Machine Learning (usulan, belum dipakai di materi)
 
