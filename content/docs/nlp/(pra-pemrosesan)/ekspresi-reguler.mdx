@@ -53,7 +53,7 @@ Huruf `r` di depan string pola membuat **raw string**: garis miring terbalik `\`
 
 ## Kelas karakter
 
-Bagian pola yang cocok dengan **satu** karakter dari sekumpulan pilihan disebut kelas karakter.
+Bagian pola yang cocok dengan **satu** karakter dari sekumpulan pilihan disebut **kelas karakter** (_character class_).
 
 | Pola | Cocok dengan | Contoh cocok |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ Pola `#\w+` membaca: tanda pagar, lalu satu atau lebih karakter kata. Karena emo
 
 ## Kuantor: berapa kali?
 
-Kuantor ditulis **setelah** sebuah karakter atau kelas, dan menentukan berapa kali ia boleh muncul.
+**Kuantor** (_quantifier_) ditulis **setelah** sebuah karakter atau kelas, dan menentukan berapa kali ia boleh muncul.
 
 | Kuantor | Arti | Contoh pola | Cocok dengan |
 | --- | --- | --- | --- |
@@ -121,15 +121,15 @@ mantul -> None
 
 ## Jangkar dan batas kata
 
-Kadang yang penting adalah **posisi** sebuah pola, bukan hanya isinya.
+Kadang yang penting adalah **posisi** sebuah pola, bukan hanya isinya. Pola yang menandai posisi, bukan karakter, disebut **jangkar** (_anchor_).
 
 | Pola | Arti |
 | --- | --- |
 | `^` | Awal teks |
-| `$` | Akhir teks |
-| `\b` | Batas kata: posisi di antara karakter `\w` dan karakter bukan `\w` (atau awal/akhir teks) |
+| `$` | Akhir teks, atau tepat sebelum ganti baris `\n` yang menjadi karakter terakhir |
+| `\b` | **Batas kata** (_word boundary_): posisi di antara karakter `\w` dan karakter bukan `\w` (atau awal/akhir teks) |
 
-Ingat jebakan di materi sebelumnya: mengganti `ga` dengan `tidak` merusak kata `juga` dan `harga`. Batas kata `\b` menyelesaikan masalah itu:
+Ingat jebakan di soal 6 materi [Apa itu NLP](/docs/nlp/apa-itu-nlp): mengganti `ga` dengan `tidak` lewat `replace` merusak kata `juga` dan `harga`. Batas kata `\b` menyelesaikan masalah itu:
 
 ```python run="python"
 import re
@@ -149,11 +149,29 @@ print(bool(re.search(r"deh$", pesan)))
 True
 ```
 
-Tanpa `\b`, pola `ga` juga cocok di dalam `harga` dan `juga`. Dengan `\b` di kedua sisi, hanya kata `ga` yang berdiri sendiri yang cocok. `flags=re.IGNORECASE` membuat huruf besar dan kecil dianggap sama. Baris terakhir memeriksa apakah pesan **diakhiri** `deh`, karena `$` hanya cocok di akhir teks.
+Tanpa `\b`, pola `ga` juga cocok di dalam `harga` dan `juga`. Dengan `\b` di kedua sisi, hanya kata `ga` yang berdiri sendiri yang cocok. `flags=re.IGNORECASE` membuat huruf besar dan kecil dianggap sama. Baris terakhir memeriksa apakah pesan **diakhiri** `deh`, karena `$` cocok di akhir teks.
+
+Jika yang ingin diperiksa adalah **seluruh** teks, bukan sebagian, pakai `re.fullmatch`. Fungsi ini hanya berhasil jika pola cocok dari karakter pertama sampai karakter terakhir:
+
+```python run="python"
+import re
+
+print(bool(re.fullmatch(r"\d{4}", "2026")))
+print(bool(re.fullmatch(r"\d{4}", "tahun 2026")))
+print(bool(re.search(r"\d{4}", "tahun 2026")))
+```
+
+```txt title="Output"
+True
+False
+True
+```
+
+`re.search` menemukan `2026` di tengah teks, sedangkan `re.fullmatch` menolak `tahun 2026` karena ada karakter lain di depannya. Inilah fungsi yang tepat untuk validasi, misalnya memeriksa apakah sebuah string berisi nomor HP saja.
 
 ## Grup: mengambil bagian tertentu
 
-Tanda kurung `( )` membuat **grup**. Grup punya dua kegunaan: mengelompokkan bagian pola, dan menandai bagian yang ingin diambil.
+Tanda kurung `( )` membuat **grup** (_group_). Grup punya dua kegunaan: mengelompokkan bagian pola, dan menandai bagian yang ingin diambil.
 
 ```python run="python"
 import re
@@ -198,6 +216,41 @@ Total gol: 4
 
 `U-23` tidak ikut cocok karena sebelum tanda hubung ada huruf `U`, bukan digit. Grup 1 berisi `'3'` dan grup 2 berisi `'1'`; keduanya masih string, jadi perlu diubah dengan `int` sebelum dijumlahkan.
 
+Jika pola punya **lebih dari satu** grup, `findall` mengembalikan list tuple. Setiap tuple mewakili satu kecocokan dan berisi isi semua grupnya, sesuai urutan:
+
+```python run="python"
+import re
+
+hasil = "Persib 2-1 Persija, Arema 0-0 Bali United"
+print(re.findall(r"(\d+)-(\d+)", hasil))
+```
+
+```txt title="Output"
+[('2', '1'), ('0', '0')]
+```
+
+## Pilihan dan karakter khusus
+
+Nomor HP Indonesia bisa ditulis dengan awalan `08` atau `+628`. Untuk menulis "ini **atau** itu" di regex, pakai tanda `|`, yang disebut **pilihan** (_alternation_):
+
+```python run="python"
+import re
+
+pesan = "hubungi 081234567890 atau +6281234567890, berat paket 2.5 kg"
+
+print(re.findall(r"(?:08|\+628)\d{8,11}", pesan))
+print(re.findall(r"\d+\.\d+", pesan))
+```
+
+```txt title="Output"
+['081234567890', '+6281234567890']
+['2.5']
+```
+
+- `|` memisahkan seluruh pola di kiri dan kanannya. Karena itu pilihannya dibungkus grup `(?:08|\+628)`, supaya `\d{8,11}` berlaku untuk kedua awalan. Tanpa grup, `08|\+628\d{8,11}` berarti "`08` saja, atau `+628` diikuti digit".
+- Beberapa karakter punya arti khusus di regex: `. ^ $ * + ? { } [ ] ( ) | \`. Karakter seperti ini disebut **karakter khusus** (_metacharacter_). Untuk mencari karakter itu apa adanya, tulis `\` di depannya: `\+` adalah tanda plus biasa dan `\.` adalah titik biasa.
+- Di dalam kurung siku, sebagian besar karakter khusus kembali menjadi karakter biasa. Itu sebabnya pola harga `[\d.]+` di atas tidak perlu menulis `\.`.
+
 ## Mengganti dan memecah: `re.sub` dan `re.split`
 
 `re.sub(pola, pengganti, teks)` mengganti setiap kecocokan dengan teks pengganti. Ini alat utama untuk membersihkan teks.
@@ -220,7 +273,9 @@ Info lengkap di cek sekarang
 
 Urutan langkahnya penting. URL dibuang lebih dulu, karena setelah tanda baca dibuang, `https://contoh.id/promo` berubah menjadi `httpscontohidpromo` dan tidak bisa dikenali lagi.
 
-Pengganti boleh merujuk isi grup dengan `\1`, `\2`, dan seterusnya. Di pola, `\1` berarti "karakter yang sama dengan isi grup 1". Gabungan keduanya bisa memendekkan huruf yang diulang-ulang:
+Pengganti di `re.sub` juga boleh berupa **fungsi**. Fungsi itu dipanggil untuk setiap kecocokan, menerima objek match, dan mengembalikan string penggantinya. Cara ini berguna jika penggantinya bergantung pada isi kecocokan, misalnya panjangnya.
+
+Pengganti boleh merujuk isi grup dengan `\1`, `\2`, dan seterusnya. Di pola, `\1` berarti "teks yang sama persis dengan isi grup 1"; jika grup 1 berisi `wk`, `\1` juga harus `wk`. Gabungan keduanya bisa memendekkan huruf yang diulang-ulang:
 
 ```python run="python"
 import re
@@ -262,7 +317,7 @@ print(re.split(r"\s*[,;/]\s*", "nasi goreng, mie ayam;bakso / sate"))
 | `re.split(p, t)` | List potongan | Memecah dengan banyak jenis pemisah |
 
 <Callout type="info" title="Regex dan bahasa formal">
-  Regex berasal dari teori bahasa formal, yang juga dipakai untuk merancang compiler. Python menambahkan beberapa fitur (misalnya `\1` di dalam pola) yang membuatnya lebih kuat dari regex "murni". Untuk NLP, yang penting adalah kemampuan praktisnya.
+  Regex berasal dari teori bahasa formal, yang juga dipakai untuk merancang compiler. Regex di bahasa pemrograman, termasuk Python, punya fitur tambahan (misalnya `\1` di dalam pola) yang membuatnya lebih kuat dari regex "murni" di teori itu. Untuk NLP, yang penting adalah kemampuan praktisnya.
 </Callout>
 
 ## Kesalahan yang sering terjadi
@@ -324,6 +379,7 @@ Jika pola punya grup biasa, `findall` mengembalikan **isi grup**, bukan seluruh 
 - Kuantor menentukan jumlah: `+`, `*`, `?`, `{n}`, `{n,m}`. Kuantor bersifat greedy; tambahkan `?` agar secukupnya.
 - `\b` menandai batas kata, `^` dan `$` menandai awal dan akhir teks.
 - `( )` membuat grup yang bisa diambil dengan `group(1)` atau dirujuk dengan `\1`. `(?: )` hanya mengelompokkan.
+- `|` memberi **pilihan** "ini atau itu". Karakter khusus seperti `+` dan `.` dicari apa adanya dengan `\+` dan `\.`.
 - Fungsi utama: `findall`, `search`, `fullmatch`, `sub`, dan `split`. Urutan langkah pembersihan dengan `re.sub` memengaruhi hasilnya.
 
 

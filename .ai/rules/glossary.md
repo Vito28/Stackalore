@@ -486,6 +486,9 @@ Tetap Inggris: token, stopword, stemming, case folding, n-gram (unigram, bigram,
 | embedding posisi | positional embedding |
 | model bahasa besar | large language model (LLM) |
 | berbasis aturan / berbasis data | rule-based / data-driven |
+| jangkar (regex) | anchor |
+| pilihan (regex, tanda `\|`) | alternation |
+| karakter khusus (regex) | metacharacter |
 
 ## Deep Learning (usulan, belum dipakai di materi)
 
