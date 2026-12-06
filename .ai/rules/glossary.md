@@ -374,6 +374,7 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | kurva kalibrasi | calibration curve |
 | fitur pengganti | proxy feature |
 | analisis diskriminan linear (ditulis lengkap; singkatan LDA di seri NLP berarti latent Dirichlet allocation) | linear discriminant analysis |
+| persentil | percentile |
 
 ## Natural Language Processing
 

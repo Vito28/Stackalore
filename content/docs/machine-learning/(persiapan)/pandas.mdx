@@ -55,7 +55,7 @@ print(df.columns.tolist())
 
 Ada beberapa hal yang perlu diperhatikan:
 
-- Angka 0 sampai 5 di sebelah kiri adalah **indeks** baris. pandas membuatnya otomatis.
+- Angka 0 sampai 5 di sebelah kiri adalah **indeks** (_index_) baris. pandas membuatnya otomatis.
 - Nilai gita kosong (`None`), dan pandas menampilkannya sebagai `NaN` (_not a number_). Inilah cara pandas menandai **nilai hilang** (_missing value_).
 - Kolom `nilai` berubah menjadi desimal (`72.0`), karena `NaN` adalah bilangan desimal dan satu kolom hanya punya satu tipe.
 - `shape` bekerja seperti di NumPy: 6 baris, 4 kolom.
@@ -364,7 +364,7 @@ Siantar    55.00
 Name: nilai, dtype: float64
 ```
 
-`value_counts()` menghitung kemunculan setiap nilai, terurut dari yang paling sering. `groupby("kota")` membagi baris menjadi kelompok menurut kota, lalu `["nilai"].mean()` menghitung rata-rata nilai di setiap kelompok. Pola ini disebut _split-apply-combine_: pisahkan per kelompok, hitung, lalu gabungkan hasilnya menjadi satu tabel.
+`value_counts()` menghitung kemunculan setiap nilai, terurut dari yang paling sering. `groupby("kota")` membagi baris menjadi kelompok menurut kota, lalu `["nilai"].mean()` menghitung rata-rata nilai di setiap kelompok. Pola ini disebut split-apply-combine: pisahkan per kelompok, hitung, lalu gabungkan hasilnya menjadi satu tabel.
 
 Untuk beberapa ringkasan sekaligus, pakai `agg`:
 
@@ -423,7 +423,11 @@ min           2.00  55.00
 max           8.00  88.00
 ```
 
-`count` adalah banyaknya nilai yang tidak kosong, `mean` rata-rata, `std` simpangan baku, `min`/`max` nilai terkecil dan terbesar. Baris `25%`, `50%`, dan `75%` adalah **kuartil**: 50% sama dengan median, yaitu nilai tengah setelah data diurutkan. Arti angka-angka ini dijelaskan di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml).
+`count` adalah banyaknya nilai yang tidak kosong, `mean` rata-rata, dan `min`/`max` nilai terkecil dan terbesar. `std` adalah simpangan baku, ukuran seberapa menyebar data. Artinya, dan alasan angkanya sedikit berbeda dari `np.std` (13,50 di sini, 12,32 dengan `np.std`), dijelaskan di [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#seberapa-menyebar-varians-dan-simpangan-baku).
+
+Baris `25%`, `50%`, dan `75%` adalah **kuartil** (_quartile_). Urutkan dulu kolom `nilai`: 55, 60, 72, 80, 85, 88. Kira-kira seperempat data bernilai di bawah baris `25%` (63), separuhnya di bawah `50%` (76, yaitu median atau nilai tengah), dan tiga perempatnya di bawah `75%` (83,75). Angka 63 tidak ada di data, karena pandas mengambil titik di antara dua nilai terdekat (60 dan 72).
+
+Secara umum, nilai yang kira-kira p% datanya berada di bawahnya disebut **persentil** (_percentile_) ke-p. Kuartil hanyalah persentil 25, 50, dan 75. Satu kuartil bisa dihitung langsung dengan `quantile`, misalnya `df["nilai"].quantile(0.25)` menghasilkan `63.0`.
 
 ## Kesalahan yang sering terjadi
 
@@ -890,10 +894,10 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   ```txt title="Output"
-     nama kelas  selisih
-  2  cici     A     10.0
-  4  euis     B      4.0
-  5  fajar    B     14.0
+      nama kelas  selisih
+  2   cici     A     10.0
+  4   euis     B      4.0
+  5  fajar     B     14.0
   ```
 
   <Pembahasan>

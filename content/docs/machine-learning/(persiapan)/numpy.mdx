@@ -74,6 +74,8 @@ Cara kerja seperti ini disebut **vektorisasi** (_vectorization_): satu operasi d
   Semua elemen array bertipe sama. Jika ada satu angka desimal, seluruh array menjadi desimal (`float`). Ini yang membuat NumPy cepat: setiap elemen menempati ukuran memori yang sama, berderet seperti [array di C++](/docs/cpp/array-dan-vector).
 </Callout>
 
+Tipe elemen ini tersimpan di atribut `dtype`. Array yang dibuat dari bilangan bulat saja bertipe bilangan bulat (`int`), sehingga angka desimal yang dimasukkan ke dalamnya dipotong tanpa peringatan: jika `a = np.array([150, 80])`, maka `a[0] = 135.7` membuat `a` menjadi `[135  80]`. Untuk mendapat salinan bertipe desimal, pakai `a.astype(float)`.
+
 ## Bentuk array: `shape`
 
 Data ML biasanya berbentuk tabel: setiap baris satu mahasiswa, setiap kolom satu mata kuliah. Array NumPy bisa berdimensi dua, dibuat dari list di dalam list seperti [matriks](/docs/cpp/matriks).
@@ -109,7 +111,7 @@ print(len(nilai))
 | `size` | Banyaknya seluruh elemen | `12` |
 | `len(a)` | Panjang dimensi pertama (banyaknya baris) | `4` |
 
-Membaca `shape` adalah kebiasaan penting. Hampir semua error di NumPy dan scikit-learn berbunyi "bentuk tidak cocok", dan cara memeriksanya adalah mencetak `shape`.
+Membaca `shape` adalah kebiasaan penting. Banyak error di NumPy dan scikit-learn berbunyi "bentuk tidak cocok", dan cara memeriksanya adalah mencetak `shape`.
 
 Array satu dimensi punya `shape` seperti `(4,)`: tuple dengan satu angka. Koma di belakangnya hanya cara Python menulis tuple berisi satu elemen.
 
@@ -145,7 +147,7 @@ Tanda `:` sendirian berarti "semua". Jadi `nilai[:, 0]` dibaca "semua baris, kol
 
 ## Agregasi: meringkas array menjadi satu angka
 
-Fungsi **agregasi** meringkas banyak angka menjadi satu: jumlah, rata-rata, terbesar, terkecil.
+Fungsi **agregasi** (_aggregation_) meringkas banyak angka menjadi satu: jumlah, rata-rata, terbesar, terkecil.
 
 ```python run="python"
 import numpy as np
@@ -171,7 +173,7 @@ print(round(nilai.std(), 2))
 
 ## Agregasi per sumbu: `axis`
 
-Pada array dua dimensi, kita sering ingin rata-rata **per kolom** (rata-rata UTS semua mahasiswa) atau **per baris** (rata-rata setiap mahasiswa). Parameter `axis` menentukan arah peringkasannya.
+Pada array dua dimensi, kita sering ingin rata-rata **per kolom** (rata-rata UTS semua mahasiswa) atau **per baris** (rata-rata setiap mahasiswa). Arah peringkasan ini disebut **sumbu** (_axis_), dan ditentukan dengan parameter `axis`.
 
 ```python run="python"
 import numpy as np
@@ -331,7 +333,7 @@ print(nilai - rata_kolom)
  [ 15.25  11.    11.25]]
 ```
 
-Angka positif berarti di atas rata-rata kolomnya, negatif berarti di bawah. Langkah ini adalah setengah dari **standardisasi**, yang akan kita pakai saat menyiapkan data untuk model.
+Angka positif berarti di atas rata-rata kolomnya, negatif berarti di bawah. Langkah ini adalah setengah dari **standardisasi** (_standardization_), yang akan kita pakai saat menyiapkan data untuk model.
 
 <Callout title="Aturan broadcasting">
   NumPy mencocokkan bentuk dari dimensi **paling kanan**. Dua dimensi cocok jika ukurannya sama, atau salah satunya 1 (atau tidak ada). `(4, 3)` dengan `(3,)` cocok; `(4, 3)` dengan `(4,)` tidak, dan menghasilkan `ValueError: operands could not be broadcast together`.
@@ -391,7 +393,7 @@ Seed `42` hanyalah angka awal. Dengan seed yang sama, urutan angka acaknya selal
 
 ## Kesalahan yang sering terjadi
 
-### Slicing menghasilkan _view_, bukan salinan
+### Slicing menghasilkan view, bukan salinan
 
 ```python run="python"
 import numpy as np
@@ -413,7 +415,7 @@ print(nilai)
 [70 85 60 92]
 ```
 
-Berbeda dengan list Python, slicing array tidak menyalin data. Hasilnya adalah _view_: jendela ke data yang sama. Mengubah view berarti mengubah array aslinya. Pakai `.copy()` jika kamu ingin mengubah potongan tanpa menyentuh data asli.
+Berbeda dengan list Python, slicing array tidak menyalin data. Hasilnya adalah view: jendela ke data yang sama. Mengubah view berarti mengubah array aslinya. Pakai `.copy()` jika kamu ingin mengubah potongan tanpa menyentuh data asli.
 
 ### Menulis perulangan untuk hal yang bisa divektorisasi
 
@@ -703,7 +705,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Usa
     [29.5  30.1  29.88 31.2  29.88 28.7 ]
     ```
 
-    Mengganti data yang rusak dengan rata-rata adalah salah satu cara **imputasi** yang akan kita pakai lagi saat menyiapkan data. Perhatikan bahwa rata-ratanya dihitung **tanpa** nilai rusak; jika `-99` dan `150` ikut dihitung, rata-ratanya menjadi kacau.
+    Mengganti data yang rusak dengan rata-rata adalah salah satu cara **imputasi** (_imputation_) yang akan kita pakai lagi saat menyiapkan data. Perhatikan bahwa rata-ratanya dihitung **tanpa** nilai rusak; jika `-99` dan `150` ikut dihitung, rata-ratanya menjadi kacau.
   </Pembahasan>
 </Soal>
 
@@ -876,7 +878,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Usa
   print(harga)
   ```
 
-  Ada **dua** kesalahan. Setelah diperbaiki, output-nya harus seperti ini:
+  Ada **tiga** masalah. Setelah diperbaiki, output-nya harus seperti ini:
 
   ```txt title="Output yang diharapkan"
   [135.  80. 120. 180.  95.]
@@ -889,7 +891,10 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Usa
 
   <Pembahasan>
     1. `and` tidak bekerja pada array. Pakai `(harga >= 100) & (stok > 5)`.
-    2. `baru = harga` tidak menyalin; `baru` dan `harga` menunjuk array yang sama, sehingga harga asli ikut berubah. Pakai `harga.astype(float)`, yang sekaligus membuat salinan bertipe desimal. Dengan `harga.copy()` saja, array tetap bertipe bilangan bulat, sehingga `135.0` dipotong menjadi `135` tanpa peringatan.
+    2. `baru = harga` tidak menyalin; `baru` dan `harga` menunjuk array yang sama, sehingga harga asli ikut berubah.
+    3. `harga` bertipe bilangan bulat, sehingga `135.0` dipotong menjadi `135` tanpa peringatan. Karena itu `harga.copy()` saja belum cukup.
+
+    `harga.astype(float)` memperbaiki masalah 2 dan 3 sekaligus, karena ia membuat salinan baru yang bertipe desimal.
 
     ```python run="python"
     import numpy as np
