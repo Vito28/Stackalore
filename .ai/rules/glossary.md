@@ -374,6 +374,11 @@ Tetap Inggris: dataset, training, testing, overfitting, underfitting, ensemble, 
 | kurva kalibrasi | calibration curve |
 | fitur pengganti | proxy feature |
 | analisis diskriminan linear (ditulis lengkap; singkatan LDA di seri NLP berarti latent Dirichlet allocation) | linear discriminant analysis |
+| persentil | percentile |
+| diagram batang | bar chart |
+| akurat / lengkap / andal / relevan / tepat waktu (dimensi kualitas data; "akurat" bukan metrik akurasi) | accuracy / completeness / reliability / relevance / timeliness |
+| log-odds (tetap ditulis begitu; logaritma dari odds, didefinisikan di Regresi Logistik) | log-odds |
+| tarik-ulur presisi–recall | precision–recall trade-off |
 
 ## Natural Language Processing
 

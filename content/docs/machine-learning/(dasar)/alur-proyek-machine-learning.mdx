@@ -74,7 +74,7 @@ Panah di diagram di atas menyesatkan jika dibaca sebagai urutan sekali jalan. Da
 Setelah diterapkan pun, siklusnya belum selesai. Data dunia nyata berubah: harga naik, kebijakan berganti, perilaku orang bergeser. Model yang bagus tahun lalu bisa memburuk tahun ini, sehingga kinerjanya perlu dipantau dan model dilatih ulang secara berkala.
 
 <Callout type="info" title="KDD: alur lain dengan langkah serupa">
-  Selain CRISP-DM, kamu mungkin bertemu **KDD** (_Knowledge Discovery in Databases_): pilih data, bersihkan, ubah bentuknya, cari pola (data mining), lalu tafsirkan polanya. KDD lebih banyak dipakai di penelitian dan tidak punya tahap bisnis maupun penerapan yang eksplisit; inti langkahnya sama dengan tahap 2 sampai 5 CRISP-DM.
+  Selain CRISP-DM, kamu mungkin bertemu **KDD** (_Knowledge Discovery in Databases_): pilih data, bersihkan, ubah bentuknya, cari pola (data mining), lalu tafsirkan polanya. KDD lebih banyak dipakai di penelitian. Ringkasan lima langkah yang sering dikutip ini tidak menonjolkan tahap bisnis dan penerapan seperti CRISP-DM (versi lengkapnya tetap diawali memahami tujuan pengguna dan diakhiri memakai pengetahuan yang ditemukan); intinya sama dengan tahap 2 sampai 5 CRISP-DM.
 </Callout>
 
 ## Pemahaman bisnis: mulai dari keputusan
@@ -112,7 +112,7 @@ Pemahaman bisnis juga menanyakan apakah ML memang diperlukan. Jika aturan sederh
 
 ### Target harus didefinisikan persis
 
-"Pinjaman macet" terdengar jelas, tetapi tidak bisa dihitung sebelum didefinisikan. Telat 3 hari? Telat sebulan? Tidak lunas sama sekali? Definisi di tabel di atas memilih batas 90 hari dalam 12 bulan pertama, sehingga setiap pinjaman lama bisa diberi label dari catatan pembukuan.
+"Pinjaman macet" terdengar jelas, tetapi tidak bisa dihitung sebelum didefinisikan: telat 3 hari, telat sebulan, atau tidak lunas sama sekali? Definisi di tabel di atas memilih batas 90 hari dalam 12 bulan pertama, sehingga setiap pinjaman lama bisa diberi label dari catatan pembukuan.
 
 ```python run="python"
 import numpy as np
@@ -185,7 +185,7 @@ Misalkan modelmu mendapat akurasi 85%. Bagus atau tidak? Angka itu tidak berarti
 | Klasifikasi | Selalu menebak kelas yang paling banyak |
 | Regresi | Selalu menebak rata-rata (atau median) target di data latih |
 
-Model yang tidak mengalahkan baseline belum belajar apa pun yang berguna. Mari hitung baseline untuk 20 pinjaman lama koperasi.
+Model yang tidak mengalahkan baseline pada metrik yang sesuai tujuan belum belajar apa pun yang berguna. Mari hitung baseline untuk 20 pinjaman lama koperasi.
 
 ```python run="python"
 import pandas as pd
@@ -211,7 +211,7 @@ Name: proportion, dtype: float64
 Akurasi baseline: 0.85
 ```
 
-`value_counts(normalize=True)` memberi **proporsi** setiap kelas, bukan jumlahnya. 85% pinjaman lancar, jadi tebakan "semua lancar" langsung mendapat akurasi 85%. Model dengan akurasi 85% di data ini sama sekali tidak lebih baik dari tebakan tanpa berpikir.
+`value_counts(normalize=True)` memberi **proporsi** setiap kelas, bukan jumlahnya. 85% pinjaman lancar, jadi tebakan "semua lancar" langsung mendapat akurasi 85%. Model dengan akurasi 85% di data ini tidak lebih baik dari tebakan tanpa berpikir, setidaknya dalam hal akurasi. Apakah model itu menangkap pinjaman macet harus dicek dengan ukuran lain, seperti di bagian [metrik yang tidak sesuai tujuan](#memilih-model-dengan-metrik-yang-tidak-sesuai-tujuan-bisnis).
 
 Untuk regresi, baseline-nya adalah rata-rata. Misalkan koperasi ingin menebak besar simpanan sukarela anggota (juta rupiah). Kita hitung rata-rata dari data latih, memakainya sebagai tebakan untuk data uji, lalu mengukur rata-rata kesalahan mutlaknya (MAE), seperti di latihan [Python untuk ML](/docs/machine-learning/python-untuk-ml).
 
@@ -298,7 +298,7 @@ MAE baseline: 106.3
 MAE model   : 57.1
 ```
 
-`fit` mengembalikan modelnya sendiri, sehingga bisa langsung disambung seperti `DummyRegressor(...).fit(...)`. `mean_absolute_error(asli, tebakan)` menghitung MAE yang sama dengan rumus NumPy di atas. Untuk MAE, makin kecil makin baik.
+`DecisionTreeRegressor` adalah decision tree untuk label berupa angka; cara memakainya sama dengan `DecisionTreeClassifier`. `fit` mengembalikan modelnya sendiri, sehingga bisa langsung disambung seperti `DummyRegressor(...).fit(...)`. `mean_absolute_error(asli, tebakan)` menghitung MAE yang sama dengan rumus NumPy di atas. Untuk MAE, makin kecil makin baik.
 
 ## Saat akurasi menipu
 
@@ -376,7 +376,9 @@ desa          4           0.25           0.75      0.5
 kota          8           0.25           0.25      1.0
 ```
 
-Akurasi keseluruhan 83% menyembunyikan dua hal. Model sempurna untuk anggota kota, tetapi hanya separuh benar untuk anggota desa. Model juga menebak 75% anggota desa akan macet, padahal tingkat macet mereka sebenarnya 25%, sama dengan di kota. Jika model ini dipakai, anggota desa akan jauh lebih sering ditolak. Penyebabnya bisa jadi data desa yang terlalu sedikit (hanya 4 dari 12 baris), salah satu bentuk bias pengambilan sampel.
+Akurasi keseluruhan 83% menyembunyikan dua hal. Model sempurna untuk anggota kota, tetapi hanya separuh benar untuk anggota desa. Model juga menebak 75% anggota desa akan macet, padahal tingkat macet mereka sebenarnya 25%, sama dengan di kota.
+
+Jika model ini dipakai, anggota desa akan jauh lebih sering ditolak. Penyebabnya bisa jadi data desa yang terlalu sedikit (hanya 4 dari 12 baris), salah satu bentuk bias pengambilan sampel.
 
 ### Privasi dan transparansi
 
@@ -492,6 +494,8 @@ Model B: akurasi 0.80, kerugian Rp 6.0 juta
 
 Model A unggul akurasi, tetapi meloloskan 3 dari 4 pinjaman macet. Model B lebih sering menolak anggota lancar, dan justru karena itu kerugian koperasi jauh lebih kecil. Pilih metrik yang mengukur hal yang ditulis di kriteria sukses, di sini rupiah kerugian, bukan metrik yang paling mudah dihitung.
 
+Perhatikan juga bahwa akurasi model B (0,80) sama persis dengan tebakan "semua lancar", karena 16 dari 20 pengajuan memang lancar. Model yang tidak lebih akurat dari baseline tetap bisa sangat berguna jika ia unggul di metrik yang sesuai tujuan.
+
 ## Rangkuman
 
 - Proyek ML lebih sering gagal karena **pertanyaan yang salah, data yang tidak cocok, atau hasil yang tidak dipakai** daripada karena modelnya.
@@ -499,7 +503,7 @@ Model A unggul akurasi, tetapi meloloskan 3 dari 4 pinjaman macet. Model B lebih
 - **Pemahaman bisnis** menghasilkan tujuan, **pemangku kepentingan**, **kriteria sukses** dalam bahasa bisnis, dan batasan. Mulailah dari keputusan yang akan dibantu model.
 - **Pembingkaian masalah** menentukan jenis tugas, definisi target yang persis, fitur, metrik, dan baseline.
 - Fitur yang sah hanya yang **sudah diketahui saat keputusan diambil**. Kolom dari masa depan menimbulkan **kebocoran data**.
-- **Baseline** adalah tebakan tanpa belajar: kelas terbanyak untuk klasifikasi, rata-rata untuk regresi. Di scikit-learn: `DummyClassifier` dan `DummyRegressor`. Model yang tidak mengalahkannya belum berguna.
+- **Baseline** adalah tebakan tanpa belajar: kelas terbanyak untuk klasifikasi, rata-rata untuk regresi. Di scikit-learn: `DummyClassifier` dan `DummyRegressor`. Model yang tidak mengalahkannya pada metrik yang sesuai tujuan belum berguna.
 - Pada **data tidak seimbang**, akurasi bisa tinggi walaupun model tidak menangkap satu pun kasus penting. Cek `value_counts(normalize=True)` lebih dulu.
 - **Bias data** (pengambilan sampel, label, pengukuran, historis) membuat model timpang. Temukan dengan membandingkan hasil per kelompok memakai `groupby`, dan jaga privasi serta transparansi sejak awal.
 
@@ -664,7 +668,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
 </Soal>
 
 <Soal no={6} level="menengah" judul="Model melawan baseline">
-  Dengan dataset `load_breast_cancer` dari scikit-learn, bagi data dengan `test_size=0.25` dan `random_state=42`. Tampilkan akurasi `DummyClassifier(strategy="most_frequent")` dan `DecisionTreeClassifier(max_depth=3, random_state=42)` di data uji (3 angka di belakang koma), lalu selisihnya.
+  `load_breast_cancer(return_X_y=True)` dari `sklearn.datasets` memuat data 569 pasien tumor payudara (30 fitur angka, label 0 = ganas dan 1 = jinak) langsung sebagai pasangan `X, y`. Bagi data dengan `test_size=0.25` dan `random_state=42`. Tampilkan akurasi `DummyClassifier(strategy="most_frequent")` dan `DecisionTreeClassifier(max_depth=3, random_state=42)` di data uji (3 angka di belakang koma), lalu selisihnya.
 
   ```txt title="Output"
   Baseline: 0.622
@@ -772,7 +776,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
   ```
 
   <Pembahasan>
-    Akurasi tidak membedakan jenis kesalahan, sedangkan kerugian rupiah membedakannya. Model A paling akurat, tetapi meloloskan 3 pinjaman macet (Rp 24 juta). Model B salah menolak 4 anggota lancar (Rp 4 juta) dan tidak meloloskan satu pun yang macet. Koperasi memakai **model B**, karena kriteria suksesnya adalah menurunkan kerugian. Tetap periksa juga kriteria kedua, yaitu jumlah penolakan: model B menolak 8 dari 20 pengajuan, dan pengurus harus memutuskan apakah itu masih dapat diterima.
+    Akurasi tidak membedakan jenis kesalahan, sedangkan kerugian rupiah membedakannya. Model A paling akurat, tetapi meloloskan 3 pinjaman macet (Rp 24 juta). Model B salah menolak 4 anggota lancar (Rp 4 juta) dan tidak meloloskan satu pun yang macet.
+
+    Koperasi memakai **model B**, karena kriteria suksesnya adalah menurunkan kerugian. Tetap periksa juga kriteria kedua, yaitu jumlah penolakan: model B menolak 8 dari 20 pengajuan, dan pengurus harus memutuskan apakah itu masih dapat diterima.
 
     ```python run="python"
     import numpy as np
@@ -811,7 +817,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Soa
   n = 300
   ipk_sem2 = rng.uniform(2.0, 4.0, n).round(2)
   sks_sem2 = rng.integers(24, 45, n)
-  sebab_lain = rng.random(n) < 0.15  # sakit, bekerja, masalah keluarga
+  sebab_lain = rng.random(n) < 0.15  # acak 0–1; True untuk ±15% mahasiswa (sakit, bekerja, dll.)
 terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
   semester_lulus = np.where(terlambat == 1, rng.integers(9, 15, n), rng.integers(7, 9, n))
 
@@ -860,7 +866,7 @@ terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
     n = 300
     ipk_sem2 = rng.uniform(2.0, 4.0, n).round(2)
     sks_sem2 = rng.integers(24, 45, n)
-    sebab_lain = rng.random(n) < 0.15  # sakit, bekerja, masalah keluarga
+    sebab_lain = rng.random(n) < 0.15  # acak 0–1; True untuk ±15% mahasiswa (sakit, bekerja, dll.)
 terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
     semester_lulus = np.where(terlambat == 1, rng.integers(9, 15, n), rng.integers(7, 9, n))
 
@@ -924,7 +930,9 @@ terlambat = ((ipk_sem2 < 2.8) | (sks_sem2 < 32) | sebab_lain).astype(int)
   </Petunjuk>
 
   <Pembahasan>
-    Desa hanya 15% dari data, padahal 25% dari anggota (rasio 0,6). Akurasi model untuk desa juga paling rendah, karena model melihat terlalu sedikit contoh dari desa untuk mempelajari polanya. Ini bias pengambilan sampel. Perbaikannya ada di data, bukan di model: kumpulkan lebih banyak catatan pinjaman anggota desa, lalu periksa ulang akurasi per wilayah.
+    Desa hanya 15% dari data, padahal 25% dari anggota (rasio 0,6). Akurasi model untuk desa juga paling rendah. Salah satu dugaan: model melihat terlalu sedikit contoh dari desa, yaitu bias pengambilan sampel. Namun dengan hanya 3 baris desa, akurasi 0,33 berarti 2 tebakan salah, sehingga angka itu adalah tanda yang perlu diselidiki, belum bukti penyebab.
+
+    Kumpulkan lebih banyak catatan pinjaman anggota desa, lalu periksa ulang akurasi per wilayah.
 
     ```python run="python"
     import pandas as pd

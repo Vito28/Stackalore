@@ -410,7 +410,7 @@ print(X_uji.shape, y_uji.shape)
 (50, 2) (50,)
 ```
 
-`train_test_split` mengacak urutan baris, lalu memotongnya menjadi empat bagian. Urutan hasilnya selalu: fitur latih, fitur uji, label latih, label uji.
+`train_test_split` mengacak urutan baris, memotongnya menjadi bagian latih dan bagian uji, lalu mengembalikan empat objek. Urutannya selalu: fitur latih, fitur uji, label latih, label uji.
 
 | Parameter | Arti |
 | --- | --- |
@@ -610,7 +610,9 @@ print(model.predict(np.array([[6, 90]])).tolist())  # ✓ urutan sama dengan X
 ['lulus']
 ```
 
-Array NumPy tidak punya nama kolom. Model hanya tahu "kolom pertama" dan "kolom kedua", sehingga `[90, 6]` dibaca sebagai belajar 90 jam dengan kehadiran 6%. Tidak ada error, tebakannya salah diam-diam. Jika `X` adalah DataFrame, scikit-learn mencatat nama kolom saat `fit` dan menolak data baru yang urutan kolomnya berbeda dengan `ValueError: The feature names should match those that were passed during fit`. Karena itu, sebaiknya latih dan tebak dengan DataFrame berkolom sama.
+Array NumPy tidak punya nama kolom. Model hanya tahu "kolom pertama" dan "kolom kedua", sehingga `[90, 6]` dibaca sebagai belajar 90 jam dengan kehadiran 6%. Tidak ada error, tebakannya salah diam-diam.
+
+Jika `X` adalah DataFrame, scikit-learn mencatat nama kolom saat `fit` dan menolak data baru yang urutan kolomnya berbeda dengan `ValueError: The feature names should match those that were passed during fit`. Karena itu, sebaiknya latih dan tebak dengan DataFrame berkolom sama.
 
 ## Rangkuman
 
@@ -831,7 +833,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
   </Petunjuk>
 
   <Pembahasan>
-    `luas` berbentuk `(8,)`, padahal `fit` butuh `(8, 1)`: 8 sampel, 1 fitur. Data yang ditebak juga harus dua dimensi: dua rumah dengan satu fitur adalah `[[50], [100]]`, bentuk `(2, 1)`. Jika hanya `fit` yang diperbaiki, `predict([50, 100])` akan membaca list itu sebagai **satu** rumah dengan dua fitur dan berhenti dengan error.
+    `luas` berbentuk `(8,)`, padahal `fit` butuh `(8, 1)`: 8 sampel, 1 fitur. Data yang ditebak juga harus dua dimensi: dua rumah dengan satu fitur adalah `[[50], [100]]`, bentuk `(2, 1)`. Jika hanya `fit` yang diperbaiki, `predict([50, 100])` masih menerima list satu dimensi, sehingga berhenti dengan error yang sama.
 
     ```python run="python"
     import numpy as np

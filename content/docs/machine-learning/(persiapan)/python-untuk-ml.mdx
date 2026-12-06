@@ -58,7 +58,7 @@ print(nilai_baru)
 [75, 90, 65, 97]
 ```
 
-Bacalah dari tengah: "untuk setiap `n` di `nilai`, hitung `n + 5`, lalu kumpulkan hasilnya dalam list". Bagian di depan `for` adalah **ekspresi** yang dihitung untuk setiap elemen. Kurung siku di luar menandakan hasilnya list baru; list `nilai` yang lama tidak berubah.
+Bacalah dari tengah: "untuk setiap `n` di `nilai`, hitung `n + 5`, lalu kumpulkan hasilnya dalam list". Bagian di depan `for` adalah **ekspresi** (_expression_) yang dihitung untuk setiap elemen. Kurung siku di luar menandakan hasilnya list baru; list `nilai` yang lama tidak berubah.
 
 | Perulangan biasa | List comprehension |
 | --- | --- |
@@ -283,7 +283,7 @@ print(data[::-1])
 | `data[::2]` | Setiap elemen kedua (angka ketiga adalah langkah) |
 | `data[::-1]` | Seluruh list dengan urutan terbalik |
 
-Di machine learning, slicing dipakai untuk membagi data. Misalnya 80% data pertama untuk melatih model dan 20% sisanya untuk mengujinya. Kita akan memakai cara yang lebih baik di materi berikutnya, tetapi idenya sama.
+Di machine learning, slicing dipakai untuk membagi data. Misalnya 80% data pertama untuk melatih model dan 20% sisanya untuk mengujinya. Cara ini punya kelemahan: jika data tersusun menurut urutan tertentu (misalnya dari yang termurah), bagian uji hanya berisi ujung urutan itu. Cara yang lebih baik, yang mengacak data lebih dulu, dipakai di materi [Apa itu Machine Learning](/docs/machine-learning/apa-itu-machine-learning), tetapi idenya sama.
 
 ```python run="python"
 data = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
@@ -305,7 +305,7 @@ Karena `akhir` tidak ikut diambil, `data[:batas]` dan `data[batas:]` tidak perna
 
 ## Menampilkan angka desimal
 
-Perhitungan ML hampir selalu menghasilkan bilangan desimal yang panjang. Komputer menyimpan desimal sebagai bilangan biner, sehingga hasil yang "seharusnya" bulat pun bisa sedikit meleset.
+Perhitungan ML hampir selalu menghasilkan bilangan desimal yang panjang. Ada dua penyebab. Pertama, komputer menyimpan desimal sebagai bilangan biner, sehingga hasil yang "seharusnya" pas pun bisa sedikit meleset, seperti `0.1 + 0.2` di baris pertama. Kedua, banyak pembagian memang menghasilkan desimal berulang, seperti 215 / 3 di baris kedua.
 
 ```python run="python"
 print(0.1 + 0.2)
@@ -327,8 +327,8 @@ print(f"{0.8333:.1%}")
 
 `round(x, 2)` membulatkan ke 2 angka di belakang koma dan menghasilkan angka. `f"{x:.2f}"` hanya mengatur tampilan, dan hasilnya string. Format `:.1%` mengalikan dengan 100 lalu menambah tanda persen, cocok untuk menampilkan akurasi.
 
-<Callout title="Selalu bulatkan sebelum menampilkan">
-  Di seluruh seri ini, angka desimal selalu ditampilkan dengan pembulatan, misalnya `:.3f`. Selain lebih mudah dibaca, angka di digit terakhir bisa sedikit berbeda antarkomputer dan antarversi pustaka, sedangkan hasil yang dibulatkan tetap sama.
+<Callout title="Bulatkan sebelum menampilkan">
+  Di seri ini, angka desimal hasil model umumnya ditampilkan dengan pembulatan, misalnya `:.3f`. Selain lebih mudah dibaca, angka di digit terakhir bisa sedikit berbeda antarkomputer dan antarversi pustaka, sedangkan hasil yang dibulatkan tetap sama.
 </Callout>
 
 ## Contoh lengkap: merapikan data nilai
@@ -364,7 +364,7 @@ Rata-rata: 81.25
 
 Perhatikan tiga hal. `for nama, n in pecahan` langsung membongkar setiap list dua elemen menjadi dua variabel. `enumerate(peringkat[:3], start=1)` memberi pasangan `(posisi, (nama, n))`, sehingga kurung di `(nama, n)` dibutuhkan untuk membongkar tuple di dalamnya. Terakhir, `sum(n for _, n in data)` adalah comprehension tanpa kurung siku: hasilnya langsung dijumlahkan tanpa membuat list dulu.
 
-Membersihkan baris kosong seperti ini adalah bagian kecil dari pekerjaan yang disebut **pembersihan data**. Kita akan melakukannya dengan pandas di materi [pandas](/docs/machine-learning/pandas).
+Membersihkan baris kosong seperti ini adalah bagian kecil dari pekerjaan yang disebut **pembersihan data** (_data cleaning_). Kita akan melakukannya dengan pandas di materi [pandas](/docs/machine-learning/pandas).
 
 ## Kesalahan yang sering terjadi
 
@@ -653,7 +653,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
 ### Sulit
 
 <Soal no={8} level="sulit" judul="Normalisasi min-max">
-  Model ML sering bekerja lebih baik jika semua angka berada di rentang yang sama. **Normalisasi min-max** mengubah setiap nilai `x` menjadi `(x - min) / (max - min)`, sehingga nilai terkecil menjadi 0 dan terbesar menjadi 1.
+  Model ML sering bekerja lebih baik jika semua angka berada di rentang yang sama. **Normalisasi min-max** (_min-max normalization_) mengubah setiap nilai `x` menjadi `(x - min) / (max - min)`, sehingga nilai terkecil menjadi 0 dan terbesar menjadi 1.
 
   Diberikan `luas = [36, 45, 120, 72, 90]` (luas rumah dalam m²). Tampilkan hasil normalisasinya dengan 2 angka di belakang koma, dipisah spasi.
 

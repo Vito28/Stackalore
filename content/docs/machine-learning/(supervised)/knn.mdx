@@ -26,7 +26,9 @@ sumber:
 
 Di [Regresi Logistik](/docs/machine-learning/regresi-logistik), model belajar bobot `w` dan bias `b`. Setelah dilatih, yang tersisa hanya rumus `z = w × x + b`, dan data latihnya boleh dibuang. Batas keputusannya pun selalu lurus.
 
-Ada cara menebak yang lebih mirip cara manusia. Dosen wali ingin tahu apakah rina, mahasiswa baru di kelasnya, akan lulus. Ia tidak menyusun rumus. Ia mengingat mahasiswa angkatan lalu yang nilai tugas dan UTS-nya **paling mirip** dengan rina, lalu melihat apakah mereka lulus. Pepatahnya: kamu mirip dengan teman-teman terdekatmu.
+Ada cara menebak yang lebih mirip cara manusia. Dosen wali ingin tahu apakah rina, mahasiswa baru di kelasnya, akan lulus.
+
+Ia tidak menyusun rumus. Ia mengingat mahasiswa angkatan lalu yang nilai tugas dan UTS-nya **paling mirip** dengan rina, lalu melihat apakah mereka lulus. Pepatahnya: kamu mirip dengan teman-teman terdekatmu.
 
 Kamu sudah pernah melakukan versi paling sederhananya di soal "Tetangga terdekat" pada [Matematika Secukupnya](/docs/machine-learning/matematika-untuk-ml#latihan): mencari satu rumah yang jaraknya paling dekat, lalu memakai harganya sebagai tebakan. Model yang bekerja dengan cara ini disebut **k-Nearest Neighbors** (kNN). Untuk menebak data baru, kNN mencari K data latih yang jaraknya paling dekat, yang disebut **tetangga terdekat** (_nearest neighbors_), lalu:
 
@@ -281,7 +283,7 @@ Bacalah tabel ini seperti tabel derajat polinomial di [Evaluasi Regresi](/docs/m
 | --- | --- | --- | --- |
 | 1 | 1,000 | 0,951 | **Overfitting**: setiap data latih adalah tetangga terdekat bagi dirinya sendiri (jaraknya 0), jadi akurasi latihnya sempurna |
 | 5–7 | ±0,97 | 0,979 | Pas: selisih latih–uji kecil, skor uji tertinggi |
-| 201 | 0,859 | 0,888 | **Underfitting**: 201 tetangga dari 426 data latih hampir sama dengan menebak kelas terbanyak |
+| 201 | 0,859 | 0,888 | **Underfitting**: 201 tetangga dari 426 data latih membuat batasnya terlalu rata, jadi akurasi latih dan uji sama-sama turun. Makin besar K, makin dekat ke menebak kelas terbanyak (akurasi uji 0,629) |
 
 Arah K terbalik dengan arah derajat polinomial. Derajat yang **besar** membuat model rumit, sedangkan K yang **kecil** yang membuat kNN rumit, karena setiap titik latih bisa membentuk "pulau" sendiri. K besar berarti model sederhana yang meratakan semuanya.
 
@@ -408,7 +410,9 @@ K = 3: [[0.667 0.333]]
 K = 5: [[0.6 0.4]]
 ```
 
-Kolomnya mengikuti `classes_`: kolom pertama `lulus`, kolom kedua `tidak`. Karena hanya menghitung suara, peluang kNN selalu kelipatan 1/K. Dengan K = 1, peluangnya selalu 0 atau 1, tanpa keraguan sedikit pun. Dengan K = 5, nilainya hanya bisa 0; 0,2; 0,4; 0,6; 0,8; atau 1. Peluang sekasar ini masih bisa dipakai dengan ambang seperti di regresi logistik, tetapi jangan dibaca terlalu teliti.
+Kolomnya mengikuti `classes_`: kolom pertama `lulus`, kolom kedua `tidak`. Karena hanya menghitung suara, peluang kNN selalu kelipatan 1/K.
+
+Dengan K = 1, peluangnya selalu 0 atau 1, tanpa keraguan sedikit pun. Dengan K = 5, nilainya hanya bisa 0; 0,2; 0,4; 0,6; 0,8; atau 1. Peluang sekasar ini masih bisa dipakai dengan ambang seperti di regresi logistik, tetapi jangan dibaca terlalu teliti.
 
 ### `weights="distance"`: tetangga dekat bersuara lebih keras
 
@@ -530,7 +534,9 @@ print(linear.predict(baru).round(1).tolist())
 
 Rumah 65 m² bertetangga dengan rumah 60, 72, dan 54 m², jadi tebakannya (690 + 800 + 600) / 3 ≈ 696,7 juta. `return_distance=False` membuat `kneighbors` hanya mengembalikan posisinya.
 
-Lihat rumah 300 m². Tetangga terdekatnya adalah tiga rumah terbesar di data, sehingga kNN menebak 1.316,7 juta, rata-rata ketiganya. kNN **tidak bisa menebak di luar rentang** target data latih: tebakannya selalu rata-rata harga yang pernah dilihat. [Regresi linear](/docs/machine-learning/regresi-linear) melanjutkan garisnya dan menebak 3.086,9 juta, yang untuk rumah dua kali lebih luas dari rumah terbesar terdengar lebih masuk akal. Sebaliknya, kNN bisa mengikuti pola yang melengkung tanpa perlu tahu bentuk rumusnya.
+Lihat rumah 300 m². Tetangga terdekatnya adalah tiga rumah terbesar di data, sehingga kNN menebak 1.316,7 juta, rata-rata ketiganya. kNN **tidak bisa menebak di luar rentang** target data latih: tebakannya selalu rata-rata harga yang pernah dilihat.
+
+[Regresi linear](/docs/machine-learning/regresi-linear) melanjutkan garisnya dan menebak 3.086,9 juta, yang untuk rumah dua kali lebih luas dari rumah terbesar terdengar lebih masuk akal. Sebaliknya, kNN bisa mengikuti pola yang melengkung tanpa perlu tahu bentuk rumusnya.
 
 `KNeighborsRegressor` punya parameter yang sama dengan versi klasifikasinya: `n_neighbors`, `weights`, dan `metric`. Aturan scaling-nya pun sama.
 
@@ -540,7 +546,7 @@ Lihat rumah 300 m². Tetangga terdekatnya adalah tiga rumah terbesar di data, se
 
 Untuk menebak satu data, kNN dasar harus menghitung jarak ke **setiap** data latih. Jika data latih punya `n` baris dan `d` fitur, satu tebakan butuh sekitar `n × d` operasi, yaitu kompleksitas waktu O(n × d). Dengan 1 juta transaksi dan 30 fitur, itu 30 juta selisih untuk **satu** tebakan. Model juga harus membawa seluruh data latih ke mana pun ia dipakai.
 
-scikit-learn mempercepatnya dengan menyusun data latih ke dalam struktur pohon (KD tree atau ball tree) saat `fit`, sehingga banyak titik yang jelas jauh tidak perlu diperiksa. Pilihan bawaan `algorithm="auto"` memilih caranya sendiri. Percepatan ini bekerja baik untuk fitur yang sedikit, tetapi melemah saat fiturnya banyak, karena alasan di bagian berikutnya.
+Jika fiturnya sedikit, scikit-learn mempercepatnya dengan menyusun data latih ke dalam struktur pohon (KD tree atau ball tree) saat `fit`, sehingga banyak titik yang jelas jauh tidak perlu diperiksa. Pilihan bawaan `algorithm="auto"` memilih caranya sendiri; untuk 30 fitur kanker payudara, ia tetap memilih menghitung semua jarak. Percepatan ini bekerja baik untuk fitur yang sedikit, tetapi melemah saat fiturnya banyak, karena alasan di bagian berikutnya.
 
 ### Kutukan dimensi
 
@@ -568,7 +574,9 @@ for d in [1, 2, 10, 100, 1000]:
  1000    12.241   13.633  0.898
 ```
 
-Dengan 1 atau 2 dimensi, tetangga terdekat puluhan sampai ratusan kali lebih dekat daripada titik terjauh (rasio mendekati 0). Dengan 1000 dimensi, titik terdekat pun hampir sejauh titik terjauh (rasio 0,898). Semua titik menjadi "sama jauhnya", sehingga tetangga terdekat tidak lagi istimewa. Gejala ini disebut **kutukan dimensi** (_curse of dimensionality_): ruang yang berdimensi banyak begitu luas sehingga data apa pun terasa jarang di dalamnya. Cara mengurangi banyaknya dimensi dibahas di [Reduksi Dimensi dengan PCA](/docs/machine-learning/pca).
+Dengan 1 atau 2 dimensi, tetangga terdekat puluhan sampai ratusan kali lebih dekat daripada titik terjauh (rasio mendekati 0). Dengan 1000 dimensi, titik terdekat pun hampir sejauh titik terjauh (rasio 0,898). Semua titik menjadi "sama jauhnya", sehingga tetangga terdekat tidak lagi istimewa.
+
+Gejala ini disebut **kutukan dimensi** (_curse of dimensionality_): ruang yang berdimensi banyak begitu luas sehingga data apa pun terasa jarang di dalamnya. Cara mengurangi banyaknya dimensi dibahas di [Reduksi Dimensi dengan PCA](/docs/machine-learning/pca).
 
 ### Fitur yang tidak relevan ikut dihitung
 
@@ -587,7 +595,7 @@ rng = np.random.default_rng(42)
 
 for tambahan in [0, 10, 30, 100, 300]:
     acak = rng.normal(0, 1, (len(X), tambahan))  # kolom tanpa arti
-    X_baru = np.hstack([X, acak])
+    X_baru = np.hstack([X, acak])  # tempel kolom acak di sebelah kanan X
     X_latih, X_uji, y_latih, y_uji = train_test_split(
         X_baru, y, test_size=0.25, stratify=y, random_state=42
     )
@@ -684,7 +692,9 @@ print("✓ K", terpilih, "akurasi uji", round(akhir.score(X_uji, y_uji), 3))
 ✓ K 5 akurasi uji 0.933
 ```
 
-Akurasi 1,0 di versi ✗ terlalu indah. K = 15 dipilih justru karena kebetulan cocok dengan 45 data uji itu, jadi angka itu tidak mengukur seberapa baik model pada data yang benar-benar baru. Versi ✓ memilih K tanpa menyentuh data uji, dan baru mengukurnya **satu kali** di akhir. Angkanya lebih rendah, tetapi jujur. Dengan data sekecil ini pilihan dari satu potong data validasi pun bisa kebetulan; validasi silang mengatasinya dengan mencoba banyak potongan.
+Akurasi 1,0 di versi ✗ terlalu indah. K = 15 dipilih justru karena kebetulan cocok dengan 45 data uji itu, jadi angka itu tidak mengukur seberapa baik model pada data yang benar-benar baru. Versi ✓ memilih K tanpa menyentuh data uji, dan baru mengukurnya **satu kali** di akhir. Angkanya lebih rendah, tetapi jujur.
+
+Dengan data sekecil ini pilihan dari satu potong data validasi pun bisa kebetulan; validasi silang mengatasinya dengan mencoba banyak potongan.
 
 ### Memakai K genap untuk dua kelas
 
@@ -718,7 +728,9 @@ print("✓", model.predict(rina).tolist())
 ✓ ['tidak']
 ```
 
-Saat suara seri 1 lawan 1, `predict` memilih kelas yang **pertama** di `classes_`, yaitu `lulus` karena urut abjad. Tebakannya ditentukan oleh nama kelas, bukan oleh data. Kalau kelasnya diberi nama `"ya"` dan `"belum"`, tebakannya akan berbalik. Pakai K ganjil untuk dua kelas, atau `weights="distance"` agar tetangga yang lebih dekat memecahkan seri. Untuk tiga kelas atau lebih, seri tetap mungkin walaupun K ganjil, sehingga bobot jarak lebih berguna di sana.
+Saat suara seri 1 lawan 1, `predict` memilih kelas yang **pertama** di `classes_`, yaitu `lulus` karena urut abjad. Tebakannya ditentukan oleh nama kelas, bukan oleh data. Kalau kelasnya diberi nama `"ya"` dan `"belum"`, tebakannya akan berbalik.
+
+Pakai K ganjil untuk dua kelas, atau `weights="distance"` agar tetangga yang lebih dekat memecahkan seri. Untuk tiga kelas atau lebih, seri tetap mungkin walaupun K ganjil, sehingga bobot jarak lebih berguna di sana.
 
 ### Membaca hasil `kneighbors` sebagai label indeks
 
@@ -829,7 +841,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
   ```
 
   <Pembahasan>
-    Tetangga terurut buah baru adalah apel (2,24), jeruk (2,83), jeruk (3,00), apel (3,16), apel (3,61). K = 1 hanya melihat apel terdekat. K = 3 menambah dua jeruk, sehingga jeruk menang 2 lawan 1. K = 5 menambah dua apel lagi, dan apel menang 3 lawan 2. Kolom `predict_proba` mengikuti `classes_`, yaitu `apel` lalu `jeruk`.
+    Tetangga terurut buah baru adalah apel (2,24), jeruk (2,83), jeruk (3,00), apel (3,16), apel (3,61). K = 1 hanya melihat apel terdekat. K = 3 menambah dua jeruk, sehingga jeruk menang 2 lawan 1.
+
+    K = 5 menambah dua apel lagi, dan apel menang 3 lawan 2. Kolom `predict_proba` mengikuti `classes_`, yaitu `apel` lalu `jeruk`.
 
     ```python run="python"
     import numpy as np
@@ -1190,7 +1204,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Set
     akurasi: 0.979
     ```
 
-    Fungsi ini menghitung jarak ke seluruh 426 data latih untuk setiap data uji. Inilah alasan kNN lambat saat menebak, dan alasan scikit-learn memakai struktur pohon untuk mempercepatnya.
+    Fungsi ini menghitung jarak ke seluruh 426 data latih untuk setiap data uji. Inilah alasan kNN lambat saat menebak, dan alasan scikit-learn bisa memakai struktur pohon untuk mempercepatnya saat fiturnya sedikit (dengan 30 fitur seperti di sini, `algorithm="auto"` tetap memilih menghitung semua jarak).
   </Pembahasan>
 </Soal>
 

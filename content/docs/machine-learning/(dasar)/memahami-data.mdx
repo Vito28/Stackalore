@@ -35,7 +35,7 @@ Data nyata hampir tidak pernah rapi. Ada kolom yang kosong, baris yang tercatat 
   { label: 'Periksa kualitas', note: 'hilang, dobel, aneh', tool: true },
 ]} />
 
-Bagian eksplorasi biasa disebut **analisis data eksploratif** (_exploratory data analysis_, EDA): melihat data dari berbagai sisi dengan ringkasan angka, tabel, dan grafik, tanpa membuat model dulu. Tujuannya ada tiga: memahami struktur data, menemukan pola dan hubungan, dan menemukan keanehan.
+Bagian eksplorasi biasa disebut **EDA** (_exploratory data analysis_), atau analisis data secara eksploratif: melihat data dari berbagai sisi dengan ringkasan angka, tabel, dan grafik, tanpa membuat model dulu. Tujuannya ada tiga: memahami struktur data, menemukan pola dan hubungan, dan menemukan keanehan.
 
 Sepanjang halaman ini kita memakai satu dataset kecil pelanggan toko online. Datanya sengaja dibuat "kotor" seperti data sungguhan.
 
@@ -339,7 +339,7 @@ Dua temuan:
 | --- | --- | --- | --- |
 | Numerik | Numerik | Korelasi: `df["a"].corr(df["b"])` | Scatter plot |
 | Kategorikal | Numerik | `groupby(kategori)[angka].agg(...)` | Box plot per kategori |
-| Kategorikal | Kategorikal | `pd.crosstab(a, b)` | Diagram batang bertumpuk, heatmap |
+| Kategorikal | Kategorikal | `pd.crosstab(a, b)` | Diagram batang (_bar chart_) bertumpuk, heatmap |
 
 ### Numerik dan numerik: korelasi
 
@@ -530,7 +530,7 @@ Gold         NaN  4050.0
 
 Cara membaca matriks korelasi: cari angka yang jauh dari 0 di luar diagonal. Diagonalnya selalu 1, karena setiap kolom berkorelasi sempurna dengan dirinya sendiri, dan tabelnya simetris. Satu-satunya hubungan kuat di sini adalah transaksi–belanja (0,94). Jika dua fitur berkorelasi sekuat ini, keduanya membawa informasi yang mirip; hal ini akan penting saat memilih fitur nanti.
 
-Tabel pivot memperlihatkan median belanja untuk setiap pasangan member dan `beli_lagi`. Di setiap tingkat member, yang berbelanja lagi punya median belanja lebih tinggi. Sel Gold–tidak bernilai `NaN` karena tidak ada member Gold yang tidak berbelanja lagi. `NaN` di tabel pivot berarti "tidak ada data untuk pasangan ini", bukan nilai hilang di data asli.
+Tabel pivot memperlihatkan median belanja untuk setiap pasangan member dan `beli_lagi`. Di Bronze dan Silver, yang berbelanja lagi punya median belanja lebih tinggi. Sel Gold–tidak bernilai `NaN` karena tidak ada member Gold yang tidak berbelanja lagi. `NaN` di tabel pivot berarti "tidak ada data untuk pasangan ini", bukan nilai hilang di data asli.
 
 <Callout type="warning" title="corr butuh numeric_only=True jika ada kolom teks">
   Sejak pandas 2.0, `df.corr()` pada DataFrame yang punya kolom teks menghasilkan `ValueError`, karena korelasi tidak bisa dihitung dari teks. Tulis `df.corr(numeric_only=True)`, atau pilih kolom angkanya dulu: `df[["umur", "belanja"]].corr()`.
@@ -584,7 +584,7 @@ Halaman ini memakai tabel dan angka, karena contoh kodenya dijalankan tanpa pust
 | Grafik | Untuk | Yang dicari |
 | --- | --- | --- |
 | Histogram | Satu kolom numerik | Di mana data berkumpul, kemencengan, puncak lebih dari satu |
-| Diagram batang (_bar chart_) | Satu kolom kategorikal | Kategori dominan, kategori langka, ejaan ganda |
+| Diagram batang | Satu kolom kategorikal | Kategori dominan, kategori langka, ejaan ganda |
 | Box plot | Satu kolom numerik, atau per kategori | Median, kuartil, dan pencilan (titik di luar "kumis" kotaknya) |
 | Scatter plot | Dua kolom numerik | Arah hubungan, bentuknya lurus atau melengkung, kelompok, titik yang menyendiri |
 | Heatmap | Matriks korelasi atau tabel silang | Pasangan dengan angka terbesar, ditandai warna paling pekat |
@@ -603,7 +603,7 @@ Eksplorasi tadi sudah memunculkan banyak keanehan. Sekarang kita memeriksanya sa
 | **Relevan** (_relevance_) | Apakah kolomnya berhubungan dengan masalah? | `id` tidak membantu menebak `beli_lagi` |
 | **Tepat waktu** (_timeliness_) | Apakah datanya cukup baru? | Data belanja 2019 kurang cocok untuk menebak perilaku pelanggan tahun ini |
 
-Dua dimensi terakhir dinilai dengan memahami masalah bisnisnya. Tiga yang pertama bisa diperiksa dengan kode.
+"Akurat" di sini berarti nilai datanya sesuai kenyataan, bukan metrik akurasi model dari [Alur Proyek ML](/docs/machine-learning/alur-proyek-machine-learning). Dua dimensi terakhir dinilai dengan memahami masalah bisnisnya. Tiga yang pertama bisa diperiksa dengan kode.
 
 ### Nilai hilang
 
@@ -667,7 +667,7 @@ Apa yang dilakukan terhadap nilai hilang (dibuang, atau diisi dengan median, dan
 
 ### Duplikat
 
-Baris yang tercatat dua kali, misalnya karena data diunggah ulang, membuat pelanggan itu berbobot dua kali saat model belajar. `duplicated()` menandai baris yang **persis sama** dengan baris sebelumnya.
+Baris yang tercatat dua kali, misalnya karena data diunggah ulang, membuat pelanggan itu berbobot dua kali saat model belajar. `duplicated()` menandai baris yang **persis sama** dengan salah satu baris yang muncul lebih awal (tidak harus bersebelahan).
 
 ```python run="python"
 import io
@@ -711,7 +711,7 @@ print(tanpa_duplikat.shape)
 
 | Perintah | Arti |
 | --- | --- |
-| `df.duplicated()` | `True` untuk baris yang sama persis dengan baris **sebelumnya**; kemunculan pertama tidak ditandai |
+| `df.duplicated()` | `True` untuk baris yang sama persis dengan baris mana pun **di atasnya**; kemunculan pertama tidak ditandai |
 | `df.duplicated(keep=False)` | Tandai **semua** salinan, termasuk yang pertama, agar bisa dilihat berdampingan |
 | `df["id"].duplicated()` | Cari `id` yang muncul lebih dari sekali, walaupun isi kolom lainnya berbeda |
 | `df.drop_duplicates()` | Buang duplikat, sisakan kemunculan pertama |
@@ -720,9 +720,9 @@ Memeriksa kolom pengenal seperti `id` penting. Jika P08 muncul dua kali dengan b
 
 ### Pencilan: aturan IQR
 
-**Pencilan** (_outlier_) adalah nilai yang jauh dari sebagian besar data. Agar "jauh" tidak sekadar perasaan, kita pakai aturan **rentang antarkuartil** (_interquartile range_, IQR).
+**Pencilan** (_outlier_) adalah nilai yang jauh dari sebagian besar data. Agar "jauh" tidak sekadar perasaan, kita pakai aturan **IQR** (_interquartile range_), yaitu rentang antarkuartil.
 
-Ingat kuartil dari `describe()`: Q1 (baris `25%`) dan Q3 (baris `75%`). Separuh data di tengah berada di antara keduanya, dan lebar rentang itu disebut IQR. Nilai yang lebih dari 1,5 × IQR di bawah Q1 atau di atas Q3 dianggap pencilan.
+Ingat [kuartil dari `describe()`](/docs/machine-learning/pandas#ringkasan-statistik-describe): Q1 (baris `25%`) dan Q3 (baris `75%`). Separuh data di tengah berada di antara keduanya, dan lebar rentang itu disebut IQR. Nilai yang lebih dari 1,5 × IQR di bawah Q1 atau di atas Q3 dianggap pencilan.
 
 ```txt
 IQR         = Q3 - Q1
@@ -884,7 +884,7 @@ transaksi [] []
 kepuasan ['P07'] [150.0]
 ```
 
-Aturan ditulis sekali dalam dict, lalu diperiksa untuk setiap kolom. Nilai `NaN` tidak ikut tertangkap, karena perbandingan apa pun dengan `NaN` menghasilkan `False`. Itu memang yang kita inginkan: nilai hilang sudah dihitung terpisah.
+Aturan ditulis sekali dalam dict, lalu diperiksa untuk setiap kolom. Nilai `NaN` tidak ikut tertangkap, karena perbandingan `<`, `>`, `<=`, `>=`, dan `==` dengan `NaN` selalu menghasilkan `False`. Itu memang yang kita inginkan: nilai hilang sudah dihitung terpisah.
 
 Nilai tidak valid yang ditemukan sebaiknya ditanyakan ke pemilik data dulu. Mungkin `-3` adalah salah ketik dari `33`. Jika tidak bisa dipastikan, nilai itu biasanya dianggap hilang.
 

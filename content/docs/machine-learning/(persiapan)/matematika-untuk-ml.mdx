@@ -9,8 +9,11 @@ sumber:
     judul: "Chapter 2, Linear Algebra; Chapter 3, Analytic Geometry; Chapter 5, Vector Calculus; Chapter 6.4, Summary Statistics"
     url: https://mml-book.github.io/
   - ref: numpy-docs
-    judul: "numpy.std, numpy.dot, numpy.corrcoef"
+    judul: "Statistics: numpy.std, numpy.corrcoef"
     url: https://numpy.org/doc/stable/reference/routines.statistics.html
+  - ref: numpy-docs
+    judul: "Linear algebra: numpy.dot, numpy.linalg.norm"
+    url: https://numpy.org/doc/stable/reference/routines.linalg.html
   - ref: pandas-docs
     judul: "pandas.DataFrame.std"
     url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.std.html
@@ -68,9 +71,9 @@ print(kelas_b.min(), kelas_b.max())
 50 100
 ```
 
-Di kelas A semua nilai berkumpul di dekat 75. Di kelas B nilainya tersebar dari 50 sampai 100. Rata-rata saja tidak bisa membedakan keduanya; kita butuh ukuran **sebaran**.
+Di kelas A semua nilai berkumpul di dekat 75. Di kelas B nilainya tersebar dari 50 sampai 100. Rata-rata saja tidak bisa membedakan keduanya; kita butuh ukuran **sebaran** (_distribution_).
 
-Idenya: ukur seberapa jauh setiap nilai dari rata-ratanya, lalu rata-ratakan jarak itu. Jarak positif dan negatif akan saling menghapus, jadi setiap selisih dikuadratkan dulu. Hasilnya disebut **varians** (_variance_):
+Idenya: ukur seberapa jauh setiap nilai dari rata-ratanya, lalu rata-ratakan jarak itu. Masalahnya, selisih dari rata-rata bisa positif atau negatif, dan keduanya saling menghapus: jumlah semua selisih dari rata-rata selalu 0. Karena itu setiap selisih dikuadratkan dulu. Hasilnya disebut **varians** (_variance_):
 
 ```txt
 varians = rata-rata dari (nilai - rata-rata)²
@@ -120,7 +123,7 @@ Pembagi `n - 1` dipakai jika data kita hanyalah sampel dari kelompok yang lebih 
 
 ## Vektor: satu data, banyak angka
 
-Sebuah rumah bisa digambarkan dengan beberapa angka: luas 72 m², 3 kamar, dan jarak 5 km ke pusat kota. Deretan angka seperti `[72, 3, 5]` disebut **vektor**. Di NumPy, vektor adalah array satu dimensi.
+Sebuah rumah bisa digambarkan dengan beberapa angka: luas 72 m², 3 kamar, dan jarak 5 km ke pusat kota. Deretan angka seperti `[72, 3, 5]` disebut **vektor** (_vector_). Di NumPy, vektor adalah array satu dimensi.
 
 Setiap angka di dalam vektor adalah satu **fitur** (_feature_), yaitu satu ciri dari data. Dataset dengan 100 rumah dan 3 fitur adalah 100 vektor, yang disusun menjadi array berbentuk `(100, 3)`: satu baris untuk setiap rumah.
 
@@ -207,7 +210,7 @@ Bentuk `(3, 3) @ (3,)` menghasilkan `(3,)`: satu tebakan harga (juta rupiah) unt
 
 ## Jarak antara dua data
 
-Seberapa mirip dua rumah? Salah satu caranya adalah mengukur **jarak** antara vektornya. Jarak yang paling umum adalah **jarak Euclidean**, yaitu jarak garis lurus seperti yang diukur dengan penggaris. Untuk dua titik di bidang datar, rumusnya adalah teorema Pythagoras:
+Seberapa mirip dua rumah? Salah satu caranya adalah mengukur **jarak** antara vektornya. Jarak yang paling umum adalah **jarak Euclidean** (_Euclidean distance_), yaitu jarak garis lurus seperti yang diukur dengan penggaris. Untuk dua titik di bidang datar, rumusnya adalah teorema Pythagoras:
 
 ```txt
 jarak((1, 2), (4, 6)) = √((4 - 1)² + (6 - 2)²) = √(9 + 16) = √25 = 5
@@ -303,7 +306,7 @@ Dalam lima langkah, `w` mendekati 3 tanpa kita pernah memberi tahu jawabannya. A
 
 ## Korelasi: apakah dua kolom bergerak bersama
 
-Apakah mahasiswa yang belajar lebih lama cenderung mendapat nilai lebih tinggi? **Korelasi** mengukur seberapa kuat dua kolom angka bergerak bersama dalam garis lurus, dengan angka antara -1 dan 1.
+Apakah mahasiswa yang belajar lebih lama cenderung mendapat nilai lebih tinggi? **Korelasi** (_correlation_) mengukur seberapa kuat dua kolom angka bergerak bersama dalam garis lurus, dengan angka antara -1 dan 1.
 
 ```python run="python"
 import numpy as np
@@ -594,7 +597,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Pak
   ```
 
   ```txt title="Output"
-  [480 950 600 1370]
+  [ 480  950  600 1370]
   Termahal: rumah 4
   ```
 
@@ -646,7 +649,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Pak
   ```
 
   <Petunjuk>
-    Ambil kolom `terjual` dari `df.corr()`, buang baris `terjual` itu sendiri, lalu cari yang **nilai mutlaknya** terbesar dengan `abs()` dan `idxmax()`.
+    Ambil kolom `terjual` dari `df.corr()`, buang baris `terjual` itu sendiri dengan `.drop("terjual")`, lalu cari yang **nilai mutlaknya** terbesar dengan `abs()` dan `idxmax()`.
   </Petunjuk>
 
   <Pembahasan>

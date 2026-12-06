@@ -47,7 +47,7 @@ Halaman ini menjawab keempat pertanyaan itu. Kita mulai dari empat metrik regres
 
 ## Residual: titik awal semua metrik
 
-Semua metrik di halaman ini dibangun dari **residual** (_residual_) yang sudah kamu kenal di materi Regresi Linear: selisih nilai asli dan tebakan untuk setiap data.
+Semua metrik di halaman ini dibangun dari **residual** yang sudah kamu kenal di materi Regresi Linear: selisih nilai asli dan tebakan untuk setiap data.
 
 ```txt
 residual = asli − tebakan
@@ -104,7 +104,7 @@ print(mean_absolute_error(asli, tebakan))
 
 ## MSE dan RMSE
 
-Cara kedua: kuadratkan residualnya, lalu hitung rata-ratanya. Inilah **MSE** (_mean squared error_) yang sudah kamu kenal sebagai loss. Masalahnya, satuan MSE ikut dikuadratkan: "2.860 juta rupiah kuadrat" tidak punya arti yang bisa dibayangkan. Karena itu kita mengambil akarnya, dan hasilnya disebut **RMSE** (_root mean squared error_).
+Cara kedua: kuadratkan residualnya, lalu hitung rata-ratanya. Inilah **rata-rata kuadrat kesalahan** (_mean squared error_, MSE) yang sudah kamu kenal sebagai loss. Masalahnya, satuan MSE ikut dikuadratkan: "2.860 juta rupiah kuadrat" tidak punya arti yang bisa dibayangkan. Karena itu kita mengambil akarnya, dan hasilnya disebut **RMSE** (_root mean squared error_), akar dari MSE.
 
 ```txt
 MSE  = (30² + 40² + 30² + 100² + 30²) / 5 = 14.300 / 5 = 2.860
@@ -222,7 +222,7 @@ from sklearn.metrics import r2_score
 asli = np.array([450, 800, 620, 1100, 530])
 
 semua_tebakan = {
-    "selalu rata-rata": np.full(5, asli.mean()),
+    "selalu rata-rata": np.full(5, asli.mean()),  # array berisi 5 angka yang sama
     "model bagus": np.array([480, 760, 650, 1000, 560]),
     "model buruk": np.array([620, 530, 800, 450, 1100]),
 }
@@ -246,7 +246,7 @@ model buruk     : R² = -2.292
 Model buruk di atas menebak harga yang tertukar antarrumah, sehingga kesalahannya jauh melebihi tebakan rata-rata. R² negatif di data uji adalah tanda bahaya: modelmu kalah dari tebakan tanpa berpikir.
 
 <Callout type="warning" title="Urutan argumen r2_score penting">
-  Semua fungsi di `sklearn.metrics` menerima nilai asli lebih dulu, lalu tebakan: `r2_score(y_uji, tebakan)`. MAE dan MSE tidak berubah jika urutannya tertukar, tetapi R² berubah, karena rata-rata yang dipakai pembanding diambil dari argumen pertama.
+  Fungsi metrik regresi dan klasifikasi di `sklearn.metrics` menerima nilai asli lebih dulu, lalu tebakan: `r2_score(y_uji, tebakan)`. MAE dan MSE tidak berubah jika urutannya tertukar, tetapi R² berubah, karena rata-rata yang dipakai pembanding diambil dari argumen pertama.
 </Callout>
 
 ## Mengukur model sungguhan
@@ -284,7 +284,7 @@ Linear    MAE  41.5  MSE 2848.3  RMSE 53.4  R²  0.485
 Cara membaca hasilnya:
 
 - **MAE** turun dari 65,5 menjadi 41,5. Rata-rata, tebakan model meleset sekitar 41 poin pada skala 25 sampai 346.
-- **RMSE** 53,4 lebih besar dari MAE 41,5. Ada beberapa pasien yang tebakannya meleset cukup jauh.
+- **RMSE** 53,4 sekitar 1,3 kali MAE 41,5, rasio yang wajar jika kesalahannya tersebar biasa. Baru jika RMSE jauh lebih besar (misalnya dua kali lipat, seperti model B tadi) patut dicurigai ada tebakan yang meleset jauh.
 - **R²** 0,485: model menjelaskan sekitar separuh variasi target. Lumayan untuk data medis, tetapi masih jauh dari sempurna.
 - Baseline mendapat R² **sedikit negatif**, bukan tepat 0. Rata-rata yang ditebaknya diambil dari data latih, dan rata-rata data uji sedikit berbeda.
 
@@ -418,7 +418,7 @@ print("Tebakan di 30, 55, 90 km/jam:", model.predict([[30], [55], [90]]).round(1
 
 # Tanda residual data latih, diurutkan menurut tebakan
 tebakan = model.predict(X_latih)
-urutan = np.argsort(tebakan)
+urutan = np.argsort(tebakan)  # indeks yang mengurutkan tebakan dari kecil ke besar
 tanda = ["+" if r > 0 else "-" for r in (y_latih - tebakan)[urutan]]
 print("".join(tanda))
 ```
@@ -432,6 +432,8 @@ Tebakan di 30, 55, 90 km/jam: [42.3, 50.6, 35.9]
 ```
 
 Bobot `v²` negatif, sehingga kurvanya berbentuk seperti bukit: naik, mencapai puncak di sekitar 55 km/jam, lalu turun. R² melonjak dari hampir 0 menjadi sekitar 0,95, baik di data latih maupun data uji. Tanda residualnya sekarang bercampur tanpa pola yang jelas, tanda bahwa lengkungannya sudah tertangkap.
+
+`np.argsort(a)` memberi **indeks** yang mengurutkan `a` dari kecil ke besar, bukan nilainya. Karena itu `r[np.argsort(a)]` mengurutkan `r` menurut `a`, seperti residual yang diurutkan menurut tebakan di atas.
 
 ## Underfitting dan overfitting
 
@@ -485,7 +487,9 @@ Ketiga baris itu mewakili tiga keadaan:
 
 Ukuran yang paling berguna adalah **selisih latih–uji** (_generalization gap_). Untuk derajat 2, R² latih dan uji hampir sama. Untuk derajat 15, selisihnya sekitar 0,28. Selisih yang besar adalah tanda overfitting paling jelas; skor latih dan uji yang sama-sama rendah adalah tanda underfitting.
 
-Dua istilah sering dipakai untuk kedua masalah ini. Model underfitting punya **bias** tinggi: ia terlalu yakin pada bentuk sederhana (garis lurus), sehingga salah secara konsisten. Bias di sini adalah sifat model, bukan bias `b` di rumus garis. Model overfitting punya **varians** (_variance_) tinggi: sedikit saja data latihnya diganti, kurvanya berubah drastis. Menambah derajat menurunkan bias tetapi menaikkan varians, dan model terbaik ada di tengahnya. Cara mendiagnosis keduanya secara sistematis dibahas di [Bias dan Varians](/docs/machine-learning/bias-dan-variance).
+Dua istilah sering dipakai untuk kedua masalah ini. Model underfitting punya **bias** tinggi: ia terlalu yakin pada bentuk sederhana, sehingga salah secara konsisten. Garis lurus derajat 1 di data motor tadi selalu menebak terlalu tinggi di kedua ujung dan terlalu rendah di tengah. Bias di sini adalah sifat model, bukan bias `b` di rumus garis.
+
+Model overfitting punya **varians** (_variance_) tinggi: sedikit saja data latihnya diganti, kurvanya berubah drastis. Kurva derajat 15 tadi melengkung liar di antara titik-titik latih, dan R² ujinya jauh di bawah R² latih. Menambah derajat menurunkan bias tetapi menaikkan varians, dan model terbaik ada di tengahnya. Cara mendiagnosis keduanya secara sistematis dibahas di [Bias dan Varians](/docs/machine-learning/bias-dan-variance).
 
 <Callout title="Aturan praktis">
   Skor latih dan uji sama-sama rendah: tambah kerumitan model (fitur baru, derajat lebih tinggi). Skor latih tinggi tetapi uji jauh lebih rendah: kurangi kerumitan, tambah data, atau pakai regularisasi.
@@ -498,11 +502,13 @@ Model derajat 15 tadi tidak hanya melengkung liar; bobotnya juga sangat besar. U
 Itulah ide **regularisasi** (_regularization_): tambahkan "denda" untuk bobot besar ke dalam loss.
 
 ```txt
-Ridge:  loss = MSE + alpha × (w₁² + w₂² + ... + wₖ²)
-Lasso:  loss = MSE + alpha × (|w₁| + |w₂| + ... + |wₖ|)
+Ridge:  loss = (jumlah kuadrat kesalahan) + alpha × (w₁² + w₂² + ... + wₖ²)
+Lasso:  loss = MSE / 2 + alpha × (|w₁| + |w₂| + ... + |wₖ|)
 ```
 
-Model sekarang harus menyeimbangkan dua hal: tebakan yang dekat dengan data latih, dan bobot yang kecil. **`alpha`** mengatur seberapa berat dendanya. Dengan `alpha = 0`, model kembali menjadi regresi linear biasa. Makin besar `alpha`, makin kuat bobot ditekan ke arah 0. `alpha` adalah **hiperparameter** (_hyperparameter_): angka yang kita pilih sebelum melatih, bukan dipelajari dari data. Bias `b` tidak ikut didenda.
+Bagian kesalahan di kedua rumus sengaja ditulis persis seperti yang dipakai scikit-learn, dan keduanya sedikit berbeda (lihat Callout "alpha Ridge dan alpha Lasso tidak setara" di bawah). Intinya sama: model sekarang harus menyeimbangkan tebakan yang dekat dengan data latih dan bobot yang kecil.
+
+**`alpha`** mengatur seberapa berat dendanya. Dengan `alpha = 0`, model kembali menjadi regresi linear biasa, dan makin besar `alpha`, makin kuat bobot ditekan ke arah 0. `alpha` adalah **hiperparameter** (_hyperparameter_): angka yang kita pilih sebelum melatih, bukan dipelajari dari data. Bias `b` tidak ikut didenda.
 
 Regresi linear dengan denda kuadrat disebut **Ridge** (regularisasi **L2**). Dengan denda nilai mutlak disebut **Lasso** (regularisasi **L1**). Keduanya ada di `sklearn.linear_model` dan dipakai persis seperti `LinearRegression`.
 
@@ -551,7 +557,7 @@ Perhatikan bagaimana tabel itu berubah:
 
 - **Tanpa regularisasi**, bobot terbesar puluhan ribu dan R² uji hanya sekitar 0,71.
 - Makin besar `alpha`, bobot makin kecil, R² latih turun sedikit, dan R² uji **naik**. Model tidak lagi sanggup menghafal setiap titik.
-- Di `alpha = 10` bobot ditekan terlalu kuat, dan kedua skor mulai turun. Regularisasi yang terlalu kuat membawa kita kembali ke underfitting.
+- Di `alpha = 10` bobot ditekan terlalu kuat: R² uji ikut turun, dan R² latih turun lebih tajam. Regularisasi yang terlalu kuat membawa kita kembali ke underfitting.
 
 Jadi `alpha` adalah tombol yang mengatur kerumitan model, sama seperti derajat: terlalu kecil membuat overfitting, terlalu besar membuat underfitting.
 
@@ -657,7 +663,7 @@ Inilah ciri khas Lasso: sebagian koefisien menjadi **tepat 0**. Di `alpha = 5`, 
 
 | | Ridge (L2) | Lasso (L1) |
 | --- | --- | --- |
-| Denda | `alpha × Σ w²` | `alpha × Σ abs(w)` |
+| Denda | `alpha × (w₁² + w₂² + ...)` | `alpha × (abs(w₁) + abs(w₂) + ...)` |
 | Akibat pada bobot | Semua mengecil, tidak ada yang tepat 0 | Sebagian menjadi tepat 0 |
 | Cocok saat | Semua fitur kira-kira berguna, atau fitur saling berkorelasi | Banyak fitur yang mungkin tidak berguna |
 | Kelas scikit-learn | `Ridge(alpha=...)` | `Lasso(alpha=..., max_iter=...)` |
@@ -727,7 +733,9 @@ juta rupiah: RMSE 93.5  R² 0.950
 ribu rupiah: RMSE 93,523.2  R² 0.950
 ```
 
-Model dan datanya sama persis; hanya satuan harganya yang berbeda. RMSE berubah seribu kali lipat, sedangkan R² tidak berubah. MAE, MSE, dan RMSE hanya bisa dibandingkan antarmodel yang menebak **target yang sama dengan satuan yang sama**. RMSE 1,5 km/liter di data motor dan RMSE 53 di data diabetes tidak bisa dibandingkan sama sekali. Untuk membandingkan lintas dataset, lihat seberapa jauh setiap model mengalahkan baseline-nya sendiri, misalnya lewat R².
+Model dan datanya sama persis; hanya satuan harganya yang berbeda. RMSE berubah seribu kali lipat, sedangkan R² tidak berubah.
+
+MAE, MSE, dan RMSE hanya bisa dibandingkan antarmodel yang menebak **target yang sama dengan satuan yang sama**. RMSE 1,5 km/liter di data motor dan RMSE 53 di data diabetes tidak bisa dibandingkan sama sekali. Untuk membandingkan lintas dataset, lihat seberapa jauh setiap model mengalahkan baseline-nya sendiri, misalnya lewat R².
 
 ### Regularisasi tanpa scaling
 
@@ -769,7 +777,9 @@ jarak dalam meter:
   dengan scaling: tebakan 953
 ```
 
-Tanpa scaling, Ridge menghukum koefisien jarak jauh lebih keras saat jarak ditulis dalam kilometer. Angka kilometer kecil (1 sampai 20), sehingga koefisiennya besar (sekitar −30 juta per km) dan dendanya besar. Dalam meter, koefisien yang sama hanya −0,03 per meter, hampir tidak didenda. Model berubah hanya karena satuan diganti. Dengan `StandardScaler` di dalam `Pipeline`, setiap fitur berskala sama sebelum didenda, dan tebakannya sama apa pun satuannya. Nilai `alpha` yang cocok pun berubah setelah scaling, jadi perlu dicari ulang.
+Tanpa scaling, Ridge menghukum koefisien jarak jauh lebih keras saat jarak ditulis dalam kilometer. Angka kilometer kecil (1 sampai 20), sehingga koefisiennya besar (sekitar −30 juta per km) dan dendanya besar. Dalam meter, koefisien yang sama hanya −0,03 per meter, hampir tidak didenda. Model berubah hanya karena satuan diganti.
+
+Dengan `StandardScaler` di dalam `Pipeline`, setiap fitur berskala sama sebelum didenda, dan tebakannya sama apa pun satuannya. Nilai `alpha` yang cocok pun berubah setelah scaling, jadi perlu dicari ulang.
 
 ### Memilih derajat atau `alpha` dengan melihat skor data uji
 
@@ -815,7 +825,9 @@ print("✓ alpha", terpilih, "R² uji", round(akhir.score(X_uji, y_uji), 3))
 ✓ alpha 0.1 R² uji 0.947
 ```
 
-Jika `alpha` (atau derajat) dipilih karena skor ujinya paling tinggi, data uji ikut menentukan model. Skor uji yang dilaporkan menjadi terlalu optimis, karena kita memilih yang kebetulan paling cocok dengan sembilan data uji itu. Cara yang benar: sisihkan sebagian data latih sebagai **data validasi** (_validation set_), pilih `alpha` dengan skor validasi, latih ulang, lalu ukur di data uji **satu kali** di akhir. Skor uji versi ✓ lebih rendah, tetapi angka itulah yang jujur. Dengan data sesedikit ini pilihan validasi juga bisa kebetulan; cara yang lebih andal, validasi silang (_cross-validation_), dibahas di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang).
+Jika `alpha` (atau derajat) dipilih karena skor ujinya paling tinggi, data uji ikut menentukan model. Skor uji yang dilaporkan menjadi terlalu optimis, karena kita memilih yang kebetulan paling cocok dengan sembilan data uji itu. Cara yang benar: sisihkan sebagian data latih sebagai **data validasi** (_validation set_), pilih `alpha` dengan skor validasi, latih ulang, lalu ukur di data uji **satu kali** di akhir. Skor uji versi ✓ lebih rendah, tetapi angka itulah yang jujur.
+
+Dengan data sesedikit ini pilihan validasi juga bisa kebetulan; cara yang lebih andal, validasi silang (_cross-validation_), dibahas di [Validasi Silang dan Tuning](/docs/machine-learning/validasi-silang).
 
 ## Rangkuman
 
@@ -941,7 +953,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
     y_latih = np.array([60, 75, 80, 65, 90, 70])
     y_uji = np.array([85, 95, 88])
 
-    tebakan = np.full(len(y_uji), y_latih.mean())
+    tebakan = np.full(len(y_uji), y_latih.mean())  # array berisi angka yang sama
     print("Tebakan:", round(y_latih.mean(), 2))
     print("R² uji:", round(r2_score(y_uji, tebakan), 3))
     ```
@@ -1136,7 +1148,9 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
   ```
 
   <Pembahasan>
-    Data uji tidak disentuh sampai baris terakhir. Derajat 1 dan 2 underfitting, karena suhu naik lalu turun lalu naik lagi dalam sehari. Derajat 10 mulai overfitting, terlihat dari R² validasinya yang anjlok. Derajat 4 sampai 9 hampir sama baiknya; selisih 0,003 di data validasi sekecil ini (11 titik) lebih mungkin kebetulan. Dalam praktik, banyak orang memilih derajat **terkecil** yang skornya hampir sama dengan yang terbaik (di sini derajat 4), karena model yang lebih sederhana biasanya lebih aman untuk data baru.
+    Data uji tidak disentuh sampai baris terakhir. Derajat 1 dan 2 underfitting, karena suhu turun sampai dini hari, naik sampai sore, lalu turun lagi. Derajat 10 mulai overfitting, terlihat dari R² validasinya yang anjlok.
+
+    Derajat 4 sampai 9 hampir sama baiknya; selisih 0,003 di data validasi sekecil ini (11 titik) lebih mungkin kebetulan. Dalam praktik, banyak orang memilih derajat **terkecil** yang skornya hampir sama dengan yang terbaik (di sini derajat 4), karena model yang lebih sederhana biasanya lebih aman untuk data baru.
 
     ```python run="python"
     import numpy as np

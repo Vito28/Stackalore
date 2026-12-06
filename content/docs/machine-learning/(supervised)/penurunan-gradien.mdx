@@ -32,7 +32,7 @@ Kita mulai dari model yang paling sederhana: satu bobot, tanpa bias.
 tebakan = w × x
 ```
 
-Datanya lima mahasiswa: `x` adalah jam belajar tambahan, `y` adalah poin yang mereka dapat di kuis. Untuk setiap nilai `w`, kita bisa menghitung seberapa meleset tebakannya dengan **MSE** (_mean squared error_) dari materi sebelumnya: rata-rata dari kuadrat selisih tebakan dan nilai sebenarnya.
+Datanya lima mahasiswa: `x` adalah jam belajar tambahan, `y` adalah poin yang mereka dapat di kuis. Untuk setiap nilai `w`, kita bisa menghitung seberapa meleset tebakannya dengan **rata-rata kuadrat kesalahan** (_mean squared error_, MSE) dari materi sebelumnya: rata-rata dari kuadrat selisih tebakan dan nilai sebenarnya.
 
 ```python run="python"
 import numpy as np
@@ -58,7 +58,7 @@ w = 20: loss = 1098.8
 
 Fungsi yang mengubah bobot model menjadi satu angka "seberapa buruk" disebut **fungsi kerugian** (_loss function_); selanjutnya kita sebut saja **loss**. Di sini loss-nya adalah MSE. Perhatikan polanya: loss besar di `w = 0`, turun sampai sekitar `w = 10`, lalu naik lagi. Jika digambar dengan `w` di sumbu mendatar, bentuknya seperti lembah, dan `w` terbaik ada di dasarnya.
 
-Untuk model satu bobot ini, dasar lembahnya bisa dihitung langsung: `w = Σxy / Σx² = 551 / 55 ≈ 10.02`, dengan loss sekitar `2.80`. Kita akan memakai angka ini untuk memeriksa apakah cara bertahap kita nanti benar-benar sampai ke sana.
+Untuk model satu bobot ini, dasar lembahnya bisa dihitung langsung: jumlahkan `jam × poin` untuk semua data, lalu bagi dengan jumlah `jam²`. Di NumPy, `(jam * poin).sum() / (jam ** 2).sum()` = 551 / 55 ≈ `10.02`, dengan loss sekitar `2.80`. Kita akan memakai angka ini untuk memeriksa apakah cara bertahap kita nanti benar-benar sampai ke sana.
 
 Bayangkan kamu berdiri di lereng Gunung Sibayak saat kabut tebal dan harus turun ke lembah. Kamu tidak bisa melihat lembahnya, tetapi kakimu bisa merasakan ke arah mana tanah menurun. Jadi kamu melangkah ke sana, merasakan lagi, melangkah lagi, sampai tanah terasa datar.
 
@@ -111,7 +111,14 @@ Cara membacanya sama dengan tabel kemiringan di Matematika Secukupnya:
 
 <Accordions>
   <Accordion title="Dari mana rumus 2 × x × galat?">
-    Ambil satu data saja. Loss-nya `(w × x − y)²`. Jika `w` dinaikkan sebesar `h`, isi kurungnya bertambah `h × x`, sehingga loss menjadi `(galat + h × x)² = galat² + 2 × h × x × galat + h² × x²`. Perubahannya dibagi `h` adalah `2 × x × galat + h × x²`. Karena `h` sangat kecil, suku terakhir bisa diabaikan, dan tersisa `2 × x × galat`. MSE adalah rata-rata loss semua data, jadi gradiennya juga rata-rata dari `2 × x × galat`.
+    Ambil satu data saja, dengan `galat = w × x − y`, sehingga loss-nya `galat²`. Lalu ikuti langkah berikut:
+
+    1. Naikkan `w` sebesar `h`. Isi kurungnya bertambah `h × x`, jadi loss menjadi `(galat + h × x)²`.
+    2. Jabarkan: `galat² + 2 × h × x × galat + h² × x²`.
+    3. Perubahan loss adalah hasil itu dikurangi `galat²`, yaitu `2 × h × x × galat + h² × x²`. Bagi dengan `h`: `2 × x × galat + h × x²`.
+    4. Karena `h` sangat kecil, suku `h × x²` bisa diabaikan. Tersisa `2 × x × galat`.
+
+    MSE adalah rata-rata loss semua data, jadi gradiennya juga rata-rata dari `2 × x × galat`.
   </Accordion>
 </Accordions>
 
@@ -267,7 +274,9 @@ Setelah 1000 iterasi, penurunan gradien sampai ke jawaban yang sama dengan kuadr
 
 ## Fitur perlu diskalakan
 
-Pada data jam belajar, angka `x` kecil (1 sampai 5). Bagaimana jika fiturnya besar, misalnya luas rumah dalam m²? Gradien `w` mengandung `x`, sehingga ikut membesar, dan laju belajar harus dikecilkan agar tidak meledak. Tetapi laju yang sama juga dipakai untuk `b`, yang gradiennya tidak mengandung `x`. Akibatnya `b` bergerak sangat lambat.
+Pada data jam belajar, angka `x` kecil (1 sampai 5). Bagaimana jika fiturnya besar, misalnya luas rumah dalam m²?
+
+Gradien `w` mengandung `x`, sehingga ikut membesar, dan laju belajar harus dikecilkan agar tidak meledak. Tetapi laju yang sama juga dipakai untuk `b`, yang gradiennya tidak mengandung `x`. Akibatnya `b` bergerak sangat lambat.
 
 ```python run="python"
 import numpy as np
@@ -361,9 +370,9 @@ Setiap iterasi di atas menghitung gradien dari **semua** data. Untuk lima data i
 | **Stokastik** (_stochastic gradient descent_, SGD) | Satu data, dipilih acak | Langkahnya sangat murah, tetapi arahnya goyah karena hanya melihat satu data |
 | **Mini-batch** | Sekelompok kecil, misalnya 32 data | Jalan tengah; inilah yang paling sering dipakai, terutama di deep learning |
 
-Satu kali putaran melewati seluruh data latih disebut satu **epoch**. Dengan SGD, satu epoch berisi sebanyak data itu jumlah langkah.
+Satu kali putaran melewati seluruh data latih disebut satu **epoch**. Dengan SGD, satu epoch berisi langkah sebanyak jumlah data (satu langkah per data).
 
-scikit-learn menyediakan `SGDRegressor`, regresi linear yang dilatih dengan SGD. Dokumentasinya menyebut bahwa SGD peka terhadap skala fitur, jadi kita standardisasi dulu. Kita bandingkan dengan `LinearRegression`, yang memakai rumus langsung.
+scikit-learn menyediakan `SGDRegressor`, regresi linear yang dilatih dengan SGD. Secara bawaan, ia juga menambahkan denda kecil untuk bobot yang besar (`alpha=0.0001`, dibahas di [Evaluasi Regresi](/docs/machine-learning/evaluasi-regresi)) dan mengecilkan laju belajarnya seiring waktu. Dokumentasinya menyebut bahwa SGD peka terhadap skala fitur, jadi kita standardisasi dulu. Kita bandingkan dengan `LinearRegression`, yang memakai rumus langsung.
 
 ```python run="python"
 import numpy as np
@@ -388,7 +397,7 @@ LinearRegression: [71.9 19.5 72.8] -6.5
 banyak epoch    : 32
 ```
 
-Bobot dari keduanya hampir sama, tetapi tidak persis: SGD berhenti saat perbaikannya sudah kecil (aturannya mirip toleransi kita tadi), dan langkahnya bergantung pada urutan data yang diacak. Untuk lima data, `LinearRegression` lebih tepat dan lebih cepat. `SGDRegressor` berguna saat datanya terlalu besar untuk rumus langsung.
+Bobot dari keduanya hampir sama, tetapi tidak persis: SGD berhenti saat perbaikannya sudah kecil (aturannya mirip toleransi kita tadi), dan langkahnya bergantung pada urutan data yang diacak. Untuk data sekecil ini (200 baris), `LinearRegression` lebih tepat dan lebih cepat. `SGDRegressor` berguna saat datanya terlalu besar untuk rumus langsung.
 
 ## Kesalahan yang sering terjadi
 
@@ -502,7 +511,7 @@ Dengan `np.sum`, gradien menjadi 5 kali lebih besar (sebanyak data), sehingga la
 
 ## Latihan
 
-Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah tersedia di kode. Pakai NumPy, dan scikit-learn hanya jika soal memintanya. Cukup konsep dari materi ini dan sebelumnya: MSE, gradien, laju belajar, pembaruan `w` dan `b`, scaling, dan kriteria berhenti.
+Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Data sudah tersedia di kode. Pakai NumPy, dan scikit-learn hanya jika soal memintanya. Cukup konsep dari materi ini dan sebelumnya: MSE, gradien, laju belajar, pembaruan `w` dan `b`, scaling, kriteria berhenti, SGD, dan epoch.
 
 ### Mudah
 
@@ -798,7 +807,7 @@ Coba kerjakan setiap soal sendiri dulu, lalu cocokkan dengan **Pembahasan**. Dat
 </Soal>
 
 <Soal no={9} level="sulit" judul="Penurunan gradien stokastik sendiri">
-  Implementasikan SGD untuk model `w × x + b` pada data jam belajar dan poin dari materi: setiap epoch, acak urutan data dengan `rng.permutation`, lalu perbarui `w` dan `b` sekali **untuk setiap data** memakai gradien dari data itu saja. Pakai `rng = np.random.default_rng(42)`, laju `0.01`, dan 200 epoch. Tampilkan `w`, `b` (1 angka di belakang koma), dan MSE di seluruh data (2 angka di belakang koma).
+  Implementasikan SGD untuk model `w × x + b` pada data jam belajar dan poin dari materi: setiap epoch, acak urutan data dengan `rng.permutation(5)`, yang memberi urutan acak dari indeks 0 sampai 4 (misalnya `[4 2 3 1 0]`), lalu perbarui `w` dan `b` sekali **untuk setiap data** memakai gradien dari data itu saja. Pakai `rng = np.random.default_rng(42)`, laju `0.01`, dan 200 epoch. Tampilkan `w`, `b` (1 angka di belakang koma), dan MSE di seluruh data (2 angka di belakang koma).
 
   ```txt title="Output"
   w = 9.4, b = 2.0, MSE = 2.17
